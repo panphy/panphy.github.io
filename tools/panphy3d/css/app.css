@@ -75,7 +75,7 @@ button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .nocase { text-transform: none; }
 
-.app { --statusbar-h: 32px; height: 100%; display: flex; flex-direction: column; }
+.app { --statusbar-h: 32px; --notice-h: 0px; height: 100%; display: flex; flex-direction: column; }
 
 /* Hover styles are kept to a mouse or trackpad: an Apple Pencil held over the screen moves a hover
    pointer too, which lit buttons and tiles as it passed. While the last pointer is a Pencil the page
@@ -490,6 +490,16 @@ button.dim::after { content: ''; position: absolute; inset: -4px; border-radius:
 
 /* ---------- Status bar ---------- */
 
+/* Above the status bar, while another tab's save has stopped this one's. */
+.app:has(.tab-notice:not([hidden])) { --notice-h: 57px; }
+.tab-notice {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; min-height: var(--notice-h);
+  padding: 4px max(14px, env(safe-area-inset-right)) 4px max(14px, env(safe-area-inset-left));
+  border-top: 1px solid var(--line); background: var(--surface); color: var(--danger); font-size: 0.84rem; font-weight: 600;
+}
+.tab-notice button { min-height: 48px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; }
+:where(:root:not(.pen-pointer)) .tab-notice button:hover { background: var(--surface-3); }
+
 .statusbar {
   flex: none; display: flex; align-items: center; gap: 12px; height: calc(var(--statusbar-h) + env(safe-area-inset-bottom, 0px));
   padding: 4px max(14px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left));
@@ -791,6 +801,8 @@ html:has(#phone-dialog[open]), html:has(#phone-dialog[open]) body { overflow: hi
 .toast { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 24px));
   padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow-2); font-size: 0.86rem; line-height: 1.4; }
 
+body:has(.tab-notice:not([hidden])) .toast { bottom: 129px; }
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 1240px) {
@@ -811,7 +823,7 @@ html:has(#phone-dialog[open]), html:has(#phone-dialog[open]) body { overflow: hi
 @media (max-width: 900px), (max-width: 1366px) and (pointer: coarse) {
   .main { grid-template-columns: var(--rail-w) minmax(0, 1fr); padding: 8px; gap: 8px; }
   .inspector {
-    position: fixed; top: calc(var(--appbar-h) + var(--standalone-top, 0px) + 8px); bottom: calc(var(--statusbar-h) + env(safe-area-inset-bottom, 0px) + 8px); right: 8px; z-index: 30; width: min(320px, 88vw);
+    position: fixed; top: calc(var(--appbar-h) + var(--standalone-top, 0px) + 8px); bottom: calc(var(--statusbar-h) + var(--notice-h) + env(safe-area-inset-bottom, 0px) + 8px); right: 8px; z-index: 30; width: min(320px, 88vw);
     padding: 12px; border-radius: var(--radius); background: var(--bg); border: 1px solid var(--line);
     box-shadow: var(--shadow-2); transition: transform 0.2s ease; visibility: hidden; transform: translateX(110%);
   }

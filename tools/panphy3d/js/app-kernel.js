@@ -1,21 +1,21 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261221n';
+import './app-state.js?v=20261221o';
 import * as THREE from 'three';
-import { autosave, fontStore } from './files.js?v=20261221n';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261221n';
+import { autosave, fontStore } from './files.js?v=20261221o';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261221o';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261221n';
-import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261221n';
-import { placeBusy } from './app-sizes.js?v=20261221n';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261221n';
-import { endPreview } from './app-commands.js?v=20261221n';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261221n';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221n';
-import { setTool } from './app-tools.js?v=20261221n';
-import { updateChrome } from './app-chrome.js?v=20261221n';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261221n';
+} from './app-state.js?v=20261221o';
+import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261221o';
+import { placeBusy } from './app-sizes.js?v=20261221o';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261221o';
+import { endPreview } from './app-commands.js?v=20261221o';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261221o';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221o';
+import { setTool } from './app-tools.js?v=20261221o';
+import { updateChrome } from './app-chrome.js?v=20261221o';
+import { brepsOf, loadModel, resumeSave, shownAsSaved } from './app-files.js?v=20261221o';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -439,6 +439,7 @@ async function recoverKernel() {
         await loadModel(saved, false);
         state.history = [state.doc];
         kept = true;
+        shownAsSaved();
       } catch {
         if (!lost) break; // nothing to bring back
       }
@@ -452,7 +453,7 @@ async function recoverKernel() {
   recovering = false;
   setInspectorKey(null);
   refresh();
-  if (kept) scheduleSave();
+  if (kept) resumeSave();
   remeshFromPrims();
   toast('Stopped. The model is as it was.');
   return undefined;

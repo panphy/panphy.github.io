@@ -230,6 +230,18 @@ test('auto-tracking predicts with constant acceleration', async () => {
     const next = c.predictPosition(track);
     assert.equal(next.x, 25);
     assert.equal(next.y, 100 - 60 + 27);
+    // At uneven times, the same motion at the next frame's own time.
+    const motion = t => ({x: 10 + 50 * t, y: 100 - 200 * t + 300 * t * t});
+    const timed = [0, 0.03, 0.07].map(t => ({...motion(t), t}));
+    const later = c.predictPosition(timed, 0.1);
+    assert.ok(Math.abs(later.x - motion(0.1).x) < 1e-9 && Math.abs(later.y - motion(0.1).y) < 1e-9);
+    assert.ok(Math.abs(c.predictPosition(timed.slice(0, 2), 0.06).x - motion(0.06).x) < 1e-9);
+    // Positions a millisecond apart, each half a pixel out, do not throw the next one, 0.1 s on, far
+    // off: a curve through those three would put it thousands of pixels out.
+    const bunched = [0, 0.1, 0.101, 0.102].map((t, i) => ({x: motion(t).x + (i % 2 ? 0.5 : -0.5), y: motion(t).y, t}));
+    const after = c.predictPosition(bunched, 0.2);
+    assert.ok(Math.hypot(after.x - motion(0.2).x, after.y - motion(0.2).y) < 8, JSON.stringify(after));
+    assert.deepEqual(c.predictPosition(track, undefined), next);
 });
 test('auto-tracking flags a match held at the image edge', async () => {
     const c = await trackingCore();
@@ -583,6 +595,10 @@ test('pausing settles on the picture that is on show, not the one the clock has 
 test('a mark takes its picture\'s own time when the video is unevenly timed', () => {
     const c = videoContext();
     load(c, 'analysis'); load(c, 'points');
+    // In an evenly timed video, a time on another frame's place is a late report about that frame.
+    c.presentedTime = 1 / 30;
+    assert.equal(c.frameTime(2), 2 / 30);
+    c.unevenFrames = true; // As the frame watcher finds on seeing a picture away from its place.
     c.presentedTime = 0.0671; // 0.4 ms from its slot: the file's rounding.
     c.addMark(2, 1, 1);
     assert.deepEqual(JSON.parse(JSON.stringify(c.frameData)), [{x: 1, y: 1, playbackTime: 2 / 30}]);
@@ -619,4 +635,172 @@ test('a seek resolves on its own picture, not on a late callback about the one b
     await seek;
     assert.equal(result, true);
     assert.equal(c.presentedTime, 5 / 30);
+});
+
+// Unevenly timed videos: the frames' own times, from the file.
+const frameTimesModule = import('../js/frame-times.js');
+function mp4Box(type, ...parts) {
+    const body = Buffer.concat(parts.map(part => Buffer.isBuffer(part) ? part : Buffer.from(part)));
+    const head = Buffer.alloc(8); head.writeUInt32BE(8 + body.length); head.write(type, 4, 'latin1');
+    return Buffer.concat([head, body]);
+}
+const words = (...values) => { const b = Buffer.alloc(4 * values.length); values.forEach((v, i) => b.writeInt32BE(v, 4 * i)); return b; };
+// A movie of one video track whose frames are stored in decoding order, each with a display offset.
+function mp4File({ scale = 600, steps, shifts, edits }) {
+    const runs = steps.map(step => [1, step]).flat(), offsets = shifts ? shifts.map(shift => [1, shift]).flat() : null;
+    const media = mp4Box('mdia', mp4Box('mdhd', words(0, 0, 0, scale, 0, 0)), mp4Box('hdlr', words(0, 0), 'vide', words(0, 0, 0), '\0'),
+        mp4Box('minf', mp4Box('stbl', mp4Box('stts', words(0, steps.length, ...runs)), ...(offsets ? [mp4Box('ctts', words(0, shifts.length, ...offsets))] : []))));
+    const track = mp4Box('trak', mp4Box('tkhd', words(0, 0, 0, 1, 0, 0)), ...(edits ? [mp4Box('edts', mp4Box('elst', words(0, edits.length, ...edits.flat())))] : []), media);
+    return new Blob([mp4Box('ftyp', 'isom', words(0)), mp4Box('moov', mp4Box('mvhd', words(0, 0, 0, 1000, 0)), track), mp4Box('mdat', 'pictures')]);
+}
+function ebml(id, ...parts) {
+    const body = Buffer.concat(parts.map(part => Buffer.isBuffer(part) ? part : Buffer.from(part)));
+    const idBytes = Buffer.from(id.toString(16).padStart(2 * Math.ceil(id.toString(16).length / 2), '0'), 'hex');
+    const size = Buffer.alloc(8); size.writeUInt32BE(body.length, 4); size[0] = 0x01;
+    return Buffer.concat([idBytes, size, body]);
+}
+const ebmlUint = (id, value) => ebml(id, Buffer.from([value >> 8, value & 255]));
+function webmBlock(track, time) { const b = Buffer.alloc(4); b[0] = 0x80 | track; b.writeInt16BE(time, 1); b[3] = 0x80; return ebml(0xa3, b, 'frame'); }
+test('frame times come from an MP4 or MOV file in the order shown, edits applied', async () => {
+    const {readFrameTimes} = await frameTimesModule;
+    // Stored I P B B at 1/600 s steps of 20, 30, 10, 20, shown I B B P.
+    const times = await readFrameTimes(mp4File({steps: [20, 30, 10, 20], shifts: [20, 60, 0, 0]}));
+    assert.deepEqual(times, [20, 50, 60, 80].map(t => t / 600));
+    // An edit that starts the clip 20 units in and a delay of 0.5 s before it.
+    const edited = await readFrameTimes(mp4File({steps: [20, 30, 10, 20], shifts: [20, 60, 0, 0], edits: [[500, -1, 0x10000], [0, 20, 0x10000]]}));
+    assert.deepEqual(edited.map(t => +t.toFixed(6)), [0.5, 0.55, 0.566667, 0.6]);
+    // Edits that repeat or slow down part of a clip are not followed.
+    assert.equal(await readFrameTimes(mp4File({steps: [20, 30], edits: [[100, 0, 0x10000], [100, 0, 0x10000]]})), null);
+    assert.equal(await readFrameTimes(mp4File({steps: [20, 30], edits: [[100, 0, 0x8000]]})), null);
+    // Two frames given one time are one picture; a damaged or unknown file gives nothing.
+    assert.deepEqual(await readFrameTimes(mp4File({steps: [20, 0, 20, 20]})), [0, 20, 40].map(t => t / 600));
+    const whole = Buffer.from(await mp4File({steps: [20, 30]}).arrayBuffer());
+    assert.equal(await readFrameTimes(new Blob([whole.subarray(0, 60)])), null);
+    assert.equal(await readFrameTimes(new Blob(['not a video at all'])), null);
+});
+test('frame times come from a WebM file, the video track only, also when recorded live', async () => {
+    const {readFrameTimes} = await frameTimesModule;
+    const tracks = ebml(0x1654ae6b, ebml(0xae, ebmlUint(0xd7, 1), ebmlUint(0x83, 2)), ebml(0xae, ebmlUint(0xd7, 2), ebmlUint(0x83, 1)));
+    const clusters = [ebml(0x1f43b675, ebmlUint(0xe7, 0), webmBlock(2, 0), webmBlock(1, 5), webmBlock(2, 17), webmBlock(2, 67)),
+        ebml(0x1f43b675, ebmlUint(0xe7, 100), webmBlock(2, -16), webmBlock(2, 0))];
+    const segment = ebml(0x18538067, ebml(0x1549a966, ebml(0x2ad7b1, Buffer.from([0x0f, 0x42, 0x40]))), tracks, ...clusters);
+    const file = Buffer.concat([ebml(0x1a45dfa3, ebmlUint(0x4282, 0)), segment]);
+    assert.deepEqual(await readFrameTimes(new Blob([file])), [0, 0.017, 0.067, 0.084, 0.1]);
+    // A live recording leaves the segment's size unknown.
+    const live = Buffer.from(file), at = live.indexOf(Buffer.from([0x18, 0x53, 0x80, 0x67])) + 4;
+    live.fill(0xff, at + 1, at + 8); live[at] = 0x01;
+    assert.deepEqual(await readFrameTimes(new Blob([live])), [0, 0.017, 0.067, 0.084, 0.1]);
+});
+function unevenContext(values = {}) {
+    return videoContext({unevenFrames: false, frameTimes: null, FRAME_TIME_ROUNDING: 0.0015, ...values});
+}
+test('a video\'s own frame times are taken up only where its frames do not keep to the frame rate', () => {
+    const c = unevenContext({video: {duration: 20, seekable: {length: 1, end: () => 20}}});
+    const even = Array.from({length: 90}, (_, i) => Math.round(600 * i / 30) / 600);
+    c.hiddenVideo.seekable.end = () => 3;
+    assert.equal(c.useFrameTimes(even, 30, even.slice(1, 10)), 30);
+    c.hiddenVideo.seekable.end = () => 20;
+    assert.equal(c.frameTimes, null);
+    // One gap of 1/60 s, then three of 1/60 s, over and over: the clock would show every other picture.
+    const alternating = Array.from({length: 180}, (_, i) => (i >> 1) * 4 / 60 + (i & 1) / 60);
+    assert.equal(c.useFrameTimes(alternating, 60, alternating.slice(0, 10)), 60);
+    assert.equal(c.frameTimes.length, 180);
+    // Times the browser did not show mean that the file was not read as it plays.
+    c.frameTimes = null;
+    assert.equal(c.useFrameTimes(alternating, 60, [0.3]), 60);
+    assert.equal(c.frameTimes, null);
+    // Missing frames: the rest keep the exact times of the rate, whatever the file rounded them to.
+    c.frameTimes = null;
+    const dropped = Array.from({length: 120}, (_, i) => i + (i > 2) + 2 * (i > 5)).map(i => Math.round(1000 * i / 30) / 1000);
+    assert.equal(c.useFrameTimes(dropped, 30, []), 30);
+    assert.deepEqual(c.frameTimes.slice(0, 5), [0, 1 / 30, 2 / 30, 4 / 30, 5 / 30]);
+    // An uneven phone clip: the rate is the average of all of it (89 gaps in 2.97 s), not of the first few frames.
+    c.frameTimes = null;
+    const phone = Array.from({length: 90}, (_, i) => i / 30 + (i ? 0.007 * Math.sin(1.7 * i) : 0));
+    assert.equal(c.useFrameTimes(phone, 30.1205, phone.slice(1, 11)), 29.97);
+    assert.deepEqual(Array.from(c.frameTimes), phone);
+});
+test('with its own times, an uneven video steps, seeks and marks by them', () => {
+    const times = [0, 0.004, 0.05, 0.1, 0.104, 0.2];
+    const c = unevenContext({frameTimes: times, playbackFrameRate: 30, video: {currentTime: 0, paused: true, duration: 0.25, seekable: {length: 1, end: () => 0.25}}});
+    load(c, 'analysis'); load(c, 'points');
+    assert.equal(c.lastFrameIndex(), 5);
+    for (let i = 0; i < times.length; i++) {
+        c.hiddenVideo.currentTime = c.frameMiddle(i);
+        assert.equal(c.currentFrameIndex(), i);
+        assert.ok(c.frameMiddle(i) > times[i] && (i === 5 || c.frameMiddle(i) < times[i + 1]));
+    }
+    // The picture on show counts, where the clock stands beside it, but not one reported late, far away.
+    c.hiddenVideo.currentTime = 0.099;
+    c.presentedTime = 0.104;
+    assert.equal(c.currentFrameIndex(), 4);
+    c.presentedTime = 0.2;
+    c.hiddenVideo.currentTime = 0.002;
+    assert.equal(c.currentFrameIndex(), 0);
+    // A mark stores its frame's time and is found again by it, whatever the frame rate.
+    c.presentedTime = null;
+    c.addMark(4, 7, 8);
+    c.addMark(1, 5, 6);
+    assert.deepEqual(Array.from(c.frameData, p => [p.playbackTime, c.markFrame(p)]), [[0.004, 1], [0.104, 4]]);
+    c.playbackFrameRate = c.captureFrameRate = 60;
+    assert.deepEqual(Array.from(c.frameData, c.markFrame), [1, 4]);
+    assert.equal(c.getMarkTime(c.frameData[1]), 0.104);
+});
+test('the file is read before the frame rate is settled, and canceling drops the answer', async () => {
+    let applied = null, resolveTimes;
+    const c = unevenContext({cancelFpsDetection() {}, applyDetectedFps: fps => applied = fps,
+        setTimeout: (fn, ms, value) => setTimeout(fn, ms, value).unref()});
+    vm.runInContext('fileFrameTimes = null', c);
+    c.finishDetection(30, []);
+    assert.equal(applied, 30);
+    applied = null;
+    c.fileFrameTimes = new Promise(resolve => resolveTimes = resolve);
+    vm.runInContext('fileFrameTimes = this.fileFrameTimes', c);
+    c.finishDetection(60, [1 / 60]);
+    assert.equal(applied, null);
+    assert.equal(c.fpsDetectionPending, true);
+    resolveTimes(Array.from({length: 40}, (_, i) => (i >> 1) * 4 / 60 + (i & 1) / 60));
+    await new Promise(resolve => setTimeout(resolve));
+    assert.equal(applied, 60);
+    assert.equal(c.frameTimes.length, 40);
+    // A new video opened meanwhile cancels the old one's answer.
+    applied = null;
+    c.finishDetection(60, []);
+    c.cancelFpsDetection();
+    await new Promise(resolve => setTimeout(resolve));
+    assert.equal(applied, null);
+    // A file still being read after a while is not waited for.
+    c.frameTimes = null;
+    c.setTimeout = (fn, ms, value) => fn(value);
+    vm.runInContext('fileFrameTimes = new Promise(() => {})', c);
+    c.finishDetection(25, []);
+    await new Promise(resolve => setTimeout(resolve));
+    assert.equal(applied, 25);
+    assert.equal(c.frameTimes, null);
+});
+test('a seek that brings no picture, as Safari\'s first after the video has played, is made again from the frame beside it', async () => {
+    const times = [0, 0.04, 0.065, 0.1], seeks = [];
+    let callbacks = [], listeners = {}, quiet = true;
+    const video = {paused: true, seeking: false, duration: 0.13, seekable: {length: 1, end: () => 0.13},
+        requestVideoFrameCallback: fn => callbacks.push(fn), cancelVideoFrameCallback() {},
+        addEventListener: (type, fn) => listeners[type] = fn, removeEventListener() {},
+        get currentTime() { return this.time ?? 0; },
+        set currentTime(time) {
+            this.time = time; seeks.push(time);
+            const shown = times.filter(t => t <= time).at(-1), silent = quiet;
+            quiet = false;
+            setTimeout(() => {
+                listeners.seeked?.();
+                if (!silent) callbacks.splice(0).forEach(fn => fn(0, {mediaTime: shown}));
+            });
+        }};
+    for (const frameTimes of [times, null]) {
+        seeks.length = 0; quiet = true; callbacks = []; video.time = 0;
+        const c = unevenContext({frameTimes, playbackFrameRate: 30, setTimeout, clearTimeout, requestAnimationFrame: fn => setTimeout(fn)});
+        c.hiddenVideo = video;
+        assert.equal(await c.showFrame(1), true);
+        assert.equal(seeks.length, 3);
+        assert.equal(seeks[2], seeks[0]);
+        assert.equal(c.currentFrameIndex(), 1);
+    }
 });

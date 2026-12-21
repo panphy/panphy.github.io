@@ -43,7 +43,8 @@ const MAX_UNDOABLE_INSERT = 200000;
 export function replaceInputRange(input, start, end, text) {
   input.focus({ preventScroll: true });
   input.setSelectionRange(start, end);
-  if (text.length <= MAX_UNDOABLE_INSERT
+  // The command works on whatever has the focus, which an editor that is hidden cannot take.
+  if (document.activeElement === input && text.length <= MAX_UNDOABLE_INSERT
     && document.execCommand(text ? 'insertText' : 'delete', false, text)) return;
   input.setRangeText(text, start, end, 'end');
   input.dispatchEvent(new Event('input', { bubbles: true }));

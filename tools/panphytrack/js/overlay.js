@@ -17,7 +17,7 @@ import {
 	setOriginButton,
 	stageDeleteButton
 } from './dom.js';
-import { deleteMark, renderPointRows, setSelectMarksMode } from './points.js';
+import { deleteMark, markFrame, renderPointRows, setSelectMarksMode } from './points.js';
 import {
 	closeDialog,
 	formatNumber,
@@ -375,7 +375,7 @@ function resizeOverlay() {
 // frame steps land (unless the video itself says that another picture is on show).
 function frameSource() {
 	const first = hiddenVideo.currentTime < 0.00002
-		|| (hiddenVideo.currentTime < 0.6 / state.playbackFrameRate && !(state.presentedTime > 0.0015));
+		|| (state.frameTimes ? currentFrameIndex() === 0 : hiddenVideo.currentTime < 0.6 / state.playbackFrameRate && !(state.presentedTime > 0.0015));
 	return state.startingFrame && first ? state.startingFrame : hiddenVideo;
 }
 
@@ -390,7 +390,7 @@ function drawFrame() {
 		const s = getVisualScale();
 		const frame = currentFrameIndex();
 		state.frameData.forEach((p) => {
-			const current = Math.round(p.playbackTime * state.playbackFrameRate) === frame;
+			const current = markFrame(p) === frame;
 			drawDataPoint(p.x, cartesianYToCanvasY(p.y), s, current, p.playbackTime === state.selectedMarkTime);
 		});
 	}

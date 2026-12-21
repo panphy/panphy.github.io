@@ -167,6 +167,8 @@ function resetApp() {
 	state.startingFrame = null;
 	state.presentedTime = null;
 	state.unevenFrames = false;
+	state.frameTimes = null;
+	state.catchingUp = false;
 	state.undoHistory = [];
 	state.redoHistory = [];
 	state.autoTrackOn = true;

@@ -4,7 +4,6 @@
  */
 
 import { replaceInputRange } from './embedded-images.js';
-import { isTouchInteractionMode } from './ui.js';
 
 const ALIGNMENTS = ['left', 'center', 'right'];
 const MIN_WIDTH = 5;
@@ -497,6 +496,32 @@ export function createImageActions({ output, input, fold, onChange }) {
     }
   }
 
+  /**
+   * Undo keeps only edits made as if typed, which need the editor shown and focused. So it is, for
+   * this moment: with inputmode none, so that no on-screen keyboard comes up, and out of the layout
+   * where the Preview tab hides it.
+   */
+  function editKeepingUndo(edit) {
+    const focused = document.activeElement;
+    const inputMode = input.getAttribute('inputmode');
+    const hiddenPane = input.closest('.mobile-hidden');
+    if (focused !== input) input.setAttribute('inputmode', 'none');
+    if (hiddenPane) {
+      hiddenPane.style.position = 'fixed';
+      hiddenPane.classList.remove('mobile-hidden');
+    }
+    replaceInputRange(input, edit.start, edit.end, edit.replacement);
+    if (focused) focused.focus({ preventScroll: true });
+    // Safari gives a tapped button no focus to go back to: on a touch screen the editor lets go of it.
+    if (focused !== input && document.activeElement === input && (hiddenPane || navigator.maxTouchPoints > 0)) input.blur();
+    if (hiddenPane) {
+      hiddenPane.classList.add('mobile-hidden');
+      hiddenPane.style.position = '';
+    }
+    if (inputMode === null) input.removeAttribute('inputmode');
+    else input.setAttribute('inputmode', inputMode);
+  }
+
   function applyChange(change) {
     const text = input.value;
     const source = locateSourceImage(text, active.src, active.occurrence, fold);
@@ -509,14 +534,7 @@ export function createImageActions({ output, input, fold, onChange }) {
     const edit = rewriteSourceImage(text, source, source.kind === 'block' || change.align ? change : { ...change, align: pressed });
     if (text.slice(edit.start, edit.end) === edit.replacement) return;
     const scrollTop = input.scrollTop;
-    if (isTouchInteractionMode()) {
-      // Focusing the editor here would bring up the on-screen keyboard.
-      input.setRangeText(edit.replacement, edit.start, edit.end, 'preserve');
-    } else {
-      const focused = document.activeElement;
-      replaceInputRange(input, edit.start, edit.end, edit.replacement);
-      if (focused) focused.focus({ preventScroll: true });
-    }
+    editKeepingUndo(edit);
     input.scrollTop = scrollTop;
     onChange();
   }

@@ -84,7 +84,9 @@ async function startAutoTrack(canvasX, canvasY, wasPlaying = false) {
 	replotCurrentView();
 	showTrackFrame();
 
-	const track = [center];
+	// Positions carry their times where the frames' own times are known.
+	const at = (time) => state.frameTimes ? time : undefined;
+	const track = [{ ...center, t: at(frameTime(frame)) }];
 	let previousTime = frameTime(frame);
 	let latest = original;
 	const finalFrame = lastFrameIndex();
@@ -94,12 +96,13 @@ async function startAutoTrack(canvasX, canvasY, wasPlaying = false) {
 		if (frame > finalFrame) break;
 		const changed = await showFrame(frame);
 		if (!state.trackRun || state.trackRun.token !== token) return;
-		// An unevenly timed video can still show the same picture: nothing new to mark.
+		// An unevenly timed video can still show the same picture: nothing new to mark. With the frames'
+		// own times that is rare: two pictures a millisecond or so apart.
 		const time = frameTime(frame);
-		if ((!changed && state.unevenFrames) || time - previousTime < samePictureGap()) continue;
+		if ((!changed && (state.unevenFrames || state.frameTimes)) || time - previousTime < samePictureGap()) continue;
 		previousTime = time;
 		({ image } = grabTrackFrame());
-		const predicted = predictPosition(track);
+		const predicted = predictPosition(track, at(time));
 		const previous = track[track.length - 1];
 		if (predicted.x < -half || predicted.y < -half || predicted.x > image.width + half || predicted.y > image.height + half) {
 			reason = 'left';
@@ -123,7 +126,7 @@ async function startAutoTrack(canvasX, canvasY, wasPlaying = false) {
 			break;
 		}
 		setTrackMark(frame, found.x, found.y, scale);
-		track.push({ x: found.x, y: found.y });
+		track.push({ x: found.x, y: found.y, t: at(time) });
 		latest = cutTemplate(image, found.x, found.y, half) || latest;
 		state.trackRun.count++;
 		state.trackRun.box = { x: fromWork(found.x, scale), y: fromWork(found.y, scale), half: half / scale };

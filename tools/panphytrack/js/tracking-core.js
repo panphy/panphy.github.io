@@ -136,8 +136,24 @@ function matchTemplate(image, template, cx, cy, radius) {
 }
 
 // Where the object should be next, from its last few positions a frame step apart: constant
-// acceleration from three, constant velocity from two.
-function predictPosition(track) {
+// acceleration from three, constant velocity from two. Given the next frame's time, and theirs (t),
+// the same at those times, from positions spaced by half the coming gap or more: a curve through
+// positions a millisecond apart, carried a tenth of a second on, would follow their noise.
+function predictPosition(track, time) {
+	if (time !== undefined && track.length > 1 && track.every(p => Number.isFinite(p.t))) {
+		const gap = time - track[track.length - 1].t;
+		const points = [track[track.length - 1]];
+		for (let i = track.length - 2; i >= 0 && points.length < 3; i--) {
+			if (track[i].t <= points[points.length - 1].t - gap / 2) points.push(track[i]);
+		}
+		if (points.length === 1) points.push(track[track.length - 2]);
+		const weight = (p) => points.reduce((product, q) => q === p ? product : product * (time - q.t) / (p.t - q.t), 1);
+		const weights = points.map(weight);
+		return {
+			x: points.reduce((sum, p, i) => sum + weights[i] * p.x, 0),
+			y: points.reduce((sum, p, i) => sum + weights[i] * p.y, 0)
+		};
+	}
 	const [a, b, c] = track.slice(-3).reverse();
 	if (c) return { x: 3 * a.x - 3 * b.x + c.x, y: 3 * a.y - 3 * b.y + c.y };
 	if (b) return { x: 2 * a.x - b.x, y: 2 * a.y - b.y };
