@@ -1,9 +1,9 @@
 /* PanPhy3D geometry helpers that need no kernel, gathered from the files they are in by subject.
    Import them from here; each file imports only from those listed before it. */
 
-export * from './geom-base.js?v=20261221h';
-export * from './geom-outline.js?v=20261221h';
-export * from './geom-mesh.js?v=20261221h';
-export * from './geom-align.js?v=20261221h';
-export * from './geom-surface.js?v=20261221h';
-export * from './geom-corners.js?v=20261221h';
+export * from './geom-base.js?v=20261221i';
+export * from './geom-outline.js?v=20261221i';
+export * from './geom-mesh.js?v=20261221i';
+export * from './geom-align.js?v=20261221i';
+export * from './geom-surface.js?v=20261221i';
+export * from './geom-corners.js?v=20261221i';
