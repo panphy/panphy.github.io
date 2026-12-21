@@ -72,8 +72,8 @@ const ROD_ARROW = { scale: 30, limit: 2.25 };
 
 const HOME = {
   force: { extent: { w: 4.4, h: 2.9 }, target: [-0.4, 0, 0], direction: [0.55, 0.24, 1.2] },
-  dc: { extent: { w: 3.7, h: 3.9 }, target: [0, -0.8, 0.3], direction: [0.45, 1.25, 1.7] },
-  ac: { extent: { w: 3.7, h: 3.9 }, target: [0, -0.8, 0.3], direction: [0.45, 1.25, 1.7] },
+  dc: { extent: { w: 4, h: 4.5 }, target: [0, -0.7, 0.3], direction: [0.45, 1.25, 1.7] },
+  ac: { extent: { w: 4, h: 4.5 }, target: [0, -0.7, 0.3], direction: [0.45, 1.25, 1.7] },
 };
 
 const viewer = $('viewer');
@@ -84,7 +84,9 @@ const readout = $('part-readout');
 const fullscreenButton = $('fullscreen');
 let fallbackFullscreen = false;
 function updateFullscreen() {
-  const expanded = document.fullscreenElement === workspace || fallbackFullscreen;
+  const expanded = isExpanded();
+  // The banner's button puts the whole page in fullscreen, which changes nothing here.
+  if (expanded === workspace.classList.contains('is-fullscreen')) return;
   workspace.classList.toggle('is-fullscreen', expanded);
   document.body.classList.toggle('viewer-expanded', expanded);
   fullscreenButton.classList.toggle('is-fullscreen', expanded);
@@ -702,6 +704,23 @@ function forcePath() {
     { point: new THREE.Vector3(-3.1, 0, -plusZ), scale: rail }
   ];
 }
+// Turned towards the wire's own direction, the magnet stands between the camera and the rod. A piece in the way
+// turns see-through, so the rod stays in view from any side.
+const rodPoint = new THREE.Vector3();
+function clearViewOfRod() {
+  const { top, bottom, yoke } = sim.poles;
+  rodPoint.set(sim.x, ROD_Y, 0);
+  raycaster.set(camera.position, rodPoint.clone().sub(camera.position).normalize());
+  for (const piece of [top, bottom, yoke]) {
+    const hit = raycaster.intersectObject(piece, false)[0];
+    const opacity = hit && hit.distance < camera.position.distanceTo(rodPoint) ? 0.3 : 1;
+    if (piece.material.opacity === opacity) continue;
+    piece.material.opacity = opacity;
+    piece.material.transparent = opacity < 1;
+    piece.material.depthWrite = opacity === 1;
+    piece.material.needsUpdate = true;
+  }
+}
 function stepForce(delta) {
   const { field, current, force, size, on } = forceVectors();
   const accel = on ? Math.sign(force.x) * size * ROD.gain : 0;
@@ -1167,17 +1186,23 @@ function row(label, value) {
   return `<div class="row"><span>${label}</span><span>${value}</span></div>`;
 }
 onMathReady(() => updateEquation());
+// Rewritten only when it changes, so the text can be selected while the model is still.
+let shownEquation = '';
+function showEquation(html) {
+  if (html === shownEquation) return;
+  shownEquation = html;
+  $('equation').innerHTML = html;
+}
 function updateEquation() {
-  const box = $('equation');
   if (!sim) return;
   if (sim.kind === 'force') {
     const { theta, size, on } = forceVectors();
-    box.innerHTML = `<div class="formula">${mathHtml(String.raw`\(F = BIL\sin\theta\)`, 'F = B I L sin θ')}</div>`
+    showEquation(`<div class="formula">${mathHtml(String.raw`\(F = BIL\sin\theta\)`, 'F = B I L sin θ')}</div>`
       + `<div class="sub">= ${valueText('field')} T × ${on ? valueText('current') : '0.0'} A × ${fmt(ROD_LENGTH, 3)} m × sin ${valueText('angle')}°</div>`
       + row('Force on rod', `<b>${fmt(size, 3)} N</b>`)
       + row('Direction', on && size > 1e-6 ? (forceVectors().force.x > 0 ? 'to the right →' : '← to the left') : '—')
       + (on ? '' : `<div class="status warn">Current off: no force.</div>`)
-      + (on && Math.sin(theta) < 1e-6 ? `<div class="status warn">Wire parallel to the field: no force.</div>` : '');
+      + (on && Math.sin(theta) < 1e-6 ? `<div class="status warn">Wire parallel to the field: no force.</div>` : ''));
     return;
   }
   if (sim.kind === 'dc' || sim.kind === 'ac') {
@@ -1200,7 +1225,7 @@ function updateEquation() {
     } else if (state.powered && sim.omega === 0 && Math.abs(sim.torque) <= DC.friction) {
       html += `<div class="status warn">${dcStuckReason()}</div>`;
     }
-    box.innerHTML = html;
+    showEquation(html);
     return;
   }
 }
@@ -1376,7 +1401,9 @@ function drawEndView() {
     const lx = side.sign * ux;
     const ly = side.sign * uy;
     const connection = state.powered ? ` ${halfOnPlus() === side.half ? '+' : '−'}` : '';
-    ctx.fillText(side.half + connection, side.x + lx * sideR * 2.1, side.y - ly * sideR * 2.1);
+    // Beside the force arrow, never on it, while the coil is near vertical.
+    const aside = flowing ? Math.max(0, 17 - Math.abs(lx) * sideR * 2.1) * (lx < 0 ? -1 : 1) : 0;
+    ctx.fillText(side.half + connection, side.x + lx * sideR * 2.1 + aside, side.y - ly * sideR * 2.1);
     if (flowing) {
       // Current into the page with the field to the right gives a downward force (F = IL × B).
       const dir = into ? 1 : -1;
@@ -1855,7 +1882,7 @@ function buildControls() {
     field.className = 'field setting ranged';
     field.setAttribute('role', 'group');
     field.setAttribute('aria-labelledby', `label-${key}`);
-    field.innerHTML = `<span class="setting-label" id="label-${key}"></span><input type="number" id="input-${key}" min="${spec.min}" max="${spec.max}" step="any" inputmode="decimal" aria-label="${spec.aria}" title="Type any value from ${spec.min} to ${spec.max}"><input type="range" id="slider-${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}" aria-label="${spec.aria}">`;
+    field.innerHTML = `<span class="setting-label" id="label-${key}"></span><input type="number" id="input-${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}" inputmode="decimal" aria-label="${spec.aria}" title="Type any value from ${spec.min} to ${spec.max}"><input type="range" id="slider-${key}" min="${spec.min}" max="${spec.max}" step="${spec.step}" aria-label="${spec.aria}">`;
     settings.appendChild(field);
     setMath($(`label-${key}`), spec.label);
     $(`slider-${key}`).addEventListener('input', event => setValue(key, Number(event.target.value)));
@@ -1943,7 +1970,8 @@ viewer.addEventListener('keydown', event => {
     Home: () => resetView(true),
     0: () => resetView(true)
   };
-  if (!actions[event.key]) return;
+  // With a modifier the key is the browser's own shortcut, such as zooming the page.
+  if (!actions[event.key] || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   actions[event.key]();
 });
@@ -2055,6 +2083,7 @@ renderer.domElement.addEventListener('webglcontextlost', event => {
   $('load-status').hidden = false;
   $('load-status').textContent = 'The 3D view was interrupted. Reload this page to restore it.';
 });
+renderer.domElement.addEventListener('webglcontextrestored', () => { $('load-status').hidden = true; });
 
 function stepSim(delta) {
   if (!sim) return;
@@ -2095,5 +2124,6 @@ function frame(time) {
   }
   stepCamera(delta);
   controls.update();
+  if (sim.kind === 'force') clearViewOfRod();
   renderer.render(scene, camera);
 }
