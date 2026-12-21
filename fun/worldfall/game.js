@@ -133,7 +133,8 @@ function unlockAudio() {
     audio = new (window.AudioContext || window.webkitAudioContext)();
     sfx.attach(audio);
   }
-  if (audio.state === 'suspended') audio.resume().then(() => { if (!game.muted) music.start(audio); });
+  // Safari has a third state, 'interrupted', after a call.
+  if (audio.state !== 'running') audio.resume().then(() => { if (!game.muted) music.start(audio); });
   else music.start(audio);
 }
 const playSfx = (name, value) => { if (!game.muted && audio) sfx[name](value); };
@@ -300,15 +301,25 @@ const shockRing = new THREE.Mesh(
 shockRing.rotation.x = -Math.PI / 2;
 shockRing.visible = false;
 rig.add(shockRing);
-// Highest point of the apparatus (the post tip), in rig coordinates, so layout() can keep it clear of the HUD.
-const RIG_TIP_Y = new THREE.Box3().setFromObject(rig).max.y;
+// Highest and lowest points of the apparatus, in rig coordinates, so layout() can keep it clear of the HUD
+// and on the screen.
+const { max: { y: RIG_TIP_Y }, min: { y: RIG_BASE_Y } } = new THREE.Box3().setFromObject(rig);
 const HUD_GAP_PX = 32;
+const BASE_GAP_PX = 8;
 // #hud's own offset below the top strip (game.css).
 const HUD_TOP_PX = 8;
 
 const fx = { shard: 0, flash: 0, wave: 0, shake: 0, fade: 0, ring: 0, ready: false };
 const textures = new Map();
 const loader = new THREE.TextureLoader();
+
+function plainTexture(item) {
+  const color = parseInt(item.dot.slice(1), 16);
+  const texture = new THREE.DataTexture(new Uint8Array([color >> 16, (color >> 8) & 255, color & 255, 255]), 1, 1);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 function loadWorldTexture(item) {
   if (!textures.has(item.id)) {
@@ -317,6 +328,10 @@ function loadWorldTexture(item) {
       texture.wrapS = THREE.RepeatWrapping;
       texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       return texture;
+    }, () => {
+      // Without its map a world is a plain globe, so the tour goes on; the map is asked for again next time.
+      textures.delete(item.id);
+      return plainTexture(item);
     }));
   }
   return textures.get(item.id);
@@ -367,8 +382,12 @@ function layout() {
   const hudLeft = $('hudLeft');
   hudLeft.style.transform = '';
   const card = hudLeft.getBoundingClientRect();
-  rig.position.y = Math.min(0, (h / 2 - card.bottom - HUD_GAP_PX) / pxPerUnit - RIG_TIP_Y);
-  const tipY = h / 2 - (rig.position.y + RIG_TIP_Y) * pxPerUnit;
+  // Where that would push its base off a short screen, the whole stand shrinks to fit.
+  const roomPx = h - card.bottom - HUD_GAP_PX - BASE_GAP_PX;
+  const scale = Math.min(1, Math.max(.4, roomPx / ((RIG_TIP_Y - RIG_BASE_Y) * pxPerUnit)));
+  rig.scale.setScalar(scale);
+  rig.position.y = Math.min(0, (h / 2 - card.bottom - HUD_GAP_PX) / pxPerUnit - RIG_TIP_Y * scale);
+  const tipY = h / 2 - (rig.position.y + RIG_TIP_Y * scale) * pxPerUnit;
   const drop = Math.max(0, (tipY - card.bottom - HUD_TOP_PX) / 2);
   if (drop) hudLeft.style.transform = `translateY(${drop}px)`;
   const item = WORLDS[game.index];
