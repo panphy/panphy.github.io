@@ -1,7 +1,7 @@
 /* PanPhy3D geometry helpers that need no kernel: drawing planes, flat outlines, and reading a
    display mesh (see kernel-core.js for its layout). Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261220n';
+import * as U from './units.js?v=20261220o';
 
 export const GROUND = { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] };
 
@@ -1636,6 +1636,32 @@ export function meshCentroid(mesh) {
   const c = sum.map((value, i) => o[i] + value / (4 * volume));
   const slack = 1e-6 * size;
   return c.every((value, i) => value >= box[i] - slack && value <= box[i + 3] + slack) ? c : o;
+}
+
+// The middle of the axis a part turns about, in space, or null for anything else: a spring or
+// threaded rod (coil), threaded hole (tapped), spur gear or worm, each made along its own z axis
+// from z = 0 and placed by m (a column-major 4 x 4 matrix). A thread winds round that axis, so
+// its centroid (meshCentroid) is a little off it; Align centers such a part on the axis itself.
+const AXIS_LENGTH = { coil: (p) => p.pitch * p.turns, tapped: (p) => p.h, gear: (p) => p.h, worm: (p) => p.length };
+export function axisMiddle(prim) {
+  const length = prim && AXIS_LENGTH[prim.kind] && AXIS_LENGTH[prim.kind](prim.p);
+  if (!(length > 0) || !prim.m) return null;
+  const [m, z] = [prim.m, length / 2];
+  return [0, 1, 2].map((i) => m[8 + i] * z + m[12 + i]);
+}
+
+// A Face to face frame ({ c, n, ... }, from faceFrame in the kernel) with its middle c moved to
+// where the axis of a part that turns about one (axisMiddle) crosses the face, if the face is
+// square to that axis: a threaded rod's end is outlined by its thread, whose middle is a third of
+// a millimeter or so off the axis. Any other frame is given back as it is.
+export function axisOnFace(prim, frame) {
+  const o = axisMiddle(prim);
+  if (!o || !frame) return frame;
+  const d = unit(prim.m.slice(8, 11));
+  const n = unit(frame.n);
+  const along = dot(d, n);
+  if (!(Math.abs(along) > 1 - 1e-6)) return frame;
+  return { ...frame, c: add(o, mul(d, dot(sub(frame.c, o), n) / along)) };
 }
 
 // Where Align puts the objects it lines up on axis i (0, 1 or 2): their low sides (at = 0),

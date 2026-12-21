@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261220n';
+import './app-live.js?v=20261220o';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220n';
-import { DETAIL } from './low-poly.js?v=20261220n';
-import * as G from './geom.js?v=20261220n';
-import * as O from './objects.js?v=20261220n';
-import * as U from './units.js?v=20261220n';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220n';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261220o';
+import { DETAIL } from './low-poly.js?v=20261220o';
+import * as G from './geom.js?v=20261220o';
+import * as O from './objects.js?v=20261220o';
+import * as U from './units.js?v=20261220o';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261220o';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
-} from './app-state.js?v=20261220n';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220n';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220n';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220n';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220n';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220n';
-import { endLive } from './app-live.js?v=20261220n';
-import { combined, framedAlong } from './app-hollow.js?v=20261220n';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261220n';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220n';
-import { hover, hoverPos } from './app-gestures.js?v=20261220n';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261220n';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261220n';
+} from './app-state.js?v=20261220o';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261220o';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261220o';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261220o';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261220o';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261220o';
+import { endLive } from './app-live.js?v=20261220o';
+import { combined, framedAlong } from './app-hollow.js?v=20261220o';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261220o';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261220o';
+import { hover, hoverPos } from './app-gestures.js?v=20261220o';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261220o';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261220o';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261220n';
+} from './app-panels.js?v=20261220o';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261220n';
+} from './app-inspector.js?v=20261220o';
 
 // ---------- Commands ----------
 
@@ -50,8 +50,9 @@ function primHalf(kind, p) {
 // view) if that is clear of everything and on the bed, or else at the nearest clear spot on a
 // 5 mm grid that is on the bed. Where none is, near stays if it is clear, or the nearest clear
 // spot off the bed is used. grid false: the spots are whole 5 mm steps away from near instead,
-// so a copy keeps the alignment of what it copies.
-export function landingSpot(hw = 10, hd = 10, near = null, grid = true) {
+// so a copy keeps the alignment of what it copies. level: only spots left or right of near, so
+// it stays level with it front to back (a matching nut with the axis of its rod).
+export function landingSpot(hw = 10, hd = 10, near = null, grid = true, level = false) {
   const bed = state.doc.bed;
   const boxes = state.doc.bodies.map((b) => meshOf(b).bbox);
   const clear = (x, y) => boxes.every((box) => x + hw + LANDING_GAP <= box[0] || x - hw - LANDING_GAP >= box[3]
@@ -69,7 +70,7 @@ export function landingSpot(hw = 10, hd = 10, near = null, grid = true) {
     let best = null;
     for (let i = -ring; i <= ring; i++) {
       for (let j = -ring; j <= ring; j++) {
-        if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
+        if (Math.max(Math.abs(i), Math.abs(j)) !== ring || (level && j !== 0)) continue;
         const x = cx + 5 * i;
         const y = cy + 5 * j;
         if (!clear(x, y)) continue;
@@ -110,10 +111,10 @@ export function matchOf(b) {
 }
 
 // A new object of a part standing on the bed beside a box (its right side, or the nearest clear
-// spot from there), named for what it is.
-export async function besideBox(box, { kind, p }) {
+// spot from there), named for what it is. level: the y it keeps, wherever it goes along x.
+export async function besideBox(box, { kind, p }, level = null) {
   const [hw, hd] = primHalf(kind, p);
-  const [x, y] = landingSpot(hw, hd, [box[3] + LANDING_GAP + hw, (box[1] + box[4]) / 2], false);
+  const [x, y] = landingSpot(hw, hd, [box[3] + LANDING_GAP + hw, level ?? (box[1] + box[4]) / 2], false, level != null);
   const m = translation(x, y, 0);
   const mesh = await op('prim', { kind, p, steps: stepsFromMatrix(m) });
   return { id: newId(), name: nextName(solidName(shapeOf({ kind, p }))), color: nextColor(), key: mesh.key, prim: { kind, p, m: m.toArray() } };
@@ -127,7 +128,8 @@ export function addMatching(id = selectedIds()[0]) {
     const part = matchOf(b);
     if (!part) return undefined;
     setFailText(`The matching ${part.kind === 'tapped' ? 'hole' : 'rod'} could not be made.`);
-    const made = await besideBox(meshOf(b).bbox, part);
+    // Level with the rod's or hole's axis, however much is beside it.
+    const made = await besideBox(meshOf(b).bbox, part, G.axisMiddle(b.prim)?.[1]);
     state.sel = { type: 'bodies', ids: [made.id] };
     setDoc({ ...state.doc, bodies: [...state.doc.bodies, made] });
     return undefined;
@@ -438,7 +440,9 @@ function placeMate() {
         kernel.call('faceFrame', { key: m.to.key, face: m.to.face, n: m.to.n })
       ]);
       if (!from || !to) throw new Error('FAILED');
-      m.exact = { from, to };
+      // The end of a threaded rod, or of another part that turns about an axis, is centered on the axis.
+      const primOf = (id) => bodyIn(m.base, id)?.prim;
+      m.exact = { from: drawing ? from : G.axisOnFace(primOf(m.from.id), from), to: G.axisOnFace(primOf(m.to.id), to) };
     }
     const matrix = new THREE.Matrix4().fromArray(G.faceToFace({ ...m.exact, ...m.opts, ...(drawing ? { gap: 0 } : {}) }));
     let doc = m.base;
@@ -1919,10 +1923,11 @@ function alignBodies(ids, axis, at) {
   if (ids.length < 2) return undefined;
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
-  // Centers are true centers (centroids), not the middles of boxes, which are off for a pentagon.
+  // Centers are true centers (centroids), not the middles of boxes, which are off for a pentagon;
+  // a part that turns about an axis, such as a threaded rod, is centered on the middle of its axis.
   const placeOf = (b) => {
     const mesh = meshOf(b);
-    return at === 0.5 ? G.meshCentroid(mesh)[i] : mesh.bbox[i] + at * (mesh.bbox[i + 3] - mesh.bbox[i]);
+    return at === 0.5 ? (G.axisMiddle(b.prim) ?? G.meshCentroid(mesh))[i] : mesh.bbox[i] + at * (mesh.bbox[i + 3] - mesh.bbox[i]);
   };
   const target = G.alignTarget(ids.map(body).filter(Boolean).map((b) => ({ bbox: meshOf(b).bbox, place: placeOf(b) })), box, i, at);
   return transformEach(ids, (b) => {
