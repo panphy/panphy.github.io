@@ -84,10 +84,10 @@ export function readStl(data) {
     }
   } else {
     const text = new TextDecoder().decode(bytes);
-    if (!/^\s*solid\b/.test(text.slice(0, 256))) return null;
+    if (!/^\s*solid\b/i.test(text.slice(0, 256))) return null; // in capitals, as some programs write it
     // Through Math.fround, so that a point written to more places than a binary file keeps is
     // the same point as its neighbor's.
-    for (const [, x, y, z] of text.matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) corner(Math.fround(Number(x)), Math.fround(Number(y)), Math.fround(Number(z)));
+    for (const [, x, y, z] of text.matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/gi)) corner(Math.fround(Number(x)), Math.fround(Number(y)), Math.fround(Number(z)));
     indices.length -= indices.length % 3;
   }
   const mesh = uncollapsed({ positions, indices });

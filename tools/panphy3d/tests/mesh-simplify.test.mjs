@@ -2,6 +2,7 @@
 //   node --test tools/panphy3d/tests/mesh-simplify.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { stlTriangles } from '../js/kernel-sizes.js';
 import { mended, openSides, readStl, simplified, stlBytes, surfacesOf, uncollapsed } from '../js/mesh-simplify.js';
 
 // A ball of radius r: an icosahedron with each face split in four, `splits` times over.
@@ -147,6 +148,16 @@ test('an STL file is read, binary or text, with shared corners made one', () => 
   close(volumeOf(text), 1000, 1e-9);
   assert.equal(readStl(new TextEncoder().encode('ISO-10303-21; a STEP file').buffer), null);
   assert.equal(readStl(new ArrayBuffer(10)), null);
+});
+
+test('a text STL written in capitals, or with Windows line ends, is read all the same', () => {
+  const facet = 'facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1e1 0 0\nvertex 0 10 0\nendloop\nendfacet\n';
+  const text = `solid part\n${facet}endsolid part\n`;
+  for (const one of [text, text.toUpperCase(), text.replaceAll('\n', '\r\n')]) {
+    const data = new TextEncoder().encode(one).buffer;
+    assert.equal(stlTriangles(data), 1);
+    assert.deepEqual(readStl(data).positions, [0, 0, 0, 10, 0, 0, 0, 10, 0]);
+  }
 });
 
 test('collapsed triangles are left out, and that leaves no gap', () => {
