@@ -249,6 +249,7 @@
     k.z = z;
     k.tx = rect.width / 2 - ((b.x + b.x2) / 2) * z;
     k.ty = avoidTop + (rect.height - avoidTop - avoidBottom) / 2 - ((b.y + b.y2) / 2) * z;
+    k.fit = `${k.tx},${k.ty},${k.z}`;
     app.renderer.applyCamera();
     app.onZoom();
   };
@@ -608,7 +609,10 @@
   app.showGraph = function (on) {
     const panel = document.getElementById('graph-panel');
     const opening = on && panel.hidden;
+    const k = app.cameras[app.doc.view], refit = panel.hidden === on && k.fit === `${k.tx},${k.ty},${k.z}`;
     panel.hidden = !on;
+    // The graph takes its room from the circuit: fit again if the view is still as Fit left it.
+    if (refit) app.fit();
     if (opening) autoPlot();
     document.body.classList.toggle('graph-open', on);
     ui.updateStatus();
