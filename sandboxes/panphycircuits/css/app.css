@@ -257,7 +257,7 @@ a.atool { text-decoration: none; }
 .ppc-pol-pos { fill: #D7372B; }
 .ppc-pol-neg { fill: #20242B; }
 [data-theme="dark"] .ppc-pol-neg { fill: #E8ECF3; }
-[data-theme="dark"] .ppc-pin { fill: #B9C1CE; }
+[data-theme="dark"] .ppc-pin:not(.ppc-pin-light, .ppc-pin-dark) { fill: #B9C1CE; }
 .ppc-mark { font-size: 12px; font-weight: 800; }
 .ppc-mark-dark { fill: #4A3310; }
 .ppc-seg { font-family: var(--font-mono); font-size: 14px; font-weight: 600; fill: #7CFFB2; }
