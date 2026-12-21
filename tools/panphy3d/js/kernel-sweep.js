@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: a section carried along a line, or along the edges of a solid. Part of
    kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221i';
-import { barFrame, sidePoint, widest } from './frame.js?v=20261221i';
-import { how, passed, tidied, tidiedResult } from './kernel-engine.js?v=20261221i';
-import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261221i';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221j';
+import { barFrame, sidePoint, widest } from './frame.js?v=20261221j';
+import { how, passed, tidied, tidiedResult } from './kernel-engine.js?v=20261221j';
+import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261221j';
 
 export function sweepParts(kernel) {
   const {
@@ -61,15 +61,16 @@ export function sweepParts(kernel) {
     }
     return false;
   }
-  // corners: the names of the corners each piece reaches.
-  function framed(pieces, parts = 1, along = [], patient = true, corners = [], meet = 0) {
+  // corners: the names of the corners each piece reaches. slack: how far the balls reach past the
+  // bars, a sliver that merging can take off.
+  function framed(pieces, parts = 1, along = [], patient = true, corners = [], meet = 0, slack = 0) {
     if (pieces.length === 1) return sound(pieces[0]);
     const reach = pieces.map(boundsOf).reduce(([a, b], [c, d]) => [a.map((v, k) => Math.min(v, c[k])), b.map((v, k) => Math.max(v, d[k]))]);
     const total = pieces.reduce((sum, piece) => sum + r.measureVolume(piece), 0);
     const whole = (shape) => {
       if (!isValid(shape) || shape.solids.length > parts) return false;
       const [low, high] = boundsOf(shape);
-      return [0, 1, 2].every((k) => Math.abs(low[k] - reach[0][k]) < 1e-3 && Math.abs(high[k] - reach[1][k]) < 1e-3) && r.measureVolume(shape) > total / 2 && holds(shape, along);
+      return [0, 1, 2].every((k) => Math.abs(low[k] - reach[0][k]) < 1e-3 + slack && Math.abs(high[k] - reach[1][k]) < 1e-3 + slack) && r.measureVolume(shape) > total / 2 && holds(shape, along);
     };
     const inPairs = () => {
       let list = pieces;
@@ -86,15 +87,15 @@ export function sweepParts(kernel) {
     // is the least that a bar shares with the ball it ends in, so that much must go from their volumes,
     // or the two only lap over each other.
     const inTurn = () => {
-      const entry = (shape, at, balls) => ({ shape, at, balls, size: shape.faces.length, volume: r.measureVolume(shape) });
-      const list = pieces.map((shape, i) => entry(shape, new Set(corners[i]), new Set(shape.faces.length === 1 ? corners[i] : [])));
+      const entry = (shape, at, balls, boxes) => ({ shape, at, balls, boxes, size: shape.faces.length, volume: r.measureVolume(shape) });
+      const list = pieces.map((shape, i) => entry(shape, new Set(corners[i]), new Set(shape.faces.length === 1 ? corners[i] : []), [boundsOf(shape)]));
       const done = [];
       const merged = (one, other) => {
         const met = [...one.at].filter((name) => other.at.has(name) && (one.balls.has(name) || other.balls.has(name))).length;
         for (const by of [[0, 0, 0], [1, 0.7, 0.4], [-0.4, 1, 0.7], [0.7, -0.4, -1], [-3, -2, 5]].map((way) => mul(way, 1e-5))) {
           try {
             const shape = one.shape.fuse(by[0] ? other.shape.clone().translate(by) : other.shape);
-            const out = entry(shape, new Set([...one.at, ...other.at]), new Set([...one.balls, ...other.balls]));
+            const out = entry(shape, new Set([...one.at, ...other.at]), new Set([...one.balls, ...other.balls]), [...one.boxes, ...other.boxes]);
             if (shape.solids.length === 1 && out.volume > Math.max(one.volume, other.volume) && out.volume < one.volume + other.volume - met * meet && (passed.has(shape) || isValid(shape))) return out;
           } catch { /* the next */ }
         }
@@ -113,12 +114,18 @@ export function sweepParts(kernel) {
           break;
         }
         if (beside.length && !out) throw new Error('FAILED');
-        if (!out) done.push(one.shape);
+        if (!out) done.push(one);
       }
-      return together(done);
+      // What shares no corner can still run into each other, as wide bars round holes close together do.
+      const shapes = done.map(({ shape }) => shape.clone()); // the pieces are kept for the next way
+      const meets = ([a, b], [c, d]) => [0, 1, 2].every((k) => a[k] < d[k] && c[k] < b[k]);
+      const apart = done.every((one, i) => done.slice(i + 1).every((other) => !one.boxes.some((a) => other.boxes.some((b) => meets(a, b)))));
+      return apart ? together(shapes) : atOnce('BRepAlgoAPI_Fuse', shapes[0], shapes.slice(1));
     };
-    const ways = corners.length && pieces.length > FEW_PIECES ? [inTurn, ...(patient ? [() => atOnce('BRepAlgoAPI_Fuse', pieces[0], pieces.slice(1))] : [])] : pieces.length <= FEW_PIECES ? [() => pieces.reduce((out, piece) => out.fuse(piece))]
-      : [() => atOnce('BRepAlgoAPI_Fuse', pieces[0], pieces.slice(1)), inPairs, ...(patient ? [() => pieces.reduce((out, piece) => out.fuse(piece))] : [])];
+    const inOrder = () => pieces.reduce((out, piece) => out.fuse(piece));
+    const allAtOnce = () => atOnce('BRepAlgoAPI_Fuse', pieces[0], pieces.slice(1));
+    const ways = pieces.length <= FEW_PIECES ? [inOrder, ...(corners.length ? [inTurn] : []), allAtOnce]
+      : corners.length ? [inTurn, ...(patient ? [allAtOnce] : [])] : [allAtOnce, inPairs, ...(patient ? [inOrder] : [])];
     for (const way of ways) {
       try {
         const shape = way();
@@ -220,11 +227,21 @@ export function sweepParts(kernel) {
   // and any other runs on past the corner by half its width, so the corner is filled. A chain
   // the section cannot follow (too tight a bend) is left out; the result says how many edges
   // were swept along of how many (swept, edges). None at all: NO_SWEEP_EDGES. section: 'round'
-  // or 'square' of the size given, or a drawing { profile, wall }.
+  // or 'square' of the size given, or a drawing { profile, wall }. edges: the numbers of those to
+  // sweep along, wherever they are, in place of all of them; where they join end to end they are one
+  // path, refused if any of it is too tight.
   const MANY_BARS = 60;
-  function frameOf({ key, section, size }) {
+  function frameOf({ key, section, size, edges = null }) {
     const shape = sectionShape(section, size);
-    const { chains, joints } = chainsOf(sweepableEdges(get(key)));
+    const { chains, joints } = chainsOf(edges ? pickedEdges(get(key), edges) : sweepableEdges(get(key)));
+    if (edges && chains.length === 1) {
+      const spine = r.assembleWire(chains[0]);
+      try {
+        return { shape: pipedAlong(spine, spineUp(spine), shape), swept: chains[0].length, edges: chains[0].length };
+      } catch (error) {
+        if (error.message === 'TIGHT_SWEEP' || atCorners(chains[0]).runs.length < 2) throw error;
+      }
+    }
     const flat = areasOf(shape.profile, HOME, shape.wall);
     if (flat.length !== 1) throw new Error('NO_SWEEP');
     const [[x0, y0], [x1, y1]] = flat[0].outer.boundingBox.bounds;
@@ -245,15 +262,17 @@ export function sweepParts(kernel) {
       if (most !== null && bars.length > MANY_BARS && 2 * half > most * 1.25) throw new Error(`THICK_FRAME ${most}`);
     }
     const solidMiddle = !shape.wall && ['circle', 'rect'].includes(shape.profile.kind);
-    // The chains of each run as one spine, or each by itself where that cannot be swept.
-    const made = (runs, jitter = 0) => {
+    // The chains of each run as one spine, or each by itself where that cannot be swept, and in
+    // pieces from one corner to the next where that cannot either (inPieces: at once).
+    const made = (runs, jitter = 0, inPieces = false) => {
+      const joined = new Map(joints);
       const pieces = [];
       const groups = []; // the corners each piece reaches
       const middles = []; // points along the middle of each piece, which the frame must hold
       let swept = 0;
       const along = (chain) => {
         const spine = r.assembleWire(chain);
-        pieces.push(pipedAlong(round ? spine : runOn(spine, joints, half), spineUp(spine), jitter && round && !shape.wall ? sectionShape('round', 2 * half * (1 - jitter * (pieces.length % 5))) : shape));
+        pieces.push(pipedAlong(round ? spine : runOn(spine, joined, half), spineUp(spine), jitter && solidMiddle && typeof section === 'string' ? sectionShape(section, 2 * half * (1 - jitter * (pieces.length % 5))) : shape));
         if (solidMiddle) for (const edge of chain) middles.push(...[0.2, 0.5, 0.8].map((t) => tuple(edge.pointAt(t))));
         swept += chain.length;
         groups.push(new Set(chain.flatMap((edge) => [pointName(edge.startPoint), pointName(edge.endPoint)])));
@@ -261,20 +280,30 @@ export function sweepParts(kernel) {
       for (const run of runs) {
         const whole = run.length > 1 ? chainsOf(run.flat()).chains : run;
         try {
-          if (whole.length > 1) throw new Error('FAILED');
+          if (whole.length > 1 || (inPieces && atCorners(whole[0]).runs.length > 1)) throw new Error('FAILED');
           along(whole[0]);
           continue;
         } catch { /* each by itself */ }
-        if (run.length > 1) for (const chain of run) {
+        for (const chain of run) {
+          const { runs: parts, corners } = atCorners(chain);
           try {
+            if (run.length < 2 || (inPieces && parts.length > 1)) throw new Error('FAILED');
             along(chain);
-          } catch { /* left out */ }
+            continue;
+          } catch { /* in pieces */ }
+          if (parts.length < 2) continue; // left out
+          for (const [name, point] of corners) joined.set(name, point);
+          for (const part of parts) {
+            try {
+              along(part);
+            } catch { /* left out */ }
+          }
         }
       }
       if (!pieces.length) throw new Error('NO_SWEEP_EDGES');
       // A ball a hundredth larger than the section crosses the tubes cleanly (see beaded).
       const balls = [];
-      if (round) for (const [name, point] of joints) if (groups.some((group) => group.has(name))) { pieces.push(r.makeSphere(half * 1.01).translate(point)); balls.push([name]); }
+      if (round) for (const [name, point] of joined) if (groups.some((group) => group.has(name))) { pieces.push(r.makeSphere(half * 1.01).translate(point)); balls.push([name]); }
       const corners = [...groups.map((group) => [...group]), ...balls];
       // How many separate frames there are: pieces that share a corner are of one.
       let parts = 0;
@@ -284,7 +313,7 @@ export function sweepParts(kernel) {
           if ([...left[i]].some((name) => one.has(name))) { for (const name of left.splice(i, 1)[0]) one.add(name); i = 0; } else i++;
         }
       }
-      return { shape: framed(pieces, parts, middles, most === null, !round || (most !== null && 2 * half > most) ? [] : corners, 1.1 * half ** 3), swept, edges: bars.length };
+      return { shape: framed(pieces, parts, middles, most === null, !round || (most !== null && 2 * half > most) ? [] : corners, 1.1 * half ** 3, balls.length ? 0.01 * half : 0), swept, edges: bars.length };
     };
     const smooth = smoothRuns(chains, joints);
     try {
@@ -297,7 +326,16 @@ export function sweepParts(kernel) {
           } catch { /* the next way */ }
         }
       }
-      return made(chains.map((chain) => [chain]));
+      const each = chains.map((chain) => [chain]);
+      // A few are tried other ways too, where merging them fails.
+      const ways = bars.length <= MANY_BARS ? [[0], [1e-3], [2.7e-3], [0, true], [1e-3, true]] : [[0]];
+      for (const [i, way] of ways.entries()) {
+        try {
+          return made(each, ...way);
+        } catch (error) {
+          if (i === ways.length - 1 || error.message === 'NO_SWEEP_EDGES') throw error;
+        }
+      }
     } catch (error) {
       if (most !== null && 2 * half > most && error.message !== 'NO_SWEEP_EDGES') throw new Error(`THICK_FRAME ${most}`);
       throw error;
@@ -305,20 +343,23 @@ export function sweepParts(kernel) {
   }
 
   // Where a spine begins, the way it sets off (t), and the way a section's x points there (out):
-  // to the right of t seen from up, or to the outside of a closed spine.
+  // to the right of t seen from up, or to the outside of a closed spine. across is the normal of the
+  // plane the section stands on, along t one way or the other, so that its y is up on either side.
   function spineStart(spine, up) {
     const start = tuple(spine.startPoint);
     const t = unit(tuple(spine.tangentAt(0)));
+    if (len(cross(t, up)) < 1e-6) up = squareTo(t); // a path that sets off along its own up
     let out = unit(cross(t, up));
+    let across = mul(t, -1);
     if (near(start, tuple(spine.endPoint))) {
       // Counterclockwise seen from up, the outside is on the right of the way round; clockwise, on
       // the left. The points are taken along the spine as it runs, which an edge of a solid can
       // do backwards from its own curve.
       const pts = Array.from({ length: 96 }, (_, k) => tuple(spine.pointAt(k / 96)));
       const area = pts.reduce((sum, a, i) => sum + dot(cross(a, pts[(i + 1) % pts.length]), up), 0);
-      if (area < 0) out = mul(out, -1);
+      if (area < 0) [out, across] = [mul(out, -1), t];
     }
-    return { start, t, out };
+    return { start, out, across };
   }
 
   // A sweep's section as a drawing: one of the user's ({ profile, wall }), or a round or square
@@ -330,14 +371,13 @@ export function sweepParts(kernel) {
   // which is square to a flat spine. The section's x points to the right of the way the spine
   // sets off, or to the outside of a closed one.
   function pipedAlong(spine, up, shape) {
-    const { start, t, out } = spineStart(spine, up);
+    const { start, out, across } = spineStart(spine, up);
     const flat = areasOf(shape.profile, HOME, shape.wall);
     if (flat.length !== 1) throw new Error('NO_SWEEP');
     const [[x0, y0], [x1, y1]] = flat[0].outer.boundingBox.bounds;
     const reach = Math.max(x1 - x0, 0) / 2;
     if (bendOf(spine) < reach + 1e-6) throw new Error('TIGHT_SWEEP');
     // Square to the spine where it starts, with its y as near up as that allows.
-    const across = mul(t, -1);
     const y = cross(across, out);
     const plane = { o: sub(sub(start, mul(out, (x0 + x1) / 2)), mul(y, (y0 + y1) / 2)), x: out, n: across };
     const [{ outer, holes }] = areasOf(shape.profile, plane, shape.wall);
@@ -345,36 +385,50 @@ export function sweepParts(kernel) {
     // overlap, a little more at mitered corners. The kernel can hand back a valid solid that
     // holds next to nothing, or one many times too big; those count as not made.
     const wanted = (areaIn(flat[0].outer) - flat[0].holes.reduce((sum, hole) => sum + areaIn(hole), 0)) * r.measureLength(spine);
-    const good = (solid) => {
+    // One can also lose a stretch of the path: the middle of the path is looked for in a section
+    // that has its middle in it.
+    const middles = holes.length || !['circle', 'rect'].includes(shape.profile.kind) ? [] : spine.edges.flatMap((edge) => [0.2, 0.5, 0.8].map((at) => tuple(edge.pointAt(at))));
+    const good = (solid, [least, most] = [0.3, 2]) => {
       if (!solid || !isValid(solid)) return null;
       const volume = r.measureVolume(solid);
-      return volume > 0.3 * wanted && volume < 2 * wanted ? solid : null;
+      return volume > least * wanted && volume < most * wanted && holds(solid, middles) ? solid : null;
     };
-    const cornered = (mode) => {
-      let solid = piped(spine, outer, mode, up);
-      for (const hole of holes) {
-        const bore = solid && piped(spine, hole, mode, up);
-        solid = bore ? solid.cut(bore) : null;
+    const circular = shape.profile.kind === 'circle' && !shape.profile.ry;
+    const flatPath = spine.edges.every((edge) => [0, 0.21, 0.5, 0.83, 1].every((at) => Math.abs(dot(sub(tuple(edge.pointAt(at)), start), up)) < 1e-4));
+    const cornered = (mode, thin = false) => {
+      // Along a path that turns out of its plane, keeping the section's y along up shears it, thinner
+      // the steeper the path: there it turns with the path instead, a round one always.
+      for (const way of flatPath || !circular ? [up, null] : [null, up]) {
+        let solid = piped(spine, outer, mode, way);
+        for (const hole of holes) {
+          const bore = solid && piped(spine, hole, mode, way);
+          solid = bore ? solid.cut(bore) : null;
+        }
+        solid = good(solid, (flatPath || thin) && way ? undefined : [0.9, 1.1]);
+        if (solid) return solid;
       }
-      return good(solid);
+      return null;
     };
     const mitered = () => cornered('BRepBuilderAPI_RightCorner');
     // A round section, and a tube, can be made a side at a time where that fails too.
     const radiusOf = (wire) => { const [[left], [right]] = wire.boundingBox.bounds; return (right - left) / 2; };
     const balled = () => {
-      let solid = beaded(spine, radiusOf(flat[0].outer), up);
+      let solid = beaded(spine, radiusOf(flat[0].outer));
       for (const hole of flat[0].holes) {
-        const bore = solid && beaded(spine, radiusOf(hole), up);
+        const bore = solid && beaded(spine, radiusOf(hole));
         solid = bore ? solid.cut(bore) : null;
       }
-      return good(solid);
+      return good(solid, flatPath ? undefined : [0.9, 1.1]);
     };
-    const circular = shape.profile.kind === 'circle' && !shape.profile.ry;
-    const rounded = () => cornered('BRepBuilderAPI_RoundCorner') || (circular ? balled() : null);
+    // Never the kernel's round corners out of a plane: they can write over its memory, which spoils
+    // every operation after.
+    const rounded = () => (flatPath && cornered('BRepBuilderAPI_RoundCorner')) || (circular ? balled() : null);
     // Corners are mitered, and rounded where the kernel cannot miter them. A corner sharper than
     // SHARP would be mitered into a long spike, so there rounding is tried first.
     const sharp = sharpest(spine) < SHARP;
-    const solid = sharp ? rounded() || mitered() : mitered() || rounded();
+    const solid = (sharp ? rounded() || mitered() : mitered() || rounded())
+      // The steepest curves, with no corner to be made in pieces from, are made a little thin rather than not at all.
+      || (!flatPath && atCorners(spine.edges).runs.length < 2 ? cornered('BRepBuilderAPI_RightCorner', true) : null);
     if (!solid) throw new Error(sharp ? 'SHARP_SWEEP' : 'FAILED');
     return solid;
   }
@@ -399,13 +453,14 @@ export function sweepParts(kernel) {
   // (some closed paths that have arcs or curves between corners): a tube along each edge of the
   // path, and a ball on each corner where two of them meet, which is what rounded corners are.
   // Null where a tube cannot be made.
-  function beaded(spine, radius, up) {
+  function beaded(spine, radius) {
     let solid = null;
     const ends = new Map(); // where edges end, and how many do there
     for (const edge of spine.edges) {
       const start = tuple(edge.startPoint);
       const ring = r.assembleWire([r.makeCircle(radius, start, unit(tuple(edge.tangentAt(0))))]);
-      const tube = piped(r.assembleWire([edge]), ring, 'BRepBuilderAPI_RightCorner', up);
+      const alone = r.assembleWire([edge]);
+      const tube = piped(alone, ring, 'BRepBuilderAPI_RightCorner', spineUp(alone));
       if (!tube) return null;
       solid = solid ? solid.fuse(tube) : tube;
       for (const point of [start, tuple(edge.endPoint)]) {
@@ -419,37 +474,18 @@ export function sweepParts(kernel) {
     return solid;
   }
 
-  // Edges that join end to end in one chain, with two ends or round, as one wire, in order along
-  // it. Edges that branch, or lie apart, are no path: NO_EDGE_PATH.
-  function chained(edges) {
-    const name = (point) => tuple(point).map((v) => Math.round(v * 1e4)).join(',');
-    const ends = edges.map((edge) => [name(edge.startPoint), name(edge.endPoint)]);
-    const count = new Map();
-    for (const pair of ends) for (const one of pair) count.set(one, (count.get(one) || 0) + 1);
-    const loose = [...count].filter(([, n]) => n === 1).map(([one]) => one);
-    if ([...count.values()].some((n) => n > 2) || (loose.length && loose.length !== 2)) throw new Error('NO_EDGE_PATH');
-    let at = loose.length ? loose[0] : ends[0][0];
-    const left = edges.map((_, i) => i);
-    const order = [];
-    while (left.length) {
-      const k = left.findIndex((i) => ends[i].includes(at));
-      if (k < 0) throw new Error('NO_EDGE_PATH');
-      const [i] = left.splice(k, 1);
-      order.push(edges[i]);
-      at = ends[i][0] === at ? ends[i][1] : ends[i][0];
-    }
-    return r.assembleWire(order);
+  // The selected edges of a shape. One that has shrunk to a point, as at the pole of a ball, is no
+  // path; none but such: NO_EDGE_PATH.
+  function pickedEdges(shape, edges) {
+    const all = shape.edges;
+    const oc = r.getOC();
+    const picked = [...new Set(edges)].map((i) => all[i]).filter((edge) => edge && !oc.BRep_Tool.Degenerated(edge.wrapped));
+    if (!picked.length) throw new Error('NO_EDGE_PATH');
+    return picked;
   }
 
-  // The selected edges of a shape as one spine (see chained). An edge that has shrunk to a point,
-  // as at the pole of a ball, is no path.
-  function edgeSpine(shape, edges) {
-    const all = shape.edges;
-    const picked = edges.map((i) => all[i]);
-    const oc = r.getOC();
-    if (!picked.length || picked.some((edge) => !edge || oc.BRep_Tool.Degenerated(edge.wrapped))) throw new Error('NO_EDGE_PATH');
-    return chained(picked);
-  }
+  // Selected edges of a shape as a spine: the first, of several (see chainsOf).
+  const edgeSpine = (shape, edges) => r.assembleWire(chainsOf(pickedEdges(shape, edges)).chains[0]);
 
   // The edges of a shape a section can follow: not one shrunk to a point, nor the seam where a
   // round face closes on itself, which is no edge to the eye.
@@ -493,6 +529,36 @@ export function sweepParts(kernel) {
     return { chains, joints };
   }
 
+  // A chain cut at its corners into runs of edges that go on smoothly, and those corners by name.
+  function atCorners(chain) {
+    const runs = [[]];
+    const corners = new Map();
+    const leaving = (edge, name) => (pointName(edge.startPoint) === name ? unit(tuple(edge.tangentAt(0))) : mul(unit(tuple(edge.tangentAt(1))), -1));
+    const between = (one, two, shared) => {
+      const point = [one.startPoint, one.endPoint].find((end) => shared(pointName(end)));
+      return { name: pointName(point), point: tuple(point), smooth: dot(leaving(one, pointName(point)), leaving(two, pointName(point))) < -1 + 1e-4 };
+    };
+    const endsOf = (edge) => [pointName(edge.startPoint), pointName(edge.endPoint)];
+    let last = null;
+    chain.forEach((edge, i) => {
+      if (i) {
+        const corner = between(chain[i - 1], edge, (name) => endsOf(edge).includes(name) && (chain.length === 2 || name !== last));
+        last = corner.name;
+        if (!corner.smooth) { corners.set(corner.name, corner.point); runs.push([]); }
+      }
+      runs[runs.length - 1].push(edge);
+    });
+    // A loop's end is a corner too, or its last run goes on into its first.
+    const [first, end] = [chain[0], chain[chain.length - 1]];
+    const shared = chain.length > 1 ? endsOf(first).find((name) => endsOf(end).includes(name) && (chain.length > 2 || name !== last)) : null;
+    if (shared && runs.length > 1) {
+      const corner = between(end, first, (name) => name === shared);
+      if (corner.smooth) runs[0] = [...runs.pop(), ...runs[0]];
+      else corners.set(corner.name, corner.point);
+    }
+    return { runs, corners };
+  }
+
   // Chains joined end to end at a joint where one runs on smoothly into the other, as long as they
   // stay in one plane: where a rounded edge's outline meets the straight edges either side of it, two
   // tubes ended on one circle with their sides touching, and the kernel lost pieces of the frame.
@@ -529,15 +595,28 @@ export function sweepParts(kernel) {
   }
 
   // A spine run on straight past each of its ends that lies on a joint, by `by`, so that sections
-  // meeting there overlap rather than leave a notch.
+  // meeting there overlap rather than leave a notch. A straight edge there is made longer: with
+  // another in line with it, the kernel cannot miter the corner at its other end.
   function runOn(spine, joints, by) {
-    const [a, b] = [tuple(spine.startPoint), tuple(spine.endPoint)];
-    if (near(a, b)) return spine;
-    const parts = [];
-    if (joints.has(pointName(spine.startPoint))) parts.push(lineEdge(sub(a, mul(unit(tuple(spine.tangentAt(0))), by)), a));
-    parts.push(...spine.edges);
-    if (joints.has(pointName(spine.endPoint))) parts.push(lineEdge(b, add(b, mul(unit(tuple(spine.tangentAt(1))), by))));
-    return parts.length === spine.edges.length ? spine : r.assembleWire(parts);
+    if (near(tuple(spine.startPoint), tuple(spine.endPoint))) return spine;
+    const parts = spine.edges;
+    const longer = (point, way) => {
+      if (!joints.has(pointName(point))) return;
+      const [from, to] = [tuple(point), add(tuple(point), mul(unit(way), by))];
+      const i = parts.findIndex((edge) => [edge.startPoint, edge.endPoint].some((end) => near(tuple(end), from)));
+      if (i < 0 || !straightEdge(parts[i])) return void parts.push(lineEdge(from, to)); // last: a wire takes only edges that meet it
+      const [p, q] = [tuple(parts[i].startPoint), tuple(parts[i].endPoint)];
+      parts[i] = near(p, from) ? lineEdge(to, q) : lineEdge(p, to);
+    };
+    longer(spine.startPoint, mul(tuple(spine.tangentAt(0)), -1));
+    longer(spine.endPoint, tuple(spine.tangentAt(1)));
+    return r.assembleWire(parts);
+  }
+
+  // The way nearest upward that is square to t.
+  function squareTo(t) {
+    const z = Math.abs(t[2]) > 0.999 ? [1, 0, 0] : [0, 0, 1];
+    return unit(sub(z, mul(t, dot(z, t))));
   }
 
   // The way a sweep along edges keeps its section's y: square to the plane the edges lie in (the
@@ -548,9 +627,7 @@ export function sweepParts(kernel) {
     let n = pts.reduce((sum, a, i) => add(sum, cross(a, pts[(i + 1) % pts.length])), [0, 0, 0]);
     const reach = len(sub(pts[pts.length - 1], pts[0])) + len(sub(pts[1], pts[0]));
     if (len(n) < 1e-6 * reach * reach) {
-      const t = unit(sub(pts[pts.length - 1], pts[0]));
-      const z = Math.abs(t[2]) > 0.999 ? [1, 0, 0] : [0, 0, 1];
-      n = sub(z, mul(t, dot(z, t)));
+      n = squareTo(unit(sub(pts[pts.length - 1], pts[0])));
     }
     n = unit(n);
     return n[2] < -1e-9 || (Math.abs(n[2]) <= 1e-9 && n[0] + n[1] < 0) ? mul(n, -1) : n;
@@ -620,17 +697,19 @@ export function sweepParts(kernel) {
 
   // A closed wire carried along a spine, as a solid, or null where the kernel makes none. mode:
   // how corners of the spine are made, mitered (RightCorner) or rounded. The section keeps its
-  // own y along up, the normal of a flat spine's plane.
+  // own y along up, the normal of a flat spine's plane; or, where that is null, turns with the spine
+  // as little as it can.
   function piped(spine, wire, mode, way = HOME.n) {
     const oc = r.getOC();
     const builder = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
-    const up = new oc.gp_Dir(...way);
+    const up = way && new oc.gp_Dir(...way);
     try {
       builder.SetTransitionMode(oc.BRepBuilderAPI_TransitionMode[mode]);
       // The side is fitted in pieces along the spine, 100 at most unless told otherwise. A freehand
       // line needs more, and past the limit the far end of the sweep is fitted badly, with no word of it.
       builder.SetMaxSegments(1000);
-      builder.SetMode(up); // the section keeps its own y along up all the way: no twisting
+      if (up) builder.SetMode(up); // the section keeps its own y along up all the way: no twisting
+      else builder.SetDiscreteMode();
       builder.Add(wire.wrapped, false, false);
       builder.Build();
       builder.MakeSolid();
@@ -641,7 +720,7 @@ export function sweepParts(kernel) {
       return null;
     } finally {
       builder.delete();
-      up.delete();
+      up?.delete();
     }
   }
 

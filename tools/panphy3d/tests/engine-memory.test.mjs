@@ -177,6 +177,7 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a low-poly solid shelled': async (i) => { await run('hollowBrep', { key: low.key, face: 0, wall: 0.5 + (i % 4) * 0.1, facets: true }); },
     'a solid with rounded edges shelled': async (i) => { await run('hollowBrep', { key: soft.key, face: topOf(soft), wall: 1 + (i % 4) * 0.1 }); },
     'a round frame along every edge': async (i) => { await run('sweepAllBrep', { key: box.key, section: 'round', size: 1 + (i % 4) * 0.2 }); },
+    'edges that lie apart, and a path out of its plane, swept along': async (i) => { for (const edges of [[0, 1], [0, 2, 5]]) freed(await run('sweepAll', { key: box.key, edges, section: 'square', size: 1 + (i % 4) * 0.2 })); },
     'a solid saved and opened': async () => { const [mesh] = await run('load', { breps: await run('brep', { keys: [half.key] }) }); await freed(mesh); },
     'copies saved and opened': async (i) => {
       const copy = await run('place', { key: half.key, steps: [{ r: { angle: 30 + i, axis: [0, 0, 1], center: [0, 0, 0] } }, { t: [30 + i, 0, 0] }] });

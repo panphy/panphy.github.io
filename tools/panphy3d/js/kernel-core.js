@@ -5,22 +5,22 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261221i';
-import { scaled } from './sweep.js?v=20261221i';
-import { readThreeMf } from './files.js?v=20261221i';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261221i';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261221i';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261221i';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221i';
-import { meshParts } from './kernel-mesh.js?v=20261221i';
-import { cornerParts } from './kernel-corners.js?v=20261221i';
-import { outlineParts } from './kernel-outline.js?v=20261221i';
-import { sweepParts } from './kernel-sweep.js?v=20261221i';
-import { readParts } from './kernel-read.js?v=20261221i';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261221i';
-import { primParts } from './kernel-prims.js?v=20261221i';
-import { pullParts } from './kernel-pull.js?v=20261221i';
-import { shellParts } from './kernel-shell.js?v=20261221i';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261221j';
+import { scaled } from './sweep.js?v=20261221j';
+import { readThreeMf } from './files.js?v=20261221j';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261221j';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261221j';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261221j';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221j';
+import { meshParts } from './kernel-mesh.js?v=20261221j';
+import { cornerParts } from './kernel-corners.js?v=20261221j';
+import { outlineParts } from './kernel-outline.js?v=20261221j';
+import { sweepParts } from './kernel-sweep.js?v=20261221j';
+import { readParts } from './kernel-read.js?v=20261221j';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261221j';
+import { primParts } from './kernel-prims.js?v=20261221j';
+import { pullParts } from './kernel-pull.js?v=20261221j';
+import { shellParts } from './kernel-shell.js?v=20261221j';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
@@ -477,24 +477,17 @@ export function createKernel(r, { font } = {}) {
       return emit(good ? joined : done);
     },
 
-    // A section carried along edges of an object (edges: their numbers), as a solid of its own,
-    // its middle on the edges: they must join end to end in one chain (NO_EDGE_PATH). section:
-    // 'round' or 'square' of the size given, or a drawing { profile, wall }.
-    sweepEdges({ key, edges, section, size }) {
-      const spine = edgeSpine(get(key), edges);
-      return emit(pipedAlong(spine, spineUp(spine), sectionShape(section, size)));
-    },
-
-    // Where a sweep along edges begins, as the plane a section is drawn on there: o on the edges,
+    // Where a sweep along edges begins (the first path, of several), as the plane a section is
+    // drawn on there: o on the edges,
     // x the way the section's x will point, y its up (see pipedAlong).
     edgeStart({ key, edges }) {
       const spine = edgeSpine(get(key), edges);
-      const up = spineUp(spine);
-      const { start, out } = spineStart(spine, up);
-      return { result: { o: start, x: out, n: cross(out, up) } };
+      const { start, out, across } = spineStart(spine, spineUp(spine));
+      return { result: { o: start, x: out, n: across } };
     },
 
-    // A frame along every edge (frameOf), and as a BREP string: the page tries it on its second
+    // A section carried along every edge of an object, or those in edges (their numbers), as a solid
+    // of its own, its middle on the edges (frameOf). And as a BREP string: the page tries it on its second
     // kernel, which it can stop, as it does a boolean (boolBrep).
     sweepAll(args) {
       const { shape, swept, edges } = frameOf(args);

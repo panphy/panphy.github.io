@@ -1,31 +1,31 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261221i';
+import './app-inspector.js?v=20261221j';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261221i';
-import * as O from './objects.js?v=20261221i';
-import { shapeArt } from './icons.js?v=20261221i';
-import { problemSummary } from './beds.js?v=20261221i';
+import * as G from './geom.js?v=20261221j';
+import * as O from './objects.js?v=20261221j';
+import { shapeArt } from './icons.js?v=20261221j';
+import { problemSummary } from './beds.js?v=20261221j';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261221i';
-import { workText } from './app-kernel.js?v=20261221i';
-import { objectsBox, refresh } from './app-document.js?v=20261221i';
-import { activeSketch } from './app-knobs.js?v=20261221i';
-import { endLive } from './app-live.js?v=20261221i';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261221i';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261221i';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261221i';
-import { cursor } from './app-gestures.js?v=20261221i';
-import { printIssues } from './app-import.js?v=20261221i';
-import { canNote, syncNotes } from './app-notes.js?v=20261221i';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261221i';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261221i';
-import { isBlank } from './app-files.js?v=20261221i';
-import { changeSketch } from './app-values.js?v=20261221i';
-import { strokeHistory } from './app-draw.js?v=20261221i';
+} from './app-state.js?v=20261221j';
+import { workText } from './app-kernel.js?v=20261221j';
+import { objectsBox, refresh } from './app-document.js?v=20261221j';
+import { activeSketch } from './app-knobs.js?v=20261221j';
+import { endLive } from './app-live.js?v=20261221j';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261221j';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261221j';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261221j';
+import { cursor } from './app-gestures.js?v=20261221j';
+import { printIssues } from './app-import.js?v=20261221j';
+import { canNote, syncNotes } from './app-notes.js?v=20261221j';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261221j';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261221j';
+import { isBlank } from './app-files.js?v=20261221j';
+import { changeSketch } from './app-values.js?v=20261221j';
+import { strokeHistory } from './app-draw.js?v=20261221j';
 
 // ---------- Toolbar, shapes rail and status ----------
 
