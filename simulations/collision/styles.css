@@ -1412,6 +1412,18 @@ button.stepper-btn:hover:not(:disabled) {
     pointer-events: auto;
 }
 
+/* In 1D the balls run along the middle of the view, so the two tables sit side by side, above them. */
+.data-panel:not(.is-docked):has(> .is-1d) {
+    grid-template-columns: auto auto;
+    column-gap: 28px;
+    align-items: start;
+}
+
+.data-panel:not(.is-docked):has(> .is-1d) .data-collision {
+    padding-top: 0;
+    border-top: 0;
+}
+
 /* One grid per table so every column lines up; numbers are right-aligned tabular figures. */
 .data-grid {
     display: grid;

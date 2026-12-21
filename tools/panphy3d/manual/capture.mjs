@@ -833,5 +833,5 @@ try {
   try { ws && ws.close(); } catch {}
   chrome.kill();
   await sleep(500);
-  rmSync(TMP, { recursive: true, force: true });
+  rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

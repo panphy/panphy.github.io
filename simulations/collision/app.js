@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { radialTexture } from '/assets/three-textures.js';
-import { advanceAxis, normalSpeed, applyPairImpulse } from '/simulations/collision/physics.js';
+import { advanceAxis, normalSpeed, applyPairImpulse, sweptContactNormal } from '/simulations/collision/physics.js?v=20261221';
 
 const ui = {
     startBtn: document.getElementById('startBtn'),
@@ -159,9 +159,9 @@ function scheduleResizeStage() {
     });
 }
 
-// On narrow screens the stage is too small to overlay the data panel, so it docks below the
+// On narrow screens the panel would cover much of the stage, balls and all, so it docks below the
 // stage. In fullscreen it always sits inside the stage.
-const DATA_PANEL_DOCK_QUERY = window.matchMedia('(max-width: 640px)');
+const DATA_PANEL_DOCK_QUERY = window.matchMedia('(max-width: 640px), (max-width: 900px) and (orientation: portrait)');
 
 function placeDataPanel() {
     const docked = DATA_PANEL_DOCK_QUERY.matches && !isFullscreenActive();
@@ -439,6 +439,8 @@ const PLANE_Z = 0;
 const MAX_SPHERES = 5;
 const PHYSICS_SUBSTEPS = 3;
 const PHYSICS_SUBSTEPS_1D = 6;
+// Fast balls get more substeps, so that two of them close in by no more than this in one.
+const MAX_SUBSTEP_APPROACH = 0.02;
 const COLLISION_SOLVER_POSITION_ITERATIONS = 3;
 const COLLISION_SOLVER_VELOCITY_ITERATIONS = 3;
 const COLLISION_SOLVER_POSITION_ITERATIONS_1D = 10;
@@ -455,8 +457,11 @@ const MAX_AIR_DRAG = 1.0;
 const MAX_LAUNCH_SPEED = 5.0;
 // Hand pushes and throws are capped so tracking glitches cannot fling a ball across the stage.
 const MAX_HAND_SPEED = 6.0;
-// Safety cap for free motion (e.g. endless free fall in wrap mode) so balls cannot tunnel.
-const MAX_SPHERE_SPEED = 15.0;
+// Endless free fall (gravity with the walls off) stops gaining speed here.
+const MAX_FALL_SPEED = 15.0;
+// Heavy balls can make a light one much faster than any launch, and slowing it would lose energy and
+// momentum, so this safety cap is beyond what the balls' energy allows.
+const MAX_SPHERE_SPEED = 60.0;
 // Ball-ball approach speed needed before a collision is logged in the data panel.
 const COLLISION_LOG_MIN_SPEED = 0.15;
 const SPHERE_PALETTE = [0xF97316, 0x38BDF8, 0xE879F9, 0x22C55E, 0xFACC15];
@@ -927,6 +932,13 @@ function buildBallTabs(edited, focusTab) {
         tabs.appendChild(tab);
     }
     tabs.addEventListener('keydown', (event) => {
+        // The keyboard's way to remove a ball, which the pointer does by picking it in the view.
+        if (event.key === 'Delete' && event.target.getAttribute('role') === 'tab') {
+            event.preventDefault();
+            removeSphere(edited);
+            (ui.ballControlsList.querySelector('.ball-tab[aria-selected="true"]') || ui.controlsClose).focus({ preventScroll: true });
+            return;
+        }
         const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
         let next = -1;
         const current = spheres.indexOf(edited);
@@ -1301,6 +1313,7 @@ function createSphere(colorHex) {
         prevSubstepX: 0,
         integratedSubstepX: 0,
         prevSubstepY: 0,
+        integratedSubstepY: 0,
         velocity: new THREE.Vector3(0, 0, 0),
         mass: DEFAULT_SPHERE_MASS,
         contactCount: 0
@@ -1348,6 +1361,7 @@ function placeSphere(sphere, x, y) {
     sphere.prevSubstepX = sphere.position.x;
     sphere.integratedSubstepX = sphere.position.x;
     sphere.prevSubstepY = sphere.position.y;
+    sphere.integratedSubstepY = sphere.position.y;
     sphere.group.position.copy(sphere.position);
 }
 
@@ -1436,6 +1450,9 @@ function resetAll() {
 function launchSphere(sphere) {
     if (!spheres.includes(sphere)) {
         return;
+    }
+    if (sphere === state.selectedSphere) {
+        deselectSphere();
     }
     clearGripReferencesToSphere(sphere);
     frameGrippedSpheres.delete(sphere);
@@ -2879,6 +2896,17 @@ function integrateSphere(sphere, dt) {
     }
 }
 
+// Moves a ball across to the opposite edge, taking its substep's start along, so that the jump
+// is not mistaken for a path through the balls in between.
+function wrapSphere(sphere, shiftX, shiftY) {
+    sphere.position.x += shiftX;
+    sphere.prevSubstepX += shiftX;
+    sphere.integratedSubstepX += shiftX;
+    sphere.position.y += shiftY;
+    sphere.prevSubstepY += shiftY;
+    sphere.integratedSubstepY += shiftY;
+}
+
 function constrainSphereToView(sphere, profile) {
     const bounds = getViewBounds();
     if (state.boundaryMode === 'wrap') {
@@ -2894,14 +2922,14 @@ function constrainSphereToView(sphere, profile) {
         }
 
         if (sphere.position.x > xWrapLimit) {
-            sphere.position.x -= xSpan * Math.ceil((sphere.position.x - xWrapLimit) / xSpan);
+            wrapSphere(sphere, -xSpan * Math.ceil((sphere.position.x - xWrapLimit) / xSpan), 0);
         } else if (sphere.position.x < -xWrapLimit) {
-            sphere.position.x += xSpan * Math.ceil((-xWrapLimit - sphere.position.x) / xSpan);
+            wrapSphere(sphere, xSpan * Math.ceil((-xWrapLimit - sphere.position.x) / xSpan), 0);
         }
         if (sphere.position.y > yWrapLimit) {
-            sphere.position.y -= ySpan * Math.ceil((sphere.position.y - yWrapLimit) / ySpan);
+            wrapSphere(sphere, 0, -ySpan * Math.ceil((sphere.position.y - yWrapLimit) / ySpan));
         } else if (sphere.position.y < -yWrapLimit) {
-            sphere.position.y += ySpan * Math.ceil((-yWrapLimit - sphere.position.y) / ySpan);
+            wrapSphere(sphere, 0, ySpan * Math.ceil((-yWrapLimit - sphere.position.y) / ySpan));
         }
 
         sphere.position.z = PLANE_Z;
@@ -3059,61 +3087,16 @@ function stabilizeOneDWallPacking() {
 }
 
 
+// The direction in which two balls first touched during the substep, from the paths they took before
+// the overlap solver moved them apart, or null if they did not come together in it.
 function getSweptCollisionNormal2D(a, b, diameter) {
-    const startRelX = (b.prevSubstepX ?? b.position.x) - (a.prevSubstepX ?? a.position.x);
-    const startRelY = (b.prevSubstepY ?? b.position.y) - (a.prevSubstepY ?? a.position.y);
-    const endRelX = b.position.x - a.position.x;
-    const endRelY = b.position.y - a.position.y;
-    const relStepX = endRelX - startRelX;
-    const relStepY = endRelY - startRelY;
-
-    const startDistSq = (startRelX * startRelX) + (startRelY * startRelY);
-    const endDistSq = (endRelX * endRelX) + (endRelY * endRelY);
-    const diameterSq = diameter * diameter;
-
-    if (startDistSq <= diameterSq || endDistSq >= startDistSq) {
-        return null;
-    }
-
-    const aCoeff = (relStepX * relStepX) + (relStepY * relStepY);
-    if (aCoeff <= 1e-12) {
-        return null;
-    }
-
-    const bCoeff = 2 * ((startRelX * relStepX) + (startRelY * relStepY));
-    const cCoeff = startDistSq - diameterSq;
-    const discriminant = (bCoeff * bCoeff) - (4 * aCoeff * cCoeff);
-    if (discriminant < 0) {
-        return null;
-    }
-
-    const sqrtDisc = Math.sqrt(discriminant);
-    const invDenominator = 1 / (2 * aCoeff);
-    const tEnter = (-bCoeff - sqrtDisc) * invDenominator;
-    const tExit = (-bCoeff + sqrtDisc) * invDenominator;
-    let toi = null;
-
-    if (tEnter >= 0 && tEnter <= 1) {
-        toi = tEnter;
-    } else if (tExit >= 0 && tExit <= 1) {
-        toi = tExit;
-    }
-
-    if (toi === null) {
-        return null;
-    }
-
-    const hitRelX = startRelX + (relStepX * toi);
-    const hitRelY = startRelY + (relStepY * toi);
-    const hitLen = Math.hypot(hitRelX, hitRelY);
-    if (hitLen <= 1e-6) {
-        return null;
-    }
-
-    return {
-        nx: hitRelX / hitLen,
-        ny: hitRelY / hitLen
-    };
+    return sweptContactNormal(
+        b.prevSubstepX - a.prevSubstepX,
+        b.prevSubstepY - a.prevSubstepY,
+        b.integratedSubstepX - a.integratedSubstepX,
+        b.integratedSubstepY - a.integratedSubstepY,
+        diameter
+    );
 }
 
 // Collisions found during the current substep, for the data panel. Balls joined by impulses in
@@ -3318,7 +3301,13 @@ function updatePhysics(dt, profile) {
         return;
     }
 
-    const substeps = state.oneD ? PHYSICS_SUBSTEPS_1D : PHYSICS_SUBSTEPS;
+    const fallCap = state.boundaryMode === 'wrap' && state.gravity > 0 && !state.oneD;
+    const speedCap = fallCap ? MAX_FALL_SPEED : MAX_SPHERE_SPEED;
+    const fastest = Math.min(speedCap, Math.max(...spheres.map((sphere) => Math.hypot(sphere.velocity.x, sphere.velocity.y))));
+    const substeps = Math.max(
+        state.oneD ? PHYSICS_SUBSTEPS_1D : PHYSICS_SUBSTEPS,
+        Math.ceil((2 * fastest * dt) / MAX_SUBSTEP_APPROACH)
+    );
     const subDt = dt / substeps;
     for (let substep = 0; substep < substeps; substep++) {
         const positionIterations = state.oneD ? COLLISION_SOLVER_POSITION_ITERATIONS_1D : COLLISION_SOLVER_POSITION_ITERATIONS;
@@ -3328,6 +3317,7 @@ function updatePhysics(dt, profile) {
             sphere.prevSubstepX = sphere.position.x;
             sphere.integratedSubstepX = sphere.position.x;
             sphere.prevSubstepY = sphere.position.y;
+            sphere.integratedSubstepY = sphere.position.y;
         }
 
         for (const sphere of spheres) {
@@ -3339,13 +3329,14 @@ function updatePhysics(dt, profile) {
             }
 
             const speed = Math.hypot(sphere.velocity.x, sphere.velocity.y);
-            if (speed > MAX_SPHERE_SPEED) {
-                sphere.velocity.x *= MAX_SPHERE_SPEED / speed;
-                sphere.velocity.y *= MAX_SPHERE_SPEED / speed;
+            if (speed > speedCap) {
+                sphere.velocity.x *= speedCap / speed;
+                sphere.velocity.y *= speedCap / speed;
             }
             integrateSphere(sphere, subDt);
             constrainSphereToView(sphere, profile);
             sphere.integratedSubstepX = sphere.position.x;
+            sphere.integratedSubstepY = sphere.position.y;
 
             const linearDrag = Math.exp(-profile.airDrag * subDt);
             sphere.velocity.x *= linearDrag;
@@ -3830,10 +3821,13 @@ function handleStageClick(event) {
 }
 
 let focusBeforeSelection = null;
+// The velocity a selected ball had, given back if it is not removed.
+const velocityBeforeSelection = new THREE.Vector3();
 
 function selectSphere(sphere) {
     focusBeforeSelection = document.activeElement;
     state.selectedSphere = sphere;
+    velocityBeforeSelection.copy(sphere.velocity);
     sphere.velocity.set(0, 0, 0);
     // A ball picked in the view also opens in the ball settings.
     if (state.editedSphere !== sphere) {
@@ -3855,10 +3849,18 @@ function deselectSphere() {
     focusBeforeSelection = null;
 }
 
+function cancelSelection() {
+    const sphere = state.selectedSphere;
+    if (sphere) {
+        sphere.velocity.set(velocityBeforeSelection.x, state.oneD ? 0 : velocityBeforeSelection.y, 0);
+    }
+    deselectSphere();
+}
+
 function handleSelectionOverlayKeydown(event) {
     if (event.key === 'Escape') {
         event.preventDefault();
-        deselectSphere();
+        cancelSelection();
         return;
     }
     if (event.key === 'Tab') {
@@ -3885,8 +3887,7 @@ function disposeSphere(sphere) {
     }
 }
 
-function removeSelectedSphere() {
-    const target = state.selectedSphere;
+function removeSphere(target) {
     if (!target) {
         return;
     }
@@ -3898,7 +3899,9 @@ function removeSelectedSphere() {
     if (state.editedSphere === target) {
         state.editedSphere = spheres[Math.min(Math.max(idx, 0), spheres.length - 1)] || null;
     }
-    deselectSphere();
+    if (target === state.selectedSphere) {
+        deselectSphere();
+    }
     renderBallControls();
     updateAddBtnState();
     renderDataPanel(true);
@@ -4048,6 +4051,7 @@ async function switchCamera(deviceId) {
             return;
         }
         state.stream = nextStream;
+        watchForCameraLoss(nextStream);
         state.lastVideoTime = -1;
         state.lastDrawVideoTime = -1;
         state.nextHandDetectAt = 0;
@@ -4215,6 +4219,7 @@ async function startCameraAndTracking() {
             }
 
             state.stream = nextStream;
+            watchForCameraLoss(nextStream);
         }
 
         if (ui.video.srcObject !== state.stream) {
@@ -4260,7 +4265,11 @@ async function startCameraAndTracking() {
         const message = error && error.message ? error.message : String(error);
         console.error('Hand tracker load failed:', error);
         setCameraCardState('tracker');
-        setStatus(`Camera started, but hand tracker failed (${name}): ${message}. Press Start camera to retry.`, true);
+        // Without tracking the picture has no use, and nothing on the page could turn the camera off.
+        state.stream.getTracks().forEach((track) => track.stop());
+        state.stream = null;
+        ui.video.srcObject = null;
+        setStatus(`Hand tracking didn’t load (${name}): ${message}. Press Start camera to retry.`, true);
         return;
     }
 
@@ -4285,6 +4294,16 @@ async function startCameraAndTracking() {
     } else {
         setStatus('Ready.');
     }
+}
+
+// The camera was unplugged, or the browser or another app took it away.
+function watchForCameraLoss(stream) {
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        if (state.running && state.stream === stream) {
+            stopCameraAndTracking();
+            setStatus('The camera was disconnected. The balls keep running without hand tracking.', true);
+        }
+    });
 }
 
 // Stopping the camera keeps the balls and their settings; the simulation keeps running.
@@ -4399,6 +4418,10 @@ ui.presetsMenu.addEventListener('keydown', (event) => {
         event.preventDefault();
         const next = (index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
         items[next].focus();
+    } else if (event.key === 'Tab') {
+        // Tab leaves the menu, as in any menu, from the button it belongs to.
+        ui.presetsBtn.focus({ preventScroll: true });
+        setPresetsMenuOpen(false);
     }
 });
 document.addEventListener('pointerdown', (event) => {
@@ -4416,8 +4439,8 @@ ui.fullscreenBtn.addEventListener('click', toggleFullscreen);
 ui.fullscreenExitBtn.addEventListener('click', toggleFullscreen);
 
 ui.stage.addEventListener('pointerdown', handleStageClick);
-ui.removeTargetBtn.addEventListener('click', removeSelectedSphere);
-ui.cancelTargetBtn.addEventListener('click', deselectSphere);
+ui.removeTargetBtn.addEventListener('click', () => removeSphere(state.selectedSphere));
+ui.cancelTargetBtn.addEventListener('click', cancelSelection);
 ui.selectionOverlay.addEventListener('keydown', handleSelectionOverlayKeydown);
 ui.video.addEventListener('resize', () => {
     state.tipsDirty = true;
