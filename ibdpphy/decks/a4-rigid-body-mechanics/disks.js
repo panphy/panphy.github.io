@@ -153,7 +153,7 @@ function build(THREE, fig, index) {
     copy.appendChild(shot);
   }
   snapshot();
-  document.addEventListener('panphy:theme-change', () => { paint(); snapshot(); });
+  window.addEventListener('panphy:theme-change', () => { paint(); snapshot(); });
 }
 
 // The deck draws its figures when it starts, after the math is typeset: wait for the flat picture.
