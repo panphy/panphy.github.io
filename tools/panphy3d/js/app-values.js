@@ -417,6 +417,9 @@ export function moveSketch(id, offset) {
   });
 }
 
+// A value typed that a chip's has already is no change, and no undo step.
+const unlessSame = ({ value, apply }) => (typed) => (Math.abs(typed - value) > 1e-9 ? apply(typed) : undefined);
+
 export function renderDists() {
   dists = distList();
   const root = $('dists');
@@ -435,7 +438,7 @@ export function renderDists() {
           const origin = canvas.getBoundingClientRect();
           holdPad(now.name, { x: r.right - origin.left, y: r.top - origin.top });
         }
-        openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: unlessSame(now) });
       });
       return chip;
     }));
@@ -463,7 +466,7 @@ export function renderDims() {
       chip.addEventListener('click', () => {
         const now = dims[i];
         if (now && now.action) now.action();
-        else if (now) openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        else if (now) openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: unlessSame(now) });
       });
       return chip;
     }));

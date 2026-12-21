@@ -74,6 +74,8 @@ export function numField({ label: text, labelHtml, unit = 'mm', get, set, min = 
       if (document.activeElement === input) input.select();
       return undefined;
     }
+    // The value it has already (20.0 for 20) is no change, and no undo step.
+    if (Math.abs((whole ? Math.round(value) : value) - get()) < 1e-9) return undefined;
     // A setter that only keeps the value returns nothing, and the field shows it as kept on blur.
     const done = set(whole ? Math.round(value) : value);
     waiting = Boolean(done);
