@@ -334,6 +334,8 @@ function remapShapes(now, all = false) {
   keyMoves.clear();
   keyMovedTo.clear();
   for (const [at, { from, matrix }] of moves) moved({ key: to(at) }, to(from), matrix);
+  // An outline half drawn on a face goes on (syncOutline).
+  if (known(state.poly?.hostKey)) state.poly.hostKey = to(state.poly.hostKey);
   for (const r of state.rulers) {
     for (const end of [r.a, r.v, r.b]) {
       if (!end || !end.spots) continue;
