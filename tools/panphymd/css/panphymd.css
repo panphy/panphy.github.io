@@ -1123,6 +1123,7 @@ textarea:focus {
 /* Rendered output area                                                   */
 /* ---------------------------------------------------------------------- */
 #renderedOutput {
+  contain: layout; /* a document's position: fixed stays in the preview, off the app */
   flex: 1;
   padding: 18px;
   font-size: var(--base-font-size);
@@ -2447,6 +2448,8 @@ mjx-container.copy-failed::after {
 .modal-overlay.visible {
   opacity: 1;
   visibility: visible;
+  /* Visible at once: nothing inside a hidden element can take focus. */
+  transition: opacity 0.2s ease, visibility 0s;
 }
 
 .modal-content {

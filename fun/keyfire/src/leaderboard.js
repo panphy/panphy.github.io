@@ -15,6 +15,8 @@ const MIN_SCORE = 1;
 // Matches the server check (keyfire_score_range).
 const MAX_SCORE = 200000;
 const HIGHLIGHT_MS = 6000;
+// The run ends mid-word, so the letters still being typed are let go by before the box takes any.
+const INITIALS_FOCUS_DELAY_MS = 700;
 
 export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
   const scoreList = document.getElementById('kfScoreList');
@@ -31,6 +33,7 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
   let recentSubmission = null;
   let pendingScore = 0;
   let isSubmitting = false;
+  let dialogRun = 0; // goes up when a dialog closes, so a late reply cannot touch the next one
   let lastFocused = null;
 
   function initClient() {
@@ -262,12 +265,13 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
     submitButton.disabled = false;
     submitButton.textContent = 'Submit Score';
     modal.hidden = false;
-    setTimeout(() => initialsInput.focus(), 100);
+    setTimeout(() => { if (isModalOpen()) initialsInput.focus(); }, INITIALS_FOCUS_DELAY_MS);
   }
 
   function hideModal() {
     if (!modal || modal.hidden) return;
     modal.hidden = true;
+    dialogRun += 1;
     isSubmitting = false;
     if (lastFocused && lastFocused.isConnected && typeof lastFocused.focus === 'function') {
       lastFocused.focus({ preventScroll: true });
@@ -310,7 +314,9 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
     isSubmitting = true;
     submitButton.disabled = true;
     submitButton.textContent = 'Submitting…';
+    const run = dialogRun;
     const success = await submitScore(initials, sanitized);
+    if (run !== dialogRun) return;
     if (success) {
       hideModal();
     } else {
@@ -340,12 +346,15 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
     }
     fetchTopScores();
     if (initialsInput) {
+      // Changing the text under an input method repeats its letters, so wait until it is done.
+      initialsInput.addEventListener('compositionend', () => initialsInput.dispatchEvent(new Event('input')));
       initialsInput.addEventListener('input', (event) => {
+        if (event.isComposing) return;
         event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
         if (errorEl) errorEl.textContent = '';
       });
       initialsInput.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' && !event.isComposing) {
           event.preventDefault();
           event.stopPropagation();
           handleSubmit();

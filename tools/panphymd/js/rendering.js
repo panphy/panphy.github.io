@@ -27,6 +27,31 @@ const escapeHtml = (value) => String(value)
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;');
 
+const TEXT_COMMAND = /\\(?:text(?:rm|bf|it|sf|tt|normal)?|mbox|hbox)\s*\{/g;
+
+/**
+ * If `index` is inside a \text{...} argument opened after `from`, return the
+ * index just past its closing brace, otherwise -1.
+ */
+function endOfTextArgument(src, from, index) {
+  TEXT_COMMAND.lastIndex = from;
+  let match;
+  while ((match = TEXT_COMMAND.exec(src)) && match.index < index) {
+    let depth = 1;
+    let i = TEXT_COMMAND.lastIndex;
+    for (; i < src.length && depth > 0; i += 1) {
+      if (src[i] === '\\') i += 1;
+      else if (src[i] === '{') depth += 1;
+      else if (src[i] === '}') depth -= 1;
+      else if (src[i] === '\n' && BLANK_LINE_AHEAD.test(src.slice(i))) return -1;
+    }
+    if (depth > 0) return -1;
+    if (i > index) return i;
+    TEXT_COMMAND.lastIndex = i;
+  }
+  return -1;
+}
+
 const BLANK_LINE_AHEAD = /^\n[ \t]*(?:\n|$)/;
 
 /**
@@ -49,7 +74,13 @@ export function matchMath(src) {
     }
     if (char === '\n' && BLANK_LINE_AHEAD.test(src.slice(i))) return null;
     if (!display && char === '`') return null;
-    if (src.startsWith(delimiter, i)) break;
+    if (src.startsWith(delimiter, i)) {
+      // A $ inside \text{...} opens nested math; it does not close this one.
+      const nestedEnd = display ? -1 : endOfTextArgument(src, delimiter.length, i);
+      if (nestedEnd === -1) break;
+      i = nestedEnd;
+      continue;
+    }
     i += 1;
   }
 
@@ -66,6 +97,8 @@ export function matchMath(src) {
     if (isCurrencyLike(content)) return null;
     // "$5 and $" — starts with a number and the closing $ follows a space.
     if (/^\s*\d/.test(content) && /\s$/.test(content)) return null;
+    // "$HOME and $PATH" — the second $ opens a word; it closes nothing.
+    if (/^\S/.test(content) && /\s$/.test(content) && /[A-Za-z]/.test(src[end] || '')) return null;
   }
 
   return { raw: src.slice(0, end), tex: content.trim(), display };
@@ -137,11 +170,12 @@ const RAW_TEXT_TAGS = new Set(['code', 'pre', 'script', 'style', 'textarea', 'kb
 export function wrapMathInHtml(html) {
   if (!html || !html.includes('$')) return html;
 
-  const parts = html.split(/(<[^>]*>)/);
+  // A < that no tag name follows is a less-than sign, as in $a < b$.
+  const parts = html.split(/(<[\/!?a-zA-Z][^>]*>)/);
   let rawTextDepth = 0;
 
   return parts.map(part => {
-    if (part.startsWith('<')) {
+    if (/^<[\/!?a-zA-Z]/.test(part)) {
       const tagMatch = /^<\s*(\/)?\s*([a-zA-Z][\w-]*)/.exec(part);
       if (tagMatch && RAW_TEXT_TAGS.has(tagMatch[2].toLowerCase()) && !part.endsWith('/>')) {
         rawTextDepth = Math.max(0, rawTextDepth + (tagMatch[1] ? -1 : 1));
@@ -161,8 +195,14 @@ export function createMathExtension() {
     name: 'blockMath',
     level: 'block',
     start(src) {
-      const match = /(^|\n) {0,3}\$\$/.exec(src);
-      return match ? match.index + match[1].length : undefined;
+      // marked asks this for every paragraph, so jump between $$ with indexOf
+      // rather than running a pattern over the rest of the document.
+      for (let index = src.indexOf('$$'); index !== -1; index = src.indexOf('$$', index + 2)) {
+        let lineStart = index;
+        while (index - lineStart < 3 && src[lineStart - 1] === ' ') lineStart -= 1;
+        if (lineStart === 0 || src[lineStart - 1] === '\n') return lineStart;
+      }
+      return undefined;
     },
     tokenizer(src) {
       const indent = /^ {0,3}(?=\$\$)/.exec(src);
@@ -317,4 +357,51 @@ export function prepareMarkdownSource(input) {
   }
 
   return lines.join('\n');
+}
+
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+
+/** How many elements a piece of HTML leaves open (negative: closes too many). */
+function countUnclosedTags(html) {
+  let depth = 0;
+  const tags = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-zA-Z][\w-]*)(?:[^>"']|"[^"]*"|'[^']*')*>/g;
+  let match;
+  while ((match = tags.exec(html))) {
+    if (!match[2] || VOID_TAGS.has(match[2].toLowerCase())) continue;
+    depth += match[1] ? -1 : 1;
+  }
+  return depth;
+}
+
+/**
+ * Join the HTML of consecutive top-level tokens into blocks that can be
+ * parsed on their own: raw HTML left open in one token (<details>, <div>)
+ * holds everything up to its closing tag.
+ * @param {string[]} pieces - HTML of each top-level token, in order
+ * @returns {string[]}
+ */
+export function groupHtmlBlocks(pieces) {
+  const blocks = [];
+  let depth = 0;
+  for (const piece of pieces) {
+    if (!piece) continue;
+    if (depth > 0) blocks[blocks.length - 1] += piece;
+    else blocks.push(piece);
+    depth = Math.max(0, depth + countUnclosedTags(piece));
+  }
+  return blocks;
+}
+
+/**
+ * Find the blocks that differ between two renders.
+ * @returns {{start: number, endBefore: number, endAfter: number}} Blocks
+ *   before[start..endBefore) are replaced by after[start..endAfter).
+ */
+export function diffBlocks(before, after) {
+  const shared = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < shared && before[start] === after[start]) start += 1;
+  let tail = 0;
+  while (tail < shared - start && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
+  return { start, endBefore: before.length - tail, endAfter: after.length - tail };
 }
