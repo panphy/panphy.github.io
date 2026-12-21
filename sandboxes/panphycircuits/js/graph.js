@@ -91,7 +91,7 @@
       const values = {};
       for (const s of list) {
         const arr = tr.series[s.key] || [];
-        const v = arr[i];
+        const v = units.quiet(arr[i], s.unit);
         values[s.key] = Number.isFinite(v) ? v : null;
       }
       rows.push({ t, values });
@@ -235,10 +235,10 @@
       const list = plottedSeries(app);
       const xs = xSeries(app, list);
       const tr = app.sim.traces;
-      legendEl.innerHTML = '';
       syncExports();
       syncAxisSelect(list, xs);
       if (!list.length) {
+        syncLegend([]);
         g.fillStyle = ink3; g.font = '13px Figtree, sans-serif'; g.textAlign = 'center';
         const hasPlottable = app.doc.components.some((c) => {
           const def = registry.get(c.type);
@@ -339,7 +339,7 @@
           x, top, width: W, height: H,
           lines: [`t = ${units.fmtSI(tr.t[hoverIndex], 's', 4)}`, ...list.map((s) => {
             const value = (tr.series[s.key] || [])[hoverIndex];
-            return `${s.label} = ${Number.isFinite(value) ? units.fmtSI(value, s.unit, 4) : value === Infinity ? 'OL' : '—'}`;
+            return `${s.label} = ${Number.isFinite(value) ? units.fmtSI(units.quiet(value, s.unit), s.unit, 4) : value === Infinity ? 'OL' : '—'}`;
           })],
           background: cs.getPropertyValue('--surface').trim() || '#fff', ink, border: line
         });
@@ -348,22 +348,35 @@
       // Legend follows the hovered sample, or the last sample in the displayed range.
       const visibleIndices = R.indices(tr.t, app.graphRange);
       const lastIndex = hoverIndex >= 0 ? hoverIndex : visibleIndices[visibleIndices.length - 1];
-      for (const s of list) {
-        const arr = tr.series[s.key] || [];
-        const last = lastIndex === undefined ? NaN : arr[lastIndex];
-        const item = document.createElement('span');
-        item.className = 'legend-item';
-        const sw = document.createElement('span');
-        sw.className = 'legend-swatch' + (s.unit === 'A' && unitsUsed.length > 1 ? ' is-dashed' : '');
-        sw.style.setProperty('--c', s.color);
-        const tx = document.createElement('span');
-        tx.textContent = `${s.label} (${quantityLabel(s.unit, s.channel)})`;
-        const val = document.createElement('span');
-        val.className = 'legend-value';
-        val.textContent = Number.isFinite(last) ? units.fmtSI(last, s.unit, 3) : (last === Infinity ? 'OL' : '—');
-        item.append(sw, tx, val);
-        legendEl.append(item);
+      syncLegend(list.map((s) => ({ s, dashed: s.unit === 'A' && unitsUsed.length > 1, value: lastIndex === undefined ? NaN : (tr.series[s.key] || [])[lastIndex] })));
+    }
+
+    // The legend is rebuilt only when the plotted readings change; otherwise its values are
+    // updated in place, so a long one can be scrolled while time runs.
+    let legendShape = '';
+    function syncLegend(items) {
+      const shape = JSON.stringify(items.map(({ s, dashed }) => [s.key, s.label, s.color, dashed]));
+      if (shape !== legendShape) {
+        legendShape = shape;
+        legendEl.replaceChildren(...items.map(({ s, dashed }) => {
+          const item = document.createElement('span');
+          item.className = 'legend-item';
+          const sw = document.createElement('span');
+          sw.className = 'legend-swatch' + (dashed ? ' is-dashed' : '');
+          sw.style.setProperty('--c', s.color);
+          const tx = document.createElement('span');
+          tx.textContent = s.channel ? s.label : `${s.label} (${quantityLabel(s.unit, s.channel)})`;
+          const val = document.createElement('span');
+          val.className = 'legend-value';
+          item.append(sw, tx, val);
+          return item;
+        }));
       }
+      items.forEach(({ s, value }, i) => {
+        const text = Number.isFinite(value) ? units.fmtSI(units.quiet(value, s.unit), s.unit, 3) : value === Infinity ? 'OL' : '—';
+        const val = legendEl.children[i].lastElementChild;
+        if (val.textContent !== text) val.textContent = text;
+      });
     }
 
     // Value range of some series over the samples in the displayed time range.
@@ -425,6 +438,7 @@
       });
       g.strokeStyle = ink3; g.strokeRect(left, top, pw, ph);
       if (!ys.length) {
+        syncLegend([]);
         g.fillStyle = ink3; g.font = '13px Figtree, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(`Plot another meter to draw its readings against ${xs.label}.`, left + pw / 2, top + ph / 2);
         return;
@@ -463,27 +477,13 @@
         g.beginPath(); g.arc(hover.x, hover.y, 5, 0, Math.PI * 2); g.fill(); g.stroke();
         R.drawReadout(g, {
           x: hover.x, top, width: W, height: H,
-          lines: [`${xs.label} = ${units.fmtSI(xArr[hover.i], xs.unit, 4)}`, `${hover.s.label} = ${units.fmtSI((tr.series[hover.s.key] || [])[hover.i], hover.s.unit, 4)}`, `t = ${units.fmtSI(tr.t[hover.i], 's', 4)}`],
+          lines: [`${xs.label} = ${units.fmtSI(units.quiet(xArr[hover.i], xs.unit), xs.unit, 4)}`, `${hover.s.label} = ${units.fmtSI(units.quiet((tr.series[hover.s.key] || [])[hover.i], hover.s.unit), hover.s.unit, 4)}`, `t = ${units.fmtSI(tr.t[hover.i], 's', 4)}`],
           background: cs.getPropertyValue('--surface').trim() || '#fff', ink, border: line
         });
       }
       const indices = R.indices(tr.t, app.graphRange);
       const at = hover ? hover.i : indices[indices.length - 1];
-      for (const s of ys) {
-        const v = at === undefined ? NaN : (tr.series[s.key] || [])[at];
-        const item = document.createElement('span');
-        item.className = 'legend-item';
-        const sw = document.createElement('span');
-        sw.className = 'legend-swatch' + (s.unit === 'A' && yUnits.length > 1 ? ' is-dashed' : '');
-        sw.style.setProperty('--c', s.color);
-        const tx = document.createElement('span');
-        tx.textContent = `${s.label} (${quantityLabel(s.unit, s.channel)})`;
-        const val = document.createElement('span');
-        val.className = 'legend-value';
-        val.textContent = Number.isFinite(v) ? units.fmtSI(v, s.unit, 3) : (v === Infinity ? 'OL' : '—');
-        item.append(sw, tx, val);
-        legendEl.append(item);
-      }
+      syncLegend(ys.map((s) => ({ s, dashed: s.unit === 'A' && yUnits.length > 1, value: at === undefined ? NaN : (tr.series[s.key] || [])[at] })));
     }
 
     function exportCSV() {

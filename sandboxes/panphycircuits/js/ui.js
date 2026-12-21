@@ -587,10 +587,7 @@
     function fmtReading(x) {
       if (x.unit === 'K') return Number.isFinite(x.value) ? `${Math.round(x.value / 10) * 10} K` : '—';
       if (x.unit === 'rpm') return Number.isFinite(x.value) ? `${Math.round(x.value)} rpm` : '—';
-      let v = x.value;
-      // Below these a value is the solver's rounding, not a reading. (A small capacitor's
-      // charge and energy are real far below a millionth.)
-      if (Number.isFinite(v) && Math.abs(v) < ({ V: 1e-6, A: 1e-10, W: 1e-12, C: 1e-14, J: 1e-14 }[x.unit] ?? 1e-7)) v = 0;
+      const v = units.quiet(x.value, x.unit);
       return Number.isNaN(v) ? '—' : units.fmtSI(v, x.unit, x.sig || 3);
     }
     function whyUndefined(c, res) {

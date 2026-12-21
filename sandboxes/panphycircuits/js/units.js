@@ -74,6 +74,11 @@
     return m[2] ? base * Math.pow(10, PARSE_PREFIX[m[2]]) : base;
   }
 
+  // Below these a reading is the solver's rounding, not a measurement: show zero. (A small
+  // capacitor's charge and energy are real far below a millionth.)
+  const NOISE = { V: 1e-6, A: 1e-10, W: 1e-12, C: 1e-14, J: 1e-14 };
+  function quiet(value, unit) { return Math.abs(value) < (NOISE[unit] ?? 1e-7) ? 0 : value; }
+
   // Meter-style display string: 3 significant figures, with a resolution floor
   // below which the meter shows zero, as a real meter would.
   function fmtMeter(value, unit, floor) {
@@ -148,7 +153,7 @@
     return scale;
   }
 
-  const api = { fmtSI, fmtInput, parseSI, roundSig, fmtMeter, trimZeros, scopeScale, scopeTimeDiv, scopeTraceIndices };
+  const api = { fmtSI, fmtInput, parseSI, roundSig, fmtMeter, quiet, trimZeros, scopeScale, scopeTimeDiv, scopeTraceIndices };
   PPC.units = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof globalThis === 'object' ? globalThis : this);
