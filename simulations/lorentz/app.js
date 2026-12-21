@@ -342,13 +342,21 @@ window.addEventListener("load", function () {
     if (tSegment) {
       const end = tSegment[0].t > tSegment[1].t ? tSegment[0] : tSegment[1];
       const c = toCanvasCoords(end.x, end.t);
-      ctx.fillText(names.t, c.x + 10 + labelShift, c.y + 20);
+      ctx.fillText(names.t, Math.min(c.x + 10 + labelShift, VIEW_W - ctx.measureText(names.t).width - 6), c.y + 20);
     }
     if (xSegment) {
       const end = xSegment[0].x > xSegment[1].x ? xSegment[0] : xSegment[1];
       const c = toCanvasCoords(end.x, end.t);
       ctx.fillText(names.x, c.x - 20, c.y - 10 - labelShift);
     }
+  }
+
+  // Whether a tick's number, centered at (lx, ly) from the tick before the axis turns it, is wholly in the view:
+  // half a number at the edge can read as another one, such as −5 as 5
+  function tickLabelFits(cp, lx, ly, angle, halfWidth) {
+    const x = cp.x + lx * Math.cos(angle) + ly * Math.sin(angle);
+    const y = cp.y - lx * Math.sin(angle) + ly * Math.cos(angle);
+    return x - halfWidth >= 1 && x + halfWidth <= VIEW_W - 1 && y >= 7 && y <= VIEW_H - 7;
   }
 
   function drawFrameTicks(frame) {
@@ -366,6 +374,7 @@ window.addEventListener("load", function () {
 
     for (let n = -40; n <= 40; n++) {
       if (n === 0) continue;
+      const halfWidth = ctx.measureText(n).width / 2;
 
       // t_F axis tick (x_F = 0, t_F = n)
       const tTick = { x: w * n * gamma, t: n * gamma };
@@ -382,7 +391,7 @@ window.addEventListener("load", function () {
         }
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
-        ctx.fillText(n, -tickLen - 3, 0);
+        if (tickLabelFits(cp, -tickLen - 3 - halfWidth, 0, axisAngle, halfWidth)) ctx.fillText(n, -tickLen - 3, 0);
         ctx.restore();
       }
 
@@ -401,7 +410,7 @@ window.addEventListener("load", function () {
         }
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
-        ctx.fillText(n, 0, tickLen + 2);
+        if (tickLabelFits(cp, 0, tickLen + 8, axisAngle, halfWidth)) ctx.fillText(n, 0, tickLen + 2);
         ctx.restore();
       }
     }
@@ -605,7 +614,7 @@ window.addEventListener("load", function () {
     if (!above && cp.y > hitX.y) above = true;
     const tPillRight = cp.x < hitT.x;
     pills.push({
-      text: `${names.x}=${coords.x.toFixed(2)}`,
+      text: `${names.x}=${formatCoord(coords.x)}`,
       x: hitX.x,
       y: above ? hitX.y - 14 : hitX.y + 16,
       background: projectionColor,
@@ -614,7 +623,7 @@ window.addEventListener("load", function () {
       priority: 0
     });
     pills.push({
-      text: `${names.t}=${coords.t.toFixed(2)}`,
+      text: `${names.t}=${formatCoord(coords.t)}`,
       x: tPillRight ? hitT.x + 14 : hitT.x - 14,
       y: hitT.y,
       background: projectionColor,
@@ -1086,7 +1095,11 @@ window.addEventListener("load", function () {
     return key === "xp" ? primed.x : primed.t;
   }
 
+  const MAX_EVENTS = 15;
+
   function renderEventTable() {
+    addEventBtn.disabled = events.length >= MAX_EVENTS;
+    addEventBtn.title = addEventBtn.disabled ? `The diagram holds up to ${MAX_EVENTS} events` : "";
     const rows = events.length
       ? events.map(p => `
         <tr data-label="${p.label}">
@@ -1185,13 +1198,19 @@ window.addEventListener("load", function () {
     return null;
   }
 
+  // A drag that runs past the edge keeps the event in view, where it can be picked up again
   function moveEventToCanvasPoint(p, cx, cy) {
-    const display = toMinkowskiCoords(cx, cy);
+    const display = toMinkowskiCoords(clampToRange(cx, 0, VIEW_W), clampToRange(cy, 0, VIEW_H));
     // Snap to whole numbers of the frame the diagram is drawn in
     const rest = fromDisplay({ x: snapToGrid(display.x), t: snapToGrid(display.t) });
     p.x = rest.x;
     p.t = rest.t;
   }
+
+  // A mouse drag goes on when the pointer leaves the diagram
+  canvas.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button === 0) canvas.setPointerCapture(e.pointerId);
+  });
 
   canvas.addEventListener("mousedown", e => {
     if (e.button !== 0) return;
@@ -1265,6 +1284,15 @@ window.addEventListener("load", function () {
 
   canvas.addEventListener("touchstart", e => {
     e.preventDefault();
+    if (e.touches.length > 1) {
+      // A second finger ends the drag or long press, and lifting them selects nothing
+      clearTimeout(longPressTimeout);
+      draggingEvent = null;
+      draggingNow = null;
+      draggingCanvas = false;
+      didDrag = true;
+      return;
+    }
     didDrag = false;
     const touch = e.touches[0];
     const { x: tx, y: ty } = clientToCanvas(touch.clientX, touch.clientY);
@@ -1351,7 +1379,9 @@ window.addEventListener("load", function () {
 
   function showContextMenu(pageX, pageY) {
     contextMenu.style.display = "block";
-    contextMenu.style.left = pageX + "px";
+    // Kept inside the page, so it is never cut off beside the diagram's right edge
+    const right = window.scrollX + document.documentElement.clientWidth - contextMenu.offsetWidth - 8;
+    contextMenu.style.left = Math.min(pageX, right) + "px";
     contextMenu.style.top = pageY + "px";
   }
 
@@ -1397,6 +1427,10 @@ window.addEventListener("load", function () {
     if (!contextMenu.contains(e.target)) {
       contextMenu.style.display = "none";
     }
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") contextMenu.style.display = "none";
   });
 
   document.addEventListener("touchstart", e => {
@@ -1462,10 +1496,7 @@ window.addEventListener("load", function () {
   }
 
   addEventBtn.addEventListener("click", () => {
-    if (events.length >= 15) {
-      console.log("Maximum number of events reached.");
-      return;
-    }
+    if (events.length >= MAX_EVENTS) return;
 
     const displayCoords = getRandomGridFutureConeEvent() || getRandomVisibleFutureConeEvent();
     if (!displayCoords) {
@@ -1582,6 +1613,8 @@ window.addEventListener("load", function () {
 
   const NOW_LIMIT = 10;
   const NOW_SPEED = 0.8; // units of τ per second while playing
+  const PLAY_ICON = "M8 5v14l11-7z";
+  const PAUSE_ICON = "M7 5h3v14H7zM14 5h3v14h-3z";
 
   function setNowValue(value) {
     nowTau = Math.min(NOW_LIMIT, Math.max(-NOW_LIMIT, value));
@@ -1609,14 +1642,14 @@ window.addEventListener("load", function () {
     if (!nowPlaying) return;
     cancelAnimationFrame(nowPlaying.frame);
     nowPlaying = null;
-    nowPlayBtn.textContent = "▶";
+    nowPlayBtn.querySelector("path").setAttribute("d", PLAY_ICON);
     nowPlayBtn.setAttribute("aria-label", "Play the now lines");
   }
 
   function startNowPlay() {
     const [lo, hi] = nowRange();
     if (nowTau >= hi - 0.01) setNowValue(lo);
-    nowPlayBtn.textContent = "❚❚";
+    nowPlayBtn.querySelector("path").setAttribute("d", PAUSE_ICON);
     nowPlayBtn.setAttribute("aria-label", "Pause the now lines");
     const step = now => {
       if (!nowPlaying) return;
@@ -1648,7 +1681,6 @@ window.addEventListener("load", function () {
   });
   nowInput.addEventListener("change", () => {
     const value = parseFloat(nowInput.value);
-    nowInput.blur();
     setNow(Number.isFinite(value) ? value : nowTau);
     nowInput.value = nowTau.toFixed(2);
   });

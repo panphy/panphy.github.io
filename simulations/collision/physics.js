@@ -68,3 +68,22 @@ export function applyPairImpulse(va, vb, nx, ny, invMassA, invMassB, e) {
     vb.y += impulse * ny * invMassB;
     return impulse;
 }
+
+// The unit normal from a to b at the moment they first touch, when b moves relative to a in a straight
+// line from (x0, y0) to (x1, y1), or null if they start touching or never do. The overlap at the end of
+// the step would give a direction that is off by more the faster they meet.
+export function sweptContactNormal(x0, y0, x1, y1, diameter) {
+    const c = (x0 * x0) + (y0 * y0) - (diameter * diameter);
+    if (c <= 0) return null;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const a = (dx * dx) + (dy * dy);
+    if (a <= 1e-12) return null;
+    const half = (x0 * dx) + (y0 * dy);
+    const disc = (half * half) - (a * c);
+    if (disc < 0) return null;
+    // They start apart, so the first crossing is where they touch.
+    const t = (-half - Math.sqrt(disc)) / a;
+    if (t < 0 || t > 1) return null;
+    return { nx: (x0 + (dx * t)) / diameter, ny: (y0 + (dy * t)) / diameter };
+}

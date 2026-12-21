@@ -1,7 +1,7 @@
 // Collision Lab physics against textbook results: node --test simulations/collision/tests/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceAxis, applyPairImpulse } from '../physics.js';
+import { advanceAxis, applyPairImpulse, sweptContactNormal } from '../physics.js';
 
 const G = 9.8;
 
@@ -112,4 +112,25 @@ test('a ball with zero inverse mass acts as a fixed wall', () => {
     applyPairImpulse(a, b, 1, 0, 0, 1, 0.6);
     assert.deepEqual(a, { x: 0, y: 0 });
     assert.ok(Math.abs(b.x - 1.8) < 1e-12, `b.x = ${b.x}`);
+});
+
+test('the contact direction follows the offset, however far the balls overlap by the end of the step', () => {
+    const d = 0.36;
+    for (const offset of [0, 0.3, 0.6, 0.9, -0.6]) {
+        const start = Math.sqrt(1 - offset ** 2) * d + 0.004;
+        for (const step of [0.005, 0.05, 0.3, 2]) {
+            const n = sweptContactNormal(start, offset * d, start - step, offset * d, d);
+            assert.ok(Math.abs(n.ny - offset) < 1e-12, `offset ${offset}, step ${step}: ${n.ny}`);
+            assert.ok(Math.abs(Math.hypot(n.nx, n.ny) - 1) < 1e-12);
+            assert.ok(n.nx > 0, 'the near side is touched first');
+        }
+    }
+});
+
+test('balls that miss, move apart, stay still or already overlap have no swept contact', () => {
+    assert.equal(sweptContactNormal(1, 0.4, -1, 0.4, 0.36), null);
+    assert.equal(sweptContactNormal(0.5, 0, 1, 0, 0.36), null);
+    assert.equal(sweptContactNormal(0.5, 0, 0.5, 0, 0.36), null);
+    assert.equal(sweptContactNormal(0.3, 0, 0.1, 0, 0.36), null);
+    assert.equal(sweptContactNormal(1, 0, 0.5, 0, 0.36), null);
 });
