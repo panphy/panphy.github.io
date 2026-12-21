@@ -2,9 +2,9 @@
    the preview of a move.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221j';
-import { edgeCatches } from './geom-align.js?v=20261221j';
-import { fillRegion } from './geom-surface.js?v=20261221j';
+import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221k';
+import { edgeCatches } from './geom-align.js?v=20261221k';
+import { fillRegion } from './geom-surface.js?v=20261221k';
 
 // ---------- Moving corners ----------
 
