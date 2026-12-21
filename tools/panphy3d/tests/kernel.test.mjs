@@ -2355,6 +2355,33 @@ kernelTest('a tube section can be as narrow as its field allows', async () => {
   }
 });
 
+kernelTest('a freehand or ellipse section with a wall sweeps at any size, along a line and round corners', async () => {
+  // A wall t along an outline of length around holds around × t, and π t² less inside a smooth
+  // outline or more outside it.
+  const pipes = [];
+  for (const k of [0.1, 0.3, 1]) {
+    const pts = [[0, 0], [6, 0], [6.6, 3.6], [3, 6], [-0.6, 4]].map((p) => p.map((v) => v * k));
+    for (const t of [0.05, 0.25]) pipes.push({ name: `freehand ${6 * k}`, profile: { kind: 'free', pts }, around: 24.244 * k, t: 6 * k * t });
+  }
+  for (const r of [0.5, 1, 3]) {
+    const [a, b] = [r, 0.67 * r];
+    const h = ((a - b) / (a + b)) ** 2;
+    for (const t of [0.2, 0.4]) pipes.push({ name: `ellipse ${2 * r}`, profile: circle(0, 0, a, b), around: Math.PI * (a + b) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h))), t: r * t });
+  }
+  const made = async (path, { name, profile, t }, out) => (await sweep({ path, section: { profile, wall: { t, out } } }).catch((error) => { throw new Error(`${name}, wall ${t} ${out ? 'out' : 'in'}: ${error.message}`); })).volume;
+  for (const pipe of pipes) {
+    for (const out of [false, true]) close(await made(linePath([[0, 0], [50, 0]]), pipe, out), 50 * (pipe.around * pipe.t + (out ? 1 : -1) * Math.PI * pipe.t ** 2), 1e-2);
+  }
+  // Round a corner, and one of 23 degrees, which is rounded rather than mitered.
+  const [oval, drawn] = [pipes[pipes.length - 1], pipes[4]];
+  close(await made(linePath([[0, 0], [40, 0], [40, 30]]), oval, true), 70 * (oval.around * oval.t + Math.PI * oval.t ** 2), 1e-2);
+  close(await made(linePath([[0, 0], [40, 0], [40, 30]]), drawn, false), 70 * (drawn.around * drawn.t - Math.PI * drawn.t ** 2), 2e-2);
+  assert.ok(await made(linePath([[0, 0], [40, 0], [5, 15]]), drawn, false) > 0);
+  // A lobed outline round a frame: the kernel cannot miter every drawing of it, so others are tried.
+  const lobes = Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * 2 * Math.PI; const d = 4 + 1.2 * Math.cos(3 * a); return [d * Math.cos(a), d * Math.sin(a)]; });
+  assert.ok(await made(polyPath([[0, 0], [60, 0], [60, 40], [0, 40]]), { name: 'lobes', profile: { kind: 'free', pts: lobes }, t: 1 }, false) > 0);
+});
+
 kernelTest('a frame of many pieces is merged whole, every bar in it', async () => {
   // A 16-sided prism: two rims and sixteen uprights, with a ball at each of its 32 corners for a
   // round section, far more pieces than are merged one after another.

@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: a section carried along a line, or along the edges of a solid. Part of
    kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221j';
-import { barFrame, sidePoint, widest } from './frame.js?v=20261221j';
-import { how, passed, tidied, tidiedResult } from './kernel-engine.js?v=20261221j';
-import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261221j';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221k';
+import { barFrame, sidePoint, widest } from './frame.js?v=20261221k';
+import { how, passed, tidied, tidiedResult } from './kernel-engine.js?v=20261221k';
+import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261221k';
 
 export function sweepParts(kernel) {
   const {
@@ -367,6 +367,42 @@ export function sweepParts(kernel) {
   const sectionShape = (section, size) => (typeof section === 'object' ? section
     : { profile: section === 'square' ? { kind: 'rect', cx: 0, cy: 0, w: size, h: size } : { kind: 'circle', cx: 0, cy: 0, r: size / 2 } });
 
+  // A closed outline with its offset curves, which a wall leaves for an ellipse or a freehand curve,
+  // drawn again as splines through so many points of each (0: left as it is). The kernel closes the ends of
+  // a pipe swept from offset curves with broken faces, at nearly every size. Those that run on
+  // smoothly into one another become one spline, a closed one where they go all the way round;
+  // every other edge is kept.
+  const isOffset = (edge) => String(edge.geomType) === 'OFFSET_CURVE';
+  function splined(wire, points) {
+    if (!points || !wire.edges.some(isOffset)) return wire;
+    // The edges in order round the outline, each as points along the way round.
+    const left = wire.edges.map((edge) => ({ edge, pts: Array.from({ length: points + 1 }, (_, i) => tuple(edge.pointAt(i / points))) }));
+    const round = [left.shift()];
+    while (left.length) {
+      const end = round[round.length - 1].pts[points];
+      const gaps = left.map(({ pts }) => Math.min(dist(end, pts[0]), dist(end, pts[points])));
+      const [next] = left.splice(gaps.indexOf(Math.min(...gaps)), 1);
+      if (dist(end, next.pts[points]) < dist(end, next.pts[0])) next.pts.reverse();
+      round.push(next);
+    }
+    const count = round.length;
+    const way = ({ pts }, i) => unit(sub(pts[i + 1], pts[i]));
+    // Smoothly: within 18 degrees, as these are the ways of the short chords beside the joint.
+    const runsOn = (one, next) => isOffset(one.edge) && isOffset(next.edge) && dot(way(one, points - 1), way(next, 0)) > 0.95;
+    const starts = round.map((_, i) => i).filter((i) => !runsOn(round[(i + count - 1) % count], round[i]));
+    try {
+      if (!starts.length) return r.assembleWire([smoothCurve(round.flatMap(({ pts }) => pts.slice(0, -1)))]);
+      return r.assembleWire(starts.map((from, k) => {
+        if (!isOffset(round[from].edge)) return round[from].edge;
+        const to = k + 1 < starts.length ? starts[k + 1] : starts[0] + count;
+        const run = Array.from({ length: to - from }, (_, i) => round[(from + i) % count]);
+        return smoothCurve([run[0].pts[0], ...run.flatMap(({ pts }) => pts.slice(1))], false);
+      }));
+    } catch {
+      return wire; // no spline goes through them
+    }
+  }
+
   // A section (shape) carried along a spine, its middle on the spine and its own y kept along up,
   // which is square to a flat spine. The section's x points to the right of the way the spine
   // sets off, or to the outside of a closed one.
@@ -381,6 +417,10 @@ export function sweepParts(kernel) {
     const y = cross(across, out);
     const plane = { o: sub(sub(start, mul(out, (x0 + x1) / 2)), mul(y, (y0 + y1) / 2)), x: out, n: across };
     const [{ outer, holes }] = areasOf(shape.profile, plane, shape.wall);
+    // The outlines as they are swept, in the order tried: the kernel cannot miter every one of them.
+    const drawn = [outer, ...holes].some((wire) => wire.edges.some(isOffset))
+      ? [32, 0, 16].map((points) => ({ outer: splined(outer, points), holes: holes.map((hole) => splined(hole, points)) }))
+      : [{ outer, holes }];
     // The solid holds about the section's area along the path's length: less where its bends
     // overlap, a little more at mitered corners. The kernel can hand back a valid solid that
     // holds next to nothing, or one many times too big; those count as not made.
@@ -399,13 +439,15 @@ export function sweepParts(kernel) {
       // Along a path that turns out of its plane, keeping the section's y along up shears it, thinner
       // the steeper the path: there it turns with the path instead, a round one always.
       for (const way of flatPath || !circular ? [up, null] : [null, up]) {
-        let solid = piped(spine, outer, mode, way);
-        for (const hole of holes) {
-          const bore = solid && piped(spine, hole, mode, way);
-          solid = bore ? solid.cut(bore) : null;
+        for (const area of drawn) {
+          let solid = piped(spine, area.outer, mode, way);
+          for (const hole of area.holes) {
+            const bore = solid && piped(spine, hole, mode, way);
+            solid = bore ? solid.cut(bore) : null;
+          }
+          solid = good(solid, (flatPath || thin) && way ? undefined : [0.9, 1.1]);
+          if (solid) return solid;
         }
-        solid = good(solid, (flatPath || thin) && way ? undefined : [0.9, 1.1]);
-        if (solid) return solid;
       }
       return null;
     };
