@@ -2,9 +2,9 @@
    up, an object's own directions, and Face to face.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221f';
-import { outline2d } from './geom-outline.js?v=20261221f';
-import { at, edgeMeasure, isSeam } from './geom-mesh.js?v=20261221f';
+import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221g';
+import { outline2d } from './geom-outline.js?v=20261221g';
+import { at, edgeMeasure, isSeam } from './geom-mesh.js?v=20261221g';
 
 // ---------- Catching on other objects as one moves ----------
 

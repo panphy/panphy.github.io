@@ -1,29 +1,29 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261221f';
+import './app-import.js?v=20261221g';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261221f';
-import * as O from './objects.js?v=20261221f';
+import * as G from './geom.js?v=20261221g';
+import * as O from './objects.js?v=20261221g';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, isPart,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261221f';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261221f';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261221f';
-import { dropGaps, partAt, renderDims } from './app-values.js?v=20261221f';
-import { endLive } from './app-live.js?v=20261221f';
-import { landingSpot, mateTap } from './app-commands.js?v=20261221f';
-import { MESH_TEXT } from './app-import.js?v=20261221f';
-import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261221f';
-import { setHoverKey } from './app-gestures.js?v=20261221f';
+} from './app-state.js?v=20261221g';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261221g';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261221g';
+import { dropGaps, partAt, renderDims } from './app-values.js?v=20261221g';
+import { endLive } from './app-live.js?v=20261221g';
+import { landingSpot, mateTap } from './app-commands.js?v=20261221g';
+import { MESH_TEXT } from './app-import.js?v=20261221g';
+import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261221g';
+import { setHoverKey } from './app-gestures.js?v=20261221g';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerPillAt, rulerTap, rulerToolOf, selectRuler, settleRuler, showRuler
-} from './app-ruler.js?v=20261221f';
-import { noteTarget, openNote } from './app-notes.js?v=20261221f';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261221f';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261221f';
-import { updateChrome } from './app-chrome.js?v=20261221f';
-import { closeMenus } from './app-wiring.js?v=20261221f';
+} from './app-ruler.js?v=20261221g';
+import { noteTarget, openNote } from './app-notes.js?v=20261221g';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261221g';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261221g';
+import { updateChrome } from './app-chrome.js?v=20261221g';
+import { closeMenus } from './app-wiring.js?v=20261221g';
 
 // ---------- Tools ----------
 
@@ -294,12 +294,11 @@ const samePoint = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 
 // plane: the plane they slide across (G.planeWith).
 // The plane is shown as far each way as half says: set from the object when its first corner is
 // selected, grown to hold every corner selected (G.planeCover), and kept while those corners stay
-// selected, but for one that would leave it (movedPlane in app-live.js): it reaches well past the
-// object, so that most moves stay on it. Worked out from the object as it was at each step, it
-// grew and shrank as a corner was dragged out and back.
+// selected, however they move. Worked out from the object as it was at each step, it grew and
+// shrank as a corner was dragged out and back; the corners move together, so they stay on it.
 const planeHalf = (b) => {
   const box = meshOf(b).bbox;
-  return Math.max(15, 1.2 * Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2]));
+  return Math.max(10, 0.65 * Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2]));
 };
 function cornerSel(b, pts, plane, half = plane?.half) {
   if (!pts.length || !plane) return { type: 'bodies', ids: [b.id] };

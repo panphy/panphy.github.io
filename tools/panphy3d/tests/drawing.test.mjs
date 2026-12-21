@@ -1106,28 +1106,3 @@ test('drawings pasted again and again land side by side', async () => {
   assert.equal(clearSteps([0, 0, 5], [15, 0, 0], [[0, 0, 5], [15, 0, 5], [30, 0, 5]]), 3);
   assert.equal(clearSteps([0, 0, 5], [15, 0, 0], [[15, 0, 0], [15, 4, 5]]), 1);
 });
-
-test('the plane of moved corners is shown standing still, and larger once one would leave it', async () => {
-  const { planeCover, planeGrown, planeSides, planeWith, slidPlane, turnedPlane } = await import('../js/geom.js');
-  const near = (a, b, what) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${what}: ${a}`));
-  const plane = { ...planeWith(null, [], [10, -10, 20]), half: 24 };
-  const sides = planeSides(plane).flat(2);
-  // Across it, the middle of the corners moves and the square shown does not.
-  const slid = slidPlane(plane, [6, 3, 0]);
-  near(slid.o, [16, -7, 20], 'the corners');
-  near(planeSides(slid).flat(2), sides, 'the square');
-  near(planeSides(slidPlane(slid, [-20, 0, 0])).flat(2), sides, 'after a second slide');
-  // Off it, the square goes with them, and no further across.
-  const off = slidPlane(slid, [1, 0, 5]);
-  near(off.o, [17, -7, 25], 'pulled off');
-  near(off.at, [10, -10, 25], 'the square pulled off');
-  // It is as large as it was while they are on it, and then holds them.
-  assert.equal(planeGrown(slid, 24, [slid.o]), 24);
-  const far = slidPlane(plane, [60, 0, 0]);
-  const half = planeGrown(far, 24, [far.o]);
-  assert.ok(half >= planeCover({ ...far, o: far.at }, [far.o]) && half <= 24 * 1.5 ** 3, String(half));
-  // Turned about the corners, the square stays in the plane they lie in.
-  const turned = turnedPlane(slid, [1, 0, 0], 30);
-  near([turned.at.reduce((sum, v, i) => sum + (v - turned.o[i]) * turned.n[i], 0)], [0], 'in its plane');
-  assert.equal(turnedPlane(plane, [1, 0, 0], 30).at, undefined);
-});

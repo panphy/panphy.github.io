@@ -2,9 +2,9 @@
    the preview of a move.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221f';
-import { edgeCatches } from './geom-align.js?v=20261221f';
-import { fillRegion } from './geom-surface.js?v=20261221f';
+import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221g';
+import { edgeCatches } from './geom-align.js?v=20261221g';
+import { fillRegion } from './geom-surface.js?v=20261221g';
 
 // ---------- Moving corners ----------
 
@@ -216,36 +216,21 @@ export function planeWith(plane, pts, q, near = 1e-4) {
   const through = cornerPlane(all, near);
   return through && { ...through, locked: fixed };
 }
-// The middle of the square a plane is shown as: o, or at where the plane has one. Corners that slide
-// across a plane take o along with them, while the square stays where it is.
-const planeMiddle = (plane) => plane.at || plane.o;
-// The plane after what lies in it has moved by the vector by: the square it is shown as stays put as
-// they slide across it, and goes with them only off it.
-export function slidPlane(plane, by) {
-  return { ...plane, o: add(plane.o, by), at: add(planeMiddle(plane), mul(plane.n, dot(by, plane.n))) };
-}
-// How far each way the square is to reach to hold these points, from half: grown in whole steps, so
-// that it stays as it is while they move about inside it.
-export function planeGrown(plane, half, pts) {
-  const need = planeCover({ ...plane, o: planeMiddle(plane) }, pts);
-  while (half < need) half *= 1.5;
-  return half;
-}
 // The plane turned by degrees about the line through its middle along axis, as an arc turns it:
 // its own directions worked out again from its normal (planeAxes), so u stays level where it can.
 export function turnedPlane(plane, axis, degrees) {
   const a = (degrees * Math.PI) / 180;
   const k = unit(axis);
   const [c, s] = [Math.cos(a), Math.sin(a)];
-  // Rodrigues' rotation about k.
-  const turn = (d) => add(add(mul(d, c), mul(cross(k, d), s)), mul(k, dot(k, d) * (1 - c)));
-  return { ...plane, ...planeAxes(plane.o, turn(plane.n)), ...(plane.at ? { at: add(plane.o, turn(sub(plane.at, plane.o))) } : {}) };
+  const n = plane.n;
+  // Rodrigues' rotation of the normal about k.
+  const turned = add(add(mul(n, c), mul(cross(k, n), s)), mul(k, dot(k, n) * (1 - c)));
+  return { ...plane, ...planeAxes(plane.o, turned) };
 }
-// The four sides of the square a plane is shown as (half: how far it reaches each way from its middle):
+// The four sides of the square a plane is shown as (half: how far it reaches each way from o):
 // two along u, then two along v, [[a, b], ...].
-export function planeSides(plane) {
-  const { u, v, half = 10 } = plane;
-  const at = (a, b) => add(planeMiddle(plane), add(mul(u, a * half), mul(v, b * half)));
+export function planeSides({ o, u, v, half = 10 }) {
+  const at = (a, b) => add(o, add(mul(u, a * half), mul(v, b * half)));
   return [[at(-1, -1), at(1, -1)], [at(-1, 1), at(1, 1)], [at(-1, -1), at(-1, 1)], [at(1, -1), at(1, 1)]];
 }
 // The turns of a plane about axis (turnedPlane), in degrees over -180 up to 180, at which it lies
@@ -305,7 +290,7 @@ export function planeCover(plane, pts) {
 // The plane after corners are taken out, leaving pts: as it was, centered on those left, and fixed
 // only while three or more are left, as when they were picked (planeWith): with fewer, a corner off
 // it may join again, through a plane of its own.
-export const planeLeft = (plane, pts) => (pts.length ? { ...plane, at: undefined, o: mul(pts.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / pts.length), locked: pts.length >= 3 } : null);
+export const planeLeft = (plane, pts) => (pts.length ? { ...plane, o: mul(pts.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / pts.length), locked: pts.length >= 3 } : null);
 
 // A loop of corners of a face that does not stay flat, cut into triangles one way whichever corner
 // its list starts at and whichever way round it runs, so the kernel (movedCorners) and a drag's

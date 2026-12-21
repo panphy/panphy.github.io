@@ -1,22 +1,22 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261221f';
-import * as G from './geom.js?v=20261221f';
-import * as O from './objects.js?v=20261221f';
-import * as U from './units.js?v=20261221f';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261221f';
+import './app-sizes.js?v=20261221g';
+import * as G from './geom.js?v=20261221g';
+import * as O from './objects.js?v=20261221g';
+import * as U from './units.js?v=20261221g';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261221g';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, roomFor, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261221f';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261221f';
-import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261221f';
-import { showCornerHints } from './app-tools.js?v=20261221f';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261221f';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261221f';
-import { renderInspector } from './app-inspector.js?v=20261221f';
-import { updateChrome } from './app-chrome.js?v=20261221f';
-import { scheduleSave } from './app-files.js?v=20261221f';
+} from './app-state.js?v=20261221g';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261221g';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261221g';
+import { showCornerHints } from './app-tools.js?v=20261221g';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261221g';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261221g';
+import { renderInspector } from './app-inspector.js?v=20261221g';
+import { updateChrome } from './app-chrome.js?v=20261221g';
+import { scheduleSave } from './app-files.js?v=20261221g';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -289,16 +289,11 @@ export function cornerOffset(live, by) {
   live.offsets.push(by);
   return last + 1;
 }
-// Where the corners being moved are now, and their plane, which is shown standing still as they slide
-// across it (G.slidPlane), and larger only once one would leave it: as a preview shows them, or as the
+// Where the corners being moved are now, and their plane: as a preview shows them, or as the
 // solid was last made.
 const cornerBy = (live) => live.offsets[live.steps.preview ?? live.steps.value] || [0, 0, 0];
 export const movedCorners = (live) => live.sel.pts.map((p) => G.vec.add(p, cornerBy(live)));
-export function movedPlane(live) {
-  const plane = G.slidPlane(live.sel.plane, cornerBy(live));
-  live.half = G.planeGrown(plane, live.half ?? plane.half, movedCorners(live)); // no smaller again in this move
-  return { ...plane, half: live.half };
-}
+export const movedPlane = (live) => ({ ...live.sel.plane, o: G.vec.add(live.sel.plane.o, cornerBy(live)) });
 // How far the corners being moved have gone across their plane and off it: [u, v, n] (see
 // G.planeAxes), as their fields show it. None where no move of them is open.
 export function cornerParts() {

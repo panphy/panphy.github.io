@@ -1,5 +1,5 @@
 # PanPhyTrack manual screenshots
 
-Five light/dark WebP pairs (captured as PNG, saved at quality 90) illustrate the walkthrough in `../manual.html`. `manual.css` uses the shared Spectrum tokens from `/assets/design.css`; `manual.js` manages Contents, theme-aware screenshot zoom and focus restoration. Capture the real app with **Try a sample** in an isolated browser session.
-
-Filenames stay stable. When replacing a pair, update dimensions and captions in the manual if needed. List images in `sw.js` and the PanPhyTrack `OFFLINE_CARD_REQUIREMENTS` in `index.html`, then bump `BUILD_ID`.
+Five light and dark WebP pairs (quality 90) for the walkthrough in `../manual.html`. There is no capture script: take
+them by hand with **Try a sample** in a clean browser session, then update sizes and captions in the manual. A new
+image goes in `sw.js` and in `OFFLINE_CARD_REQUIREMENTS` in `index.html`; bump `BUILD_ID`.

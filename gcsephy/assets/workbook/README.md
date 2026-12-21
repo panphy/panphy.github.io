@@ -1,33 +1,71 @@
 # GCSE unit workbooks: shared renderer
 
-Every unit workbook (`gcsephy/yearNphy/unitNN/workbook.html`) is printed by the same three files:
+Every unit workbook (`gcsephy/yearNphy/unitNN/workbook.html`) is printed by the files here. What is the same
+for every unit is on this page; the unit READMEs give only what differs.
 
 | File | Use |
-|---|---|
-| `workbook.js` | Builds the booklet from the unit's content (`window.UNIT`) and settings (`window.WORKBOOK`, in the unit's `assets/book.js`) |
-| `workbook.css` | A4 print styles: calm pastel accents, thin soft outlines, rounded cards; covers in a pale tint of the year colour (Year 9 orange, 10 green, 11 yellow) |
-| `cover-art.js` | The cover drawing for each topic (`window.CoverArt.graph`, `energy`, `circuit`, `particles`, `atom`) |
+| --- | --- |
+| `workbook.js` | Builds the booklets from the unit's content (`window.UNIT`) and settings (`window.WORKBOOK`, in its `assets/book.js`). Its comments list the settings, hooks, question fields and graph options |
+| `workbook.css` | A4 print styles. Figure styles stay in the unit |
+| `cover-art.js` | The cover drawing for each topic |
 
-A unit's `workbook.html` loads its figure styles and scripts, its content, `cover-art.js`, its `book.js`, then `workbook.js`. Unit figure styles stay in the unit (`figures.css`, `diagrams-print.css`, `figures-print.css`). Links carry `?v=`: bump it when a page needs a matching change to these files, because Cloudflare can serve stale copies for hours.
+Links to these files carry `?v=`: bump it when a page needs a matching change, because Cloudflare can serve
+stale copies for hours.
 
 ## Booklets
 
-- `?part=N`: a part booklet (`parts` in `book.js`): cover with its contents, the lessons, the toolkit so far, key words and quick answers.
-- `?review`: the Unit review. A unit that sets `UNIT.reviewSections` (in its `review-sections.js`) gets the sectioned review: the cover, a page with the equations and a plan (each section's marks and time, marks + 2 minutes), then for each section a one-page summary (`learn`) followed by its questions on a new page, a Triple Science only section last if `triple` is set, and the mark scheme (each part's `ms`) on the last page. It has no answer edition. Fields: `{ minutes, sections: [{ title, learn, questions }], triple }`. Keep each summary and each section's questions to one page, and the mark scheme to one page. Without `reviewSections`, the review is the older layout: cover, mixed exam practice (`UNIT.review`), any Triple Science only pages, the toolkit and all the key words.
-- `?revision`: Revision exercises, when the unit sets `UNIT.revision` (fields in `workbook.js`); a unit with more sets lists them all in `UNIT.revisions`, and `?revision=2` prints the second, its title suffix and footer taken from the set's `file` and `title`: no cover; page 1 has name, class, teacher, date and score fields and the equations met so far, then the questions, with marks on each part; the mark scheme (each part's `ms`) prints in two columns on the last page. One PDF, with no answer edition.
-- `?lesson=N`: one lesson, as a booklet (Particle Model prints its required practicals this way).
-- No query: the whole unit, for previewing. Add `&answers` for the answer edition, which has the same page numbers: answers print only in it, in space the student edition keeps blank.
+| Query on `workbook.html` | Prints |
+| --- | --- |
+| `?part=N` | A part booklet (`parts` in `book.js`): cover, lessons, the toolkit so far, key words, quick answers |
+| `?review` | The Unit review (`review-sections.js`): five or six sections, each a one-page summary and a page of questions, then any Triple Science only section and the mark scheme |
+| `?revision`, `?revision=2` | Revision exercises (`UNIT.revision`, or a list in `UNIT.revisions`) |
+| `?lesson=N` | One lesson |
+| none | The whole unit, for previewing |
 
-Each lesson runs opener, Do now, Learn it, Try it, Practical, Quick check, Exam corner, Revise it (`order` or `flow` in a lesson changes the order, and `newPage: ["learn"]` starts the listed parts on a new page; any block with `newPage: true` starts a new page); questions are numbered in print order. Section headings carry no notes or labels: a lab's `safety` text prints as a Stay safe box under its heading.
-
-Page breaks: a heading (section, sub-heading or lab title) never ends a page; it stays with its first block, and a one-paragraph lead (`p`, `list` or `steps`) also keeps the block it introduces. Steps lists and question prompts never split. Where that still leaves an awkward break, use `newPage`.
-
-Writing space: working and written answers get `lines`; a dotted `box` with `grid: true` is only for drawings (circuit diagrams, sketched graphs, Sankey diagrams).
+Add `&answers` for the answer edition. It has the same page numbers, because the student edition keeps the
+space that answers take. The Unit review and Revision exercises have no answer edition: their mark scheme
+(each part's `ms`) is the last page. Keep each review summary, each section's questions and the mark scheme to
+one page.
 
 ## Content
 
-Block types (`t`): `p`, `html`, `sub`, `key`, `warn`, `tip`, `model`, `rule`, `eq`, `split`, `fig`, `figs`, `compare`, `worked`, `follow`, `steps`, `list`, `safety`, `vars`, `checks` (`cols: 2` sets the items in two columns), `graph`, `table`, `q`, `part`, `lab`, `home`; a unit adds its own with the `block` hook. An unknown type stops the page with an error rather than printing nothing. Question fields and graph options are listed in `workbook.js`. In sentences, `[[answer|a / b / c]]` prints a blank with its options and `{{a|b*|c}}` an AQA-style ring box.
+- Each lesson runs: opener, Do now, Learn it, Try it, Practical, Quick check, Exam corner, Revise it. `order`
+  or `flow` changes this, and `newPage` starts a part or a block on a new page.
+- Block types (`t`) are the `case` list in `renderBlock` in `workbook.js`; a unit adds its own with the
+  `block` hook. An unknown type stops the page with an error.
+- `[[answer|a / b / c]]` prints a blank with its options and `{{a|b*|c}}` an AQA-style ring box (`*` marks the
+  answer). Every gap shows its choices. A student's own results go in labelled rows (`vars`) or on lines
+  instead.
+- Written answers and working get `lines`; a dotted `box` with `grid: true` is only for drawings.
+- Section headings carry no notes or labels. A lab's `safety` text prints as a Stay safe box.
+- Mark a single Physics-only item with `<span class="triple-tag">Triple only</span>`. Higher-tier content is
+  not marked, because both courses are taught at Higher.
+- **Slides and workbook match.** Every worked example on a deck slide is a `follow` block at the same point in
+  Learn it (`slide` gives its number): the same question, printed blank with the slide's step labels, beside a
+  "Your turn" whose numbers are on no slide. Each Quick check slide is the lesson's `quick` field (it may be a
+  list), numbered on its own so that question numbers do not move. When either slide changes, change its copy
+  here, and keep practice questions from repeating the slides' numbers. Examples that are on no slide are
+  `worked` blocks and print in full.
+- Units with MathJax (Year 9 Energy and Particle Model) write their text as `String.raw` templates, so that
+  backslashes survive.
 
-## Unit settings (`assets/book.js`)
+## Page layout
 
-`file` (PDF name stem), `name`, `year`, `coverTitle`, `coverArt`, `lede`, `parts`, optional `booklets`, `quote`, `firstDoNow`, `triangles`, `extension`, and hooks `toolkit`, `side` (the panel beside the goals; without it, a lesson's `story` prints there), `reviewStart`, `block`, `question` and `beforeRender`. `W.equationToolkit()` prints the standard equation toolkit with formula triangles.
+- Pages after the cover print 1.2× larger (12 pt body text) for students with additional learning needs; the
+  toolkit and mark scheme print at normal size, and graph paper is scaled back to keep 2 mm and 1 cm squares.
+- Grid columns use `minmax(0, 1fr)`: Chrome shrinks the whole print if anything overflows, so check that body
+  text is still 12 pt after changing a layout.
+- Practical, Exam corner and question cards never split across pages. Keep each shorter than a page (about 224
+  mm on screen), and split a long practical into two cards. Headings stay with their first block; where that
+  still leaves an awkward break, use `newPage`.
+
+## Build and check
+
+Serve the repository root (`python3 -m http.server 8000`), then run `sh build-pdfs.sh` in the unit folder; its
+header lists how to build less. It writes `pdf/`, one file at a time, because parallel runs of headless Chrome
+can truncate PDFs. The skill `workbook-pdfs` has the checks. The hubs (`index.html` in each unit) print each
+booklet's page count: update it when a rebuild changes one.
+
+All six hubs share `/gcsephy/assets/workbook-hub.css`, which does not affect the printed workbooks. They link
+the workbook, its answers, the Unit review, the deck and the Preps, but not the lesson plans, the Revision
+exercises or the Preps' answers.

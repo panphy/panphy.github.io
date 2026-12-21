@@ -1,14 +1,18 @@
 # PanPhy3D manual screenshots
 
-Twenty-three light/dark WebP pairs illustrate `../manual.html`: five for the name tag walkthrough (`box`, `hole`, `round`, `text`, `export`), three for the Tip: revolve a pot section (`pot-outline`, `pot-solid`, `pot-hollow`) and fifteen in the reference (`pot-pad`, the number pad; `mate`, a bar set on a block by Face to face and spun, with its Inspector card; `objects`, a group on a locked plate with a hidden sphere, and the Objects list; `notes`, the Note tool on, with two notes and a folded one; `loft`, two drawings with the Loft panel open; `sweep`, a round bar swept along an open path; `sweep-edges`, a cup's outer rim selected with the Sweep card for edges; `measure`, the Measurement tool from a box to a post and down the box's edge, which glows; `angle`, the Angle tool at a pyramid's base corner; `dome`, a post's top domed; `lowpoly`, a ball made low poly; `lowpoly-face`, a twisted prism with one low-poly face, and a copy made a shell; `gears`, two spur gears and a rack in mesh with the Parts menu open; `trace`, the Trace a picture dialog; `more`, the tablet toolbar). The local CSS and script follow the PanPhyMech manual: Spectrum surfaces, Contents, expandable reference topics and theme-aware screenshot zoom with focus restoration.
+Twenty-three light and dark WebP pairs for `../manual.html`. Retake them all when the app's interface changes (a new
+tile, tool or panel). The script drives the real app through the manual's own steps and needs Chrome and `cwebp`:
 
-Retake all of them whenever the app’s interface changes (a new tile, tool or panel) with `capture.mjs`, which drives the real app in headless Chrome at 1440 × 960 (768 × 1024 for the tablet toolbar) with the pointer and keyboard, and writes the WebP files here (quality 90). It needs Chrome and `cwebp`; serve the repository root first, then run it from there:
-
-```
+```sh
 python3 -m http.server 8000
 node tools/panphy3d/manual/capture.mjs
 ```
 
-Pass `tag`, `pot`, `loft`, `sweep`, `sweep-edges`, `trace`, `measure`, `angle`, `dome`, `lowpoly`, `lowpoly-face`, `gears`, `objects`, `notes`, `mate` or `more` to retake one group, with a `PORT` of its own for each to take several at once, `BASE=http://localhost:PORT` for another server and `CHROME=…` for another browser. Where jsDelivr cannot be reached, `CDN_DIR=…/node_modules` serves three, replicad and replicad-opencascadejs from npm packages of the pinned versions. The script uses a throwaway profile and software WebGL, and captures each pair from the same state, without notifications, the pointer over the model or motion in panel pictures. It follows the manual’s own steps and numbers, and places its pointer by the 1440 × 960 layout, so a change to the layout or to the fit of the view needs its coordinates checked. Check every image against its caption and alt text, and update the HTML if the dimensions change.
-
-Verify step links, Contents, direct links to closed topics, keyboard closing and focus return, Actual size zoom and both themes at desktop and tablet widths. The manual and its images are in `ASSETS_TO_CACHE` (`sw.js`) and the homepage’s offline requirements, so list any new image in both.
+- Add a group's name to retake only that one; the names are at the top of `capture.mjs`. To take several at once, give
+  each a `PORT` of its own.
+- `BASE=http://localhost:PORT` names another server, `CHROME=…` another browser, and `CDN_DIR=…/node_modules` serves the
+  libraries from npm packages where jsDelivr cannot be reached.
+- The script places its pointer by the 1440 × 960 layout, so a change to the layout, or to how the view is framed, needs
+  its coordinates checked.
+- Check every image against its caption and alt text. A new image goes in `sw.js` and in the offline list in
+  `index.html`.

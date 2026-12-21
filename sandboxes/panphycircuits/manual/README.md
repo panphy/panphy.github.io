@@ -1,14 +1,13 @@
 # PanPhyCircuits manual screenshots
 
-Five light/dark WebP pairs (captured as PNG, saved at quality 90) illustrate the walkthrough in `../manual.html`. `manual.css` uses the shared Spectrum tokens from `/assets/design.css`; `manual.js` manages Contents, theme-aware screenshot zoom and focus restoration. They show **Examples → Ammeter and voltmeter connections** in the realistic view, with the switch closed, with the voltmeter selected, in the circuit-diagram view and with the File menu open.
+Five light and dark WebP pairs for the walkthrough in `../manual.html`, all of **Examples → Ammeter and voltmeter
+connections**. Retake them all when the app's interface changes. The script drives the real app and needs Chrome
+and `cwebp`:
 
-Retake all of them whenever the app’s interface changes with `capture.mjs`, which drives the real app in headless Chrome at 1680 × 980 with a throwaway profile and writes the WebP files here. It needs Chrome and `cwebp`; serve the repository root first, then run it from there:
-
-```
+```sh
 python3 -m http.server 8000
 node sandboxes/panphycircuits/manual/capture.mjs
 ```
 
-Set `BASE=http://localhost:PORT` for another server and `CHROME=…` for another browser.
-
-Filenames stay stable. When replacing a pair, update dimensions and captions in the manual if needed. List images in `sw.js` and the PanPhyCircuits `OFFLINE_CARD_REQUIREMENTS` in `index.html`, then bump `BUILD_ID`.
+`BASE=http://localhost:PORT` names another server and `CHROME=…` another browser. Then check each image against its
+caption. A new image goes in `sw.js` and in `OFFLINE_CARD_REQUIREMENTS` in `index.html`; bump `BUILD_ID`.

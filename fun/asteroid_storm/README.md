@@ -1,46 +1,43 @@
 # Asteroid Storm
 
-The game behind `fun/asteroid_storm.html`: a pixel-art dodger with no shooting. Every image, the font, the music and the sound effects are made in code; there are no asset files.
+The game behind `fun/asteroid_storm.html`: a pixel-art dodger with no shooting. Every image, the font, the music
+and the sounds are made in code; there are no asset files.
 
-- `main.js`: game loop, stages, hazards, capsules, input and the initials dialog.
-- `art.js`: palette, ship sprite, procedural asteroids, capsules, the 5 × 7 bitmap font, nebulae, stars and planets.
-- `audio.js`: Web Audio sound: an original chiptune track for each stage (`SONGS`: key, tempo, chords, melody, instruments and drums), a remix of each for the encore (`TRACKS` 5–9: two semitones up, 8% faster), the ending film's score (`FILM`, played from any point with `playFilm(offset)` so a paused film picks up where it was) and the effects. A new stage's track starts on the next downbeat at least 0.45 s away; the old one fades to a third of its volume under a rising whoosh, and the new one fades back up over 0.9 s.
-- `leaderboard.js`: the Top Survivors board.
-- `joystick.js`: the pixel-art touch pad shown on any device that takes touch: below the game on narrow screens, beside it on phones held sideways (where the game fills the screen height), and under the trophy case on wide screens (tablets held sideways, touchscreen PCs), where `placeJoystick` in `main.js` moves it. Beside the game the side columns end level with the bottom of the game screen (`levelColumns` in `main.js`), or with each other where they cannot shrink that far (on a short screen the pilot portrait shrinks, or is left out, first); the pilot panel and the trophy description (which scrolls) take up the slack, so choosing a trophy never moves anything. It drags the ship like a finger on the field does, but `PAD_GAIN` (1.8) times as far; a tap on it starts, resumes or restarts a run.
-- `ending.js`: the ending film (about 34 s): six pixel-art shots through a simple perspective camera (the storm thinning, a flyby, the pilot, the jump, deep space, the storm again) with subtitles in the bottom letterbox bar. Slow background motion is placed at the canvas's finest step (`fine` in `main.js`), as in the game, so it glides. Prefers-reduced-motion drops the rushing rocks, star streaks and white flash.
-- `ship3d.js`: the ship as a low-poly 3D model for the film, built to match the sprite (red nose cone, white hull with a panel band, canopy, swept wings with dark trailing edges and gold tips, wingtip guns, a tail fin, and a main engine with two pods, each with an exhaust plume that streams back along the ship's axis and is hidden by the hull where it is in front), and a small software renderer that draws it at the field's resolution: flat shading quantized to the palette with ordered dithering, a z-buffer and an ink outline, so any angle stays pixel art.
-- `title.js`: the animated pixel-art title banner.
-- `pilot.js`: the pilot portrait under the leaderboard, drawn only when the side columns are beside the game (1000 px and wider). Each expression is a set of numbers (eye openness, brows, mouth...) that ease toward their target, so faces step through in-between shapes. `main.js` sends one-off events through `react()` (close call, capsule, shield, mini, shockwave, hit) and, every frame, `frame()` with the danger, the nearest rock's side and what is active (capsules, black holes, flares, comet warnings, and the golden state, with gold eyes and suit and a golden aura; the film's close-up does the same). The resting face turns tense with the stage and crowding.
-- `trophies.js`: the 16 trophies (milestones, pixel-art badges and physics facts) and the trophy case beside the board. Full Set needs all six capsule types.
+| File | Holds |
+| --- | --- |
+| `main.js` | The game loop, stages, hazards, capsules, input and layout; the numbers are at its top (`STAGES`, `RAMP`) |
+| `art.js`, `title.js`, `pilot.js`, `ship3d.js` | The pixel art, the title, the pilot's face, and the 3D ship of the film |
+| `audio.js` | A track for each stage, the film's score and the effects |
+| `ending.js` | The ending film, shown when a run reaches 120 s |
+| `joystick.js` | The touch pad |
+| `trophies.js` | The trophies and their case |
+| `leaderboard.js` | The Top Survivors board |
 
-Cloudflare keeps stylesheets and scripts at its edge for up to four hours, so the page loads them with a version query (`?v=YYYYMMDD-name`): in `fun/asteroid_storm.html` for `style.css` and `main.js`, and in the `import` lines of `main.js`, `trophies.js`, `title.js`, `joystick.js`, `ending.js` and `ship3d.js`. Change it everywhere at once whenever any of these files changes, or visitors can get a new page with old styles or code.
+## When you change something
 
-## Difficulty
-
-Every control shares one top speed, `SHIP_SPEED` (320 px/s), so no device has an edge: the keyboard moves at it; a mouse over the field and a finger on it (the ship held `TOUCH_LEAD` above the fingertip) set a target the ship flies to at up to that speed; the touch pad moves that target by the thumb's movement times `PAD_GAIN`. Between runs (title, pause, game over) a finger starts or resumes a run only with a tap, and a swipe on the field scrolls the page. With the side columns beside it, the game is sized so the whole page fits a laptop screen without scrolling. Speeds, sizes and hitboxes are all in the field's 360 × 240 pixels, so the size the game is shown at changes nothing: in full screen on a screen at least 1000 px wide, `fitFullscreen` lays the page out at the width (1000 to 1700 px) that shows the game biggest without shrinking the panels below 90%, then scales the whole page as one picture to fill the screen.
-
-The asteroid curve (speeds, spawn rate, sizes, hitboxes) grows with the stage at a rate set by `RAMP`. The world advances in fixed 1/120 s steps whatever the frame rate, so speeds, collisions and the clock are the same on every device. A stage lasts 20 seconds. Comets and gravity wells (black holes) start in Stage 2, the first well 2.5 seconds in; splitting rocks and solar flares start in Stage 3. A flare is a loop of flame that arcs out of one edge of the field and back into it, as solar flares erupt along magnetic loops: blinking dashed lines mark the loop, drawn through the ship's position, for 1 second, then it blazes for half a second. Only the marked band can hit the ship; the flame tongues past it are for show. Each black hole and each flare gets its own size between a minimum and a maximum (`WELL_SIZE`, `FLARE_HALF_RANGE`); a bigger black hole has a bigger core, reach and pull. `RAMP` and the stage hazard intervals are tuned with a bot that reads the warnings: its median run is about 100 seconds. Capsules give a shield, slow time (for 5 seconds), a mini ship (much smaller, and 1.7 times the top speed and touch-pad reach, with an afterimage trail, for 7 seconds), a shockwave that throws rocks within 130 px away without destroying them, radar (dotted lines showing where rocks and comets are heading, for 7 seconds) or autopilot. Autopilot flies the ship for 5.5 seconds, ignoring the player's steering: it scores nine directions by their clearance over the next third of a second, cruises near the middle once clear, and the ship cannot be hit meanwhile. It blinks for its last second, then the player has a second of safety; skill trophies (close calls, flares, black holes) are not earned while it flies. They come more often in later stages (every 10 to 14 seconds in Stage 1, down to 7 to 9 in Stage 5: `capsule` in `STAGES`), but a shield never appears while one is held or within `SHIELD_COOLDOWN` (15) seconds of the last; after that a capsule is a shield with `SHIELD_CHANCE` (1 in 7), and the other five kinds share the rest equally. A capsule is never the same kind as the one before it. Slow time also slows the clock, so it never pads a score. `STAGES` and the constants at the top of `main.js` hold the numbers.
+- **Any file:** change the `?v=` version everywhere at once: in `fun/asteroid_storm.html` and in the `import` lines
+  of the modules. Cloudflare otherwise serves old files for up to four hours.
+- **Every device plays the same game.** All controls share one top speed (`SHIP_SPEED`), the world advances in
+  fixed 1/120 s steps, and speeds, sizes and hitboxes are in the field's own 360 × 240 pixels.
+- **A new hazard** must go through `fair` in `main.js`, which holds back any that would close the ship's last way
+  through.
+- **Difficulty** (`RAMP` and the hazard intervals) was tuned with a bot that reads the warnings: its median run
+  is about 100 seconds.
+- **Cheats** make a run unranked: no personal best, no trophies, no submission. Their codes are stored only as
+  hashes, and the code around them gives no hint of what they are: keep it so.
+- **Trophies** are kept only in the browser (localStorage), never on the server.
 
 ## Leaderboard
 
-Scores (survival times in seconds) are read from the `dodge_leaderboard` table and written only through the `submit_dodge_score` function, both in the "PanPhy Games" Supabase project rather than in this repository. The page uses plain REST calls with the public anon key. The function and a table constraint (`dodge_survival_time_range`) accept only 1 to 600 seconds; `MIN_SCORE` and `MAX_SCORE` in `leaderboard.js` match them, so raise all three together if a legitimate run could exceed 600 seconds. `.github/workflows/supabase-keepalive.yml` also queries the table twice a week so that the free-tier project is not paused.
+Survival times in seconds are read from the `dodge_leaderboard` table and written only through the
+`submit_dodge_score` function, both in the "PanPhy Games" Supabase project. The function and a table constraint
+(`dodge_survival_time_range`) accept 1 to 600 seconds, as `MIN_SCORE` and `MAX_SCORE` in `leaderboard.js` do:
+change all three together. `.github/workflows/supabase-keepalive.yml` keeps the project from being paused.
 
-A run in which a cheat was used is unranked: it saves no personal best, earns no trophies and is never offered for submission. As in KeyFire, the codes are stored only as hashes (`TRAIL_PHASE_SEED`, `NEBULA_DRIFT_SEED`), and the code around them gives no hint of what they are: keep it so.
+To reset the board after a gameplay change, bump `CACHE_KEY` in `leaderboard.js` and add the old key to
+`OLD_CACHE_KEYS` in the same change. Then back the table up, check that the row counts match, and clear it:
 
-## Fair play
-
-A new rock, comet, black hole, flare or set-piece hazard enters only if the ship would still have a way through (`fair` in `main.js`). The next 1.6 s are played forward in 0.05 s steps on a grid of 10 px cells, in which the ship moves at most one cell a step: rocks and comets move as the game moves them, curving under the pull of black holes, flares burn when they will, and black holes keep a no-go zone of a third of their reach and count as slowing the ship by their strongest pull. Every hazard is widened by half a cell's diagonal and half its own step, so a free cell is safe anywhere inside it. The pilot gets a quarter of a second to react before moving, then the cells the ship could reach at full speed without being hit are spread step by step. A hazard that would close the last way through is held back and tried again 0.3 s later (`HELD_RETRY`); rocks already in play are never changed. If there is already no way through, nothing is held back. A rock due to split is counted, from the moment it may split, as the ring its pieces spread in (`SPLIT_KICK`), since the pieces fly off in a random direction.
-
-## Set pieces and the encore
-
-From 100 s (`SET_PIECE_FROM`, 20 s into Deep Storm), first at 106 s and then every 12 to 15 s, a set piece is announced with a WARNING banner and a klaxon: a meteor shower (rocks falling from the top for 2.4 s), twin black holes (one from each side), a flare storm (two flares back to back) or a comet barrage (three in a row), never the same kind twice running (`SET_PIECES` in `main.js`). From 120 s the run is in the encore: ENCORE 1, 2, 3… each 20 s, cycling through echoes of the five stages (`ECHOES`: each stage's rocks and nebula with every Deep Storm hazard) and their remixed tracks. Difficulty keeps rising with the clock throughout.
-
-## Ending
-
-Every run that reaches 120 s (`ENDING_AT`) shows the ending film, cut in at that very step: the world stops where it is. The storm thins on the way: at 112 s (`APPROACH_AT`) the line "ALMOST THROUGH THE STORM..." shows like a subtitle and the rocks taper off (`stormLevel`); from 115 s (`CALM_AT`) no new comets, black holes or flares come, and black holes already there evaporate over 2 s; no set piece starts after 110 s; at 117 s (`EDGE_AT`) "THE EDGE OF THE STORM" shows, the stars rush, the music fades under a swelling engine roar, and the last second fades to black. A Skip button over the field, Enter, Space or Escape end the film; P or the Pause button pauses it. Afterwards the run resumes from the same moment after a 3 s Get Ready countdown, with the world held still while the ship can be moved into place, then 1 s of safety (`RESUME_GRACE`). At GO, "THE STORM GIVES CHASE": rocks come back at half rate and reach full rate in 2.5 s (`CHASE_RAMP`), other hazards return after 1.5 s and set pieces after 5 s. Once Deep Space is earned, its description in the trophy case has a "Watch the ending" button, which pauses a run under way. `jumpToEnding` plays the film at once: from a run, which resumes after it as above (unranked); from the title or game-over screen, just as a film.
-
-To reset the board after a gameplay change: copy the table into the `backup` schema (`create table backup.dodge_leaderboard_YYYYMMDD as table public.dodge_leaderboard;`), check that the row counts match, then run `delete from public.dodge_leaderboard;`. In the same change, bump `CACHE_KEY` in `leaderboard.js` and add the old key to `OLD_CACHE_KEYS`, so browsers drop their saved copy of the old board.
-
-## Trophies and callouts
-
-Trophies are kept only in this browser (localStorage: `dodgeTrophiesV1`, `dodgeTrophiesSeenV1`, and `dodgeCapsulesSeenV1` for Full Set, which counts only the current six kinds), never on the server, and are not earned in an unranked run. They do not affect the leaderboard. The trophy case's "Clear local records" button (after a confirmation) forgets the trophies and the personal best on this device; the online leaderboard is untouched. A new trophy slides into the top-right corner of the field, and stays highlighted in the trophy case until opened. Close calls show a callout under the timer, bigger for closer passes; close calls within 3 seconds of each other build a streak, and the game-over screen shows the best streak.
+```sql
+create table backup.dodge_leaderboard_YYYYMMDD as table public.dodge_leaderboard;
+delete from public.dodge_leaderboard;
+```

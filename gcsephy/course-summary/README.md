@@ -1,13 +1,18 @@
 # GCSE course summaries
 
-Two one-page summaries of the AQA specifications, linked from the GCSE hub (`gcsephy/index.html`):
+One page for each AQA specification, linked from the GCSE hub (`gcsephy/index.html`), plus their shared
+stylesheet:
 
-| Page | Content |
-|---|---|
-| `physics-8463/` | GCSE Physics 8463: the two papers, the eight topics (spec section 4) with Higher tier (`HT`) and physics-only content tagged, the equations and required practicals 1–10 |
-| `combined-8464/` | Combined Science: Trilogy 8464, physics only: the six papers (physics in full, biology and chemistry in one row), how the 17-point double grade is awarded, the seven physics topics (spec section 6) and required practicals 14–21 |
-| `summary.css` | Shared layout in the Do Now style. The palette is set by the body class: `c-8463` (indigo, sky, coral) or `c-8464` (plum, mint, periwinkle) |
+| Path | Content |
+| --- | --- |
+| `physics-8463/` | GCSE Physics 8463: the papers, eight topics (section 4), equations and required practicals 1–10 |
+| `combined-8464/` | The physics in Combined Science: Trilogy 8464: the papers, the double grade, seven topics (section 6) and required practicals 14–21 |
+| `summary.css` | Layout in the Do Now style, light theme only; the body class (`c-8463`, `c-8464`) sets the palette |
 
-Split long word equations into separate MathJax expressions before operators so they can wrap within a card. Start a continuation with an empty group to preserve the operator spacing, as in `\({}=\text{thinking distance}\)`.
-
-Both are plain HTML, light theme only like the Do Now pages. Equations are LaTeX between `\(` and `\)` (`\dfrac` for division, `\tfrac{1}{2}` for a half, `\text{}` for word equations, as in the decks), typeset by MathJax from the CDN; the equation chips stay hidden until MathJax has finished, or for four seconds if it does not load. The content is paraphrased from specification version 1.1 (2019); the specification is the authority. Every equation listed is on the Physics Equations Sheet, which AQA now provides in every physics paper, except R_total = R₁ + R₂ is not on it (see [the Year 10 README](../year10phy/unit01/README.md#equation-sheet)). If AQA publishes a new version of either specification, re-check the exam tables, the topic codes and the `HT` and physics-only tags.
+- The content is paraphrased from specification version 1.1 (2019), which is the authority. If AQA publishes a
+  new version, check the exam tables, topic codes, and the `HT` and physics-only tags again.
+- Every equation listed is on the Physics Equations Sheet that AQA provides in the exam, except R_total = R₁ +
+  R₂; see [the Year 10 README](../year10phy/unit01/README.md#equation-sheet).
+- Split a long word equation into separate MathJax expressions before its operators, so that it can wrap
+  inside a card. Start each continuation with an empty group to keep the operator's spacing:
+  `\({}=\text{thinking distance}\)`.

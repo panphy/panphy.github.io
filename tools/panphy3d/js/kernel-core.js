@@ -5,22 +5,22 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261221f';
-import { scaled } from './sweep.js?v=20261221f';
-import { readThreeMf } from './files.js?v=20261221f';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261221f';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261221f';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261221f';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221f';
-import { meshParts } from './kernel-mesh.js?v=20261221f';
-import { cornerParts } from './kernel-corners.js?v=20261221f';
-import { outlineParts } from './kernel-outline.js?v=20261221f';
-import { sweepParts } from './kernel-sweep.js?v=20261221f';
-import { readParts } from './kernel-read.js?v=20261221f';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261221f';
-import { primParts } from './kernel-prims.js?v=20261221f';
-import { pullParts } from './kernel-pull.js?v=20261221f';
-import { shellParts } from './kernel-shell.js?v=20261221f';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261221g';
+import { scaled } from './sweep.js?v=20261221g';
+import { readThreeMf } from './files.js?v=20261221g';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261221g';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261221g';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261221g';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221g';
+import { meshParts } from './kernel-mesh.js?v=20261221g';
+import { cornerParts } from './kernel-corners.js?v=20261221g';
+import { outlineParts } from './kernel-outline.js?v=20261221g';
+import { sweepParts } from './kernel-sweep.js?v=20261221g';
+import { readParts } from './kernel-read.js?v=20261221g';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261221g';
+import { primParts } from './kernel-prims.js?v=20261221g';
+import { pullParts } from './kernel-pull.js?v=20261221g';
+import { shellParts } from './kernel-shell.js?v=20261221g';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
@@ -471,7 +471,7 @@ export function createKernel(r, { font } = {}) {
       const done = sound(turn(out, back));
       // The pieces of round sides joined up again, or a stretched post keeps a ring where it was cut.
       let joined = null;
-      // On a copy made from its text: UnifySameDomain can spoil the shape it is given (see the README).
+      // On a copy made from its text: UnifySameDomain can spoil the shape it is given.
       try { joined = unified(r.deserializeShape(done.serialize())); } catch { /* as it is */ }
       const good = joined && isValid(joined) && Math.abs(r.measureVolume(joined) - r.measureVolume(done)) < 1e-6 * Math.abs(r.measureVolume(done));
       return emit(good ? joined : done);
