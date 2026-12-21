@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-21T21:33:34Z';
+const BUILD_ID = '2026-12-21T22:43:40Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -195,6 +195,7 @@ const ASSETS_TO_CACHE = [
   '/tools/panphytrack/js/state.js',
   '/tools/panphytrack/js/theme.js',
   '/tools/panphytrack/js/tracking-core.js',
+  '/tools/panphytrack/js/frame-times.js',
   '/tools/panphytrack/js/tracking.js',
   '/tools/panphytrack/js/ui.js',
   '/tools/panphytrack/js/video.js',

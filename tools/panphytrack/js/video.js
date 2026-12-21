@@ -60,40 +60,77 @@ import {
 	updateStatusBar
 } from './ui.js';
 import { plotPosition, replotCurrentView } from './plot.js';
+import { readFrameTimes } from './frame-times.js';
 
 const PLAY_ICON = 'M8 5.5v13l10.5-6.5z';
 
 const PAUSE_ICON = 'M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z';
 
+/* Frames are numbered by their place at the video's frame rate or, where the file says that they do not
+   keep to it (phones film at an uneven rate), by the file's own list of times, state.frameTimes. */
+
+// The last frame due by a time, from the list of times.
+function lastFrameBy(time) {
+	let low = 0, high = state.frameTimes.length;
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if (state.frameTimes[middle] <= time) low = middle + 1; else high = middle;
+	}
+	return Math.max(0, low - 1);
+}
+
+// The frame whose own time is nearest, from the list of times.
+function nearestFrame(time) {
+	const times = state.frameTimes, before = lastFrameBy(time);
+	return before + 1 < times.length && times[before + 1] - time < time - times[before] ? before + 1 : before;
+}
+
 // A video that has played to its end stands past its last frame, and still shows it.
 function frameIndexAt(playbackTime) {
+	if (state.frameTimes) return lastFrameBy(playbackTime + 1e-5);
 	return Math.min(Math.floor(playbackTime * state.playbackFrameRate + 1e-4), lastFrameIndex());
 }
 
 function currentFrameIndex() {
+	// Where frames crowd together the clock can stand beside the picture on show, which is what counts.
+	// A picture far from the clock is one that Safari reports late, after a rewind.
+	if (state.frameTimes && hiddenVideo.paused && hiddenVideo.currentTime > 0 && Number.isFinite(state.presentedTime)
+		&& Math.abs(state.presentedTime - hiddenVideo.currentTime) < 0.1) return nearestFrame(state.presentedTime);
 	return frameIndexAt(hiddenVideo.currentTime);
 }
 
 // Where to seek for a frame: the middle of its slot. A file's own times are rounded (to the
 // millisecond in WebM), so a seek to where a frame should start can land on the one before.
 function frameMiddle(index) {
+	const times = state.frameTimes;
+	if (times) {
+		const next = index + 1 < times.length ? times[index + 1] : Math.min(times[index] + 1 / state.playbackFrameRate, Math.max(times[index], getSeekableEnd()));
+		return (times[index] + next) / 2;
+	}
 	return (index + 0.5) / state.playbackFrameRate;
+}
+
+// Where a frame starts.
+function frameStart(index) {
+	return state.frameTimes ? state.frameTimes[index] : index / state.playbackFrameRate;
 }
 
 // The playback time of a frame: its place at the video's frame rate or, where the picture on show has
 // a different time of its own (phones film at an uneven rate), that time. Smaller differences are
-// the file's rounding.
+// the file's rounding. With the file's own times, those are the frames' times. In a video seen to keep
+// to its rate, a picture's own time away from the frame's place is one reported late.
 const FRAME_TIME_ROUNDING = 0.0015;
 
 function frameTime(index) {
-	const slot = index / state.playbackFrameRate;
+	const slot = frameStart(index);
 	const shown = state.presentedTime;
-	if (!Number.isFinite(shown) || Math.abs(shown - slot) <= FRAME_TIME_ROUNDING || shown > frameMiddle(index) + FRAME_TIME_ROUNDING) return slot;
+	if (state.frameTimes || !state.unevenFrames || !Number.isFinite(shown) || Math.abs(shown - slot) <= FRAME_TIME_ROUNDING || shown > frameMiddle(index) + FRAME_TIME_ROUNDING) return slot;
 	return shown;
 }
 
 // Times closer together than this belong to the same picture.
 function samePictureGap() {
+	if (state.frameTimes) return 0; // Each of its frames is a picture of its own.
 	return Math.min(0.002, 0.4 / state.playbackFrameRate);
 }
 
@@ -111,7 +148,7 @@ function watchPresentedFrames() {
 	};
 	const watch = (_now, metadata) => {
 		state.presentedTime = lastShownTime = metadata.mediaTime;
-		if (state.videoReady && !state.fpsDetectionPending) {
+		if (state.videoReady && !state.fpsDetectionPending && !state.frameTimes) {
 			const slot = Math.round(metadata.mediaTime * state.playbackFrameRate) / state.playbackFrameRate;
 			if (Math.abs(metadata.mediaTime - slot) > FRAME_TIME_ROUNDING) state.unevenFrames = true;
 		}
@@ -144,7 +181,29 @@ function keepStartingFrame() {
 // Seeks to a frame and resolves once its picture is on show: to true, or to false when no new
 // picture came, as at the ends of the video or where two frames share one. A frame callback can
 // still be about the picture before the seek, so only a new time counts.
-function showFrame(index) {
+async function showFrame(index) {
+	const times = state.frameTimes;
+	const onShow = () => Number.isFinite(state.presentedTime) && nearestFrame(state.presentedTime) === index;
+	if (times && hiddenVideo.paused && !hiddenVideo.seeking && onShow()) return true;
+	const from = currentFrameIndex();
+	let changed = await seekToPicture(index);
+	// Safari can leave the first seek after the video has played without a new picture. Another seek
+	// to the same time does not help; one to the frame beside it first does.
+	if (!changed && !pictureCame && index !== from && state.frameTimes === times) {
+		await seekToPicture(index > 0 ? index - 1 : index + 1);
+		if (state.frameTimes === times) changed = await seekToPicture(index);
+	}
+	if (!times) return changed;
+	if (state.frameTimes !== times) return false; // Another video was opened.
+	return changed || onShow() || playToPicture(index);
+}
+
+// Whether the last seek brought the picture sought. Safari can still report one from before, even
+// from when the video last played.
+let pictureCame = false;
+
+function seekToPicture(index) {
+	const times = state.frameTimes;
 	return new Promise((resolve) => {
 		const before = lastShownTime;
 		const hasCallback = typeof hiddenVideo.requestVideoFrameCallback === 'function';
@@ -159,9 +218,16 @@ function showFrame(index) {
 			if (callbackId !== null && typeof hiddenVideo.cancelVideoFrameCallback === 'function') hiddenVideo.cancelVideoFrameCallback(callbackId);
 			resolve(changed);
 		};
+		pictureCame = false;
 		const onFrame = (_now, metadata) => {
 			callbackId = null;
-			if (metadata.mediaTime !== before) settle(true);
+			// In an evenly timed video, a picture on another frame's place is one reported late.
+			const time = metadata.mediaTime;
+			const fits = times ? state.frameTimes === times && nearestFrame(time) === index
+				: state.unevenFrames ? Math.abs(time - frameMiddle(index)) <= Math.max(0.1, 1.5 / state.playbackFrameRate)
+					: Math.round(time * state.playbackFrameRate) === index;
+			if (fits) pictureCame = true;
+			if (fits && (times || time !== before)) settle(true);
 			else if (!settled) callbackId = hiddenVideo.requestVideoFrameCallback(onFrame);
 		};
 		const onSeeked = () => {
@@ -176,9 +242,72 @@ function showFrame(index) {
 	});
 }
 
+// Where pictures crowd together, a seek can give the one before (Chrome does so in WebM, which does not
+// say how long each is shown). Playing on as slowly as possible gets to the right one.
+const SLOWEST_PLAYBACK = 0.0625;
+
+async function playToPicture(index) {
+	const times = state.frameTimes;
+	if (!hiddenVideo.paused || index === 0) return false;
+	// From the frame before: the clock may stand past this one's time, or at the end of the video,
+	// where playing would start again from the beginning.
+	await seekToPicture(index - 1);
+	if (state.frameTimes !== times || !hiddenVideo.paused || hiddenVideo.ended || !(lastShownTime < times[index])) return false;
+	const rate = hiddenVideo.playbackRate;
+	state.catchingUp = true;
+	hiddenVideo.playbackRate = SLOWEST_PLAYBACK;
+	await new Promise((resolve) => {
+		let callbackId = null;
+		const done = () => {
+			clearTimeout(timer);
+			hiddenVideo.cancelVideoFrameCallback(callbackId);
+			hiddenVideo.removeEventListener('pause', done);
+			hiddenVideo.removeEventListener('ended', done);
+			hiddenVideo.pause();
+			resolve();
+		};
+		const timer = setTimeout(done, Math.min(3000, 500 + 1000 * (times[index] - lastShownTime) / SLOWEST_PLAYBACK));
+		const onFrame = (_now, metadata) => {
+			if (state.frameTimes !== times || nearestFrame(metadata.mediaTime) >= index) done();
+			else callbackId = hiddenVideo.requestVideoFrameCallback(onFrame);
+		};
+		callbackId = hiddenVideo.requestVideoFrameCallback(onFrame);
+		hiddenVideo.addEventListener('pause', done);
+		hiddenVideo.addEventListener('ended', done);
+		hiddenVideo.play().catch(done);
+	});
+	hiddenVideo.playbackRate = rate;
+	state.catchingUp = false;
+	return state.frameTimes === times && nearestFrame(lastShownTime) === index;
+}
+
+// Seeks to a frame without waiting for it. In an unevenly timed video, seekedToFrame makes sure of the picture.
+let soughtFrame = null;
+
+function seekToFrame(index) {
+	if (state.frameTimes) {
+		state.presentedTime = null;
+		soughtFrame = index;
+	}
+	hiddenVideo.currentTime = frameMiddle(index);
+}
+
+function seekedToFrame() {
+	const index = soughtFrame;
+	if (index === null) return;
+	setTimeout(async () => {
+		if (soughtFrame !== index || hiddenVideo.seeking) return;
+		soughtFrame = null;
+		if (!state.frameTimes || !hiddenVideo.paused || state.skippingFrame || state.trackRun || nearestFrame(lastShownTime) === index) return;
+		state.skippingFrame = true;
+		await showFrame(index);
+		if (state.skippingFrame) finishStep(); // Else another video was opened.
+	}, 150);
+}
+
 function updateTimeDisplay(playbackTime) {
-	const total = Math.max(1, Math.round(getSeekableEnd() * state.playbackFrameRate));
-	const index = Math.min(total - 1, frameIndexAt(playbackTime));
+	const total = state.frameTimes ? state.frameTimes.length : Math.max(1, Math.round(getSeekableEnd() * state.playbackFrameRate));
+	const index = state.frameTimes ? currentFrameIndex() : Math.min(total - 1, frameIndexAt(playbackTime));
 	const frame = index + 1;
 	timeDisplay.textContent = `${getAnalysisTime(frameTime(index)).toFixed(3)} s`;
 	frameDisplay.textContent = state.videoReady ? `frame ${frame} / ${total}` : 'frame 0';
@@ -197,9 +326,10 @@ function getSeekableEnd() {
 // The index of the last frame. A clip of N frames ends at N / fps, which can read a hair over it
 // (41 frames at 30 fps end at 1.366667 s, and containers round to the millisecond), so a tenth of a frame
 // of tolerance keeps that from counting as another frame.
-function lastFrameIndex() {
+function lastFrameIndex(rate = state.playbackFrameRate) {
+	if (state.frameTimes) return state.frameTimes.length - 1;
 	const end = getSeekableEnd();
-	return end > 0 ? Math.max(0, Math.ceil(end * state.playbackFrameRate - 0.1) - 1) : Infinity;
+	return end > 0 ? Math.max(0, Math.ceil(end * rate - 0.1) - 1) : Infinity;
 }
 
 function isSafariBrowser() {
@@ -216,7 +346,7 @@ function estimateFrameRate(times) {
 	const gaps = times.slice(1).map((time, i) => time - times[i]).filter(gap => gap > 0 && gap < 1);
 	if (!gaps.length) return null;
 	const total = gaps.reduce((sum, gap) => sum + gap, 0);
-	const shortest = Math.min(...gaps);
+	const shortest = gaps.reduce((least, gap) => Math.min(least, gap));
 	const single = gaps.filter(gap => gap < 1.2 * shortest);
 	const interval = single.reduce((sum, gap) => sum + gap, 0) / single.length;
 	const counts = gaps.map(gap => Math.round(gap / interval));
@@ -224,6 +354,53 @@ function estimateFrameRate(times) {
 	const fps = (missed ? counts.reduce((sum, count) => sum + count, 0) : gaps.length) / total;
 	const nearest = COMMON_FRAME_RATES.reduce((best, rate) => Math.abs(fps - rate) < Math.abs(fps - best) ? rate : best);
 	return Math.abs(fps - nearest) < 0.004 * nearest ? nearest : Number(fps.toPrecision(6));
+}
+
+// The open file's list of frame times, as a promise of it or of null.
+let fileFrameTimes = null;
+
+const FILE_READ_WAIT_MS = 3000;
+
+// Settles the frame rate and the frames' times from what was seen while the video played and what
+// the file says. `seen` holds the times of the pictures seen, `rate` the frame rate they give.
+function finishDetection(rate, seen) {
+	if (!fileFrameTimes) {
+		applyDetectedFps(rate);
+		return;
+	}
+	// The file is read long before this, except for a very large WebM; that is not waited for long.
+	let active = true;
+	pauseVideo();
+	state.fpsDetectionPending = true;
+	state.cancelFpsDetection = () => {
+		active = false;
+		state.fpsDetectionPending = false;
+	};
+	Promise.race([fileFrameTimes, new Promise(resolve => setTimeout(resolve, FILE_READ_WAIT_MS, null))]).then((times) => {
+		if (active) applyDetectedFps(useFrameTimes(times, rate, seen));
+	});
+}
+
+// Takes up the file's times where its frames do not keep to the frame rate, and returns the frame
+// rate. A list that disagrees with what the browser showed is not used.
+function useFrameTimes(fileTimes, rate, seen) {
+	if (!fileTimes) return rate;
+	const close = (a, b) => Math.abs(a - b) <= FRAME_TIME_ROUNDING;
+	// Frames past the end are never shown. A fragmented file's length grows as the browser reads on.
+	const end = getSeekableEnd(), gap = (fileTimes[fileTimes.length - 1] - fileTimes[0]) / (fileTimes.length - 1);
+	const times = end > 0 ? fileTimes.filter(time => time < end + gap) : fileTimes;
+	if (times.length < 2 || !seen.every(shown => times.some(time => close(time, shown)))) return rate;
+	const keepsTo = (fps) => times.length - 1 === lastFrameIndex(fps) && times.every((time, i) => close(time, i / fps));
+	if (keepsTo(rate)) return rate;
+	// All the frames give the rate better than the few seen. One gap far shorter than the rest does not set it.
+	const average = (times.length - 1) / (times[times.length - 1] - times[0]);
+	const estimate = estimateFrameRate(times);
+	const fps = estimate && estimate <= 3 * average ? estimate : Number(average.toPrecision(6));
+	if (keepsTo(fps)) return fps;
+	// Frames only missing from an even rate are at its exact times; the differences are the file's rounding.
+	const even = times.map(time => Math.round(time * fps) / fps);
+	state.frameTimes = even.every((time, i) => close(time, times[i]) && (i === 0 || time > even[i - 1])) ? even : times;
+	return fps;
 }
 
 function detectFrameRate() {
@@ -269,18 +446,18 @@ function detectFrameRate() {
 		if (frameTimes.length < 2) {
 			// Not enough samples, use fallback
 			console.log('Not enough frame samples, using fallback FPS');
-			applyDetectedFps(30);
+			finishDetection(30, frameTimes);
 			return;
 		}
 
 		const fps = estimateFrameRate(frameTimes);
 		if (fps === null) {
 			console.log('No valid frame durations, using fallback FPS');
-			applyDetectedFps(30);
+			finishDetection(30, frameTimes);
 			return;
 		}
 		console.log(`Detected FPS: ${fps}`);
-		applyDetectedFps(fps);
+		finishDetection(fps, frameTimes);
 	};
 
 	const onFrame = (now, metadata) => {
@@ -318,7 +495,7 @@ function detectFrameRate() {
 		// Autoplay blocked, use fallback
 		cleanup();
 		console.log('Autoplay blocked, using fallback FPS');
-		applyDetectedFps(30);
+		finishDetection(30, frameTimes);
 	});
 }
 
@@ -388,13 +565,15 @@ function getSliderStep() {
 
 // The slider runs from the first frame to the last, one step a frame.
 function syncSlider() {
-	slider.value = (hiddenVideo.paused ? currentFrameIndex() / state.playbackFrameRate : hiddenVideo.currentTime).toString();
+	slider.value = (hiddenVideo.paused || state.frameTimes ? currentFrameIndex() / state.playbackFrameRate : hiddenVideo.currentTime).toString();
 }
 
 function updateSliderDomain() {
 	const end = getSeekableEnd();
 	if (end > 0) {
-		slider.max = (lastFrameIndex() / state.playbackFrameRate).toString();
+		// Half a step past the last frame: at the last frame itself, rounding can leave it just past the
+		// maximum, and the slider would stop on the frame before.
+		slider.max = ((lastFrameIndex() + 0.5) / state.playbackFrameRate).toString();
 		slider.disabled = !state.videoReady || state.fpsDetectionPending;
 	}
 }
@@ -422,6 +601,10 @@ function pauseVideo() {
 // clock. Standing on that picture's own frame makes a mark put on it get the right time.
 function settleOnFrame() {
 	if (!state.videoReady || state.fpsDetectionPending) return;
+	if (state.frameTimes) {
+		seekToFrame(Number.isFinite(state.presentedTime) ? nearestFrame(state.presentedTime) : currentFrameIndex());
+		return;
+	}
 	const index = Number.isFinite(state.presentedTime)
 		? Math.min(Math.round(state.presentedTime * state.playbackFrameRate), lastFrameIndex()) : currentFrameIndex();
 	hiddenVideo.currentTime = frameMiddle(index);
@@ -451,6 +634,7 @@ function openVideoFile(file) {
 	state.sampleOpen = false;
 	videoName.textContent = file.name;
 	state.blobUrl = URL.createObjectURL(file);
+	fileFrameTimes = readFrameTimes(file);
 	hiddenVideo.src = state.blobUrl;
 	hiddenVideo.load();
 }
@@ -485,8 +669,9 @@ function scrubToSlider() {
 	let t = parseFloat(slider.value);
 	if (!Number.isFinite(t)) return;
 	const index = Math.max(0, Math.round(t * state.playbackFrameRate));
-	t = frameMiddle(end > 0 ? Math.min(index, lastFrameIndex()) : index);
-	hiddenVideo.currentTime = t;
+	const frame = end > 0 ? Math.min(index, lastFrameIndex()) : index;
+	t = frameMiddle(frame);
+	seekToFrame(frame);
 	updateTimeDisplay(t);
 }
 
@@ -494,7 +679,8 @@ function scrubToSlider() {
 function seekToPlaybackTime(playbackTime) {
 	if (!state.videoReady || state.fpsDetectionPending || state.skippingFrame) return;
 	pauseVideo();
-	hiddenVideo.currentTime = playbackTime + frameMiddle(0);
+	if (state.frameTimes) seekToFrame(nearestFrame(playbackTime));
+	else hiddenVideo.currentTime = playbackTime + frameMiddle(0);
 }
 
 /* Play/Pause */
@@ -521,6 +707,7 @@ async function stepOneFrame(direction = 1, settling = false) {
 	if (state.skippingFrame) pendingSteps += direction;
 	if (!state.videoReady || state.fpsDetectionPending || (hiddenVideo.seeking && !settling) || state.skippingFrame) return;
 	state.skippingFrame = true;
+	soughtFrame = null;
 	pendingSteps = 0;
 
 	// Always pause first
@@ -529,15 +716,19 @@ async function stepOneFrame(direction = 1, settling = false) {
 	const end = getSeekableEnd();
 	let target = currentFrameIndex() + direction;
 	if (end > 0) target = Math.max(0, Math.min(target, lastFrameIndex()));
-	// Where frames are unevenly spaced, a step can land on the same picture: go on to the next.
+	// Where frames are unevenly spaced and the file does not give their times, a step can land on the
+	// same picture: go on to the next. With them, only pictures a millisecond or so apart are passed over.
 	for (let extra = 3; Number.isFinite(target); extra--) {
 		const changed = await showFrame(target);
 		if (!state.skippingFrame) return; // Another video was opened.
 		const next = target + Math.sign(direction);
-		if (changed || !state.unevenFrames || extra === 0 || next < 0 || next > lastFrameIndex()) break;
+		if (changed || !(state.unevenFrames || state.frameTimes) || extra === 0 || next < 0 || next > lastFrameIndex()) break;
 		target = next;
 	}
+	finishStep();
+}
 
+function finishStep() {
 	state.skippingFrame = false;
 	updateSliderDomain();
 	syncSlider();
@@ -642,7 +833,7 @@ function initializeVideo() {
 	});
 
 	hiddenVideo.addEventListener('play', () => {
-		if (!state.fpsDetectionPending) setPlayIcon(true);
+		if (!state.fpsDetectionPending && !state.catchingUp) setPlayIcon(true);
 		const paint = () => {
 			if (hiddenVideo.paused || hiddenVideo.ended) return;
 			drawFrame();
@@ -699,6 +890,7 @@ function initializeVideo() {
 			updateTimeDisplay(hiddenVideo.currentTime);
 			drawFrame();
 			drawOverlay();
+			seekedToFrame();
 		}
 	});
 
@@ -772,8 +964,10 @@ function initializeVideo() {
 
 export {
 	currentFrameIndex,
+	frameStart,
 	frameMiddle,
 	frameTime,
+	nearestFrame,
 	samePictureGap,
 	showFrame,
 	syncSlider,

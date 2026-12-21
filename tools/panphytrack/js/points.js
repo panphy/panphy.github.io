@@ -15,7 +15,7 @@ import {
 	selectMarksButton,
 	undoPointButton
 } from './dom.js';
-import { currentFrameIndex, frameTime, pauseVideo, samePictureGap, seekToPlaybackTime, stepOneFrame } from './video.js';
+import { currentFrameIndex, frameStart, frameTime, nearestFrame, pauseVideo, samePictureGap, seekToPlaybackTime, stepOneFrame } from './video.js';
 import { getMarkTime, unitLabel } from './analysis.js';
 import { startAutoTrack, stopAutoTrack } from './tracking.js';
 
@@ -25,14 +25,19 @@ function rememberPoints() {
 	if (state.undoHistory.length > 100) state.undoHistory.shift();
 }
 
+// The frame that a mark is on.
+function markFrame(point) {
+	return state.frameTimes ? nearestFrame(point.playbackTime) : Math.round(point.playbackTime * state.playbackFrameRate);
+}
+
 // Puts a mark on a frame, in place of one already there. Where the video repeats a picture, its
 // frames share one time and so one mark.
 function addMark(frameIndex, x, y) {
-	const playbackTime = frameIndex / state.playbackFrameRate;
+	const playbackTime = frameStart(frameIndex);
 	const time = frameTime(frameIndex);
 	const point = { x, y, playbackTime };
 	if (time !== playbackTime) point.frameTime = time;
-	state.frameData = state.frameData.filter(p => Math.round(p.playbackTime * state.playbackFrameRate) !== frameIndex
+	state.frameData = state.frameData.filter(p => markFrame(p) !== frameIndex
 		&& Math.abs((p.frameTime ?? p.playbackTime) - time) >= samePictureGap());
 	state.frameData.push(point);
 	state.frameData.sort((a, b) => a.playbackTime - b.playbackTime);
@@ -90,7 +95,7 @@ function findMarkAt(x, y, radius) {
 	const frame = currentFrameIndex();
 	for (const point of state.frameData) {
 		const nextDistance = Math.hypot(point.x - x, point.y - y);
-		if (nextDistance < distance || (nextDistance === distance && Math.round(point.playbackTime * state.playbackFrameRate) === frame)) {
+		if (nextDistance < distance || (nextDistance === distance && markFrame(point) === frame)) {
 			nearest = point;
 			distance = nextDistance;
 		}
@@ -155,7 +160,7 @@ function renderPointRows() {
 	document.getElementById('pointsEmpty').hidden = state.frameData.length > 0;
 	state.frameData.forEach((point, index) => {
 		const row = document.createElement('tr');
-		row.dataset.frame = String(Math.round(point.playbackTime * state.playbackFrameRate));
+		row.dataset.frame = String(markFrame(point));
 		row.dataset.time = String(point.playbackTime);
 		const time = document.createElement('td');
 		const timeButton = document.createElement('button');
@@ -263,6 +268,7 @@ function initializePoints() {
 
 export {
 	addMark,
+	markFrame,
 	rememberPoints,
 	undoPoint,
 	redoPoint,
