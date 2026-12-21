@@ -235,6 +235,7 @@ function ease(k) {
 function disposeObject(object) {
   object.traverse(child => {
     child.geometry?.dispose();
+    if (child.isInstancedMesh) child.dispose();
     if (child.material) (Array.isArray(child.material) ? child.material : [child.material]).forEach(mat => mat.dispose());
   });
 }
@@ -478,7 +479,7 @@ function newLab(kind) {
   fieldGroups.E.visible = state.showE;
   fieldGroups.B.visible = state.showB;
   group.add(fieldGroups.E, fieldGroups.B);
-  lab = { kind, group, tracks, fieldGroups, tracers: [], arrows: { force }, spots: [], time: 0, spawnClock: 0, emitted: new Array(HISTOGRAM_BINS).fill(0), passed: new Array(HISTOGRAM_BINS).fill(0) };
+  lab = { kind, group, tracks, fieldGroups, fieldDrawn: {}, tracers: [], arrows: { force }, spots: [], time: 0, spawnClock: 0, emitted: new Array(HISTOGRAM_BINS).fill(0), passed: new Array(HISTOGRAM_BINS).fill(0) };
   return group;
 }
 function plates(group, halfGap, length, { swap = false } = {}) {
@@ -498,47 +499,117 @@ function plates(group, halfGap, length, { swap = false } = {}) {
   const bottom = make(swap ? 1 : -1, -halfGap - 0.08);
   return { top, bottom };
 }
-// A field line: a solid line across the whole field region with arrowheads along it for the direction.
+// ---------- Field lines ----------
+// The closer the lines, the stronger the field, so each set is redrawn when its field changes.
+// Electric fields share one scale: one line per centimeter of plate in each row for every 6250 V/m.
+const E_PER_LINE = 6250;
+const E_LINE_Z = [-1, 1];
+// The particles need very different magnetic fields, so those are drawn relative to the slider's maximum.
+const B_LINES = { bfield: 80, selector: 12 };
+// Grids for the field region, by number of lines. Never odd by odd, which would put a line through the source.
+const B_GRIDS = [[2, 1], [2, 2], [3, 2], [4, 3], [4, 4], [5, 4], [6, 5], [6, 6], [7, 6], [8, 7], [8, 8], [9, 8]];
+// Cyclotron: spacing of the square grid of lines at 1 T. Lines per area go as B, so the spacing goes as 1/√B.
+const CYCLOTRON_SPACING = 2;
+const GAP_KV_PER_LINE = 10;
+
+// `count` evenly spaced positions filling `length`, centered on zero.
+function spread(count, length) {
+  return Array.from({ length: count }, (_, i) => ((i + 0.5) / count - 0.5) * length);
+}
+// Lines in each row along the plates: none without a field, and at least one with it.
+function eLineCount(field) {
+  return field > 0 ? Math.max(1, Math.round(field / E_PER_LINE * PLATE_LENGTH * 100)) : 0;
+}
+function bFraction(key) {
+  return state.values[key] / stepperSpec(key).max;
+}
+// A set of parallel, equal field lines, each from one of `starts` along `span`, with arrowheads for the direction.
 // Unlit, so each field is exactly its legend color in every experiment.
-function fieldLine(kind, from, to, partKey, { radius = 0.025, heads = 1, headScale = 1 } = {}) {
+function fieldLines(kind, starts, span, partKey, { radius = 0.025, heads = 1, headScale = 1 } = {}) {
+  const set = new THREE.Group();
+  lab.fieldGroups[kind].add(set);
+  if (!starts.length) return set;
   const mat = new THREE.MeshBasicMaterial({ color: kind === 'E' ? palette.eField : palette.field });
-  const span = to.clone().sub(from);
-  const length = span.length();
-  const line = new THREE.Group();
-  line.position.copy(from);
-  line.quaternion.setFromUnitVectors(UP, span.normalize());
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 10), mat);
-  shaft.position.y = length / 2;
-  line.add(shaft);
-  line.userData.heads = [];
-  for (let i = 0; i < heads; i++) {
-    const head = new THREE.Mesh(new THREE.ConeGeometry(radius * 3.6 * headScale, radius * 10 * headScale, 16), mat);
-    head.position.y = length * (i + 0.5) / heads;
-    line.add(head);
-    line.userData.heads.push(head);
+  const turn = new THREE.Quaternion().setFromUnitVectors(UP, span.clone().normalize());
+  const add = (geometry, fractions) => {
+    const mesh = part(new THREE.InstancedMesh(geometry.applyQuaternion(turn), mat, starts.length * fractions.length), partKey);
+    const matrix = new THREE.Matrix4();
+    const at = new THREE.Vector3();
+    starts.forEach((start, i) => fractions.forEach((fraction, k) => {
+      mesh.setMatrixAt(i * fractions.length + k, matrix.setPosition(at.copy(start).addScaledVector(span, fraction)));
+    }));
+    set.add(mesh);
+    return mesh;
+  };
+  add(new THREE.CylinderGeometry(radius, radius, span.length(), 10), [0.5]);
+  set.userData.heads = add(new THREE.ConeGeometry(radius * 3.6 * headScale, radius * 10 * headScale, 16), Array.from({ length: heads }, (_, i) => (i + 0.5) / heads));
+  return set;
+}
+// Swap one field's lines for a new set when its layout (`key`) has changed.
+function redrawField(kind, key, draw) {
+  const drawn = lab.fieldDrawn[kind];
+  if (drawn?.key === key) return;
+  if (drawn) {
+    pickables = pickables.filter(mesh => mesh.parent !== drawn.set);
+    disposeObject(drawn.set);
+    drawn.set.removeFromParent();
   }
-  for (const mesh of line.children) part(mesh, partKey);
-  lab.fieldGroups[kind].add(line);
-  return line;
+  lab.fieldDrawn[kind] = { key, set: draw() };
 }
 // Electric field lines from the positive plate to the negative plate, either side of the beam.
-function eFieldLines(halfGap, length, down = true) {
-  for (let x = -length / 2 + 0.5; x < length / 2; x += 1) {
-    for (const z of [-1, 1]) {
-      const top = new THREE.Vector3(x, halfGap, z);
-      const bottom = new THREE.Vector3(x, -halfGap, z);
-      fieldLine('E', down ? top : bottom, down ? bottom : top, 'efield');
-    }
-  }
+function plateLines(xs, halfGap, down = true) {
+  const starts = xs.flatMap(x => E_LINE_Z.map(z => new THREE.Vector3(x, down ? halfGap : -halfGap, z)));
+  return fieldLines('E', starts, new THREE.Vector3(0, (down ? -2 : 2) * halfGap, 0), 'efield');
 }
-// Magnetic field lines into the screen (sign > 0) or out of it, from one face of the region to the other.
-function bFieldLines(xs, ys, zFront, zBack, sign = 1, options = {}) {
-  for (const x of xs) {
-    for (const y of ys) {
-      const front = new THREE.Vector3(x, y, zFront);
-      const back = new THREE.Vector3(x, y, zBack);
-      fieldLine('B', sign > 0 ? front : back, sign > 0 ? back : front, 'bfield', options);
-    }
+function updateFieldLines() {
+  if (!lab) return;
+  const v = state.values;
+  const length = PLATE_LENGTH * 100;
+  if (lab.kind === 'efield') {
+    const count = eLineCount(v.voltage / (v.separation / 100));
+    redrawField('E', count, () => plateLines(spread(count, length), v.separation / 2, !state.swap));
+  } else if (lab.kind === 'bfield') {
+    // Into the screen, or out of it when reversed, from one face of the region to the other.
+    const target = B_LINES.bfield * bFraction('field');
+    const [nx, ny] = B_GRIDS.reduce((best, grid) => (Math.abs(grid[0] * grid[1] - target) < Math.abs(best[0] * best[1] - target) ? grid : best));
+    const { x, y, zMin, zMax } = B_REGION;
+    const [from, to] = state.reverseB ? [zMin, zMax] : [zMax, zMin];
+    // Long lines seen almost end-on need bigger arrowheads to show which way the field points. A crowded set
+    // is drawn a little thinner, so the tracks stay easy to see.
+    const radius = 0.025 * Math.min(1, (16 / (nx * ny)) ** 0.35);
+    redrawField('B', nx * ny, () => fieldLines('B', spread(nx, 2 * x).flatMap(px => spread(ny, 2 * y).map(py => new THREE.Vector3(px, py, from))),
+      new THREE.Vector3(0, 0, to - from), 'bfield', { radius, heads: 3, headScale: 1.5 }));
+  } else if (lab.kind === 'selector') {
+    const eCount = eLineCount(v.selectorVoltage / SELECTOR_GAP);
+    const bCount = Math.max(1, Math.round(B_LINES.selector * bFraction('selectorField')));
+    const eXs = spread(eCount, length);
+    redrawField('E', eCount, () => plateLines(eXs, SELECTOR_GAP * 100 / 2));
+    redrawField('B', `${bCount} ${eCount}`, () => {
+      // Moved just clear of any electric field line in the way, so the two sets never touch.
+      const clearance = 0.08;
+      const xs = spread(bCount, length).map(x => {
+        const near = eXs.find(other => Math.abs(other - x) < clearance);
+        return near === undefined ? x : near + (x < near ? -clearance : clearance);
+      });
+      return fieldLines('B', xs.flatMap(x => [-0.5, 0.5].map(y => new THREE.Vector3(x, y, 1.6))), new THREE.Vector3(0, 0, -3.2), 'bfield');
+    });
+  } else if (lab.kind === 'cyclotron') {
+    // Across the gap, above and below the plane of the orbit, for the peak voltage. The arrowheads follow the alternating voltage.
+    const halfGap = DEE_GAP * 10 / 2;
+    const count = Math.round(v.gap / GAP_KV_PER_LINE);
+    redrawField('E', count, () => {
+      const set = fieldLines('E', spread(count, DEE_RADIUS * 20).flatMap(z => [-0.22, 0.22].map(y => new THREE.Vector3(-halfGap, y, z))),
+        new THREE.Vector3(2 * halfGap, 0, 0), 'gapRegion', { radius: 0.018 });
+      set.userData.heads.visible = false;
+      return set;
+    });
+    const spacing = CYCLOTRON_SPACING / Math.sqrt(v.cycField);
+    redrawField('B', spacing, () => {
+      const reach = DEE_RADIUS * 10 + 0.3;
+      const ticks = spread(2 * Math.ceil(reach / spacing), 2 * Math.ceil(reach / spacing) * spacing);
+      const starts = ticks.flatMap(x => ticks.map(z => new THREE.Vector3(x, -1, z))).filter(({ x, z }) => Math.hypot(x, z) < reach);
+      return fieldLines('B', starts, new THREE.Vector3(0, 2, 0), 'bfieldUp');
+    });
   }
 }
 // A particle gun pointing along +x, with particles leaving its nozzle at `position`. It is light in dark mode and glows a
@@ -559,7 +630,6 @@ function buildEField() {
   const halfGap = state.values.separation / 2;
   const length = PLATE_LENGTH * 100;
   lab.plates = plates(group, halfGap, length, { swap: state.swap });
-  eFieldLines(halfGap, length, !state.swap);
   source(group, new THREE.Vector3(-8, 0, 0));
   const screen = part(new THREE.Mesh(new THREE.BoxGeometry(0.12, 12, 4), material(palette.alpha, { transparent: true, opacity: palette.dark ? 0.25 : 0.2, roughness: 0.9, depthWrite: false })), 'screen');
   screen.position.x = SCREEN_X * 100 + 0.06;
@@ -581,9 +651,6 @@ function buildBField() {
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: palette.field, transparent: true, opacity: 0.4 }));
   edges.position.copy(box.position);
   lab.fieldGroups.B.add(box, edges);
-  const ticks = [-6.75, -2.25, 2.25, 6.75];
-  // Long lines seen almost end-on need bigger arrowheads to show which way the field points.
-  bFieldLines(ticks, ticks, zMax, zMin, state.reverseB ? -1 : 1, { heads: 3, headScale: 1.5 });
   source(group, new THREE.Vector3(0, 0, B_SOURCE_Z), 0.65);
   // A newly built field starts at the chosen angle.
   bAngle = state.values.angle ?? 90;
@@ -594,13 +661,10 @@ function buildSelector() {
   const halfGap = SELECTOR_GAP * 100 / 2;
   const length = PLATE_LENGTH * 100;
   plates(group, halfGap, length);
-  eFieldLines(halfGap, length);
   // Shaded region where the magnetic field acts (into the screen).
   const region = new THREE.Mesh(new THREE.BoxGeometry(length, halfGap * 2, 3.2), new THREE.MeshBasicMaterial({ color: palette.field, transparent: true, opacity: palette.dark ? 0.08 : 0.06, depthWrite: false }));
   region.raycast = () => {};
   lab.fieldGroups.B.add(region);
-  // Between the electric field lines, so the two sets never touch.
-  bFieldLines([-4, -2, 0, 2, 4], [-0.5, 0.5], 1.6, -1.6);
   source(group, new THREE.Vector3(-8, 0, 0));
   const wall = new THREE.Group();
   const wallMaterial = material(palette.carbon, { roughness: 0.7 });
@@ -736,15 +800,6 @@ function buildCyclotron() {
   deeGeometry.dispose();
   const gap = part(new THREE.Mesh(new THREE.BoxGeometry(halfGap * 2, 0.7, R * 2), new THREE.MeshBasicMaterial({ color: palette.eField, transparent: true, opacity: 0.12, depthWrite: false })), 'gapRegion');
   lab.fieldGroups.E.add(gap);
-  // Electric field lines across the gap, above and below the plane of the orbit. Their arrowheads follow the alternating voltage.
-  lab.gapHeads = [];
-  for (let z = -4.5; z <= 4.5; z += 1) {
-    for (const y of [-0.22, 0.22]) {
-      const line = fieldLine('E', new THREE.Vector3(-halfGap, y, z), new THREE.Vector3(halfGap, y, z), 'gapRegion', { radius: 0.018 });
-      lab.gapHeads.push(...line.userData.heads);
-    }
-  }
-  for (const head of lab.gapHeads) head.visible = false;
   // Magnet poles above and below: the field points up, from the N pole to the S pole.
   for (const [y, kind] of [[1.25, 'south'], [-1.25, 'north']]) {
     const pole = part(new THREE.Mesh(new THREE.CylinderGeometry(R + 0.6, R + 0.6, 0.5, 64), material(palette[kind], { transparent: true, opacity: y > 0 ? 0.07 : 0.35, depthWrite: false })), 'pole');
@@ -755,9 +810,6 @@ function buildCyclotron() {
   label.rotation.x = -Math.PI / 2;
   label.position.set(-(R - 0.4), -0.99, R * 0.55);
   group.add(label);
-  for (const [x, z] of [[-3.6, -2.2], [3.6, -2.2], [-3.6, 2.2], [3.6, 2.2], [-1.6, -4], [1.6, -4], [-1.6, 4], [1.6, 4], [-1.8, 0], [1.8, 0]]) {
-    fieldLine('B', new THREE.Vector3(x, -1, z), new THREE.Vector3(x, 1, z), 'bfieldUp');
-  }
   const oscillator = part(new THREE.Mesh(new THREE.BoxGeometry(AC_BOX.w, AC_BOX.h, 0.8), material(palette.carbon, { roughness: 0.5 })), 'oscillator');
   oscillator.position.set(0, -0.6, R + 1.8);
   const face = scopeFace();
@@ -1339,6 +1391,7 @@ function onValueChange(key, user, changed) {
           : `FIELD AT ${angle}° · The field now makes ${angle}° with the velocity. The part of the velocity along the field is unchanged, so the path is a helix.`);
     }
   }
+  updateFieldLines();
   updateEquation();
   drawGraph();
 }
@@ -1445,7 +1498,7 @@ function showField(kind, shown) {
   updateFieldToggles();
   const name = FIELD_KINDS[kind].name.toUpperCase();
   setMath(readout, shown
-    ? `${name} FIELD SHOWN · The lines show the direction of the field.`
+    ? `${name} FIELD SHOWN · The arrows show the direction of the field. The closer the lines, the stronger the field.`
     : `${name} FIELD HIDDEN · Only the drawing is hidden: the field still acts on the particles.`);
 }
 // Each particle needs its own ranges, so choosing one resets its settings to sensible values.
@@ -1547,6 +1600,7 @@ function buildMode(animate, { keepTracks = false } = {}) {
   else if (state.mode === 'bfield') buildBField();
   else if (state.mode === 'selector') buildSelector();
   else buildCyclotron();
+  updateFieldLines();
   if (kept) restoreTracks(kept);
   const shadow = { efield: [-4.2, 26, 1], bfield: [-10, 26, 2], selector: [-3, 22, 1], cyclotron: [-1.55, 14, 0] }[state.mode];
   floorShadow.position.set(state.mode === 'efield' ? 2 : 0, shadow[0], 0);
@@ -1665,10 +1719,9 @@ function stepLab(delta) {
       dee.material.emissiveIntensity = Math.abs(value) * 0.8;
     });
     // A positive voltage makes the left dee positive, so the field in the gap points to the right.
-    for (const head of lab.gapHeads) {
-      head.visible = Math.abs(voltage) > 0.05;
-      head.rotation.x = voltage < 0 ? Math.PI : 0;
-    }
+    const { heads } = lab.fieldDrawn.E.set.userData;
+    heads.visible = Math.abs(voltage) > 0.05;
+    heads.scale.x = voltage < 0 ? -1 : 1;
   }
   if (state.mode === 'selector' && lab.detector) {
     lab.flash = Math.max(0, (lab.flash || 0) - delta * 2);
