@@ -20,15 +20,18 @@ const apply = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + 
 
 function transformOf(text) {
   let m = identity;
-  for (const [, name, args] of String(text || '').matchAll(/([a-z]+)\s*\(([^)]*)\)/gi)) {
+  for (const [, word, args] of String(text || '').matchAll(/([a-z]+)\s*\(([^)]*)\)/gi)) {
+    const name = word.toLowerCase(); // a style's are read in small letters
     const v = numbers(args);
     const turn = (degrees) => { const t = (degrees * Math.PI) / 180; return [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), 0, 0]; };
     if (name === 'matrix' && v.length === 6) m = times(m, v);
     else if (name === 'translate') m = times(m, [1, 0, 0, 1, v[0] || 0, v[1] || 0]);
+    else if (name === 'translatex') m = times(m, [1, 0, 0, 1, v[0] || 0, 0]);
+    else if (name === 'translatey') m = times(m, [1, 0, 0, 1, 0, v[0] || 0]);
     else if (name === 'scale') m = times(m, [v[0] ?? 1, 0, 0, v[1] ?? v[0] ?? 1, 0, 0]);
     else if (name === 'rotate') m = times(m, times(times([1, 0, 0, 1, v[1] || 0, v[2] || 0], turn(v[0] || 0)), [1, 0, 0, 1, -(v[1] || 0), -(v[2] || 0)]));
-    else if (name === 'skewX') m = times(m, [1, 0, Math.tan(((v[0] || 0) * Math.PI) / 180), 1, 0, 0]);
-    else if (name === 'skewY') m = times(m, [1, Math.tan(((v[0] || 0) * Math.PI) / 180), 0, 1, 0, 0]);
+    else if (name === 'skewx') m = times(m, [1, 0, Math.tan(((v[0] || 0) * Math.PI) / 180), 1, 0, 0]);
+    else if (name === 'skewy') m = times(m, [1, Math.tan(((v[0] || 0) * Math.PI) / 180), 0, 1, 0, 0]);
   }
   return m;
 }
@@ -169,12 +172,21 @@ function rectPath(x, y, w, h, rx, ry) {
   return `M${x + a},${y}${along > 0 ? `h${along}` : ''}${arc(a, b)}${down > 0 ? `v${down}` : ''}${arc(-a, b)}${along > 0 ? `h${-along}` : ''}${arc(-a, -b)}${down > 0 ? `v${-down}` : ''}${arc(a, -b)}Z`;
 }
 
-// An element's outlines, in its own coordinates.
-function outlinesOf(el) {
-  const n = (name) => Number.parseFloat(el.getAttribute(name)) || 0;
+// A shape's own size or place in the drawing's units: a plain number, or one with a unit of its own (10mm), or
+// a percentage of the view, [width, height]: a background is often 100% of it.
+function measure(el, name, [w, h]) {
+  const text = el.getAttribute(name) || '';
+  const value = Number.parseFloat(text) || 0;
+  if (/%\s*$/.test(text)) return (value / 100) * (['x', 'width', 'cx', 'rx'].includes(name) ? w : ['y', 'height', 'cy', 'ry'].includes(name) ? h : Math.hypot(w, h) / Math.SQRT2);
+  return /[a-z]\s*$/i.test(text) ? (lengthOf(text) ?? value * PX) / PX : value;
+}
+
+// An element's outlines, in its own coordinates. view: how wide and high the drawing is in its units.
+function outlinesOf(el, view) {
+  const n = (name) => measure(el, name, view);
   switch (el.localName.toLowerCase()) {
     case 'path': return subpaths(el.getAttribute('d'));
-    case 'rect': return n('width') > 0 && n('height') > 0 ? subpaths(rectPath(n('x'), n('y'), n('width'), n('height'), el.getAttribute('rx'), el.getAttribute('ry'))) : [];
+    case 'rect': return n('width') > 0 && n('height') > 0 ? subpaths(rectPath(n('x'), n('y'), n('width'), n('height'), ...['rx', 'ry'].map((name) => (Number.parseFloat(el.getAttribute(name)) >= 0 ? n(name) : null)))) : [];
     case 'circle': return n('r') > 0 ? subpaths(ellipsePath(n('cx'), n('cy'), n('r'), n('r'))) : [];
     case 'ellipse': return n('rx') > 0 && n('ry') > 0 ? subpaths(ellipsePath(n('cx'), n('cy'), n('rx'), n('ry'))) : [];
     case 'polygon':
@@ -289,10 +301,13 @@ export function svgShape(text) {
   const root = doc.documentElement;
   if (!root || root.localName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) throw new Error('BAD_SVG');
 
-  // Millimeters to a user unit: from the drawing's stated width, or else from pixels.
+  // Millimeters to a user unit: from the drawing's stated width and height, the less of what each
+  // says, as the whole of the viewBox is fitted within them; or else from pixels.
   const box = numbers(root.getAttribute('viewBox'));
-  const wide = lengthOf(root.getAttribute('width'));
-  const scale = box.length === 4 && box[2] > 0 && wide ? wide / box[2] : PX;
+  const said = box.length === 4 ? ['width', 'height'].map((name, i) => lengthOf(root.getAttribute(name)) / box[i + 2]).filter((k) => k > 0 && k < Infinity) : [];
+  const scale = said.length ? Math.min(...said) : PX;
+
+  const view = box.length === 4 ? [box[2], box[3]] : ['width', 'height'].map((name) => (lengthOf(root.getAttribute(name)) || 0) / PX);
 
   let loops = [];
   let sideCount = 0;
@@ -301,10 +316,10 @@ export function svgShape(text) {
     for (const el of node.children) {
       const name = el.localName.toLowerCase();
       if (SKIPPED.includes(name) || hidden(el, classes)) continue;
-      let m = times(matrix, transformOf(el.getAttribute('transform')));
+      let m = times(matrix, transformOf(styled(el, 'transform')));
       if (name === 'svg') m = times(m, nestedOf(el));
       const fills = filled(el, classes);
-      for (const path of outlinesOf(el)) {
+      for (const path of outlinesOf(el, view)) {
         // An open outline is one only if it is filled, as it is then drawn closed.
         if (!path.sides.length || !(path.closed || fills)) continue;
         const move = (p) => { const [x, y] = apply(m, p); return [x * scale, -y * scale]; };
