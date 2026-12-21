@@ -1,19 +1,19 @@
 /* PanPhy3D app: the Measurement and Angle tools, and a length typed to move what is measured. One
    of the app's parts, which run in the order js/app.js lists. */
-import './app-gestures.js?v=20261220o';
+import './app-gestures.js?v=20261221b';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261220o';
-import * as O from './objects.js?v=20261220o';
-import * as U from './units.js?v=20261220o';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, translation, view } from './app-state.js?v=20261220o';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261220o';
-import { refresh } from './app-document.js?v=20261220o';
-import { floatAt } from './app-sizes.js?v=20261220o';
-import { endLive } from './app-live.js?v=20261220o';
-import { setTool } from './app-tools.js?v=20261220o';
-import { updateChrome } from './app-chrome.js?v=20261220o';
-import { syncRulerCard } from './app-inspector.js?v=20261220o';
-import { transformEach } from './app-commands.js?v=20261220o';
+import * as G from './geom.js?v=20261221b';
+import * as O from './objects.js?v=20261221b';
+import * as U from './units.js?v=20261221b';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, translation, view } from './app-state.js?v=20261221b';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261221b';
+import { refresh } from './app-document.js?v=20261221b';
+import { floatAt } from './app-sizes.js?v=20261221b';
+import { endLive } from './app-live.js?v=20261221b';
+import { setTool } from './app-tools.js?v=20261221b';
+import { updateChrome } from './app-chrome.js?v=20261221b';
+import { syncRulerCard } from './app-inspector.js?v=20261221b';
+import { transformEach } from './app-commands.js?v=20261221b';
 
 // ---------- Measurement and Angle ----------
 

@@ -6,9 +6,10 @@
 //             solid with a Twist; group: 'group', 'ungroup' or null, what the Group button would do;
 //             lowPoly: Low poly can be turned on or off; detail: the one object is low poly.
 //   locked    a locked object, which nothing else can be done to.
-//   face      { planar, twist, lowPoly, detail }: the face selected. twist: it can be pulled out with
-//             one; lowPoly: as for objects; detail: it is a facet of a face made low poly by itself.
-//   edges     the edges selected, to be rounded.
+//   face      { planar, twist, lowPoly, detail, part }: the face selected. twist: it can be pulled out
+//             with one; lowPoly: as for objects; detail: it is a facet of a face made low poly by
+//             itself; part: it is a Part's, which Dome, Offset and Shell are not for.
+//   edges     { part }: the edges selected, to be rounded; part: a Part's, which are not.
 //   sketch    { wall, shape, live }: one drawing. wall: it can be a wall along its outline;
 //             shape: it can be pulled up with a taper and a twist; live: it is being pulled.
 //   sketches  several drawings.
@@ -26,8 +27,8 @@ export function contextRows(what) {
     case 'locked': return { ...none, actions: ['Unlock'] };
     case 'face':
       return { colors: true, values: [...(what.planar && what.twist ? ['Twist'] : []), ...(what.detail ? ['Detail'] : [])],
-        actions: [...(what.planar ? ['Dome', 'Offset', 'Shell'] : ['Shell']), ...(what.lowPoly ? ['Low poly'] : [])] };
-    case 'edges': return { ...none, values: ['Size'], actions: ['Round', 'Chamfer'] };
+        actions: [...(what.part ? [] : [...(what.planar ? ['Dome', 'Offset'] : []), 'Shell']), ...(what.lowPoly ? ['Low poly'] : [])] };
+    case 'edges': return what.part ? none : { ...none, values: ['Size'], actions: ['Round', 'Chamfer'] };
     case 'sketch':
       // Its sizes are settled once it is being pulled: only how it rises can still change.
       return { ...none, values: [...(what.wall && !what.live ? ['Wall'] : []), ...(what.shape ? ['Taper', 'Twist'] : [])], actions: ['Duplicate', 'Copy', 'Delete'] };
