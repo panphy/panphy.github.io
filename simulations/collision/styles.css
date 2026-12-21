@@ -1360,7 +1360,19 @@ button.stepper-btn:hover:not(:disabled) {
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-1);
-    pointer-events: none;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.data-panel.is-dragging {
+    cursor: grabbing;
+}
+
+.data-panel:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
 }
 
 /* Shown while the simulation is paused, opposite the data panel. */
@@ -1409,7 +1421,10 @@ button.stepper-btn:hover:not(:disabled) {
     max-height: none;
     overflow-x: auto;
     background: var(--surface);
-    pointer-events: auto;
+    cursor: auto;
+    touch-action: auto;
+    user-select: text;
+    -webkit-user-select: text;
 }
 
 /* In 1D the balls run along the middle of the view, so the two tables sit side by side, above them. */

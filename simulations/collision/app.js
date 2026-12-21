@@ -170,8 +170,70 @@ function placeDataPanel() {
         parent.appendChild(ui.dataPanel);
     }
     ui.dataPanel.classList.toggle('is-docked', docked);
+    ui.dataPanel.title = docked ? '' : 'Drag to move';
+    ui.dataPanel.tabIndex = docked ? -1 : 0;
     syncDataPanelDock();
+    positionDataPanel();
 }
+
+// Over the view, the panel can be dragged off the balls it covers, or moved with the arrow keys.
+// It returns to its corner when it is next switched on.
+const DATA_PANEL_KEY_STEP = 24;
+let dataPanelAt = null; // the top left corner in the view, in pixels, once moved
+let dataPanelDrag = null;
+
+function positionDataPanel() {
+    const { style } = ui.dataPanel;
+    const moved = dataPanelAt !== null && !ui.dataPanel.classList.contains('is-docked');
+    style.right = moved ? 'auto' : '';
+    if (!moved) {
+        style.left = '';
+        style.top = '';
+        return;
+    }
+    const top = isPseudoFullscreenActive()
+        ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--standalone-top')) || 0
+        : 0;
+    const maxX = ui.view.clientWidth - ui.dataPanel.offsetWidth;
+    const maxY = ui.view.clientHeight - ui.dataPanel.offsetHeight;
+    style.left = `${Math.max(0, Math.min(maxX, dataPanelAt.x))}px`;
+    style.top = `${Math.max(top, Math.min(maxY, dataPanelAt.y))}px`;
+}
+
+function moveDataPanelBy(startX, startY, dx, dy) {
+    dataPanelAt = { x: startX + dx, y: startY + dy };
+    positionDataPanel();
+    dataPanelAt = { x: ui.dataPanel.offsetLeft, y: ui.dataPanel.offsetTop };
+}
+
+function endDataPanelDrag() {
+    dataPanelDrag = null;
+    ui.dataPanel.classList.remove('is-dragging');
+}
+
+ui.dataPanel.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !event.isPrimary || ui.dataPanel.classList.contains('is-docked')) {
+        return;
+    }
+    dataPanelDrag = { x: event.clientX, y: event.clientY, left: ui.dataPanel.offsetLeft, top: ui.dataPanel.offsetTop };
+    ui.dataPanel.setPointerCapture(event.pointerId);
+    ui.dataPanel.classList.add('is-dragging');
+});
+ui.dataPanel.addEventListener('pointermove', (event) => {
+    if (dataPanelDrag && event.isPrimary) {
+        moveDataPanelBy(dataPanelDrag.left, dataPanelDrag.top, event.clientX - dataPanelDrag.x, event.clientY - dataPanelDrag.y);
+    }
+});
+ui.dataPanel.addEventListener('pointerup', endDataPanelDrag);
+ui.dataPanel.addEventListener('pointercancel', endDataPanelDrag);
+ui.dataPanel.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (!step || ui.dataPanel.classList.contains('is-docked')) {
+        return;
+    }
+    event.preventDefault();
+    moveDataPanelBy(ui.dataPanel.offsetLeft, ui.dataPanel.offsetTop, step[0] * DATA_PANEL_KEY_STEP, step[1] * DATA_PANEL_KEY_STEP);
+});
 
 function syncDataPanelDock() {
     ui.dataPanelDock.hidden = ui.dataPanel.parentElement !== ui.dataPanelDock || ui.dataPanel.hidden;
@@ -1214,6 +1276,7 @@ function resizeStage() {
         syncSphereMeshes();
     }
     updateAddBtnState();
+    positionDataPanel();
 }
 
 // The video is shown with `object-fit: cover`, so it is scaled and cropped to fill the stage.
@@ -3627,6 +3690,7 @@ function renderDataPanel(force = false) {
     if (force || lastDataPanelHtml !== html) {
         lastDataPanelHtml = html;
         ui.dataPanel.innerHTML = html;
+        positionDataPanel();
     }
 }
 
@@ -3771,6 +3835,8 @@ const mouseVector = new THREE.Vector2();
 
 function handleStageClick(event) {
     if (spheres.length === 0) return;
+    // A second finger makes it a pinch, not a tap.
+    if (!event.isPrimary) return;
     if (ui.selectionOverlay.style.display !== 'none') return;
     if (
         event.target !== ui.video &&
@@ -4372,6 +4438,8 @@ for (const presetBtn of document.querySelectorAll('[data-preset]')) {
 ui.dataToggle.addEventListener('change', () => {
     state.showData = ui.dataToggle.checked;
     ui.dataPanel.hidden = !state.showData;
+    dataPanelAt = null;
+    positionDataPanel();
     syncDataPanelDock();
     renderDataPanel(true);
 });
