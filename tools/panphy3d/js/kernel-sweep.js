@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: a section carried along a line, or along the edges of a solid. Part of
    kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221m';
-import { barFrame, sidePoint, widest } from './frame.js?v=20261221m';
-import { how, passed, tidied, tidiedResult } from './kernel-engine.js?v=20261221m';
-import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261221m';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221n';
+import { barFrame, sidePoint, widest } from './frame.js?v=20261221n';
+import { how, passed, tidied, tidiedResult } from './kernel-engine.js?v=20261221n';
+import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261221n';
 
 export function sweepParts(kernel) {
   const {
@@ -262,9 +262,14 @@ export function sweepParts(kernel) {
       if (most !== null && bars.length > MANY_BARS && 2 * half > most * 1.25) throw new Error(`THICK_FRAME ${most}`);
     }
     const solidMiddle = !shape.wall && ['circle', 'rect'].includes(shape.profile.kind);
+    // Where two bars of one curved section cross, their sides touch along whole curves, and a merge of them
+    // can go on for minutes: each is first a hair aside of the last, one way or another, and as they are
+    // only after. One with straight sides has flat faces in one plane at a corner, which are to stay so.
+    const allCurved = [flat[0].outer, ...flat[0].holes].every((wire) => wire.edges.every((edge) => String(edge.geomType) !== 'LINE'));
     // The chains of each run as one spine, or each by itself where that cannot be swept, and in
     // pieces from one corner to the next where that cannot either (inPieces: at once).
-    const made = (runs, jitter = 0, inPieces = false) => {
+    const aside = !round && allCurved ? [[1e-5, 0.7e-5, -0.4e-5], [-2e-5, 1.4e-5, 0.8e-5], null] : [null];
+    const made = (runs, jitter = 0, inPieces = false, by = null) => {
       const joined = new Map(joints);
       const pieces = [];
       const groups = []; // the corners each piece reaches
@@ -301,6 +306,7 @@ export function sweepParts(kernel) {
         }
       }
       if (!pieces.length) throw new Error('NO_SWEEP_EDGES');
+      if (by) for (let i = 1; i < pieces.length; i++) pieces[i] = pieces[i].translate(mul(by, i));
       // A ball a hundredth larger than the section crosses the tubes cleanly (see beaded).
       const balls = [];
       if (round) for (const [name, point] of joined) if (groups.some((group) => group.has(name))) { pieces.push(r.makeSphere(half * 1.01).translate(point)); balls.push([name]); }
@@ -313,22 +319,26 @@ export function sweepParts(kernel) {
           if ([...left[i]].some((name) => one.has(name))) { for (const name of left.splice(i, 1)[0]) one.add(name); i = 0; } else i++;
         }
       }
-      return { shape: framed(pieces, parts, middles, most === null, !round || (most !== null && 2 * half > most) ? [] : corners, 1.1 * half ** 3, balls.length ? 0.01 * half : 0), swept, edges: bars.length };
+      const frame = framed(pieces, parts, middles, most === null, !round || (most !== null && 2 * half > most) ? [] : corners, 1.1 * half ** 3, balls.length ? 0.01 * half : 0);
+      // A hair aside can leave a face too thin to draw, for which all of it would be refused after (allDrawn).
+      if (by && new Set(meshAt(frame.wrapped, DISPLAY, true).faceOf.filter((f) => f >= 0)).size < frame.faces.length) throw new Error('FAILED');
+      return { shape: frame, swept, edges: bars.length };
     };
     const smooth = smoothRuns(chains, joints);
     try {
       // Bars exactly as wide as one another touch along whole circles where they meet, and the kernel
       // loses pieces there: each is made a thousandth narrower than the last, over and over in fives.
       if (smooth.length < chains.length) {
-        for (const jitter of [1e-3, 2.7e-3, 0]) {
+        for (const way of aside.length > 1 ? aside.map((by) => [0, false, by]) : [[1e-3], [2.7e-3], [0]]) {
           try {
-            return made(smooth, jitter);
+            return made(smooth, ...way);
           } catch { /* the next way */ }
         }
       }
       const each = chains.map((chain) => [chain]);
       // A few are tried other ways too, where merging them fails.
-      const ways = bars.length <= MANY_BARS ? [[0], [1e-3], [2.7e-3], [0, true], [1e-3, true]] : [[0]];
+      const ways = aside.length > 1 ? (bars.length <= MANY_BARS ? [false, true] : [false]).flatMap((inPieces) => aside.map((by) => [0, inPieces, by]))
+        : bars.length <= MANY_BARS ? [[0], [1e-3], [2.7e-3], [0, true], [1e-3, true]] : [[0]];
       for (const [i, way] of ways.entries()) {
         try {
           return made(each, ...way);
@@ -779,6 +789,7 @@ export function sweepParts(kernel) {
       for (const other of others) tools.Append(other.wrapped);
       builder.SetArguments(args);
       builder.SetTools(tools);
+      builder.SetNonDestructive(true); // it widens the tolerances of the shapes it is given otherwise, which are kept, and one that fails spoils the next try
       if (fuzzy && how.near) builder.SetFuzzyValue(fuzzy);
       builder.Build();
       if (builder.HasErrors() || !builder.IsDone()) throw new Error('FAILED');

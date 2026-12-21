@@ -1382,7 +1382,7 @@ function remeshed(surface, detail) {
 // ---------- Walls inside facets ----------
 
 const SHALLOW = Math.cos((45 * Math.PI) / 180); // faces beside the open one at less than this slope to it are nearly level with it
-const LIP = 0.2; // of the wall: the least left of the open face along an edge with one of those
+export const LIP = 0.2; // of the wall: the least left of the open face along an edge with one of those
 
 // The shortest move d of a corner with dot(n, d) = h for every plane { n, h } of on, and no more
 // than h for every one of under: past a wall's thickness behind each facet. null where none is.
@@ -1458,10 +1458,12 @@ export function behindLayer({ P, F }, wall, beyond) {
 // mesh of the walls, or null where walls that thick do not fit. Facets moved in by a wall do not
 // meet again at corners that more than three share, so the corners are moved instead, each to a
 // wall or more behind every face round it, and the same triangles drawn between them.
-export function facetWalls(mesh, open, wall) {
+// lips: walls thinner than asked along the opening will do where it cannot be moved in by all of one.
+// open null: the hollow in such walls with no opening.
+export function facetWalls(mesh, open, wall, lips = true) {
   const surface = surfaceOf(mesh);
   if (![...surface.flat.values()].every(Boolean)) return null;
-  return anyWalls(surface, open, wall);
+  return anyWalls(surface, open, wall, open === null, lips);
 }
 
 // A closed mesh with its curved faces in even triangles, as large as suits how they curve, or finer
@@ -1476,19 +1478,20 @@ export function evenMesh(mesh, finer = 1) {
 
 // The hollow inside such walls, for a mesh that may have curved faces too, open at a flat one: each
 // triangle of theirs is taken for a facet. As facetWalls gives the walls, or null.
-export function facetHollow(mesh, open, wall) {
+export function facetHollow(mesh, open, wall, lips = true) {
   const surface = surfaceOf(mesh);
   if (!surface.flat.get(open)) return null;
   let next = Math.max(...surface.flat.keys()) + 1;
   const group = surface.group.map((g) => (surface.flat.get(g) ? g : next++));
   const parted = { ...surface, group };
-  return anyWalls(parted, open, wall, true);
+  return anyWalls(parted, open, wall, true, lips);
 }
 
 // Walls behind the facets of a surface, the first of the ways of making them (wallsIn) that works.
-function anyWalls(surface, open, wall, inside = false) {
-  for (const all of [false, true]) for (const lipped of [false, true]) {
-    const out = wallsIn(surface, open, wall, lipped, inside, all);
+// First with all of a wall along the opening too, which a facet of a ball, say, may be too small for.
+function anyWalls(surface, open, wall, inside = false, lips = true) {
+  for (const full of lips ? [true, false] : [true]) for (const all of [false, true]) for (const lipped of [false, true]) {
+    const out = wallsIn(surface, open, wall, { lipped, inside, all, full });
     if (out) return out;
   }
   return null;
@@ -1502,7 +1505,8 @@ function anyWalls(surface, open, wall, inside = false) {
 // corner to a list of { n, h }, found where walls came out too thin.
 // all: where walls turn a facet over, the inner corners of all three of its corners become one, as round
 // a point; otherwise those of its shortest side, as a strip narrower than they leave room for needs.
-function wallsIn({ P, F, group }, open, wall, lipped, inside, all, nearby = new Map()) {
+// full: a lip is as wide as a wall, as its edge is the nearest of the face beside; otherwise it may be narrower.
+function wallsIn({ P, F, group }, open, wall, { lipped, inside, all, full }, nearby = new Map()) {
   const faces = new Map(); // n: the way out; count: its triangles
   F.forEach((t, i) => {
     const face = faces.get(group[i]) || { n: [0, 0, 0], count: 0 };
@@ -1510,7 +1514,7 @@ function wallsIn({ P, F, group }, open, wall, lipped, inside, all, nearby = new 
   });
   for (const face of faces.values()) face.n = unit(face.n);
   const out = faces.get(open)?.n;
-  if (!out || faces.size < 2) return null;
+  if ((!out && open !== null) || faces.size < 2) return null;
   const round = P.map(() => new Set());
   F.forEach((t, i) => t.forEach((v) => round[v].add(group[i])));
 
@@ -1530,7 +1534,7 @@ function wallsIn({ P, F, group }, open, wall, lipped, inside, all, nearby = new 
       const to = faces.get(other).n;
       const [level, side] = [dot(to, out), dot(to, n)];
       const straight = level < SHALLOW && !(lipped && side < 0);
-      const h = straight ? -wall / side : -wall * Math.max(LIP, Math.abs(side) / (1 + level));
+      const h = straight ? -wall / side : -wall * (full ? 1 : Math.max(LIP, Math.abs(side) / (1 + level)));
       borders[a].push({ n, h, straight });
       borders[b].push({ n, h, straight });
     });
@@ -1555,7 +1559,8 @@ function wallsIn({ P, F, group }, open, wall, lipped, inside, all, nearby = new 
       // far to, so there they stop a wall or more below, and the opening is cut down to them.
       if (borders[v].every(({ straight }) => straight) && beside.every(({ n }) => dot(n, out) < SHALLOW)) d = moved([{ n: out, h: 0 }], beside);
       if (d) rim.set(v, add(P[v], d));
-      else if ((d = moved([], [...beside, behind(open)]))) {
+      // All of a wall in, the inner corner too: the ledge from there to the opening would else cut across it.
+      else if ((d = moved([], [...beside, behind(open), ...(full ? borders[v].filter(({ straight }) => !straight) : [])]))) {
         const level = { n: out, h: 0 };
         const on = moveBehind([level, ...borders[v]], []) || moveBehind([level], borders[v]);
         if (!on) return null;
@@ -1598,7 +1603,7 @@ function wallsIn({ P, F, group }, open, wall, lipped, inside, all, nearby = new 
       for (const v of level) rim.set(v, inner[v]);
     }
   }
-  if (!F.some((t, i) => group[i] === open && whole(t)) || F.filter(whole).length < 4) return null; // nothing left of the hollow
+  if ((out && !F.some((t, i) => group[i] === open && whole(t))) || F.filter(whole).length < 4) return null; // nothing left of the hollow
   if (F.some((t, i) => group[i] === open && whole(t) && dot(areaOf(...t.map((v) => rim.get(v))), out) <= 0)) return null;
 
   const points = [...P, ...inner];
@@ -1668,9 +1673,14 @@ function wallsIn({ P, F, group }, open, wall, lipped, inside, all, nearby = new 
       more.set(v, [...(more.get(v) || []), plane]);
       added = true;
     }));
-    return added && more.size < 40 ? wallsIn({ P, F, group }, open, wall, lipped, inside, all, more) : null;
+    return added && more.size < 40 ? wallsIn({ P, F, group }, open, wall, { lipped, inside, all, full }, more) : null;
   }
   if (!apart(P, inner)) return null;
+  // Nor is the side of the opening, between its corners too: a face that slants over it can be nearer there.
+  if (full && !inside && !apart([...outline].flatMap((side) => {
+    const [a, b] = endsOf(Math.floor(side / 2)).map((v) => rim.get(v));
+    return Array.from({ length: 9 }, (_, i) => add(a, mul(sub(b, a), i / 8)));
+  }), P)) return null;
   const at = new Map();
   const used = [];
   const indices = walls.map((t) => t.map((v) => {

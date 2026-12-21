@@ -1,9 +1,9 @@
 /* PanPhy3D kernel: the shapes kept under their keys, helpers every other part uses, and whether a
    solid is sound, its volume and its box. Part of kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221m';
-import { FINE } from './sweep.js?v=20261221m';
-import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261221m';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221n';
+import { FINE } from './sweep.js?v=20261221n';
+import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261221n';
 
 export const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 export const FREE_FACES = ['BSPLINE_SURFACE', 'BEZIER_SURFACE', 'OFFSET_SURFACE', 'OTHER_SURFACE']; // whose solids the kernel's volume can be far out on
@@ -224,6 +224,26 @@ export function baseParts(kernel) {
     if (!shape.faces.some((face) => FREE_FACES.includes(String(face.geomType)))) return r.measureVolume(shape);
     const { positions, indices } = meshAt(shape.wrapped, DISPLAY);
     return meshVolume(positions, indices);
+  }
+
+  // What putting a piece on a solid (way 1), or cutting it out (-1), made, where it changed as it should:
+  // the kernel can leave the piece out, or part of the solid with it, and call that sound. What it adds or
+  // takes is no more than the piece, and something of it.
+  function changedBy(made, base, piece, way) {
+    // All measured one way: on triangles, a hollow round side holds more than it does.
+    const isFree = (shape) => shape.faces.some((face) => FREE_FACES.includes(String(face.geomType)));
+    const free = [made, base, piece].some(isFree);
+    const [now, was, size] = [made, base, piece].map((shape) => {
+      if (!free) return r.measureVolume(shape);
+      const { positions, indices } = meshAt(shape.wrapped, DISPLAY);
+      return meshVolume(positions, indices);
+    });
+    r.getOC().BRepTools.Clean(piece.wrapped, true); // done with: its triangles took megabytes until it was collected
+    const change = way * (now - was);
+    if (!(change > 0.02 * size) || change > 1.02 * size + 2e-3 * was) throw new Error('FAILED');
+    // Those can hide that nothing changed: of a solid it measures exactly, the kernel is asked as well.
+    if (free && !isFree(base) && !(way * (r.measureVolume(made) - r.measureVolume(base)) > 0.02 * size)) throw new Error('FAILED');
+    return made;
   }
 
   const isValid = (shape) => isWhole(r, shape);
@@ -595,7 +615,7 @@ export function baseParts(kernel) {
 
   return {
     spares, lent, shapes, get, PULLS_SHARED, pulls, facePrism, prismOn, fresh, shellSolid, welded, unified, lineEdge, shellsOf, tidy, curvesOf,
-    transformed, readBrep, totalOf, relocated, volumeOf, meshVolume, weighed, isValid, eatenAway, roundable, sound, firm, exactFrame, CORNER_FLAT,
+    transformed, readBrep, totalOf, relocated, volumeOf, meshVolume, weighed, changedBy, isValid, eatenAway, roundable, sound, firm, exactFrame, CORNER_FLAT,
     straightEdge, rounded, boundsOf, exactBox, HASH_MAX, meshAt, movedPoint, turnedWay, wayBack, sampled
   };
 }

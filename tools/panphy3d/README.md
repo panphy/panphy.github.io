@@ -45,7 +45,7 @@ watch for. Why a function works as it does is in the comment above it.
   `tests/engine-memory.test.mjs`.
 - **Booleans:** never call OpenCascade's `SimplifyResult` on solids; it breaks some merges and the shapes they
   were made from. The kernel can also return a wrong solid with no error, so check the result, as
-  `solidsBool` and `firm` do.
+  `solidsBool` (against the display triangles), `changedBy` and `firm` do.
 - **Directions and sizes** that a solid is made from come from the kernel, not the display mesh, which is only
   single precision.
 - **Lengths** are millimeters everywhere but on screen: show and read them through `js/units.js`.

@@ -1,13 +1,13 @@
 /* PanPhy3D kernel: a drawing or a face pulled, edges resized, and text wrapped round a cylinder.
    Part of kernel-core.js. */
 
-import { acrossOf, add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221m';
-import { passed, tidied } from './kernel-engine.js?v=20261221m';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221m';
+import { acrossOf, add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221n';
+import { passed, tidied } from './kernel-engine.js?v=20261221n';
+import { FREE_FACES, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221n';
 
 export function pullParts(kernel) {
   const {
-    r, shapes, get, facePrism, prismOn, fresh, tidy, textDrawing, walled, areasOf, raised, together, weighed, isValid, firm, sewnShell, solidOfShells,
+    r, lent, shapes, get, facePrism, prismOn, fresh, tidy, textDrawing, walled, areasOf, raised, together, weighed, isValid, firm, sewnShell, solidOfShells,
     rounded, boundsOf, exactBox, shown, forget, movedPoint, partsOf, drop, emit
   } = kernel;
 
@@ -85,14 +85,15 @@ export function pullParts(kernel) {
     return { center, axis: mul(n, 1 / Math.sqrt(n2)), radius: len(sub(p0, center)) };
   }
 
-  // A straight edge gets its length by moving the flat face that ends it squarely.
+  // A straight edge gets its length by moving the flat face that ends it squarely: { face, n, dist }, as pushPull
+  // takes them.
   function resizeLine(base, target, value) {
     const a = tuple(target.startPoint);
     const b = tuple(target.endPoint);
     const length = len(sub(b, a));
     const d = mul(sub(b, a), 1 / length);
     let best = null;
-    for (const face of base.faces) {
+    for (const [index, face] of base.faces.entries()) {
       if (String(face.geomType) !== 'PLANE') continue;
       const n = tuple(face.normalAt());
       const along = dot(n, d);
@@ -103,11 +104,10 @@ export function pullParts(kernel) {
       // With a face at each end, the one further up (then right, then back) moves.
       const out = atEnd ? d : mul(d, -1);
       const score = out[2] * 4 + out[0] * 2 + out[1];
-      if (!best || score > best.score) best = { face, n, score, dist: ((value - length) * (atEnd ? 1 : -1)) / along };
+      if (!best || score > best.score) best = { face: index, n, score, dist: ((value - length) * (atEnd ? 1 : -1)) / along };
     }
     if (!best) throw new Error('NO_RESIZE');
-    const tool = prismOn(best.face, new r.Vector(mul(best.n, best.dist)));
-    return best.dist > 0 ? base.fuse(tool) : base.cut(tool);
+    return best;
   }
 
   // A straight edge made longer or shorter on its own, kept centered over the edge across the face
@@ -345,13 +345,14 @@ export function pullParts(kernel) {
   // cannot join to the new piece of a pull. 0 where anything else (a rounding, a hole) comes
   // first and the sides run on past it: a cut that just touches it is not reliable. With it, the
   // area of the face's own triangles, which the solid's display volume is measured on.
-  function straightRun(key, base, face, n) {
+  // rounds: a round side counts as a drawn one does (rejoined).
+  function straightRun(key, base, face, n, rounds = false) {
     // Only the piece the face is on counts: the other letters of a word are pieces of their own.
     const solids = base.solids;
     const own = solids.length > 1 ? solids.find((solid) => solid.faces.some((f) => f.isSame(base.faces[face]))) : null;
     const mine = own ? new Set(base.faces.flatMap((f, i) => (own.faces.some((g) => g.isSame(f)) ? [i] : []))) : null;
     const parallel = new Set([...sidesParallelTo(base, n)].filter((i) => !mine || mine.has(i)));
-    if (![...parallel].some((i) => String(base.faces[i].geomType) === 'EXTRUSION_SURFACE')) return null;
+    if (!rounds && ![...parallel].some((i) => String(base.faces[i].geomType) === 'EXTRUSION_SURFACE')) return null;
     const across = (f) => {
       if (String(f.geomType) !== 'PLANE') return null;
       const [x, y, z] = tuple(f.normalAt());
@@ -406,10 +407,10 @@ export function pullParts(kernel) {
   // one face: a new piece fused on would keep a seam where the face was, one more each pull. Null
   // where there is no such run, or the result is not the solid plus the pull: the pull is then
   // fused on as before.
-  function pulledStraight(key, base, face, n, dist, along) {
+  function pulledStraight(key, base, face, n, dist, along, rounds = false) {
     let made = null;
     try {
-      const straight = straightRun(key, base, face, n);
+      const straight = straightRun(key, base, face, n, rounds);
       if (!straight) return null;
       const { run, area } = straight;
       if (run + dist <= TIGHT) return null;
@@ -433,6 +434,19 @@ export function pullParts(kernel) {
     }
     if (made) drop([made.result.key]);
     return null;
+  }
+
+  // The round sides of a pull (made) in one piece each. The kernel joins two pieces of one cylinder only where
+  // their axes point the same way, which a drilled hole's and the new piece's do not: the wall of a hole
+  // through a pulled face kept a line where the face had been, one more each pull.
+  function rejoined(made, key, base, face, n, dist, along) {
+    const round = [...sidesParallelTo(base, n)].some((f) => String(base.faces[f].geomType) === 'CYLINDRE');
+    if (!(dist > 0) || !round || made.result.facePlanar.length <= base.faces.length) return made;
+    const again = pulledStraight(key, base, face, n, dist, along, true);
+    if (!again) return made;
+    const fewer = again.result.facePlanar.length < made.result.facePlanar.length;
+    drop([(fewer ? made : again).result.key]);
+    return fewer ? again : made;
   }
 
   // A twisted piece pulled out of a face put on by sewing its other faces to the solid's, in place
@@ -466,9 +480,21 @@ export function pullParts(kernel) {
       }
       const far = tool.faces.filter((f) => String(f.geomType) !== 'PLANE' || Math.abs(dot(tuple(f.center), n) - level) > 1e-5);
       if (far.length !== tool.faces.length - 1) return null;
-      const made = tidied(r, solidOfShells([sewnShell([...base.faces.filter((_, i) => i !== face), ...far])]));
-      const want = r.measureVolume(base) + r.measureVolume(tool);
-      return isValid(made) && Math.abs(r.measureVolume(made) - want) < 1e-5 * want ? made : null;
+      // Free faces, a creased one above all, the kernel measures some percent out: those by their triangles.
+      const free = [base, tool].some((shape) => shape.faces.some((f) => FREE_FACES.includes(String(f.geomType))));
+      const [was, piece] = [base, tool].map(free ? weighed : r.measureVolume);
+      const want = was + piece;
+      // A smooth loft's side begins on straight pieces, up to some hundredths of a millimeter off a round edge.
+      for (const near of free ? [1e-4, 1e-2, 3e-2] : [1e-4]) {
+        try {
+          const shell = sewnShell([...base.faces.filter((_, i) => i !== face), ...far], near);
+          lent(shell.wrapped); // or it keeps the faces in the engine, with the triangles they are weighed by
+          const made = tidied(r, solidOfShells([shell]));
+          if (isValid(made) && Math.abs((free ? weighed(made) : r.measureVolume(made)) - want) < (free ? 0.02 * piece + 2e-3 * want : 1e-5 * want)) return made;
+          made.delete();
+        } catch { /* not at this one */ }
+      }
+      return null;
     } catch {
       return null;
     } finally {
@@ -572,6 +598,9 @@ export function pullParts(kernel) {
     const straight = sidesParallelTo(base, n);
     const leans = base.faces.some((one, f) => f !== face && !straight.has(f) && String(one.geomType) !== 'PLANE' && one.edges.some((edge) => rim.some((own) => own.isSame(edge))));
     if (dist < 0 && leans) ways.push(ways.shift());
+    // Pulled out beside one, the piece is sewn on where it can be: the kernel took six seconds to work out
+    // how it meets the creased side of a smooth loft, though they share no more than an outline.
+    if (dist > 0 && leans) ways.unshift(() => sewnOn(key, base, face, n, tool, 0));
     const until = performance.now() + 3000;
     for (const [k, way] of ways.entries()) {
       if (k > 1 && performance.now() > until) break;
@@ -668,6 +697,6 @@ export function pullParts(kernel) {
 
   return {
     pulled, FACE_LAP, onFace, loopOf, circleThrough, resizeLine, taperLine, resizeCircle, wrappedInto, twistedBeside, sidesParallelTo,
-    pulledStraight, sewnOn, exactNormal, pulledRight, pulledInto, standsMoved, moveBetween, digest
+    pulledStraight, rejoined, sewnOn, exactNormal, pulledRight, pulledInto, standsMoved, moveBetween, digest
   };
 }

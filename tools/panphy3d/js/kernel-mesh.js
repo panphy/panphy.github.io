@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: display meshes: the triangles, faces and edges a shape is shown and picked by,
    evened where a curved face needs it, and the closed mesh of an export. Part of kernel-core.js. */
 
-import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261221m';
-import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261221m';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261221m';
-import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261221m';
+import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261221n';
+import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261221n';
+import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261221n';
+import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261221n';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 export const EXPORT = [
@@ -153,6 +153,32 @@ export function meshParts(kernel) {
     return out;
   }
 
+  // A face the mesher left out, triangulated by itself at other settings: { positions, normals, indices }.
+  // A flat one between arcs that all but touch at its tip has triangles at some and not at others.
+  const OTHERWISE = [{ tolerance: 0.03, angularTolerance: 0.5 }, { tolerance: 0.02, angularTolerance: 0.2 }, { tolerance: 0.05, angularTolerance: 0.4 }, { tolerance: 0.01, angularTolerance: 0.3 }];
+  function meshedAlone(face) {
+    const oc = r.getOC();
+    const none = { positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0) };
+    const text = r.cast(face).serialize();
+    for (const { tolerance, angularTolerance } of OTHERWISE) {
+      const copy = r.deserializeShape(text); // the face keeps to what was found at the first setting
+      const raw = oc.ReplicadMeshExtractor.extract(copy.wrapped, tolerance, angularTolerance, false);
+      try {
+        if (!raw.getTrianglesSize()) continue;
+        const buffer = oc.wasmMemory.buffer;
+        return {
+          positions: new Float32Array(buffer, raw.getVerticesPtr() >>> 0, raw.getVerticesSize()).slice(),
+          normals: new Float32Array(buffer, raw.getNormalsPtr() >>> 0, raw.getNormalsSize()).slice(),
+          indices: new Uint32Array(buffer, raw.getTrianglesPtr() >>> 0, raw.getTrianglesSize()).slice()
+        };
+      } finally {
+        raw.delete();
+        copy.delete();
+      }
+    }
+    return none;
+  }
+
   // Triangulates faces in the kernel, all in one go, and keeps each one's triangles, and for
   // each of their edges the points the triangles have along it.
   function triangulate(entries, used) {
@@ -182,7 +208,7 @@ export function meshParts(kernel) {
         entry.reversed = reversedIn(entry.local);
         made.meshed++;
         if (g * 3 >= groups.length || groups[g * 3 + 2] !== entry.hash) {
-          Object.assign(entry, { positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0) });
+          Object.assign(entry, meshedAlone(entry.local));
           continue;
         }
         const [start, count] = [groups[g * 3], groups[g * 3 + 1]];

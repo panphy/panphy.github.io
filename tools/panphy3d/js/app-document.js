@@ -1,26 +1,26 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261221m';
-import * as O from './objects.js?v=20261221m';
-import * as G from './geom.js?v=20261221m';
+import './app-kernel.js?v=20261221n';
+import * as O from './objects.js?v=20261221n';
+import * as G from './geom.js?v=20261221n';
 import {
   HISTORY_LIMIT, MEASURE_TOOLS, MOST_OBJECTS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view, noteGroups
-} from './app-state.js?v=20261221m';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261221m';
-import { renderDims } from './app-values.js?v=20261221m';
-import { endLive } from './app-live.js?v=20261221m';
-import { checkMate } from './app-commands.js?v=20261221m';
-import { checkFlatFaces } from './app-hollow.js?v=20261221m';
-import { unsupported } from './app-import.js?v=20261221m';
-import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261221m';
-import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261221m';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261221m';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261221m';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261221m';
-import { updateChrome } from './app-chrome.js?v=20261221m';
-import { scheduleSave } from './app-files.js?v=20261221m';
-import { closeStaleContext } from './app-context.js?v=20261221m';
+} from './app-state.js?v=20261221n';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261221n';
+import { renderDims } from './app-values.js?v=20261221n';
+import { endLive } from './app-live.js?v=20261221n';
+import { checkMate } from './app-commands.js?v=20261221n';
+import { checkFlatFaces } from './app-hollow.js?v=20261221n';
+import { unsupported } from './app-import.js?v=20261221n';
+import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261221n';
+import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261221n';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261221n';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261221n';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261221n';
+import { updateChrome } from './app-chrome.js?v=20261221n';
+import { scheduleSave } from './app-files.js?v=20261221n';
+import { closeStaleContext } from './app-context.js?v=20261221n';
 
 // ---------- Document and history ----------
 
@@ -88,7 +88,7 @@ export function setDoc(next, record = true) {
 // Colors whose mesh is not known (read from a file, or kept through a new kernel) are the new
 // mesh's: its faces come in the same order.
 let colorsKey = new WeakMap();
-// A new kernel numbers its shapes anew (recoverKernel): every body's colors are its new mesh's.
+// A new kernel gives its shapes other numbers (recoverKernel): every body's colors are its new mesh's.
 export const forgetColorMeshes = () => (colorsKey = new WeakMap());
 export function ownColors(colors, key) {
   if (colors) colorsKey.set(colors, key);

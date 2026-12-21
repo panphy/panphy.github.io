@@ -2,9 +2,9 @@
    up, an object's own directions, and Face to face.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221m';
-import { outline2d } from './geom-outline.js?v=20261221m';
-import { at, edgeMeasure, isSeam } from './geom-mesh.js?v=20261221m';
+import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221n';
+import { outline2d } from './geom-outline.js?v=20261221n';
+import { at, edgeMeasure, isSeam } from './geom-mesh.js?v=20261221n';
 
 // ---------- Catching on other objects as one moves ----------
 
@@ -256,7 +256,16 @@ function solidsOverlap(a, b, shift, skin = GAP_SKIN) {
   };
   if (!a.count || !b.count || apart(a.nodes, 0, b.nodes, 0)) return false;
   [a, b] = [gapSkin(a, skin), gapSkin(b, GAP_SKIN)];
-  if (gapPairs(a, b, apart, (x, y) => cutThrough(a.inner, x * 9, shift, b.at, y * 9))) return true;
+  // Most pairs of a leaf are apart by their boxes: passed over at once.
+  const clear = (m, n) => {
+    const [p, q] = [a.inner, b.at];
+    for (let k = 0; k < 3; k++) {
+      if (Math.min(p[m + k], p[m + 3 + k], p[m + 6 + k]) + shift[k] > Math.max(q[n + k], q[n + 3 + k], q[n + 6 + k])) return true;
+      if (Math.min(q[n + k], q[n + 3 + k], q[n + 6 + k]) > Math.max(p[m + k], p[m + 3 + k], p[m + 6 + k]) + shift[k]) return true;
+    }
+    return false;
+  };
+  if (gapPairs(a, b, apart, (x, y) => !clear(x * 9, y * 9) && cutThrough(a.inner, x * 9, shift, b.at, y * 9))) return true;
   return a.starts.some((n) => inGapTree(b, [0, 1, 2].map((k) => a.inner[n * 3 + k] + shift[k])))
     || b.starts.some((n) => {
       // The corner lies on the surface of b: a hair into b, it is in a only where the two overlap.

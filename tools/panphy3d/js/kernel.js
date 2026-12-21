@@ -5,10 +5,12 @@
    onProgress(part): how much of the engine has come, from 0 to 1, as the page or the worker
    reports it. */
 
+const KEYS_EACH = 1e9; // more shapes than one worker can come to make
 export function createKernelClient({ early = null, onProgress = null } = {}) {
   const pending = new Map();
   let seq = 0;
   let dead = null;
+  let starts = 0; // workers begun: each numbers its shapes from a place of its own
   let worker = started(early);
   if (early) {
     early.onprogress = onProgress;
@@ -16,8 +18,11 @@ export function createKernelClient({ early = null, onProgress = null } = {}) {
   }
 
   // given: the page's early fetch, for a worker that is to wait for the engine from it.
+  // A key kept from before Stop must never name another shape: numbered from 1 again, a copy pasted after
+  // it could be whatever had taken its number. The worker reads where to begin from its name.
   function started(given = null) {
-    const made = new Worker(new URL('./kernel.worker.js?v=20261221m', import.meta.url), { type: 'module', ...(given ? { name: 'panphy3d-engine' } : {}) });
+    const first = starts++ * KEYS_EACH + 1;
+    const made = new Worker(new URL('./kernel.worker.js?v=20261221n', import.meta.url), { type: 'module', name: `panphy3d-${given ? 'engine' : 'alone'}-${first}` });
     if (given) {
       // A compiled engine that cannot be sent leaves the worker to fetch its own.
       const send = (engine) => {

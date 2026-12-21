@@ -5,22 +5,22 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261221m';
-import { scaled } from './sweep.js?v=20261221m';
-import { readThreeMf } from './files.js?v=20261221m';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261221m';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261221m';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261221m';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221m';
-import { meshParts } from './kernel-mesh.js?v=20261221m';
-import { cornerParts } from './kernel-corners.js?v=20261221m';
-import { outlineParts } from './kernel-outline.js?v=20261221m';
-import { sweepParts } from './kernel-sweep.js?v=20261221m';
-import { readParts } from './kernel-read.js?v=20261221m';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261221m';
-import { primParts } from './kernel-prims.js?v=20261221m';
-import { pullParts } from './kernel-pull.js?v=20261221m';
-import { shellParts } from './kernel-shell.js?v=20261221m';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261221n';
+import { scaled } from './sweep.js?v=20261221n';
+import { readThreeMf } from './files.js?v=20261221n';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261221n';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261221n';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261221n';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221n';
+import { meshParts } from './kernel-mesh.js?v=20261221n';
+import { cornerParts } from './kernel-corners.js?v=20261221n';
+import { outlineParts } from './kernel-outline.js?v=20261221n';
+import { sweepParts } from './kernel-sweep.js?v=20261221n';
+import { readParts } from './kernel-read.js?v=20261221n';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261221n';
+import { primParts } from './kernel-prims.js?v=20261221n';
+import { pullParts } from './kernel-pull.js?v=20261221n';
+import { shellParts } from './kernel-shell.js?v=20261221n';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
@@ -33,14 +33,15 @@ const drawnIn = (p) => (p ? [p.profile, p.a && p.a.profile, p.b && p.b.profile] 
 const PARTS = [baseParts, meshParts, cornerParts, outlineParts, sweepParts, readParts, lowPolyParts, primParts, pullParts, shellParts];
 
 // font: the TTF used for text, as a URL or an ArrayBuffer. It is loaded the first time text is made.
-export function createKernel(r, { font } = {}) {
+// firstKey: the number of the first shape kept.
+export function createKernel(r, { font, firstKey = 1 } = {}) {
   quickLists(r);
   onceBooleans(r);
   // What the parts share: what each gives the others, and here what more than one of them sets.
   const kernel = {
     r,
     font,
-    nextKey: 1, // of the next shape kept
+    nextKey: firstKey, // of the next shape kept
     // The sweep the solid being made is one of (see sweep.js), where it is: its curved faces are
     // then drawn from that, and not triangulated by the kernel. In the coordinates the solid is
     // made in, so every move of it from then on must be a new location, never a copy.
@@ -53,12 +54,12 @@ export function createKernel(r, { font } = {}) {
   for (const part of PARTS) Object.assign(kernel, part(kernel));
   const {
     spares, shapes, get, PULLS_SHARED, pulls, facePrism, prismOn, fresh, unified, lineEdge, tidy, primitive, lowPolyOf, facetedSize, threadedRod,
-    loadFont, transformed, readBrep, totalOf, relocated, placeOn, straightened, inradius, offsetWire, loopCurves, areasOf, faceBool, areasIn,
+    loadFont, transformed, readBrep, totalOf, relocated, placeOn, straightened, inradius, offsetWire, loopCurves, areasOf, faceBool, areasIn, changedBy,
     AXIS_PLANE, axisAreas, raised, compoundOf, HOME, middleOf, holesJoined, loftJoin, frameOf, spineStart, sectionShape, pipedAlong, edgeSpine,
     sweepableEdges, spineUp, pulled, FACE_LAP, onFace, loopOf, weighed, isValid, eatenAway, roundable, sound, firm, exactFrame, solidsBool, textOf,
     hollowed, hollowable, circleThrough, resizeLine, taperLine, resizeCircle, wrappedInto, movableCorners, followPreview, foldsIn, sharedMesh,
     movedCorners, boundsOf, faceCache, edgeCache, shown, made, placeOf, rowsOf, fineMesh, meshAt, movedMesh, wayBack, oneAfter, twistedBeside,
-    sidesParallelTo, pulledStraight, sewnOn, exactNormal, drop, emit, pulledRight, pulledInto, standsMoved, moveBetween, digest, emitAll, solidsIn,
+    sidesParallelTo, pulledStraight, rejoined, sewnOn, exactNormal, drop, emit, pulledRight, pulledInto, standsMoved, moveBetween, digest, emitAll, solidsIn,
     solidsOf, solidOf, ontoBed
   } = kernel;
 
@@ -216,7 +217,8 @@ export function createKernel(r, { font } = {}) {
         const wire = r.assembleWire(corners.map((corner, i) => lineEdge(corner, corners[(i + 1) % 4])));
         tool = tool.fuse(r.revolution(r.makeFace(wire), from, down, 360));
       }
-      return emit(sound(get(key).cut(tool)));
+      // One drawn over an opening takes nothing away: it has failed (pulledInto).
+      return pulledInto(key, -depth, sound(get(key).cut(tool)));
     },
 
     // A threaded hole where a circle was drawn on a face: the threaded rod of that diameter,
@@ -232,7 +234,7 @@ export function createKernel(r, { font } = {}) {
       const axis = cross([0, 0, 1], down);
       if (len(axis) > 1e-9) rod = rod.rotate((Math.acos(Math.max(-1, Math.min(1, down[2]))) * 180) / Math.PI, [0, 0, 0], unit(axis));
       else if (down[2] < 0) rod = rod.rotate(180, [0, 0, 0], [1, 0, 0]);
-      return emit(sound(get(key).cut(rod.translate(add(from, plane.n.map((v) => v * pitch))))));
+      return pulledInto(key, -depth, sound(get(key).cut(rod.translate(add(from, plane.n.map((v) => v * pitch))))));
     },
 
     // The solids of a STEP file, moved together so that they stand on the middle of the bed.
@@ -311,21 +313,16 @@ export function createKernel(r, { font } = {}) {
       const n = exactNormal(base.faces[face], rough);
       if (twist && dist > 0) {
         const target = base.faces[face];
-        const outer = target.clone().outerWire();
+        const outer = straightened(target.clone().outerWire()); // a smooth loft's end is one curve of straight pieces
         // The middle of the outline's box, put on the face's own plane: it lies off the plane of
         // a tilted face whose outline is not its own mirror image (a triangle, an L), and the
         // piece then started part-way along, going less far than asked or nowhere.
         const mid = middleOf(outer);
         const at = sub(mid, mul(n, dot(sub(mid, tuple(target.center)), n)));
         const tool = firm(raised({ outer, holes: target.clone().innerWires() }, n, dist, 0, { angle: twist, at, reach: 1 }));
-        const piece = r.measureVolume(tool);
-        const was = r.measureVolume(base);
-        // The result must be a solid in good order, as a dome's is, and the kernel's own volume
-        // must have grown by no more than the piece's own.
+        // The result must be a solid in good order, as a dome's is.
         const made = sewnOn(key, base, face, n, tool) || sound(base.fuse(tool));
-        const change = r.measureVolume(made) - was;
-        if (!(change > 1e-6 * was) || change > piece * 1.01 + 1e-6 * was) throw new Error('FAILED');
-        return pulledInto(key, dist, made);
+        return pulledInto(key, dist, changedBy(made, base, tool, 1));
       }
       const along = (d) => new r.Vector([n[0] * d, n[1] * d, n[2] * d]);
       const remade = pulledStraight(key, base, face, n, dist, along);
@@ -336,7 +333,7 @@ export function createKernel(r, { font } = {}) {
       if (pulls.size > 64) pulls.clear();
       pulls.set(key, (pulls.get(key) || 0) + 1);
       const tool = pulls.get(key) > PULLS_SHARED ? facePrism(base.faces[face], along(dist)) : prismOn(base.faces[face], along(dist));
-      return pulledRight(key, base, face, n, dist, tool);
+      return rejoined(pulledRight(key, base, face, n, dist, tool), key, base, face, n, dist, along);
     },
 
     // Dome a flat face: its outline rises (height > 0) or sinks (height < 0) to a smooth cap whose
@@ -373,7 +370,7 @@ export function createKernel(r, { font } = {}) {
       if (height > 0) {
         for (const hole of target.clone().innerWires()) cap = cap.cut(prismOn(r.makeFace(hole), new r.Vector(at(height * 1.01))));
       }
-      return emit(sound(height > 0 ? base.fuse(cap) : base.cut(cap)));
+      return emit(changedBy(sound(height > 0 ? base.fuse(cap) : base.cut(cap)), base, cap, Math.sign(height)));
     },
 
     // Loft from a flat face: the face's outline joined with straight sides to a drawing on it, b
@@ -397,8 +394,8 @@ export function createKernel(r, { font } = {}) {
       const [u, v] = flat(middleOf(high.outer));
       const at = add(add(on.o, mul(n, h)), add(mul(on.x, u), mul(y, v)));
       const between = loftJoin({ n, h, twist, at, flat, smooth });
-      const solid = firm(holesJoined(between(target.clone().outerWire(), high.outer), high.holes.length ? holes : [], high.holes, between));
-      return emit(sewnOn(key, base, face, n, solid, 3) || sound(base.fuse(solid)));
+      const solid = firm(holesJoined(between(straightened(target.clone().outerWire()), high.outer), high.holes.length ? holes : [], high.holes, between));
+      return emit(changedBy(sewnOn(key, base, face, n, solid, 3) || sound(base.fuse(solid)), base, solid, 1));
     },
 
     // Stretch by `by` millimeters along one of the object's own directions: frame holds them
@@ -468,6 +465,9 @@ export function createKernel(r, { font } = {}) {
           out = out.fuse(tool);
         }
       }
+      // The place found on the triangles can be no place at all, as where a loft's side leaves its rim.
+      const lengthOf = (shape) => { const [lo, hi] = boundsOf(shape); return hi[axis] - lo[axis]; };
+      if (Math.abs(lengthOf(out) - lengthOf(base) - by) > 1e-3) throw new Error('NO_STRETCH');
       if (!keepBottom) out = out.translate(along((-grew * by) / 2));
       const done = sound(turn(out, back));
       // The pieces of round sides joined up again, or a stretched post keeps a ring where it was cut.
@@ -617,7 +617,7 @@ export function createKernel(r, { font } = {}) {
       const target = base.edges[edge];
       const kind = String(target.geomType);
       if (kind === 'LINE' && taper) return emit(taperLine(base, target, value, taper));
-      if (kind === 'LINE') return emit(resizeLine(base, target, value));
+      if (kind === 'LINE') return ops.pushPull({ key, ...resizeLine(base, target, value) });
       if (kind === 'CIRCLE' && len(sub(tuple(target.startPoint), tuple(target.endPoint))) < TIGHT) return emit(resizeCircle(base, target, value));
       throw new Error('NO_RESIZE');
     },

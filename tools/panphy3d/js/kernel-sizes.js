@@ -87,14 +87,14 @@ export function stlTriangles(data) {
     if (binarySize(bytes.length, count)) return count;
   }
   const text = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.length, 256)));
-  if (!/^\s*solid\b/.test(text)) return 0;
+  if (!/^\s*solid\b/i.test(text)) return 0;
   // Counted through the bytes, since a large text file need not be made one string.
   const word = new TextEncoder().encode('endfacet');
   let count = 0;
   for (let i = 0; i + word.length <= bytes.length; i++) {
-    if (bytes[i] !== word[0]) continue;
+    if ((bytes[i] | 32) !== word[0]) continue; // in small letters or capitals
     let k = 1;
-    while (k < word.length && bytes[i + k] === word[k]) k++;
+    while (k < word.length && (bytes[i + k] | 32) === word[k]) k++;
     if (k === word.length) { count++; i += word.length - 1; }
   }
   return count;

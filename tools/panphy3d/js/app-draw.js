@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261221m';
-import * as G from './geom.js?v=20261221m';
-import * as U from './units.js?v=20261221m';
+import './app-tools.js?v=20261221n';
+import * as G from './geom.js?v=20261221n';
+import * as U from './units.js?v=20261221n';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261221m';
-import { setLabel } from './app-knobs.js?v=20261221m';
-import { addSketch, sweepLine } from './app-commands.js?v=20261221m';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261221m';
-import { orbitGesture } from './app-gestures.js?v=20261221m';
-import { updateChrome } from './app-chrome.js?v=20261221m';
+} from './app-state.js?v=20261221n';
+import { setLabel } from './app-knobs.js?v=20261221n';
+import { addSketch, sweepLine } from './app-commands.js?v=20261221n';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261221n';
+import { orbitGesture } from './app-gestures.js?v=20261221n';
+import { updateChrome } from './app-chrome.js?v=20261221n';
 
 // ---------- Drawing flat shapes ----------
 

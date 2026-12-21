@@ -1,21 +1,21 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261221m';
+import './app-state.js?v=20261221n';
 import * as THREE from 'three';
-import { autosave, fontStore } from './files.js?v=20261221m';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261221m';
+import { autosave, fontStore } from './files.js?v=20261221n';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261221n';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261221m';
-import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261221m';
-import { placeBusy } from './app-sizes.js?v=20261221m';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261221m';
-import { endPreview } from './app-commands.js?v=20261221m';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261221m';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221m';
-import { setTool } from './app-tools.js?v=20261221m';
-import { updateChrome } from './app-chrome.js?v=20261221m';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261221m';
+} from './app-state.js?v=20261221n';
+import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261221n';
+import { placeBusy } from './app-sizes.js?v=20261221n';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261221n';
+import { endPreview } from './app-commands.js?v=20261221n';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261221n';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221n';
+import { setTool } from './app-tools.js?v=20261221n';
+import { updateChrome } from './app-chrome.js?v=20261221n';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261221n';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -137,7 +137,7 @@ export function remeshFromPrims() {
   run(async () => {
     remeshing = false;
     if (held()) return void setTimeout(remeshFromPrims, HOLD_AGAIN);
-    // Stop starts a new kernel, which numbers its shapes from 1 again: nothing made after it, or
+    // Stop starts a new kernel, whose shapes have other numbers: nothing made after it, or
     // remapped to its keys, may stand for the old shapes. Its error ends this (run brings the
     // shapes back), as any other does for one solid, which is left as it is.
     const leftAsItIs = (error) => {
@@ -396,7 +396,7 @@ async function recoverKernel() {
     const now = new Map(keys.map((key, i) => [key, meshes[i].key]));
     payloads.clear();
     brepTexts.clear();
-    cornerLists.clear(); // the new kernel numbers its shapes from 1 again: an old list would pass for a new shape's
+    cornerLists.clear(); // the lists are of shapes that are gone
     meshes.forEach((mesh, i) => {
       keep(mesh);
       brepTexts.set(mesh.key, texts[i]);

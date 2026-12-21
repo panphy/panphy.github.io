@@ -179,6 +179,28 @@ export const how = { ...BOOLS };
 export const passed = new WeakSet(); // shapes tidied gave back that pass the kernel's check, which takes a while on many faces
 export function tidied(r, plain) {
   if (!how.join) return plain;
+  const once = joined(r, plain);
+  // An end of a round edge that has gone, as where a face with rounded corners was pulled on from, parts
+  // the straight edges there no longer: they are joined in turn.
+  return once !== plain && partedLine(once) ? joined(r, once) : once;
+}
+// Whether two straight edges of a shape run on into one another where no other edge meets them.
+function partedLine(shape) {
+  const ends = new Map(); // a corner -> the ways its edges leave it (null for one that is not straight)
+  for (const edge of shape.edges) {
+    const line = String(edge.geomType) === 'LINE';
+    const [a, b] = [edge.startPoint, edge.endPoint].map((p) => [p.x, p.y, p.z]);
+    const d = [0, 1, 2].map((k) => b[k] - a[k]);
+    const size = Math.hypot(...d) || 1;
+    for (const [p, way] of [[a, 1], [b, -1]]) {
+      const name = p.map((x) => Math.round(x * 1e4)).join();
+      if (!ends.has(name)) ends.set(name, []);
+      ends.get(name).push(line ? d.map((x) => (way * x) / size) : null);
+    }
+  }
+  return [...ends.values()].some((ways) => ways.length === 2 && ways[0] && ways[1] && Math.hypot(...ways[0].map((x, k) => x + ways[1][k])) < 1e-6);
+}
+function joined(r, plain) {
   const oc = r.getOC();
   const unifier = new oc.ShapeUpgrade_UnifySameDomain(plain.wrapped, true, true, false);
   try {

@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: flat drawings made into areas and wires, and the solids that go up from them:
    turned, twisted, tapered and lofted. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261221m';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221m';
-import { how } from './kernel-engine.js?v=20261221m';
-import { distanceTo, movedOutline } from './wall.js?v=20261221m';
+import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261221n';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221n';
+import { how } from './kernel-engine.js?v=20261221n';
+import { distanceTo, movedOutline } from './wall.js?v=20261221n';
 
 const TWIST_STEEP = 40; // how many times as far round as up a twisted solid's rim may go
 
@@ -910,7 +910,12 @@ export function outlineParts(kernel) {
   function smoothPair(from, to, flat) {
     const [low, high] = [cornersRound(from, flat, 96), cornersRound(to, flat, 96)];
     if (low.length < 3 || high.length < 3) return null;
-    return paired(low, high, flat);
+    // Begun at the first outline's own first corner: the side is then sewn onto a solid there (sewnOn),
+    // which cannot be done where the curve closes part-way along one of its edges.
+    const pair = paired(low, high, flat);
+    const begins = tuple(from.startPoint);
+    const first = pair[0].reduce((best, p, i) => (dist(p, begins) < dist(pair[0][best], begins) ? i : best), 0);
+    return pair.map((pts) => [...pts.slice(first), ...pts.slice(0, first)]);
   }
   // A corner of one outline whose partner on the other lies along a side (a lone corner) would
   // leave a crease all the way up, fading only as the side reaches the other outline. Instead the
