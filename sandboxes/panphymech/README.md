@@ -39,8 +39,10 @@ Classic scripts on the global `PPM`, no build step. SI units, y upward, with the
 - **`linearSlop`:** leave it alone. A smaller value would make small balls roll truer (they are about 2% slow at
   2 cm radius), but perfectly elastic bounces would then lose height.
 - **Energy:** each step leaves joined parts moving slightly against their joint, and Planck deletes that
-  speed. `keepLineSpeeds` (ideal rods and ropes), `keepSwingSpeeds` (hinges, glue, solid rods) and
-  `keepPulleySpeeds` give it back. Solid ropes, gears and running motors still lose energy slowly.
+  speed. `keepLineSpeeds` (ideal rods and ropes), `keepSwingSpeeds` (hinges, glue, solid rods),
+  `keepPulleySpeeds` and `keepRopeSpeeds` give it back. Gears and running motors still lose energy slowly.
+- **Solid ropes:** Planck does not solve their pins one by one; the pins of ropes that share objects are
+  solved together, exactly, in one banded solve (`jointRows`). See "Solid ropes" in `js/physics.js`.
 - **Joined connectors** are pairs only. The point where they join is worked out, never simulated, so it has no
   mass and two joined springs have no damping.
 - **A ball** is a disk by default (I = ½mr²), so it rolls at ⅔ g sin θ, not a sphere's 5/7.
