@@ -1,23 +1,23 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261221c';
-import * as G from './geom.js?v=20261221c';
-import * as O from './objects.js?v=20261221c';
-import * as U from './units.js?v=20261221c';
-import { createNumpad } from './numpad.js?v=20261221c';
+import './app-knobs.js?v=20261221d';
+import * as G from './geom.js?v=20261221d';
+import * as O from './objects.js?v=20261221d';
+import * as U from './units.js?v=20261221d';
+import { createNumpad } from './numpad.js?v=20261221d';
 import {
   $, V, body, canvas, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, translation, view, withSketch, isPart
-} from './app-state.js?v=20261221c';
-import { run, setFailText } from './app-kernel.js?v=20261221c';
-import { setDoc } from './app-document.js?v=20261221c';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261221c';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261221c';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261221c';
-import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261221c';
-import { hollowCheck } from './app-hollow.js?v=20261221c';
-import { cutGuide, fontReady } from './app-panels.js?v=20261221c';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { run, setFailText } from './app-kernel.js?v=20261221d';
+import { setDoc } from './app-document.js?v=20261221d';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261221d';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261221d';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261221d';
+import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261221d';
+import { hollowCheck } from './app-hollow.js?v=20261221d';
+import { cutGuide, fontReady } from './app-panels.js?v=20261221d';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261221d';
 
 // ---------- Values on the canvas ----------
 
@@ -112,14 +112,14 @@ export function placeSpecs(sketch, i) {
   if (sketch.axis) {
     if (!G.outline2d(now(sketch)).length) return [];
     const foot = (p) => (p.kind === 'circle' && !p.angle ? p.cy - (p.ry || p.r) : Math.min(...G.outline2d(p).map((q) => q[1])));
-    const list = [{ name: 'From axis', min: 0, title: 'From the axis to the center of a circle or an ellipse, or to the nearest point of any other shape',
+    const list = [{ name: 'From axis', min: 0, title: 'Center of a circle or ellipse, nearest point of other shapes',
       get: (k) => G.fromAxis(now(k)), shift: (value, k) => [value - G.fromAxis(now(k)), 0] }];
     if (i != null) list.push({ name: 'Above bed', min: -2000, get: (k) => foot(now(k)), shift: (value, k) => [0, value - foot(now(k))] });
     return list;
   }
   if (!i) return [];
   const away = (k, c) => G.profileCenter(now(k))[c] - G.profileCenter(k.profile.parts[0].profile)[c];
-  const title = 'From the middle of the first shape to the middle of this one';
+  const title = 'From the middle of the first shape';
   return [{ name: 'X', min: -2000, title, get: (k) => away(k, 0), shift: (value, k) => [value - away(k, 0), 0] },
     { name: 'Y', min: -2000, title, get: (k) => away(k, 1), shift: (value, k) => [0, value - away(k, 1)] }];
 }

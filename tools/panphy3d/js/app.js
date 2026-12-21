@@ -23,6 +23,7 @@
      app-draw.js        drawing flat shapes, and outlines a section at a time
      app-gestures.js    pointer gestures and hovering
      app-ruler.js       the Measurement and Angle tools, and a length typed
+     app-notes.js       the Note tool
      app-panels.js      fields, fonts, the toolbar's panels, More, and Cut in two as a mode
      app-inspector.js   Offset and Dome, Settings, and the Inspector's cards
      app-chrome.js      the status line, the toolbar's state, the shapes rail, the view cube
@@ -42,5 +43,5 @@ if (PHONE.matches) {
   dialog.addEventListener('close', () => window.location.assign('/'));
   dialog.showModal();
 } else {
-  import('./app-wiring.js?v=20261221c').then(({ start }) => start());
+  import('./app-wiring.js?v=20261221d').then(({ start }) => start());
 }

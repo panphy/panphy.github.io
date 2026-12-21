@@ -132,3 +132,24 @@ test('several objects are marked or colored at once, and one left as it was chan
   assert.deepEqual(red.bodies.map((one) => one.color === 'red'), [false, true, true, false]);
   assert.equal(O.colored(red, [2, 3], 'red'), red);
 });
+
+test('a note goes on an object or a drawing, and off again when it is blank', () => {
+  const start = { ...doc(b(1), b(2)), sketches: [{ id: 7 }] };
+  const one = O.noted(start, 1, '  Print in PETG\n');
+  assert.equal(one.bodies[0].note, 'Print in PETG');
+  assert.equal(one.sketches, start.sketches);
+  const two = O.noted(one, 7, 'Pull up');
+  assert.equal(two.sketches[0].note, 'Pull up');
+  assert.equal(two.bodies, one.bodies);
+  assert.equal(O.noted(two, 7, 'Pull up'), two);
+  assert.equal(O.noted(two, 9, 'Nothing there'), two);
+  assert.deepEqual(O.noted(two, 1, ' ').bodies[0], start.bodies[0]);
+  // What several are made into has all their notes, each once.
+  assert.deepEqual(O.joinedNotes([{ note: 'A' }, {}, undefined, { note: 'B' }, { note: 'A' }]), { note: 'A\nB' });
+  assert.deepEqual(O.joinedNotes([{}, {}]), {});
+  // In a file, and only words from one.
+  assert.deepEqual(O.savedMarks(b(1, { note: 'A' })), { note: 'A' });
+  assert.deepEqual(O.cleanMarks({ note: ' A ' }), { note: 'A' });
+  assert.deepEqual(O.cleanMarks({ note: 5 }), {});
+  assert.deepEqual(O.cleanMarks({ note: ' ' }), {});
+});

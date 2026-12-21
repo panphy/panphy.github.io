@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261221c';
-import { createHandles } from './handles.js?v=20261221c';
-import { createKernelClient } from './kernel.js?v=20261221c';
-import { STL_LIMIT } from './kernel-core.js?v=20261221c';
-import * as G from './geom.js?v=20261221c';
-import * as O from './objects.js?v=20261221c';
-import * as U from './units.js?v=20261221c';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261221c';
-import { failText } from './app-kernel.js?v=20261221c';
-import { numpad } from './app-values.js?v=20261221c';
+import { createView } from './view.js?v=20261221d';
+import { createHandles } from './handles.js?v=20261221d';
+import { createKernelClient } from './kernel.js?v=20261221d';
+import { STL_LIMIT } from './kernel-core.js?v=20261221d';
+import * as G from './geom.js?v=20261221d';
+import * as O from './objects.js?v=20261221d';
+import * as U from './units.js?v=20261221d';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261221d';
+import { failText } from './app-kernel.js?v=20261221d';
+import { numpad } from './app-values.js?v=20261221d';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -105,30 +105,30 @@ export const isoNearest = (dia) => ISO_THREADS.reduce((best, one) => (Math.abs(o
 export const SCREWS = [['M2', 2.4, 4.4], ['M2.5', 2.9, 5.5], ['M3', 3.4, 6.7], ['M4', 4.5, 9], ['M5', 5.5, 11.2], ['M6', 6.6, 13.4], ['M8', 9, 17.9]];
 // The wires a spring can be picked in, as [shape, name, tip]. The kernel still makes coils of the
 // triangle wires (COIL_SHAPES), which a threaded rod is, and older files may hold.
-export const SPRING_WIRES = [['round', 'Round', 'Round'], ['diamond', 'Diamond', 'Diamond: its 45° sides print without support']];
+export const SPRING_WIRES = [['round', 'Round', 'Round'], ['diamond', 'Diamond', 'Diamond: prints without support']];
 // How deep a coil's wire reaches in from the outside, for a wire of size w along the axis.
 export const threaded = (p) => p.shape === 'triangle' && Boolean(p.solid);
 export const coilDepth = (p) => (String(p.shape).startsWith('triangle') ? p.wire / 2 : p.wire);
 export const IMPORT_LIMIT = 20 * 1024 * 1024; // bytes
-const MODULE_TIP = 'Tooth size: the pitch diameter over the number of teeth. Gears, racks and worms mesh when their modules match';
+const MODULE_TIP = 'Tooth size. Parts mesh when their modules match';
 // What the gears' sizes may be, and the counts among them. Others: 0.1 to 2000 mm.
 export const COUNTS = { sides: [3, 48], turns: [0.25, 100], teeth: [6, 300], starts: [1, 6] };
 export const WHOLE = ['sides', 'teeth', 'starts'];
 export const PRIM_FIELDS = {
   box: [['w', 'Width'], ['d', 'Depth'], ['h', 'Height']],
-  cylinder: [['dia', 'Base diameter'], ['top', 'Top diameter', '0 makes a cone, and a size other than the base a frustum'], ['h', 'Height']],
+  cylinder: [['dia', 'Base diameter'], ['top', 'Top diameter', '0 makes a cone'], ['h', 'Height']],
   sphere: [['dia', 'Diameter']],
-  cone: [['dia', 'Base diameter'], ['top', 'Top diameter', 'A size other than 0 makes a frustum'], ['h', 'Height']],
+  cone: [['dia', 'Base diameter'], ['top', 'Top diameter'], ['h', 'Height']],
   torus: [['dia', 'Ring diameter'], ['tube', 'Tube diameter']],
-  prism: [['sides', 'Sides'], ['dia', 'Base diameter', 'Across the corners'], ['top', 'Top diameter', 'Across the corners: 0 makes a pyramid, and a size other than the base a frustum'], ['h', 'Height']],
-  coil: [['dia', 'Outer diameter'], ['wire', 'Wire diameter'], ['pitch', 'Pitch', 'How far the wire rises in one turn'], ['turns', 'Turns']],
-  tapped: [['dia', 'Outer diameter'], ['h', 'Height'], ['thread', 'Thread diameter', 'The outer diameter of the threaded rod it fits'],
-    ['pitch', 'Pitch', 'How far the thread rises in one turn'], ['wire', 'Thread width', 'Measured along the axis'],
-    ['clear', 'Clearance', 'The gap left round a rod of the same thread; 0.2 mm suits most printers']],
-  gear: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['h', 'Thickness'], ['bore', 'Bore', 'The hole through the middle; 0 for none']],
-  rack: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['w', 'Width'], ['h', 'Height', 'From the bottom to the tips of the teeth']],
-  worm: [['module', 'Module', MODULE_TIP], ['starts', 'Starts', 'How many threads wind round it side by side: a gear turns one tooth per start for each turn of the worm'],
-    ['dia', 'Outer diameter'], ['length', 'Length'], ['bore', 'Bore', 'The hole along its middle; 0 for none']],
+  prism: [['sides', 'Sides'], ['dia', 'Base diameter', 'Across the corners'], ['top', 'Top diameter', 'Across the corners; 0 makes a pyramid'], ['h', 'Height']],
+  coil: [['dia', 'Outer diameter'], ['wire', 'Wire diameter'], ['pitch', 'Pitch', 'Rise in one turn'], ['turns', 'Turns']],
+  tapped: [['dia', 'Outer diameter'], ['h', 'Height'], ['thread', 'Thread diameter', 'Outer diameter of the rod that fits'],
+    ['pitch', 'Pitch', 'Rise in one turn'], ['wire', 'Thread width', 'Along the axis'],
+    ['clear', 'Clearance', '0.2 mm suits most printers']],
+  gear: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['h', 'Thickness'], ['bore', 'Bore', '0 for none']],
+  rack: [['teeth', 'Teeth'], ['module', 'Module', MODULE_TIP], ['w', 'Width'], ['h', 'Height', 'To the tips of the teeth']],
+  worm: [['module', 'Module', MODULE_TIP], ['starts', 'Starts', 'A gear turns one tooth per start each turn'],
+    ['dia', 'Outer diameter'], ['length', 'Length'], ['bore', 'Bore', '0 for none']],
   text: [['size', 'Letter size'], ['h', 'Height']]
 };
 // Solids whose own shape is symmetric across their home x = 0 plane, so a mirrored copy keeps its
@@ -222,12 +222,13 @@ export const state = {
   history: [],
   at: 0,
   sel: NONE,
-  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | pick-dome | pick-mate | ruler | angle
+  tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | pick-dome | pick-mate | ruler | angle | note
   mate: null, // Face to face, while its faces are tapped and while what it placed can be adjusted (see mateTap)
   gapsHeld: null, // the gaps of objects just dragged, shown until anything else is done (see holdGaps)
   ruler: null, // the measurement being made with the Measurement or Angle tool: { a, b, size } or { kind: 'angle', a, v, b } (see rulerTap)
   rulers: [], // the measurements made, which stay until deleted: { id, a, b, size? } (size: see keepSize) or { id, kind: 'angle', a, v, b }
   rulerSel: null, // the id of the measurement selected
+  notesFolded: new Set(), // the ids of the objects and drawings whose notes are folded (app-notes.js)
   multi: false,
   snap: 1,
   nozzle: 0.4,

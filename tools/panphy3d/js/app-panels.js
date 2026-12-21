@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261221c';
-import { AXIS_COLORS } from './handles.js?v=20261221c';
-import * as G from './geom.js?v=20261221c';
-import { fontStore } from './files.js?v=20261221c';
-import * as U from './units.js?v=20261221c';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261221c';
-import { icon, alignArt, picArt } from './icons.js?v=20261221c';
+import './app-notes.js?v=20261221d';
+import { AXIS_COLORS } from './handles.js?v=20261221d';
+import * as G from './geom.js?v=20261221d';
+import { fontStore } from './files.js?v=20261221d';
+import * as U from './units.js?v=20261221d';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261221d';
+import { icon, alignArt, picArt } from './icons.js?v=20261221d';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody, PART_NOT, isPart
-} from './app-state.js?v=20261221c';
-import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261221c';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261221c';
-import { updateHandles } from './app-knobs.js?v=20261221c';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261221c';
-import { endLive } from './app-live.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261221d';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261221d';
+import { updateHandles } from './app-knobs.js?v=20261221d';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261221d';
+import { endLive } from './app-live.js?v=20261221d';
 import {
   addMatching, alignSelection, faceToFaceTool, isLowPoly, loftHeight, loftSketches, loftSmooth, loftTwist, lowPolyButton, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim
-} from './app-commands.js?v=20261221c';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261221c';
+} from './app-commands.js?v=20261221d';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261221d';
 import {
   cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
-} from './app-import.js?v=20261221c';
-import { setTool } from './app-tools.js?v=20261221c';
+} from './app-import.js?v=20261221d';
+import { setTool } from './app-tools.js?v=20261221d';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261221c';
-import { updateChrome } from './app-chrome.js?v=20261221c';
-import { scheduleSave } from './app-files.js?v=20261221c';
-import { closeMenus } from './app-wiring.js?v=20261221c';
+} from './app-inspector.js?v=20261221d';
+import { updateChrome } from './app-chrome.js?v=20261221d';
+import { scheduleSave } from './app-files.js?v=20261221d';
+import { closeMenus } from './app-wiring.js?v=20261221d';
 
 // ---------- Inspector ----------
 
@@ -267,30 +267,30 @@ export function drawRepeatPanel(root = $('menu-repeat')) {
         closeMenus();
         if (ids.length) repeatCopies(ids);
       });
-      const count = () => numField({ label: 'Count', unit: '', whole: true, digits: 0, min: 2, max: 60, title: 'How many in all, this one included', get: () => repeat.count, set: (value) => { repeat.count = value; } });
+      const count = () => numField({ label: 'Count', unit: '', whole: true, digits: 0, min: 2, max: 60, title: 'Including this one', get: () => repeat.count, set: (value) => { repeat.count = value; } });
       const fields = {
         row: () => [
           count(),
-          numField({ label: 'Gap', min: 0, max: 1000, title: 'Space between neighbors', get: () => repeat.gap, set: (value) => { repeat.gap = value; } }),
-          pictureChoice([['x', `Along ${axisLabel('x')}`, 'The row runs left to right', 'alongX'], ['y', `Along ${axisLabel('y')}`, 'The row runs front to back', 'alongY']],
+          numField({ label: 'Gap', min: 0, max: 1000, get: () => repeat.gap, set: (value) => { repeat.gap = value; } }),
+          pictureChoice([['x', `Along ${axisLabel('x')}`, undefined, 'alongX'], ['y', `Along ${axisLabel('y')}`, undefined, 'alongY']],
             () => repeat.along, (value) => { repeat.along = value; draw(); }, 'is-small')
         ],
         grid: () => [
-          numField({ label: 'Columns', unit: '', whole: true, digits: 0, min: 1, max: GRID_MOST, title: 'How many from left to right, this one included', get: () => repeat.cols, set: (value) => { repeat.cols = value; } }),
-          numField({ label: 'Rows', unit: '', whole: true, digits: 0, min: 1, max: GRID_MOST, title: 'How many from front to back, this one included', get: () => repeat.rows, set: (value) => { repeat.rows = value; } }),
-          numField({ label: 'Gap X', labelHtml: `Gap ${axisLabel('x')}`, min: -1000, max: 1000, title: 'Space between neighbors from left to right; below 0 they overlap, as interlocking rings do', get: () => repeat.gapX, set: (value) => { repeat.gapX = value; } }),
-          numField({ label: 'Gap Y', labelHtml: `Gap ${axisLabel('y')}`, min: -1000, max: 1000, title: 'Space between rows; below 0 they overlap, as interlocking rings do', get: () => repeat.gapY, set: (value) => { repeat.gapY = value; } }),
-          pictureChoice([[false, 'Straight', 'The rows line up', 'gridStraight'], [true, 'Staggered', 'Every other row moves half a step along X, as bricks or chainmail do', 'gridStaggered']],
+          numField({ label: 'Columns', unit: '', whole: true, digits: 0, min: 1, max: GRID_MOST, title: 'Including this one', get: () => repeat.cols, set: (value) => { repeat.cols = value; } }),
+          numField({ label: 'Rows', unit: '', whole: true, digits: 0, min: 1, max: GRID_MOST, title: 'Including this one', get: () => repeat.rows, set: (value) => { repeat.rows = value; } }),
+          numField({ label: 'Gap X', labelHtml: `Gap ${axisLabel('x')}`, min: -1000, max: 1000, title: 'Below 0 they overlap', get: () => repeat.gapX, set: (value) => { repeat.gapX = value; } }),
+          numField({ label: 'Gap Y', labelHtml: `Gap ${axisLabel('y')}`, min: -1000, max: 1000, title: 'Below 0 they overlap', get: () => repeat.gapY, set: (value) => { repeat.gapY = value; } }),
+          pictureChoice([[false, 'Straight', undefined, 'gridStraight'], [true, 'Staggered', undefined, 'gridStaggered']],
             () => repeat.staggered, (value) => { repeat.staggered = value; draw(); }, 'is-small')
         ],
         ring: () => [
           count(),
-          numField({ label: 'Center X', title: 'Middle of the ring, left to right', get: () => repeat.cx, set: (value) => { repeat.cx = value; } }),
-          numField({ label: 'Center Y', title: 'Middle of the ring, front to back', get: () => repeat.cy, set: (value) => { repeat.cy = value; } })
+          numField({ label: 'Center X', get: () => repeat.cx, set: (value) => { repeat.cx = value; } }),
+          numField({ label: 'Center Y', get: () => repeat.cy, set: (value) => { repeat.cy = value; } })
         ]
       };
       return [
-        pictureChoice([['row', 'Row', 'Copies in a row', 'row'], ['grid', 'Grid', 'Copies in rows and columns', 'grid'], ['ring', 'Ring', 'Copies in a ring', 'ring']],
+        pictureChoice([['row', 'Row', undefined, 'row'], ['grid', 'Grid', undefined, 'grid'], ['ring', 'Ring', undefined, 'ring']],
           () => repeat.mode, (value) => { repeat.mode = value; draw(); }),
         ...fields[repeat.mode](),
         h('div', {}, go)
@@ -309,7 +309,7 @@ export function drawAlignPanel(root = $('menu-align')) {
     el.addEventListener('click', onClick);
     return el;
   };
-  const mate = h('button', { type: 'button', class: 'align-btn align-mate', title: 'Tap a flat face of the object to move, or a drawing, then the flat face it meets',
+  const mate = h('button', { type: 'button', class: 'align-btn align-mate', title: 'Set one flat face on another',
     'aria-pressed': String(state.tool === 'pick-mate'), html: `${alignArt('faceToFace')}<span>Face to face</span>` });
   mate.addEventListener('click', () => {
     closeMenus();
@@ -427,7 +427,7 @@ export function drawLoftPanel(root = $('menu-loft')) {
     const { children, sync } = panel(() => {
       const pair = loftPair() || stackedPair();
       const top = pair ? null : faceLoft();
-      const swap = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Swap the bottom and the top', title: 'Swap the bottom and the top', html: icon('swap') });
+      const swap = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Swap bottom and top', title: 'Swap bottom and top', html: icon('swap') });
       swap.addEventListener('click', () => {
         endLive();
         // Both drawings are selected the other way round: a one-tap loft's bottom becomes the top.
@@ -435,7 +435,7 @@ export function drawLoftPanel(root = $('menu-loft')) {
         refresh();
         draw();
       });
-      const go = h('button', { type: 'button', class: 'btn-primary', title: 'Joins the two outlines with straight sides' }, 'Loft');
+      const go = h('button', { type: 'button', class: 'btn-primary' }, 'Loft');
       go.addEventListener('click', () => {
         closeMenus();
         loftSketches();
@@ -445,8 +445,8 @@ export function drawLoftPanel(root = $('menu-loft')) {
         h('div', { class: 'make-art', html: picArt('loft') }),
         pair ? h('div', { class: 'icard-head loft-ends' }, readings([['Bottom', name(pair.a)], ['Top', name(pair.b)]]), swap) : null,
         top ? h('div', { class: 'icard-head loft-ends' }, readings([['Bottom', () => 'Face'], ['Top', name(top)]])) : null,
-        numField({ label: 'Height', min: 0.2, max: 2000, title: top ? 'From the face to the drawing' : 'From the bottom drawing to the top one', get: () => loftHeight, set: (value) => { setLoftHeight(value); } }),
-        numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the top about its middle as the sides rise; negative turns it clockwise', get: () => loftTwist, set: (value) => { setLoftTwist(value); } }),
+        numField({ label: 'Height', min: 0.2, max: 2000, get: () => loftHeight, set: (value) => { setLoftHeight(value); } }),
+        numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Negative turns clockwise', get: () => loftTwist, set: (value) => { setLoftTwist(value); } }),
         pictureChoice(LOFT_SIDES, () => loftSmooth, (value) => { setLoftSmooth(value); sync(); }),
         h('div', {}, go)
       ].filter(Boolean);
@@ -622,9 +622,9 @@ function drawCutPanel() {
       setCutPlane({ o: G.vec.add(o, G.vec.mul(n, value - cutAt(state.cut.plane))), n });
     };
     return [
-      pictureChoice(['x', 'y', 'z'].map((name, axis) => [axis, axisLabel(name), `Cut square to the ${name.toUpperCase()} axis, through the middle`, `cut${name.toUpperCase()}`]),
+      pictureChoice(['x', 'y', 'z'].map((name, axis) => [axis, axisLabel(name), undefined, `cut${name.toUpperCase()}`]),
         () => cutAxisOf(state.cut.plane), setCutAxis, 'is-small'),
-      numField({ label: 'At', title: 'Where the cut lies along the line square to it (along the axis it is square to); or drag the arrows on its outline', get: () => cutAt(state.cut.plane), set: slide }),
+      numField({ label: 'At', title: 'Or drag the arrows on the model', get: () => cutAt(state.cut.plane), set: slide }),
       h('div', {}, go)
     ];
   });
@@ -660,8 +660,8 @@ export function drawSectionPanel() {
     const flip = h('button', { type: 'button', class: 'btn-secondary' }, 'Show the other side');
     flip.addEventListener('click', () => setSection({ ...state.section, flip: !state.section.flip }));
     return [
-      segmented(['X', 'Y', 'Z'].map((name, axis) => [axis, name, `Cut the view open across the ${name} axis`]), () => state.section.axis, (axis) => setSection({ axis })),
-      numField({ label: 'At', title: 'Where along that axis the view is cut open; or drag the dashed frame', get: () => state.section.at, set: (value) => move(Math.max(span()[0], Math.min(span()[1], value))) }),
+      segmented(['X', 'Y', 'Z'].map((name, axis) => [axis, name]), () => state.section.axis, (axis) => setSection({ axis })),
+      numField({ label: 'At', title: 'Or drag the dashed frame', get: () => state.section.at, set: (value) => move(Math.max(span()[0], Math.min(span()[1], value))) }),
       h('div', {}, flip)
     ];
   });
@@ -687,8 +687,8 @@ export function drawRoundPanel(root = $('menu-round')) {
         roundAll(selectedIds());
       });
       return [
-        pictureChoice([[false, 'Round', 'Round every edge', 'round'], [true, 'Chamfer', 'Cut a flat bevel along every edge', 'chamfer']], () => edgeAll.chamfer, (value) => { edgeAll.chamfer = value; draw(); }),
-        numField({ label: 'Size', min: 0.1, max: 100, title: 'The radius of the rounding, or the width cut from each edge', get: () => edgeAll.size, set: (value) => { edgeAll.size = value; } }),
+        pictureChoice([[false, 'Round', undefined, 'round'], [true, 'Chamfer', undefined, 'chamfer']], () => edgeAll.chamfer, (value) => { edgeAll.chamfer = value; draw(); }),
+        numField({ label: 'Size', min: 0.1, max: 100, get: () => edgeAll.size, set: (value) => { edgeAll.size = value; } }),
         h('div', {}, go)
       ];
     });
@@ -720,19 +720,19 @@ export function drawSettingsPanel() {
   const root = $('menu-settings');
   const heading = (html, title) => h('h3', { class: 'icard-label', html, title });
   const { children, sync } = panel(() => [
-    heading('Units', 'Sizes are shown and typed in these; files and exports are always in millimeters'),
+    heading('Units', 'Files are always in millimeters'),
     segmented([[false, 'mm'], [true, 'in']], U.isInch, setUnits, 'seg-mono'),
     heading('Print bed'),
     bedPicker(),
     numField({ label: 'Width', min: BED_MIN, max: BED_MAX, get: () => state.doc.bed.w, set: (w) => setBedSide({ w }) }),
     numField({ label: 'Depth', min: BED_MIN, max: BED_MAX, get: () => state.doc.bed.d, set: (d) => setBedSide({ d }) }),
-    heading('Nozzle (<span class="nocase">mm</span>)', 'A push into a face stops when twice this is left behind it'),
+    heading('Nozzle (<span class="nocase">mm</span>)', 'Sets the thinnest wall a push leaves'),
     segmented(NOZZLES.map((value) => [value, G.fmt(value)]), () => state.nozzle, (value) => {
       state.nozzle = value;
       sync();
       scheduleSave();
     }, 'seg-mono'),
-    heading(`Snap (<span class="nocase">${U.unitName()}</span>)`, 'The step for moves, pulls and sizes dragged on the model'),
+    heading(`Snap (<span class="nocase">${U.unitName()}</span>)`, 'The step of every drag'),
     segmented(U.snaps().map((value) => [value, value ? U.len(value, 3) : 'Off']), () => state.snap, (value) => {
       state.snap = value;
       sync();
@@ -740,13 +740,13 @@ export function drawSettingsPanel() {
     }, 'seg-mono'),
     // Only on a device where a pen has been used.
     ...(penSeen ? [
-      heading('Draw with', 'With Pencil only, a finger turns the view and selects, but never draws'),
+      heading('Draw with', 'Pencil only: a finger never draws'),
       segmented([[false, 'Pencil or finger'], [true, 'Pencil only']], () => pencilOnly, (value) => {
         setPencilOnly(value);
         store(PENCIL_ONLY_KEY, value);
         sync();
       }),
-      heading('Pencil hover', 'Light up buttons and tiles under the Pencil held over the screen, as under a mouse'),
+      heading('Pencil hover', 'Buttons light up under a held Pencil'),
       segmented([[false, 'Off'], [true, 'On']], () => penHover, (value) => {
         setPenHover(value);
         store(PEN_HOVER_KEY, value);

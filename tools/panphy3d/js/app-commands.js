@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261221c';
+import './app-live.js?v=20261221d';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261221c';
-import { DETAIL } from './low-poly.js?v=20261221c';
-import * as G from './geom.js?v=20261221c';
-import * as O from './objects.js?v=20261221c';
-import * as U from './units.js?v=20261221c';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261221c';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261221d';
+import { DETAIL } from './low-poly.js?v=20261221d';
+import * as G from './geom.js?v=20261221d';
+import * as O from './objects.js?v=20261221d';
+import * as U from './units.js?v=20261221d';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261221d';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
-} from './app-state.js?v=20261221c';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261221c';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261221c';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261221c';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261221c';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261221c';
-import { endLive } from './app-live.js?v=20261221c';
-import { combined, framedAlong } from './app-hollow.js?v=20261221c';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261221c';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261221c';
-import { hover, hoverPos } from './app-gestures.js?v=20261221c';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261221c';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261221d';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261221d';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261221d';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261221d';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261221d';
+import { endLive } from './app-live.js?v=20261221d';
+import { combined, framedAlong } from './app-hollow.js?v=20261221d';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261221d';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261221d';
+import { hover, hoverPos } from './app-gestures.js?v=20261221d';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261221d';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261221d';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261221c';
+} from './app-panels.js?v=20261221d';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261221c';
+} from './app-inspector.js?v=20261221d';
 
 // ---------- Commands ----------
 
@@ -819,7 +819,7 @@ export function revolveAll() {
         one.m = shift.clone().multiply(one.m);
       }
     }
-    const solids = made.map(({ p, m, mesh }) => ({ id: newId(), name: nextName('Revolve'), color: nextColor(), key: mesh.key, prim: { kind: 'revolve', p, m: m.toArray() } }));
+    const solids = made.map(({ p, m, mesh }, i) => ({ id: newId(), name: nextName('Revolve'), color: nextColor(), key: mesh.key, prim: { kind: 'revolve', p, m: m.toArray() }, ...O.joinedNotes([list[i]]) }));
     const board = state.revolve;
     const used = new Set(list.map((k) => k.id));
     // The tool is done with: the board goes, and the new solids are selected.
@@ -850,7 +850,7 @@ async function madeFrom(kind, p, sketch, used) {
   const solid = await solidFrom(kind, p, sketch);
   state.multi = false;
   state.sel = { type: 'bodies', ids: [solid.id] };
-  setDoc({ ...state.doc, bodies: [...state.doc.bodies, solid], sketches: state.doc.sketches.filter((k) => !used.includes(k.id)) });
+  setDoc({ ...state.doc, bodies: [...state.doc.bodies, { ...solid, ...O.joinedNotes(used.map(sketchOf)) }], sketches: state.doc.sketches.filter((k) => !used.includes(k.id)) });
 }
 // The solid made from a drawing, not yet in the model.
 async function solidFrom(kind, p, sketch) {
@@ -902,7 +902,7 @@ async function loftFromFace() {
   const made = await op('loftFace', { key: host.key, face, plane: sketch.plane, b: drawnPart(sketch), h: loftHeight, twist: loftTwist, smooth: loftSmooth });
   state.multi = false;
   state.sel = { type: 'bodies', ids: [host.id] };
-  const doc = withBody(state.doc, host.id, { key: made.key, prim: null });
+  const doc = withBody(state.doc, host.id, { key: made.key, prim: null, ...O.joinedNotes([body(host.id), sketch]) });
   setDoc({ ...doc, sketches: doc.sketches.filter((k) => k.id !== sketch.id) });
   return undefined;
 }
@@ -1493,7 +1493,8 @@ function copySketches(sketches) {
     const shift = step * G.clearSteps(middle(list[0]), G.vec.mul(list[0].plane.x, step), state.doc.sketches.map(middle));
     const made = [];
     for (const k of list) {
-      const moved = shiftedSketch({ ...k, id: newId() }, [shift, 0]);
+      const { note, ...own } = k; // a copy has no note
+      const moved = shiftedSketch({ ...own, id: newId() }, [shift, 0]);
       made.push(k.axis ? await withShown(moved) : moved);
     }
     state.sel = sketchSel(made.map((k) => k.id));
@@ -1656,7 +1657,7 @@ function combine(kind, ids) {
     // What is made with a mesh has the mesh's triangles for faces, so it is a mesh too, and no
     // low-poly solid (facets), which Shell is offered for.
     const isMesh = list.some((b) => b.mesh);
-    const kept = withBody(state.doc, first.id, { key: mesh.key, prim: null, mesh: isMesh || undefined, facets: (!isMesh && list.some((b) => b.facets)) || undefined });
+    const kept = withBody(state.doc, first.id, { ...O.joinedNotes(list.map((b) => body(b.id))), key: mesh.key, prim: null, mesh: isMesh || undefined, facets: (!isMesh && list.some((b) => b.facets)) || undefined });
     const doc = list.every((b) => b.group === first.group) ? kept : O.alone(kept, first.id);
     // Drawings on the objects that were taken in now belong to the one that is kept.
     setDoc({ ...doc, bodies: doc.bodies.filter((b) => !gone.has(b.id)), sketches: doc.sketches.map((k) => (gone.has(k.host) ? { ...k, host: first.id } : k)) });
@@ -1686,7 +1687,7 @@ function combineSketches(kind, ids) {
     setFailText('Those drawings could not be combined.');
     let next;
     try {
-      next = await withShown({ ...rest, ...(taper ? { taper } : {}), ...(twist ? { twist } : {}), profile: { kind: 'combo', op: kind, parts } });
+      next = await withShown({ ...rest, ...(taper ? { taper } : {}), ...(twist ? { twist } : {}), profile: { kind: 'combo', op: kind, parts }, ...O.joinedNotes([a, ...others]) });
     } catch (error) {
       if (error.message !== 'EMPTY') throw error;
       return toast(kind === 'intersect' ? 'These drawings do not overlap.' : 'Nothing would be left.');
@@ -1708,9 +1709,10 @@ export function separateSketch(id) {
     const sketch = sketchOf(id);
     if (!sketch || sketch.profile.kind !== 'combo') return;
     setFailText('That drawing could not be separated.');
-    const { shown, taper, twist, wall, profile, ...rest } = sketch;
+    const { shown, taper, twist, wall, profile, note, ...rest } = sketch;
     const parts = [];
-    for (const part of profile.parts) parts.push(await withShown({ ...rest, id: newId(), profile: part.profile, ...(part.wall ? { wall: part.wall } : {}) }));
+    // Its note stays on the first.
+    for (const part of profile.parts) parts.push(await withShown({ ...rest, ...(note && !parts.length ? { note } : {}), id: newId(), profile: part.profile, ...(part.wall ? { wall: part.wall } : {}) }));
     state.sel = { type: 'sketch', id: parts[0].id };
     setDoc({ ...state.doc, sketches: state.doc.sketches.flatMap((k) => (k.id === id ? parts : [k])) });
   });
@@ -1903,7 +1905,7 @@ function mirrorSketches(ids, axis) {
       const y = G.vec.cross(plane.n, plane.x);
       const su = Math.sign(G.vec.dot(turn(plane.x), next.x)) || 1;
       const sv = Math.sign(G.vec.dot(turn(y), G.vec.cross(next.n, next.x))) || 1;
-      const { shown, host, ...rest } = k;
+      const { shown, host, note, ...rest } = k;
       const copy = { ...rest, id: newId(), plane: next, profile: G.mirroredProfile(k.profile, su, sv, G.toPlane(next, at)),
         host: host != null && G.planeShift(plane, next) ? host : null, ...(k.twist && !k.axis ? { twist: -k.twist } : {}) };
       made.push(await withShown(copy));

@@ -63,7 +63,7 @@
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <link rel="stylesheet" href="/assets/footer.css">
-  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261221c">
+  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261221d">
   <script src="/assets/theme-toggle.js"></script>
   <script src="/assets/fullscreen-button.js"></script>
   <link rel="stylesheet" href="/assets/manual-overlay.css">
@@ -105,26 +105,27 @@
   </script>
   <!-- The app's parts, which js/app.js loads once it has seen that this is no phone: fetched
        from here on, so that they are not found one after another. -->
-  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-context.js?v=20261221c">
-  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261221c">
+  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-notes.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-context.js?v=20261221d">
+  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261221d">
 </head>
 
 <body>
@@ -136,9 +137,9 @@
       </div>
       <div class="appbar-actions">
         <div class="appbar-group" role="group" aria-label="Files">
-          <button type="button" id="btn-new" class="atool atool-new" data-icon="newModel" title="Start a new model (Undo brings the old one back)"><span>New model</span></button>
+          <button type="button" id="btn-new" class="atool atool-new" data-icon="newModel" title="New model"><span>New model</span></button>
           <div class="menu-wrap">
-            <button type="button" id="btn-file" class="atool" data-icon="folder" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-file" title="Open, import and save"><span>File</span><svg class="icon icon-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+            <button type="button" id="btn-file" class="atool" data-icon="folder" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-file" title="File"><span>File</span><svg class="icon icon-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
             <div id="menu-file" class="menu" role="menu" hidden>
               <button type="button" role="menuitem" data-file="open"><strong>Open…</strong><span>.pp3d</span></button>
               <button type="button" role="menuitem" data-file="save"><strong>Save as…</strong><span>.pp3d</span></button>
@@ -148,7 +149,7 @@
             </div>
           </div>
           <div class="menu-wrap">
-            <button type="button" id="btn-export" class="atool" data-icon="export" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-export" title="Export a file for a 3D printer"><span>Export</span><svg class="icon icon-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+            <button type="button" id="btn-export" class="atool" data-icon="export" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-export" title="Export"><span>Export</span><svg class="icon icon-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
             <div id="menu-export" class="menu" role="menu" hidden>
               <button type="button" role="menuitem" data-export="3mf"><strong>3MF</strong><span>Separate objects, with colors</span></button>
               <button type="button" role="menuitem" data-export="stl"><strong>STL</strong><span>One mesh, for any slicer</span></button>
@@ -156,7 +157,7 @@
             </div>
           </div>
         </div>
-        <a href="panphy3d/manual.html" class="atool atool-quiet" data-icon="guide" title="Open the PanPhy3D manual" data-manual-overlay="PanPhy3D"><span>Manual</span></a>
+        <a href="panphy3d/manual.html" class="atool atool-quiet" data-icon="guide" title="Manual" data-manual-overlay="PanPhy3D"><span>Manual</span></a>
         <button type="button" data-panphy-theme-toggle="auto" aria-label="Toggle light/dark theme" title="Toggle light/dark theme"></button>
         <button type="button" data-panphy-fullscreen aria-label="Enter fullscreen" title="Enter fullscreen"></button>
       </div>
@@ -176,61 +177,61 @@
         <h2 id="stage-title" class="sr-only">Model</h2>
         <div class="toolbar" role="toolbar" aria-label="Tools">
           <div class="tool-group" role="group" aria-label="Select">
-            <button type="button" id="btn-multi" class="tool" data-icon="multi" aria-pressed="false" aria-label="Select several (or Shift-click)" title="Select several: tap objects to add them (or Shift-click)"></button>
+            <button type="button" id="btn-multi" class="tool" data-icon="multi" aria-pressed="false" aria-label="Select several (Shift-click)" title="Select several (Shift-click)"></button>
             <button type="button" id="btn-group" data-fold="2.5" class="tool" data-icon="group" aria-label="Group (Ctrl+G)"></button>
           </div>
           <div class="tool-group" role="group" aria-label="Combine">
-            <button type="button" id="btn-merge" class="tool" data-icon="merge" aria-label="Merge" title="Merge: join the selected objects, or drawings, into one"></button>
-            <button type="button" id="btn-subtract" class="tool" data-icon="subtract" aria-label="Subtract" title="Subtract: cut the other selected objects out of the one they all overlap, or the drawings out of the one selected first"></button>
-            <button type="button" id="btn-intersect" class="tool" data-icon="intersect" aria-label="Intersect" title="Intersect: keep only where the selected objects, or drawings, overlap"></button>
+            <button type="button" id="btn-merge" class="tool" data-icon="merge" aria-label="Merge" title="Merge"></button>
+            <button type="button" id="btn-subtract" class="tool" data-icon="subtract" aria-label="Subtract" title="Subtract"></button>
+            <button type="button" id="btn-intersect" class="tool" data-icon="intersect" aria-label="Intersect" title="Intersect"></button>
             <div class="menu-wrap" data-fold="10">
-              <button type="button" id="btn-loft" class="tool" data-icon="loft" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-loft" aria-label="Loft" title="Loft: a solid from one selected drawing up to another, or up to the one selected from the drawing or flat face under it"></button>
+              <button type="button" id="btn-loft" class="tool" data-icon="loft" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-loft" aria-label="Loft" title="Loft: join two drawings into a solid"></button>
               <div id="menu-loft" class="menu menu-left menu-panel" role="dialog" aria-label="Loft" hidden></div>
             </div>
           </div>
           <div class="tool-group" role="group" aria-label="Copy">
             <button type="button" id="btn-duplicate" class="tool" data-icon="duplicate" aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)"></button>
             <div class="menu-wrap" data-fold="6">
-              <button type="button" id="btn-mirror" class="tool" data-icon="mirror" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-mirror" aria-label="Mirror" title="Mirror: a flipped copy beside the selection"></button>
+              <button type="button" id="btn-mirror" class="tool" data-icon="mirror" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-mirror" aria-label="Mirror" title="Mirror"></button>
               <div id="menu-mirror" class="menu menu-left menu-tiles" role="menu" hidden>
-                <button type="button" role="menuitem" class="pic-tile" data-mirror="x" title="Mirror left to right: the copy goes beside the right side"><span><span class="axis axis-x">X</span> Left–right</span></button>
-                <button type="button" role="menuitem" class="pic-tile" data-mirror="y" title="Mirror front to back: the copy goes beside the back"><span><span class="axis axis-y">Y</span> Front–back</span></button>
-                <button type="button" role="menuitem" class="pic-tile" data-mirror="z" title="Mirror top to bottom: the copy goes on top"><span><span class="axis axis-z">Z</span> Top–bottom</span></button>
+                <button type="button" role="menuitem" class="pic-tile" data-mirror="x"><span><span class="axis axis-x">X</span> Left–right</span></button>
+                <button type="button" role="menuitem" class="pic-tile" data-mirror="y"><span><span class="axis axis-y">Y</span> Front–back</span></button>
+                <button type="button" role="menuitem" class="pic-tile" data-mirror="z"><span><span class="axis axis-z">Z</span> Top–bottom</span></button>
               </div>
             </div>
             <div class="menu-wrap" data-fold="1">
-              <button type="button" id="btn-repeat" class="tool" data-icon="repeat" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-repeat" aria-label="Repeat" title="Repeat: copies in a row, a grid or a ring"></button>
+              <button type="button" id="btn-repeat" class="tool" data-icon="repeat" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-repeat" aria-label="Repeat" title="Repeat"></button>
               <div id="menu-repeat" class="menu menu-left menu-panel" role="dialog" aria-label="Repeat" hidden></div>
             </div>
           </div>
           <div class="tool-group" role="group" aria-label="Arrange">
             <div class="menu-wrap" data-fold="4">
-              <button type="button" id="btn-align" class="tool" data-icon="align" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-align" aria-label="Align" title="Align: line up the selected objects"></button>
+              <button type="button" id="btn-align" class="tool" data-icon="align" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-align" aria-label="Align" title="Align"></button>
               <div id="menu-align" class="menu menu-left menu-panel" role="dialog" aria-label="Align" hidden></div>
             </div>
-            <button type="button" id="btn-drop" data-fold="9" class="tool" data-icon="drop" aria-label="Place on the bed" title="Place on the bed: lower the object until it rests on the print bed"></button>
+            <button type="button" id="btn-drop" data-fold="9" class="tool" data-icon="drop" aria-label="Place on the bed" title="Place on the bed"></button>
           </div>
           <div class="tool-group" role="group" aria-label="Reshape">
             <div class="menu-wrap" data-fold="5">
-              <button type="button" id="btn-round" class="tool" data-icon="round" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-round" aria-label="Round edges" title="Round or chamfer every edge of the selection that can take the size"></button>
+              <button type="button" id="btn-round" class="tool" data-icon="round" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-round" aria-label="Round edges" title="Round edges"></button>
               <div id="menu-round" class="menu menu-left menu-panel" role="dialog" aria-label="Round edges" hidden></div>
             </div>
-            <button type="button" id="btn-dome" data-fold="6.5" class="tool" data-icon="dome" aria-pressed="false" aria-label="Dome" title="Dome: raise a flat face into a dome, or sink it into a dish"></button>
-            <button type="button" id="btn-hollow" data-fold="7" class="tool" data-icon="hollow" aria-pressed="false" aria-label="Shell" title="Shell: hollow it out. Tap the face to leave open"></button>
-            <button type="button" id="btn-lowpoly" data-fold="6.2" class="tool" data-icon="lowPoly" aria-pressed="false" aria-label="Low poly" title="Low poly: turn the object's curved faces, or the one selected, into flat facets, or make them smooth again"></button>
-            <button type="button" id="btn-offset" data-fold="8" class="tool" data-icon="offset" aria-pressed="false" aria-label="Offset" title="Offset: draw the outline of a flat face, smaller or bigger, on the face"></button>
-            <button type="button" id="btn-cut" data-fold="2" class="tool" data-icon="cut" aria-pressed="false" aria-controls="cut-panel" aria-label="Cut in two" title="Cut in two: split the object along a plane, which slides and turns"></button>
+            <button type="button" id="btn-dome" data-fold="6.5" class="tool" data-icon="dome" aria-pressed="false" aria-label="Dome" title="Dome: curve a flat face"></button>
+            <button type="button" id="btn-hollow" data-fold="7" class="tool" data-icon="hollow" aria-pressed="false" aria-label="Shell" title="Shell: hollow it out"></button>
+            <button type="button" id="btn-lowpoly" data-fold="6.2" class="tool" data-icon="lowPoly" aria-pressed="false" aria-label="Low poly" title="Low poly: curves into flat facets"></button>
+            <button type="button" id="btn-offset" data-fold="8" class="tool" data-icon="offset" aria-pressed="false" aria-label="Offset" title="Offset: a smaller or larger outline of a face"></button>
+            <button type="button" id="btn-cut" data-fold="2" class="tool" data-icon="cut" aria-pressed="false" aria-controls="cut-panel" aria-label="Cut in two" title="Cut in two"></button>
           </div>
           <div class="tool-group" role="group" aria-label="Fit">
-            <button type="button" id="btn-match" data-fold="5.5" class="tool" data-icon="match" aria-label="Matching part" title="Matching part: a threaded hole for the selected threaded rod, or a rod for the selected hole, beside it"></button>
+            <button type="button" id="btn-match" data-fold="5.5" class="tool" data-icon="match" aria-label="Matching part" title="Matching part: a rod or hole that fits"></button>
             <div class="menu-wrap tool-more">
               <button type="button" id="btn-more" class="tool" data-icon="more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-more" aria-label="More tools" title="More tools"></button>
               <div id="menu-more" class="menu menu-left" role="menu" hidden></div>
             </div>
           </div>
           <div class="toolbar-end">
-            <button type="button" id="btn-ruler" class="tool" data-icon="ruler" aria-pressed="false" aria-label="Measurement" title="Measurement:&#10;• Length: tap or drag between two points&#10;• Diameter: tap a round edge or face twice"></button>
-            <button type="button" id="btn-angle" class="tool" data-icon="angle" aria-pressed="false" aria-label="Angle" title="Angle: tap a point, the corner, then a third point"></button>
+            <button type="button" id="btn-ruler" class="tool" data-icon="ruler" aria-pressed="false" aria-label="Measurement" title="Measurement"></button>
+            <button type="button" id="btn-angle" class="tool" data-icon="angle" aria-pressed="false" aria-label="Angle" title="Angle"></button>
             <div class="menu-wrap">
               <button type="button" id="btn-settings" class="tool" data-icon="settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-settings" aria-label="Settings" title="Settings"></button>
               <div id="menu-settings" class="menu menu-panel" role="dialog" aria-label="Settings" hidden></div>
@@ -244,15 +245,16 @@
             <button type="button" id="btn-undo" class="tool history-btn" data-icon="undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"></button>
             <button type="button" id="btn-redo" class="tool history-btn" data-icon="redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)"></button>
           </div>
+          <button type="button" id="btn-note" class="tool history-btn note-tool" data-icon="note" aria-pressed="false" aria-label="Note" title="Note"></button>
           <button type="button" id="btn-delete" class="tool history-btn delete-btn" data-icon="trash" aria-label="Delete (Del)" title="Delete (Del)"></button>
           <div id="viewcube" class="viewcube" role="group" aria-label="View cube">
             <div class="cube-stage"><div id="cube" class="cube"></div></div>
           </div>
           <div id="view-tools" class="view-tools" role="group" aria-label="View">
-            <button type="button" id="btn-home" class="tool cube-home" data-icon="home" aria-label="Home view" title="Home view: the starting angle and zoom"></button>
+            <button type="button" id="btn-home" class="tool cube-home" data-icon="home" aria-label="Home view" title="Home view"></button>
             <button type="button" id="btn-fit" class="tool cube-home" data-icon="fit" aria-label="Fit objects in view (F)" title="Fit objects in view (F)"></button>
-            <button type="button" id="btn-section" class="tool cube-home" data-icon="section" aria-pressed="false" aria-controls="section-panel" aria-label="Section view" title="Section view: cut the view open to look inside"></button>
-            <button type="button" id="btn-overhang" class="tool cube-home" data-icon="overhang" aria-pressed="false" aria-label="Show overhangs" title="Show overhangs: mark the faces that need support when printed"></button>
+            <button type="button" id="btn-section" class="tool cube-home" data-icon="section" aria-pressed="false" aria-controls="section-panel" aria-label="Section view" title="Section view"></button>
+            <button type="button" id="btn-overhang" class="tool cube-home" data-icon="overhang" aria-pressed="false" aria-label="Show overhangs" title="Show overhangs"></button>
           </div>
           <div id="section-panel" class="section-panel menu-panel" role="group" aria-label="Section view" hidden></div>
           <div id="cut-panel" class="cut-panel menu-panel" role="group" aria-label="Cut in two" hidden></div>
@@ -264,25 +266,27 @@
             <div id="ruler-angle" class="dim ruler-label is-angle" hidden></div>
             <div id="ruler-saved"></div>
           </div>
+          <svg id="note-lines" class="note-lines" aria-hidden="true" focusable="false"></svg>
+          <div id="notes" class="notes" role="group" aria-label="Notes" hidden></div>
           <output id="value-label" class="value-label ds-readout" hidden></output>
           <div id="dims" class="dims" hidden></div>
           <div id="dists" class="dists" hidden></div>
           <svg id="size-lines" class="size-lines" aria-hidden="true" focusable="false"></svg>
           <div id="sizes" class="sizes" hidden></div>
-          <button type="button" id="btn-make-go" class="dim dim-go make-go" title="Revolve every drawing on the board, each into a solid" hidden>Revolve</button>
-          <button type="button" id="btn-sweep" class="dim dim-go" title="Finish the line and carry the section along it" hidden>Sweep</button>
-          <button type="button" id="btn-cut-go" class="dim dim-go" title="Cut the object in two here" hidden>Cut</button>
-          <button type="button" id="btn-back" class="dim draw-back" data-icon="backspace" title="Clear the last section drawn (Backspace, or a right-click)" hidden>Clear last</button>
+          <button type="button" id="btn-make-go" class="dim dim-go make-go" hidden>Revolve</button>
+          <button type="button" id="btn-sweep" class="dim dim-go" hidden>Sweep</button>
+          <button type="button" id="btn-cut-go" class="dim dim-go" hidden>Cut</button>
+          <button type="button" id="btn-back" class="dim draw-back" data-icon="backspace" title="Clear last (Backspace)" hidden>Clear last</button>
           <div id="draw-on" class="seg draw-on" style="--n:3" role="group" aria-label="Draw on" hidden>
-            <button type="button" data-on="bed" title="Draw on the bed or on a flat face">Bed</button>
-            <button type="button" data-on="front" title="Draw on an upright board facing the front, through the middle of the model">Front</button>
-            <button type="button" data-on="side" title="Draw on an upright board facing the right side, through the middle of the model">Side</button>
+            <button type="button" data-on="bed">Bed</button>
+            <button type="button" data-on="front">Front</button>
+            <button type="button" data-on="side">Side</button>
           </div>
           <div id="board-actions" class="board-actions" role="group" aria-label="Section" hidden>
-            <button type="button" id="btn-board-cancel" class="tool board-btn" data-icon="close" aria-label="Cancel" title="Put the board away and leave the sweep as it is (Esc)"></button>
-            <button type="button" id="btn-board-use" class="tool board-btn board-use" data-icon="check" aria-label="Use this shape" title="Use what is drawn as the section"></button>
+            <button type="button" id="btn-board-cancel" class="tool board-btn" data-icon="close" aria-label="Cancel" title="Cancel (Esc)"></button>
+            <button type="button" id="btn-board-use" class="tool board-btn board-use" data-icon="check" aria-label="Use this shape" title="Use this shape"></button>
           </div>
-          <div id="busy-label" class="busy-label" hidden><span class="busy-spinner" aria-hidden="true"></span><span id="busy-text" role="status">Working…</span><span id="busy-time" class="busy-time" aria-hidden="true"></span><button type="button" id="btn-stop" class="busy-stop" title="Stop this and leave the model as it was" hidden>Stop</button></div>
+          <div id="busy-label" class="busy-label" hidden><span class="busy-spinner" aria-hidden="true"></span><span id="busy-text" role="status">Working…</span><span id="busy-time" class="busy-time" aria-hidden="true"></span><button type="button" id="btn-stop" class="busy-stop" hidden>Stop</button></div>
           <div id="numpad" class="numpad" role="dialog" aria-label="Type a value" tabindex="-1" hidden></div>
           <div id="empty-state" class="empty-state" hidden>
             <h2 class="ds-title">Make something to print</h2>
@@ -374,7 +378,7 @@
   <input type="file" id="picture-input" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261221c"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261221d"></script>
 </body>
 
 </html>

@@ -1,19 +1,19 @@
 /* PanPhy3D app: the Measurement and Angle tools, and a length typed to move what is measured. One
    of the app's parts, which run in the order js/app.js lists. */
-import './app-gestures.js?v=20261221c';
+import './app-gestures.js?v=20261221d';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261221c';
-import * as O from './objects.js?v=20261221c';
-import * as U from './units.js?v=20261221c';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, translation, view } from './app-state.js?v=20261221c';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261221c';
-import { refresh } from './app-document.js?v=20261221c';
-import { floatAt } from './app-sizes.js?v=20261221c';
-import { endLive } from './app-live.js?v=20261221c';
-import { setTool } from './app-tools.js?v=20261221c';
-import { updateChrome } from './app-chrome.js?v=20261221c';
-import { syncRulerCard } from './app-inspector.js?v=20261221c';
-import { transformEach } from './app-commands.js?v=20261221c';
+import * as G from './geom.js?v=20261221d';
+import * as O from './objects.js?v=20261221d';
+import * as U from './units.js?v=20261221d';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, translation, view } from './app-state.js?v=20261221d';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261221d';
+import { refresh } from './app-document.js?v=20261221d';
+import { floatAt } from './app-sizes.js?v=20261221d';
+import { endLive } from './app-live.js?v=20261221d';
+import { setTool } from './app-tools.js?v=20261221d';
+import { updateChrome } from './app-chrome.js?v=20261221d';
+import { syncRulerCard } from './app-inspector.js?v=20261221d';
+import { transformEach } from './app-commands.js?v=20261221d';
 
 // ---------- Measurement and Angle ----------
 
@@ -862,7 +862,7 @@ export function showRuler() {
     label.classList.toggle('is-selected', selected);
     label.classList.toggle('is-size', Boolean(one.size));
     label.classList.toggle('is-stale', one.stale);
-    if (one.stale) label.title = `The object has changed here: with the ${angle ? 'Angle' : 'Measurement'} tool, drag the faint end to measure again`;
+    if (one.stale) label.title = 'The object has changed: drag the faint end to measure again';
     else label.removeAttribute('title');
     endDots.get(one.id).forEach((el, i) => {
       el.classList.toggle('is-selected', selected);
