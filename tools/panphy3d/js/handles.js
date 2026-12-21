@@ -5,7 +5,7 @@ import * as THREE from 'three';
 const ARROW = { gap: 12, shaft: 37, head: 15, shaftRadius: 1.8, headRadius: 6.5, dot: 4 };
 // A turning handle is a curved double arrow with a knob, outside the tips of two of the arrows.
 // While it is dragged it shows as the whole ring.
-const TURN = { radius: 72, tube: 1.8, from: 24, to: 66, knob: 5, head: 10, headRadius: 4.5 };
+const TURN = { radius: 72, tube: 1.8, from: 24, to: 66, knob: 7, head: 10, headRadius: 4.5 };
 const KNOB = 8; // a knob on its own, such as the dome's top
 const CROWD = 20; // knobs on a drawing's outline are hidden where they would be nearer than this
 const PIVOT = 3; // the ball at the middle of the move arrows
@@ -220,8 +220,10 @@ export function createHandles(view) {
     return Boolean(middle) && !middle.behind && Math.hypot(x - middle.x, y - middle.y) <= PIVOT + (touch ? 7 : 4);
   }
 
-  // The handle under (x, y), with a wider reach for fingers.
-  function pick(x, y, touch) {
+  // The handle under (x, y), with a wider reach for fingers. overPlane: (x, y) is on a plane that a
+  // drag slides, so by touch an arc over it reaches less far along its length, to leave the plane
+  // free beside it, but its knob as far as ever.
+  function pick(x, y, touch, overPlane = false) {
     // A press on the ball is not one on an arrow beside it.
     if (onPivot(x, y, touch)) return null;
     let best = null;
@@ -236,8 +238,11 @@ export function createHandles(view) {
         for (let angle = TURN.from; angle <= TURN.to; angle += 4.6) {
           points.push(view.toScreen(item.origin.clone().addScaledVector(u, Math.cos(angle * RAD) * TURN.radius * scale).addScaledVector(v, Math.sin(angle * RAD) * TURN.radius * scale)));
         }
-        distance = distanceToPath(x, y, points);
-        reach = touch ? 22 : 10;
+        const middle = view.toScreen(item.origin.clone().addScaledVector(u, Math.SQRT1_2 * TURN.radius * scale).addScaledVector(v, Math.SQRT1_2 * TURN.radius * scale));
+        const toKnob = middle.behind ? Infinity : Math.hypot(x - middle.x, y - middle.y);
+        // On the knob itself the arc wins over an arrow it is drawn across.
+        distance = Math.min(distanceToPath(x, y, points), toKnob - TURN.knob);
+        reach = toKnob <= (touch ? 24 : 12) ? Infinity : touch ? (overPlane ? 14 : 22) : 10;
       } else if (item.kind === 'slide') {
         const ends = [1, -1].map((side) => view.toScreen(item.origin.clone().addScaledVector(item.dir, side * SLIDE_LENGTH * scale)));
         distance = distanceToPath(x, y, ends);

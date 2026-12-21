@@ -1,37 +1,37 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261221h';
+import './app-draw.js?v=20261221i';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261221h';
-import * as G from './geom.js?v=20261221h';
-import * as O from './objects.js?v=20261221h';
-import * as U from './units.js?v=20261221h';
+import { axisParam } from './handles.js?v=20261221i';
+import * as G from './geom.js?v=20261221i';
+import * as O from './objects.js?v=20261221i';
+import * as U from './units.js?v=20261221i';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, boxOf, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261221h';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261221h';
+} from './app-state.js?v=20261221i';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261221i';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261221h';
-import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261221h';
-import { cornerGesture } from './app-sizes.js?v=20261221h';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261221h';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261221h';
-import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261221h';
+} from './app-knobs.js?v=20261221i';
+import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261221i';
+import { cornerGesture } from './app-sizes.js?v=20261221i';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261221i';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261221i';
+import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261221i';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261221h';
+} from './app-draw.js?v=20261221i';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerPillAt, rulerShown
-} from './app-ruler.js?v=20261221h';
-import { noteTarget } from './app-notes.js?v=20261221h';
-import { openContextAt } from './app-context.js?v=20261221h';
+} from './app-ruler.js?v=20261221i';
+import { noteTarget } from './app-notes.js?v=20261221i';
+import { openContextAt } from './app-context.js?v=20261221i';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261221h';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261221h';
+} from './app-panels.js?v=20261221i';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261221i';
 
 // ---------- Pointer gestures ----------
 
@@ -936,10 +936,7 @@ function startGesture(pos, event) {
   if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
   const selecting = state.tool === 'select';
   const rulerEnd = !state.cut ? rulerEndAt(pos, touch) : null; // with the Measurement or Angle tool
-  let handle = selecting ? handles.pick(pos.x, pos.y, touch) : null;
-  // The arcs that turn the moved corners' plane reach well over it for a finger: on the plane they
-  // are taken only where they are touched, as with a mouse, and beside them the plane is.
-  if (touch && handle?.id.startsWith('cplane-') && onCornerPlane(pos.x, pos.y, false)) handle = handles.pick(pos.x, pos.y, false);
+  const handle = selecting ? handles.pick(pos.x, pos.y, touch, onCornerPlane(pos.x, pos.y, false)) : null;
   const sectionFrame = !rulerEnd && !handle && !event.shiftKey ? sectionFrameAt(pos, touch) : null;
   const pending = { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle, sectionFrame, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
   // There is no Shift by touch. A finger or a pen that rests for a moment on a knob of a rectangle
