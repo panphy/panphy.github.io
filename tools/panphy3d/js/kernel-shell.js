@@ -714,9 +714,10 @@ export function shellParts(kernel) {
       return common;
     });
     // Whether two shapes share more than least, by the ways of asking that are not op's own, whose answer
-    // is in doubt: the kernel can be wrong and say nothing.
+    // is in doubt: the kernel can be wrong and say nothing. An answer of more than the triangles say there
+    // can be is as wrong, and none.
     const share = (a, b, least) => [...(op === 'intersect' ? [] : [() => bulk(commonOf(a, b))]), () => bulk(commonOf(a, aside(b))), ...(op === 'cut' ? [] : [() => bulk(a) - bulk(cutOf(a, b))])]
-      .some((ask) => { try { return ask() > least; } catch { return false; } });
+      .some((ask) => { try { const much = ask(); return much > least && (!told || much <= told.shared + told.slack + 5e-3 * Math.min(...volumes)); } catch { return false; } });
     const hair = Math.min(...volumes) * 1e-6;
     // Volumes of solids with free faces are measured on a mesh, no finer than its triangles.
     const exact = !parts.some(free);
@@ -733,7 +734,9 @@ export function shellParts(kernel) {
     }[op]);
     const sizes = (!exact && told?.sizes) || volumes; // measured as the result is
     const want = told && { fuse: sizes.reduce((sum, one) => sum + one, -told.shared), cut: sizes[0] - told.shared, intersect: told.shared }[op];
-    const off = told && told.slack + (exact ? 1e-6 : 5e-3) * (op === 'intersect' ? told.shared : want);
+    // Measured on triangles, a solid is out by as much as those stray from its faces.
+    const off = told && told.slack + (exact ? 1e-6 : 2e-3) * want + (exact || op === 'intersect' ? 0 : 0.02 * (op === 'cut' ? [parts[0]] : parts).reduce((sum, part) => sum + r.measureArea(part), 0));
+    if (op === 'cut' && told && !told.sizes) throw new Error('APART'); // not even their boxes meet
     const asTold = (volume) => !told || Math.abs(volume - want) <= off;
     const believed = (out) => {
       if (!asTold(out.solids.length ? sizeOf(out) : 0)) return false;
@@ -743,7 +746,8 @@ export function shellParts(kernel) {
         broken ||= out;
         return false;
       }
-      if (op === 'cut') return lost(out) > volumes[0] * 1e-3 || !others.some((other) => share(parts[0], other, Math.max(hair, 2 * lost(out))));
+      // What a cut took, too, can be less than triangles tell.
+      if (op === 'cut') return (!exact && out.faces.length !== parts[0].faces.length) || lost(out) > volumes[0] * 1e-3 || !others.some((other) => share(parts[0], other, Math.max(hair, 2 * lost(out))));
       const largest = volumes.indexOf(least);
       // What sticks out of the largest can be less than triangles tell, but it has faces of its own.
       if (op !== 'fuse' || sizeOf(out) > least * (1 + 1e-6) || (!exact && out.faces.length > parts[largest].faces.length)) return true;
@@ -765,12 +769,23 @@ export function shellParts(kernel) {
       // or without the tolerance, or each half of it does.
       const halved = [[0, 0, 1], [1, 0, 0], [0, 1, 0]].map((way) => () => inHalves(parts[0], way, (half) => made(half)));
       let found = null;
-      // Last, all of the others further aside, a micron at the most: where round faces run into flat ones
-      // that lie in one plane with the other's, it takes that much, and one way does where the other does not.
-      const further = [1e-5, 1e-4, 1e-3].flatMap((by) => [[1, 0.7, -0.4], [1, 0.7, 0.4], [-1, -0.7, -0.4], [-1, -0.7, 0.4]].map((way) => () => made(parts[0], 0, others.map((other) => other.clone().translate(mul(way, by))))));
+      // All of the others further aside, a micron at the most: where round faces run into flat ones that lie
+      // in one plane with the other's, it takes that much, and one way does where the other does not. Flat
+      // faces that lay in one plane leave a ledge that high: a result with one is kept for where there is no
+      // other, and so is one whose volume is only near enough, as the kernel's own of a ring can be a
+      // hundredth out.
+      let ledged = null;
+      const further = (by) => [[1, 0.7, -0.4], [1, 0.7, 0.4], [-1, -0.7, -0.4], [-1, -0.7, 0.4]].map((way) => () => {
+        const one = made(parts[0], 0, others.map((other) => other.clone().translate(mul(way, by))));
+        const thin = (face) => r.measureArea(face) < 2 * by * r.measureLength(face.clone().outerWire());
+        if (!one.solids.length || (!one.faces.some(thin) && (!told || Math.abs(sizeOf(one) - want) <= off / 4))) return one;
+        if (!ledged && believed(one)) ledged = one;
+        return null;
+      });
       const until = performance.now() + BOOL_SEARCH_MS;
-      for (const way of [() => made(parts[0], BOOL_FUZZ, others.map(aside)), () => made(parts[0], 0), ...(op === 'intersect' ? [byCuts] : []), ...halved, ...further]) {
-        if (performance.now() > until) break;
+      // The hundred-thousandths first: two rings took 40 s a millionth aside, and a tenth of a second so.
+      for (const [k, way] of [...further(1e-5), () => made(parts[0], BOOL_FUZZ, others.map(aside)), () => made(parts[0], 0), ...(op === 'intersect' ? [byCuts] : []), ...halved, ...further(1e-4), ...further(1e-3)].entries()) {
+        if (k > 6 && performance.now() > until) break;
         let again = null;
         try {
           again = way();
@@ -779,7 +794,7 @@ export function shellParts(kernel) {
         found = again;
         break;
       }
-      out = found || broken;
+      out = found || ledged || broken;
       if (!out) throw new Error('FAILED');
     }
     if (!out.solids.length) return out; // nothing is left, which emit says

@@ -3413,3 +3413,49 @@ kernelTest('a merge or a cut leaves the shapes it was made from as they were', a
   for (const op of ['fuse', 'cut', 'intersect']) await freed(await run('bool', { op, keys: [round.key, cone.key] }));
   assert.deepEqual(await run('brep', { keys: [round.key, cone.key] }), before);
 });
+
+kernelTest('a hole drawn where there is nothing to drill is refused, and not taken for a hole', async () => {
+  const block = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 10 }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 16, h: 30 }, steps: [moved([0, 0, -10])] });
+  const ring = await run('bool', { op: 'cut', keys: [block.key, post.key] });
+  const where = { key: ring.key, plane: { o: [0, 0, 10], x: [1, 0, 0], n: [0, 0, 1] }, at: [0, 0], depth: 11 };
+  await assert.rejects(run('hole', { ...where, dia: 4, head: 8 }), /FAILED/);
+  await assert.rejects(run('threadHole', { ...where, thread: 6, wire: 0.8, pitch: 1, clear: 0.2 }), /FAILED/);
+  close((await run('hole', { ...where, at: [11.5, 0], dia: 4, head: 0 })).volume, ring.volume - Math.PI * 4 * 10, 1e-4);
+});
+
+kernelTest('two rings, and two twisted posts that graze, are cut by one another either way', async () => {
+  const wide = await run('prim', { kind: 'torus', p: { dia: 37, tube: 12 }, steps: [{ s: { k: 1.5, center: [0, 0, 0] } }] });
+  const ring = await run('prim', { kind: 'torus', p: { dia: 37, tube: 12 }, steps: [moved([-9, -5, 6])] });
+  const began = performance.now();
+  await sharing(wide, ring, 7200);
+  assert.ok(performance.now() - began < 60000); // one way of cutting them took the engine three minutes
+  const post = (steps) => run('prim', { kind: 'box', p: { w: 11, d: 16, h: 29, twist: -60 }, steps });
+  const [a, b] = [await post([]), await post([moved([-15, -10, -12])])];
+  for (const keys of [[a.key, b.key], [b.key, a.key]]) close((await run('bool', { op: 'cut', keys })).volume, a.volume, 0.01);
+  // One a tenth of the size, beside the other within the box round it: they do not meet, and it is said so.
+  const small = await run('prim', { kind: 'box', p: { w: 19, d: 24, h: 31, twist: 45 }, steps: [{ s: { k: 0.1, center: [0, 0, 0] } }, moved([-3, 5, 1])] });
+  const tall = await run('prim', { kind: 'box', p: { w: 19, d: 24, h: 31, twist: 45 }, steps: [{ r: { angle: 90, axis: [0, 1, 0], center: [0, 0, 0] } }] });
+  await assert.rejects(run('bool', { op: 'cut', keys: [small.key, tall.key] }), /APART/);
+});
+
+kernelTest('a freehand section along edges that meet three at a corner does not hold the engine for minutes', async () => {
+  const block = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 20 }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 30 }, steps: [moved([0, 0, 8])] });
+  const cut = await run('bool', { op: 'cut', keys: [block.key, post.key] });
+  const began = performance.now();
+  const frame = await run('sweepAll', { key: cut.key, edges: [5, 4, 11, 6], section: { profile: { kind: 'free', pts: [[1, 0], [0.4, 0.67], [-0.67, 0.67], [-1, -0.33], [0, -0.67]] } } });
+  assert.ok(performance.now() - began < 60000);
+  assert.equal(frame.swept, 4);
+  const [fine] = await run('fine', { keys: [frame.key] });
+  assert.equal(fine.open || 0, 0);
+  close(frame.volume, 263.8, 0.01);
+});
+
+kernelTest('a face pulled out beside the creased side of a smooth loft is sewn on, its volume its area times the distance', async () => {
+  const loft = await run('prim', { kind: 'loft', p: { a: { profile: rect(0, 0, 30, 24) }, b: { profile: rect(2, 0, 14, 18) }, h: 20, smooth: true }, steps: [] });
+  const top = loft.facePlanar.findIndex((flat, f) => flat && loft.normals[3 * loft.indices[loft.faceGroups[2 * f]] + 2] > 0.5);
+  const out = await run('pushPull', { key: loft.key, face: top, n: [0, 0, 1], dist: 5 });
+  close(out.volume - loft.volume, 14 * 18 * 5, 0.01);
+  close(out.bbox[5], 25);
+});
