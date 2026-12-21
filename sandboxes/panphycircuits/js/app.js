@@ -45,6 +45,7 @@
     graphRange: null,
     clipboard: null,
     lastElecKey: '',
+    lastLabelKey: '',
     pinned: new Set(),
     paused: false, // User intent, independent of whether the circuit needs time.
     emptyDismissed: false
@@ -94,6 +95,7 @@
   app.canUndo = () => app.history.index > 0;
   app.canRedo = () => app.history.index < app.history.stack.length - 1;
   app.undo = function () {
+    settleDrag();
     if (app.editor.wiring) { app.editor.cancelWiring(); return; }
     if (!app.canUndo()) return;
     const undone = app.history.stack[app.history.index];
@@ -104,6 +106,7 @@
     ui.toast(`Undid: ${undone.label}${undone.view !== app.doc.view ? ` (in the ${viewName(undone.view)})` : ''}`);
   };
   app.redo = function () {
+    settleDrag();
     if (!app.canRedo()) return;
     if (app.editor.wiring) app.editor.cancelWiring();
     app.history.index++;
@@ -113,16 +116,25 @@
     afterChange();
     ui.toast(`Redid: ${redone.label}${redone.view !== app.doc.view ? ` (in the ${viewName(redone.view)})` : ''}`);
   };
+  // A command that changes the circuit first ends whatever is being dragged.
+  function settleDrag() { if (app.editor.settleDrag) app.editor.settleDrag(); }
   function viewName(v) { return v === 'schematic' ? 'circuit diagram' : 'realistic view'; }
   function resetHistory(label) {
     app.history = { stack: [{ snap: snapshot(), label, view: app.doc.view, time: Date.now() }], index: 0 };
   }
 
-  // Scope controls only change how stored samples are displayed. Keep them in
-  // history and saved files, but out of the key that invalidates acquisition.
+  // What the solver depends on. Labels, wire colors, the drawing order and the scope's controls
+  // only change how things are shown: they stay out of the key, so a change to them keeps the
+  // scope traces and meter averages.
   function electricalKey() {
-    return JSON.stringify([app.doc.components.map(c => c.type === 'scope' ? { ...c, props: {} } : c), app.doc.wires]);
+    const byId = (a, b) => (a.id < b.id ? -1 : 1);
+    return JSON.stringify([
+      app.doc.components.slice().sort(byId).map((c) => [c.id, c.type, c.type === 'scope' ? 0 : c.props]),
+      app.doc.wires.slice().sort(byId).map((w) => [w.id, w.a, w.b])
+    ]);
   }
+  // The solver's messages name parts by their labels.
+  function labelKey() { return app.doc.components.map((c) => c.id + c.label).sort().join('|'); }
 
   // After any document change: re-solve if the circuit changed electrically,
   // tidy the selection, redraw and autosave.
@@ -131,11 +143,11 @@
     // A wire in progress cannot outlive the terminal it started from.
     const w = app.editor && app.editor.wiring;
     if (w && !circuit.getComp(app.doc, w.from.c)) app.editor.abortWiring();
-    const elecKey = electricalKey();
-    if (elecKey !== app.lastElecKey) {
-      app.lastElecKey = elecKey;
-      app.sim.setDoc(app.doc);
-    }
+    const elecKey = electricalKey(), labels = labelKey();
+    if (elecKey !== app.lastElecKey) app.sim.setDoc(app.doc);
+    else if (labels !== app.lastLabelKey) app.sim.setDoc(app.doc, { keepAcquisition: true });
+    app.lastElecKey = elecKey;
+    app.lastLabelKey = labels;
     for (const id of [...app.selection.comps]) if (!circuit.getComp(app.doc, id)) app.selection.comps.delete(id);
     for (const id of [...app.selection.wires]) if (!circuit.getWire(app.doc, id)) app.selection.wires.delete(id);
     app.rev++;
@@ -207,6 +219,7 @@
 
   app.setView = function (v) {
     if (v !== 'realistic' && v !== 'schematic') return;
+    settleDrag();
     if (app.editor.wiring) app.editor.cancelWiring();
     const generated = ensureViewReady(v);
     app.doc.view = v;
@@ -297,6 +310,7 @@
   // ---------- Editing operations ----------
 
   app.deleteSelection = function () {
+    settleDrag();
     const comps = [...app.selection.comps], wires = [...app.selection.wires];
     if (!comps.length && !wires.length) return;
     if (app.editor.wiring) app.editor.cancelWiring();
@@ -312,6 +326,7 @@
   app.canMirror = c => !!c && c.type !== 'junction';
   app.canMirrorSelection = () => [...app.selection.comps].some(id => app.canMirror(circuit.getComp(app.doc, id)));
   app.rotateSelection = function (dir) {
+    settleDrag();
     const v = app.doc.view;
     let n = 0;
     for (const id of app.selection.comps) {
@@ -328,6 +343,7 @@
   // same circuit, so the part turns there too (mirrored, or turned half a turn) to keep its
   // wires in place; a terminal no other terminal's position matches keeps its wire.
   app.mirrorSelection = function () {
+    settleDrag();
     const v = app.doc.view;
     const other = layout.VIEWS.find((x) => x !== v);
     let n = 0;
@@ -364,7 +380,14 @@
     }
     return { comps, wires, lay };
   }
+  // Room for `n` more components; says so if there is not.
+  app.hasRoomFor = function (n) {
+    if (app.doc.components.length + n <= circuit.BUILD_MAX) return true;
+    ui.toast(`A circuit can hold up to ${circuit.BUILD_MAX} components.`);
+    return false;
+  };
   function insertFragment(f, offset) {
+    settleDrag();
     const doc = app.doc;
     const map = new Map();
     const newIds = [];
@@ -396,7 +419,7 @@
   }
   app.duplicate = function () {
     const f = fragment();
-    if (!f) return;
+    if (!f || !app.hasRoomFor(f.comps.length)) return;
     const ids = insertFragment(f, 40);
     app.setSelection(ids, []);
     app.commit('Duplicate');
@@ -406,7 +429,7 @@
     if (f) { app.clipboard = f; app.pasteCount = 0; ui.toast(`Copied ${f.comps.length} component${f.comps.length > 1 ? 's' : ''}`); }
   };
   app.paste = function () {
-    if (!app.clipboard) return;
+    if (!app.clipboard || !app.hasRoomFor(app.clipboard.comps.length)) return;
     app.pasteCount = (app.pasteCount || 0) + 1;
     const ids = insertFragment(app.clipboard, 40 * app.pasteCount);
     app.setSelection(ids, []);
@@ -431,7 +454,7 @@
         localStorage.setItem(DISPLAY_KEY, JSON.stringify(displayPreferences));
       } catch (e) { /* Preferences still work for this session if storage is blocked. */ }
     }
-    if (key === 'dt' || key === 'speed') app.sim.setDoc(app.doc);
+    if (key === 'dt') app.sim.setDoc(app.doc);
     app.rev++;
     app.renderAll();
     if (key === 'logicStyle') ui.renderLibrary();
@@ -662,6 +685,7 @@
     app.sim = solver.createSim();
     app.sim.setDoc(doc);
     app.lastElecKey = electricalKey();
+    app.lastLabelKey = labelKey();
     ensureViewReady(doc.view);
     for (const v of layout.VIEWS) {
       const k = opts.cameras && opts.cameras[v];
@@ -754,19 +778,23 @@
     if (format === 'svg') { download(name + '.svg', 'image/svg+xml', svgText); return; }
     const img = new Image();
     const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+    const failed = () => { URL.revokeObjectURL(url); ui.toast('PNG export failed in this browser; try SVG.'); };
     img.onload = () => {
       const canvas = document.createElement('canvas');
-      canvas.width = img.width; canvas.height = img.height;
-      canvas.getContext('2d').drawImage(img, 0, 0);
+      // Browsers give no image at all from a canvas over their size limit (iPad: 16 megapixels).
+      const scale = Math.min(1, 8000 / img.width, 8000 / img.height, Math.sqrt(16e6 / (img.width * img.height)));
+      canvas.width = Math.floor(img.width * scale); canvas.height = Math.floor(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      canvas.toBlob((blob) => { if (blob) download(name + '.png', 'image/png', blob); }, 'image/png');
+      canvas.toBlob((blob) => { if (blob) download(name + '.png', 'image/png', blob); else failed(); }, 'image/png');
     };
-    img.onerror = () => { URL.revokeObjectURL(url); ui.toast('PNG export failed in this browser; try SVG.'); };
+    img.onerror = failed;
     img.src = url;
   };
   app.newCircuit = async function () {
     const had = app.doc.components.length > 0;
     if (had && !(await ui.confirm('Clear the whole circuit?', 'This removes every component and wire from both views. You can undo it.', 'Clear circuit', CLEAR_WARNING_KEY))) return;
+    settleDrag();
     app.editor.abortWiring();
     app.doc.components = []; app.doc.wires = [];
     for (const v of layout.VIEWS) { app.doc.layouts[v].comps = {}; app.doc.layouts[v].wires = {}; }
@@ -783,6 +811,7 @@
   };
   app.tidy = function () {
     if (!app.doc.components.length) return;
+    settleDrag();
     if (app.editor.wiring) app.editor.cancelWiring();
     const v = app.doc.view;
     if (!layout.tidy(app.doc, v)) { app.fit(); ui.toast('Tidied'); return; }
@@ -931,7 +960,7 @@
       const i = items.indexOf(document.activeElement);
       if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
       if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
-      if (e.key === 'Escape') { closeMenu(); fileBtn.focus(); }
+      if (e.key === 'Escape') { e.preventDefault(); closeMenu(); fileBtn.focus(); }
     });
     menu.addEventListener('click', (e) => {
       const b = e.target.closest('[data-file]');

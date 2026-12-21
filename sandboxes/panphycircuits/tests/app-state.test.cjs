@@ -182,3 +182,23 @@ test('mirroring a part moves each wire to the terminal now where its old one was
   app.mirrorSelection();
   assert.equal(JSON.stringify(app.doc.wires), wiresBefore);
 });
+
+test('moving, renaming or recoloring keeps the scope trace; a new part never takes a deleted one’s id', () => {
+  const doc = circuit.createDoc();
+  const source = circuit.addComponent(doc, 'acsupply', { props: { freq: 50 } });
+  const load = circuit.addComponent(doc, 'resistor');
+  const scope = circuit.addComponent(doc, 'scope');
+  wire(doc, source, 'p', load, 'a'); wire(doc, source, 'n', load, 'b'); wire(doc, scope, 'ch1', load, 'a'); wire(doc, scope, 'com', load, 'b');
+  const { app } = setup(doc);
+  for (let i = 0; i < 50; i++) app.sim.step();
+  const trace = app.sim.scopes[scope.id];
+  app.doc.components.push(app.doc.components.shift()); app.commit('Move component'); // to the front
+  load.label = 'Rx'; app.commit('Rename');
+  app.doc.wires[0].color = 'green'; app.commit('Recolor wire');
+  app.setSetting('speed', 0.25);
+  assert.equal(app.sim.scopes[scope.id], trace);
+  load.props.R = 50; app.commit('Change resistance');
+  assert.notEqual(app.sim.scopes[scope.id], trace, 'an electrical change starts afresh');
+  circuit.removeComponents(app.doc, [scope.id]); app.commit('Delete');
+  assert.notEqual(circuit.addComponent(app.doc, 'scope').id, scope.id);
+});

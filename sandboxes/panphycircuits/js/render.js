@@ -540,13 +540,14 @@
     const flowAnimation = createFlowAnimation(app);
     const flowOffsets = new Map();
     let flowPlan = null;
+    let flowHtml = '';
     function updateFlow(dtReal) {
       updateRotors(dtReal);
       const doc = app.doc;
       const currents = flowAnimation.update(dtReal);
       const note = document.getElementById('flow-note');
       if (note) note.hidden = !flowAnimation.slowed;
-      if (!doc.settings.currentFlow || !app.sim.result) { if (L.flow.innerHTML) L.flow.innerHTML = ''; return; }
+      if (!doc.settings.currentFlow || !app.sim.result) { if (flowHtml) L.flow.innerHTML = flowHtml = ''; return; }
       if (!flowPlan) {
         flowPlan = view() === 'schematic' ? layout.flowPieces(doc, routes)
           : doc.wires.filter((w) => routes.get(w.id)).map((w) => ({ key: w.id, d: routes.get(w.id).d, terms: [{ id: w.id, sign: 1 }] }));
@@ -564,7 +565,8 @@
       }
       const keys = new Set(flowPlan.map((piece) => piece.key));
       for (const key of flowOffsets.keys()) if (!keys.has(key)) flowOffsets.delete(key);
-      L.flow.innerHTML = parts.join('');
+      const html = parts.join('');
+      if (html !== flowHtml) L.flow.innerHTML = flowHtml = html;
     }
 
     return { renderAll, renderMove, raise, renderOverlay, renderTerminals, renderWires, renderLabels, updateDynamic, applyCamera, setPreview, route, updateFlow,

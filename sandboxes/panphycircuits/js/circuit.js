@@ -12,6 +12,9 @@
   const WIRE_COLORS = ['red', 'black', 'blue', 'green', 'orange', 'white', 'purple'];
   const ID_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/i;
   const LABEL_MAX = 12;
+  // The app adds parts up to BUILD_MAX; a file may hold more, so that the junctions of a full
+  // circuit never make it too large to open again.
+  const BUILD_MAX = 500, FILE_MAX = 1000;
 
   function defaultSettings() {
     return {
@@ -53,17 +56,21 @@
     return doc.wires.find((w) => w.id === id) || null;
   }
 
+  // An id no part of the document has now or has had: recorded readings are kept by id, so a
+  // new meter must not take over a deleted one's.
+  const highest = new WeakMap(); // document → the highest number given out with each prefix
   function nextId(doc, prefix) {
-    const used = new Set(doc.components.map((c) => c.id).concat(doc.wires.map((w) => w.id)));
-    let n = 1;
-    let max = 0;
-    for (const id of used) {
-      const m = id.match(new RegExp('^' + prefix + '(\\d+)$'));
+    if (!highest.has(doc)) highest.set(doc, {});
+    const given = highest.get(doc);
+    let max = given[prefix] || 0;
+    // Numbers of up to nine digits: a longer one in a file could not be counted on from exactly.
+    const numbered = new RegExp('^' + prefix + '(\\d{1,9})$');
+    for (const x of doc.components.concat(doc.wires)) {
+      const m = x.id.match(numbered);
       if (m) max = Math.max(max, Number(m[1]));
     }
-    n = max + 1;
-    while (used.has(prefix + n)) n++;
-    return prefix + n;
+    given[prefix] = max + 1;
+    return prefix + (max + 1);
   }
 
   function nextLabel(doc, type) {
@@ -264,7 +271,7 @@
     if (!Number.isInteger(data.version) || data.version < 1) throw new Error('The file has no valid format version.');
     if (data.version > VERSION) throw new Error(`The file uses format version ${data.version}; this app reads version ${VERSION}. Please update the app.`);
     if (!Array.isArray(data.components) || !Array.isArray(data.wires)) throw new Error('The file is missing its component or wire list.');
-    if (data.components.length > 500 || data.wires.length > 2000) throw new Error('The circuit is too large (over 500 components or 2000 wires).');
+    if (data.components.length > FILE_MAX || data.wires.length > 4 * FILE_MAX) throw new Error(`The circuit is too large (over ${FILE_MAX} components or ${4 * FILE_MAX} wires).`);
 
     const warnings = [];
     const doc = createDoc();
@@ -274,7 +281,7 @@
       if (!c || typeof c !== 'object') { warnings.push(`${where} was not readable and was skipped.`); continue; }
       const def = registry.get(c.type);
       if (typeof c.type !== 'string' || !def) { warnings.push(`${where} has an unsupported type and was skipped.`); continue; }
-      if (typeof c.id !== 'string' || !ID_PATTERN.test(c.id) || ids.has(c.id)) { warnings.push(`${where} has an invalid or repeated id and was skipped.`); continue; }
+      if (typeof c.id !== 'string' || !ID_PATTERN.test(c.id) || c.id in {} || ids.has(c.id)) { warnings.push(`${where} has an invalid or repeated id and was skipped.`); continue; }
       ids.add(c.id);
       const props = {};
       const srcProps = c.props && typeof c.props === 'object' ? c.props : {};
@@ -284,7 +291,7 @@
     }
     const wireIds = new Set();
     for (const [index, w] of data.wires.entries()) {
-      const ok = w && typeof w === 'object' && typeof w.id === 'string' && ID_PATTERN.test(w.id) && !wireIds.has(w.id) && !ids.has(w.id)
+      const ok = w && typeof w === 'object' && typeof w.id === 'string' && ID_PATTERN.test(w.id) && !(w.id in {}) && !wireIds.has(w.id) && !ids.has(w.id)
         && w.a && w.b && typeof w.a.c === 'string' && typeof w.a.t === 'string' && typeof w.b.c === 'string' && typeof w.b.t === 'string';
       if (!ok) { warnings.push(`Wire ${index + 1} was not readable and was skipped.`); continue; }
       const a = { c: w.a.c, t: w.a.t }, b = { c: w.b.c, t: w.b.t };
@@ -347,7 +354,7 @@
   }
 
   const api = {
-    FORMAT, VERSION, VIEWS, WIRE_COLORS, LABEL_MAX,
+    FORMAT, VERSION, VIEWS, WIRE_COLORS, LABEL_MAX, BUILD_MAX,
     createDoc, clone, getComp, getWire, nextId, nextLabel, addComponent, addWire, removeWires, removeComponents,
     cleanupJunctions, wiresAt, sameEnd, terminalExists, buildNets, terminalWireCounts, danglingJunctions,
     importDoc, exportDoc, sanitizeLabel, defaultSettings, autoWireColor

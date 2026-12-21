@@ -1520,3 +1520,15 @@ test('display settings missing from a file match a new circuit; saved ones are k
   old.settings = { showLabels: false };
   assert.equal(circuit.importDoc(old).doc.settings.showValues, false, 'older files used one switch for labels and values');
 });
+
+test('files with impossible types or ids are read without them', () => {
+  const file = (over) => JSON.stringify({ format: 'panphy-circuits', version: 1, components: [{ id: 'c1', type: 'resistor', props: {} }, over], wires: [] });
+  for (const over of [{ id: 'c2', type: 'constructor' }, { id: 'c2', type: '__proto__' }, { id: 'constructor', type: 'cell' }, { id: 'c1', type: 'cell' }, null, 5]) {
+    const { doc, warnings } = circuit.importDoc(file(over));
+    assert.equal(doc.components.length, 1, JSON.stringify(over));
+    assert.equal(warnings.length, 1);
+  }
+  // An id with a number too long to count from.
+  const { doc } = circuit.importDoc(file({ id: 'c99999999999999999999', type: 'cell' }));
+  assert.equal(circuit.addComponent(doc, 'lamp').id, 'c2');
+});

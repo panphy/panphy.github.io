@@ -18,7 +18,7 @@
     pullDown: 100e3
   };
 
-  const types = {};
+  const types = Object.create(null); // so that a file's type is only ever one of these
   const order = [];
 
   function define(id, def) {
@@ -457,7 +457,7 @@
     readings: (c, r) => twoTerminalReadings(c, r),
     valueText: () => '',
     actuator: { kind: 'momentary' },
-    help: 'Push-to-make: it conducts only while you hold the button down (press and hold, or press Space+Enter while it is selected).'
+    help: 'Push-to-make: it conducts only while you hold the button down (press and hold, or hold Enter while it is selected).'
   });
 
   define('switch2', {
