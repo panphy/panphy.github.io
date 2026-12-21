@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 // Run the page's actual analysis script without requesting a real microphone.
-function loadAnalyzer() {
+function loadAnalyzer({ localStorage = { getItem: () => null, setItem() {}, removeItem() {} } } = {}) {
   const html = fs.readFileSync(path.join(__dirname, '../../sound_analyzer.html'), 'utf8');
   const script = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)]
     .map((match) => match[1]).find((source) => source.includes('const SQUARE_GRID_SPACING'));
@@ -22,7 +22,7 @@ function loadAnalyzer() {
   const context = vm.createContext({
     document: { getElementById: element, addEventListener() {} },
     window: { addEventListener() {} },
-    navigator: {}, localStorage: { getItem: () => null },
+    navigator: {}, localStorage,
     ResizeObserver: class { observe() {} },
     requestAnimationFrame() {}, console, setTimeout, clearTimeout,
     alert(message) { throw new Error(message); }
@@ -48,14 +48,15 @@ test('grid legend and markers use the same time span', () => {
   assert.equal(app.element('time-delta-value').textContent, '1.07 ms');
 });
 
-test('Space leaves focused controls and held-key repeats alone', () => {
+test('Space leaves focused controls alone, and holding it down toggles only once', () => {
   const app = loadAnalyzer();
   app.run('var toggleCount = 0; toggleRunPause = () => { toggleCount++; };');
   for (const tag of ['input', 'button', 'select', 'summary', 'a', 'textarea', '[contenteditable]']) {
     app.run(`handleGlobalSpaceShortcut({ code: 'Space', repeat: false, target: { closest: (selector) => selector.includes('${tag}') }, preventDefault: () => { throw new Error('Native key handling blocked'); } })`);
   }
-  app.run("handleGlobalSpaceShortcut({ code: 'Space', repeat: true })");
+  app.run("var prevented = 0; handleGlobalSpaceShortcut({ code: 'Space', repeat: true, target: { closest: () => null }, preventDefault() { prevented++; } })");
   assert.equal(app.run('toggleCount'), 0);
+  assert.equal(app.run('prevented'), 1); // so the page does not scroll
   app.run("handleGlobalSpaceShortcut({ code: 'Space', target: { closest: () => null }, preventDefault() {} })");
   assert.equal(app.run('toggleCount'), 1);
 });
@@ -311,4 +312,45 @@ test('Full range shows every bin and turning it off returns to the fitted range'
   assert.equal(app.run('getFrequencyZoomRange().endIndex'), 30);
   app.run('resetFrequencyZoom(); setFullRange(false)');
   assert.equal(app.run('getFrequencyZoomRange().endIndex'), 52);
+});
+
+test('exported times are as far apart as the samples', () => {
+  const app = loadAnalyzer();
+  for (const rate of [44100, 48000, 96000]) {
+    app.run(`var csv = ''; downloadCSV = (text) => { csv = text; }; sampleRate = ${rate}; lastWaveFrame = new Float32Array(2048); exportWaveformAsCSV();`);
+    const times = app.run('csv').trim().split('\n').slice(1).map((row) => Number(row.split(',')[0]));
+    assert.equal(times.length, 2048);
+    for (let i = 1; i < times.length; i++) assert.ok(Math.abs(times[i] - times[i - 1] - 1000 / rate) < 2e-5, `row ${i} at ${rate} Hz`);
+  }
+});
+
+test('a point on the spectrum belongs to the bar drawn there', () => {
+  const app = loadAnalyzer();
+  app.run('sampleRate = 48000; analyzer = { frequencyBinCount: 1024 }; freqCanvasSize = { width: 400, height: 200 }; freqZoomRange = { startIndex: 10, endIndex: 13 };');
+  assert.deepEqual([0, 99, 101, 199, 201, 299, 301, 400].map((x) => app.run(`xToBinIndex(${x})`)), [10, 10, 11, 11, 12, 12, 13, 13]);
+});
+
+test('a refused microphone is not asked for twice', async () => {
+  const app = loadAnalyzer();
+  mockAudio(app);
+  app.run("var message = ''; alert = (text) => { message = text; }; navigator.mediaDevices.getUserMedia = async () => { requestCount++; throw Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }); };");
+  await app.run('startSpectrum()');
+  assert.equal(app.run('requestCount'), 1);
+  assert.match(app.run('message'), /Permission denied/);
+});
+
+test('the saved microphone is asked for first, and the default one if it has gone', async () => {
+  const app = loadAnalyzer({ localStorage: { getItem: (key) => (key === 'sound-analyzer-input-device' ? 'mic-b' : null) } });
+  mockAudio(app);
+  app.run("var asked = []; navigator.mediaDevices.getUserMedia = async (constraints) => { const id = constraints.audio.deviceId?.exact || ''; asked.push(id); if (id) throw Object.assign(new Error('gone'), { name: 'NotFoundError' }); return makeStream(); };");
+  await app.run('startSpectrum()');
+  assert.deepEqual([...app.run('asked')], ['mic-b', 'mic-b', '']);
+  assert.equal(app.run('isRunning'), true);
+});
+
+test('the analyzer loads when the browser refuses storage', () => {
+  const refuse = () => { throw new Error('denied'); };
+  const app = loadAnalyzer({ localStorage: { getItem: refuse, setItem: refuse, removeItem: refuse } });
+  app.run("saveSetting(FULL_RANGE_KEY, true); setFullRange(true);");
+  assert.equal(app.run('showFullRange'), true);
 });

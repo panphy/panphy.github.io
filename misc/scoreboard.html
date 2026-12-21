@@ -675,13 +675,14 @@ dialog h3 { font-size: 18px; font-weight: 700; color: var(--dim); margin: 18px 0
   let editSide = 'home';
   let toastTimer = null;
   let wakeLock = null;
+  let wakeLockPending = false;
   let audioCtx = null;
 
   // Storage
   function load() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (saved && saved.home && saved.away && saved.clock) {
+      if (saved && saved.home && saved.away && saved.clock && saved.shot) {
         saved.settings = { ...defaultSettings(), ...saved.settings };
         return saved;
       }
@@ -737,7 +738,9 @@ dialog h3 { font-size: 18px; font-weight: 700; color: var(--dim); margin: 18px 0
       snap.clock = state.clock;
       snap.shot = state.shot;
       snap.ended = state.ended;
+      snap.timeout = state.timeout; // one ended since then must not start again
     }
+    snap.settings.sound = state.settings.sound;
     if (snap.timeout && snap.timeout.endAt <= Date.now()) snap.timeout = null;
     state = snap;
     toast(`Undid ${label}`);
@@ -862,9 +865,11 @@ dialog h3 { font-size: 18px; font-weight: 700; color: var(--dim); margin: 18px 0
   async function syncWakeLock() {
     if (!('wakeLock' in navigator)) return;
     try {
-      if (isRunning() && !wakeLock && document.visibilityState === 'visible') {
-        wakeLock = await navigator.wakeLock.request('screen');
+      if (isRunning() && !wakeLock && !wakeLockPending && document.visibilityState === 'visible') {
+        wakeLockPending = true;
+        try { wakeLock = await navigator.wakeLock.request('screen'); } finally { wakeLockPending = false; }
         wakeLock.addEventListener('release', () => { wakeLock = null; });
+        if (!isRunning()) await wakeLock.release(); // paused while it was being granted
       } else if (!isRunning() && wakeLock) {
         await wakeLock.release();
       }
@@ -998,7 +1003,8 @@ dialog h3 { font-size: 18px; font-weight: 700; color: var(--dim); margin: 18px 0
     clockEl.classList.toggle('zero', !state.timeout && left === 0);
     row.classList.toggle('alert', state.ended && !state.timeout);
     row.classList.toggle('pause', !!state.timeout);
-    $('clockBtn').setAttribute('aria-label', `${$('periodText').textContent}, ${text}. Correct the clock or quarter`);
+    const clockLabel = `${$('periodText').textContent}, ${text}. Correct the clock or quarter`;
+    if ($('clockBtn').getAttribute('aria-label') !== clockLabel) $('clockBtn').setAttribute('aria-label', clockLabel);
 
     if (state.settings.shotOn) {
       const shotLeft = timeLeft(state.shot);
@@ -1228,10 +1234,10 @@ dialog h3 { font-size: 18px; font-weight: 700; color: var(--dim); margin: 18px 0
   $('menuSave').addEventListener('click', saveMenu);
   $('swapBtn').addEventListener('click', () => {
     swapSides();
-    $('setHomeName').value = state.home.name;
-    $('setHomeColor').value = state.home.color;
-    $('setAwayName').value = state.away.name;
-    $('setAwayColor').value = state.away.color;
+    // Swap what the fields hold, so a name typed but not yet saved is kept.
+    [['setHomeName', 'setAwayName'], ['setHomeColor', 'setAwayColor']].forEach(([home, away]) => {
+      [$(home).value, $(away).value] = [$(away).value, $(home).value];
+    });
     toast('Sides swapped');
   });
   $('soundBtn').addEventListener('click', () => {

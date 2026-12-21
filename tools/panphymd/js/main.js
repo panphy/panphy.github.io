@@ -28,7 +28,9 @@ import {
 
 import {
   createMathExtension,
-  prepareMarkdownSource
+  prepareMarkdownSource,
+  groupHtmlBlocks,
+  diffBlocks
 } from './rendering.js';
 
 import {
@@ -53,10 +55,11 @@ import {
   showHistoryModal,
   updateDirtyIndicator,
   normalizeCloudImageUrl,
+  readLocalImage,
   updateHighlightTheme
 } from './ui.js';
 
-import { createEmbeddedImageEditor, parseLinkedImageImport, parseLinkedDocumentOpen } from './embedded-images.js';
+import { createEmbeddedImageEditor, replaceInputRange, parseLinkedImageImport, parseLinkedDocumentOpen } from './embedded-images.js';
 import { initPagePreview } from './page-preview.js';
 import { createImageActions, rememberImageSource } from './image-actions.js';
 
@@ -556,12 +559,20 @@ function createPreviewBuffer() {
   return buffer;
 }
 
-function commitPreviewBuffer(buffer) {
+// The blocks on show, as { html, nodes }. A render only parses, cleans, typesets
+// and replaces the blocks that changed, so typing stays quick in long documents.
+let previewBlocks = [];
+let previewIsTypeset = true;
+
+function commitPreviewBlocks(buffer, blocks, { start, endBefore }) {
   dismissTableCopyActions();
   const scrollTop = renderedOutput.scrollTop;
+  const removed = previewBlocks.splice(start, endBefore - start, ...blocks);
+  const following = previewBlocks.slice(start + blocks.length).find(block => block.nodes.length);
+  removed.forEach(block => block.nodes.forEach(node => node.remove()));
   const content = document.createDocumentFragment();
   while (buffer.firstChild) content.appendChild(buffer.firstChild);
-  renderedOutput.replaceChildren(content);
+  renderedOutput.insertBefore(content, following ? following.nodes[0] : null);
   renderedOutput.scrollTop = scrollTop;
   buffer.remove();
   imageActions.refresh();
@@ -647,6 +658,17 @@ function clearUntouchedSampleContentFlagIfEdited(content = sourceEditor.value) {
   }
 }
 
+// The draft as this tab found it. Until its text changes, a tab stores nothing,
+// so one left open cannot write over newer work from another.
+let restoredDraft = '';
+let draftIsStored = true;
+
+function storeDraft(content) {
+  if (content === restoredDraft) return;
+  restoredDraft = null;
+  draftIsStored = saveDraft(content);
+}
+
 function saveSnapshotIfNeeded(content) {
   if (isUntouchedSampleContent(content)) return;
   saveSnapshot(content);
@@ -718,18 +740,18 @@ function renderAndPersistDraft() {
   clearUntouchedSampleContentFlagIfEdited(content);
   renderContent();
   if (!isUntouchedSampleContent(content)) {
-    saveDraft(content);
+    storeDraft(content);
   }
-  updateDirtyIndicator(dirtyIndicator, isDirty(content));
+  updateDirtyIndicator(dirtyIndicator, isDirty(content), draftIsStored);
 }
 
 function persistDraftAndDirtyState() {
   const content = sourceEditor.value;
   clearUntouchedSampleContentFlagIfEdited(content);
   if (!isUntouchedSampleContent(content)) {
-    saveDraft(content);
+    storeDraft(content);
   }
-  updateDirtyIndicator(dirtyIndicator, isDirty(content));
+  updateDirtyIndicator(dirtyIndicator, isDirty(content), draftIsStored);
 }
 
 /**
@@ -774,7 +796,7 @@ async function loadSampleDocument() {
     }
 
     sourceEditor.value = data;
-    saveDraft(data);
+    storeDraft(data);
     setUntouchedSampleContent(data);
     markContentExported(data);
     renderContent();
@@ -902,6 +924,13 @@ function applyPreviewFont(font) {
   savePreviewFontPreference(font.key);
 }
 
+// MathJax sizes equations to the font around them, so size them again once the
+// preview font arrives.
+function resizeEquations() {
+  forceFullRender = true;
+  renderContent();
+}
+
 function initializePreviewFont() {
   const savedKey = loadPreviewFontPreference();
   const font = savedKey ? getPreviewFontByKey(savedKey) : PREVIEW_FONTS[0];
@@ -952,14 +981,9 @@ function insertTextAtCursor(textToInsert, { insertAtCursorOnBlankLine = false } 
     }
   }
 
-  // Replacing the whole value moves the caret to the end, and focusing the
-  // editor afterwards (the Insert panel or image dialog had focus) scrolled
-  // there. Edit in place, keep the scroll position, then reveal the caret.
+  // Editing in place keeps the scroll position and Undo; then reveal the caret.
   const scrollTop = markdownInput.scrollTop;
-  const cursorPosition = insertionPoint + insertionText.length;
-  markdownInput.setRangeText(insertionText, insertionPoint, insertionPoint, 'end');
-  markdownInput.setSelectionRange(cursorPosition, cursorPosition);
-  markdownInput.focus({ preventScroll: true });
+  replaceInputRange(markdownInput, insertionPoint, insertionPoint, insertionText);
   markdownInput.scrollTop = scrollTop;
   sourceEditor.compactInput();
   revealInputCaret();
@@ -1031,11 +1055,22 @@ function buildImageHtmlTag({ url, align, width }) {
   return `<p style="${paragraphStyle}"><img src="${safeUrl}" alt="" style="${imageStyle}" /></p>`;
 }
 
-async function insertImageFromModal() {
-  const imageData = await showImageModal();
-  if (!imageData) return;
+function insertImage(imageData) {
   const imageTag = `${buildImageHtmlTag(imageData)}\n\n`;
   insertTextAtCursor(imageTag, { insertAtCursorOnBlankLine: true });
+}
+
+async function insertImageFromModal() {
+  const imageData = await showImageModal();
+  if (imageData) insertImage(imageData);
+}
+
+async function insertImageFile(file) {
+  try {
+    insertImage({ url: await readLocalImage(file), align: 'center', width: 60 });
+  } catch (error) {
+    alert(error.message);
+  }
 }
 
 function normalizeRenderedImageSources(container) {
@@ -1045,6 +1080,18 @@ function normalizeRenderedImageSources(container) {
     if (!rawSrc) return;
     rememberImageSource(imageNode, rawSrc);
     imageNode.setAttribute('src', normalizeCloudImageUrl(rawSrc));
+  });
+}
+
+// A document's own <style> applies to the document, not to the app around it.
+function scopeDocumentStyles(container) {
+  container.querySelectorAll('style').forEach(style => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(style.textContent);
+    // Read back, an escaped "</style>" in a string is no longer escaped, and would end the
+    // style element in exported HTML: keep every "</" apart ("<\/" is the same text in CSS).
+    const rules = [...sheet.cssRules].map(rule => rule.cssText).join('\n').replace(/<\//g, '<\\/');
+    style.textContent = `@scope (#renderedOutput, .md-paged-doc, .md-exported-doc) {\n${rules}\n}`;
   });
 }
 
@@ -1088,13 +1135,39 @@ function updateWordCount() {
   wordCount.textContent = `${words} ${words === 1 ? 'word' : 'words'}`;
 }
 
+const CROSS_BLOCK_TEX = /\\(?:(?:re)?new(?:command|environment)|def|let|label|(?:eq)?ref|DeclareMathOperator)(?![a-zA-Z])/;
+let forceFullRender = false;
+
+/** The document's HTML, one string per block that can be rendered on its own. */
+function parseMarkdownBlocks(source) {
+  const tokens = markedLib.lexer(prepareMarkdownSource(source), markedLib.defaults);
+  const parser = new markedLib.Parser(markedLib.defaults); // shared, so heading ids stay unique
+  return groupHtmlBlocks(tokens.map(token => parser.parse([token])));
+}
+
+/** Put cleaned HTML in the buffer; returns the blocks as { html, nodes }. */
+function fillPreviewBuffer(buffer, htmlBlocks) {
+  const clean = html => DOMPurify.sanitize(sourceEditor.expand(html));
+  buffer.innerHTML = clean(htmlBlocks.map(html => `<div>${html}</div>`).join(''));
+  if (buffer.childNodes.length === htmlBlocks.length) {
+    const blocks = [...buffer.childNodes].map((wrapper, i) => ({ html: htmlBlocks[i], nodes: [...wrapper.childNodes] }));
+    [...buffer.childNodes].forEach(wrapper => wrapper.replaceWith(...wrapper.childNodes));
+    return blocks;
+  }
+  // Raw HTML with stray tags does not divide into blocks: keep it whole.
+  const html = htmlBlocks.join('');
+  buffer.innerHTML = clean(html);
+  return [{ html, nodes: [...buffer.childNodes] }];
+}
+
 /**
  * Render the markdown content to the output pane
  */
 function renderContent() {
   updateWordCount();
   const currentRenderCycle = ++renderCycleId;
-  const inputText = sourceEditor.value;
+  // Image data stays folded until the changed blocks are cleaned.
+  const inputText = sourceEditor.foldedValue;
   const syncFrom = previewLeadsNextRender ? 'output' : 'input';
   previewLeadsNextRender = false;
   if (!markedLib || typeof DOMPurify === 'undefined') {
@@ -1105,11 +1178,17 @@ function renderContent() {
     return;
   }
 
-  const parsedMarkdown = markedLib.parse(prepareMarkdownSource(inputText));
-  const sanitizedContent = DOMPurify.sanitize(parsedMarkdown);
+  const htmlBlocks = parseMarkdownBlocks(inputText);
+  // Definitions and references reach equations in other blocks.
+  const reusesBlocks = previewIsTypeset && !forceFullRender && !CROSS_BLOCK_TEX.test(inputText);
+  forceFullRender = false;
+  const change = reusesBlocks
+    ? diffBlocks(previewBlocks.map(block => block.html), htmlBlocks)
+    : { start: 0, endBefore: previewBlocks.length, endAfter: htmlBlocks.length };
   const buffer = createPreviewBuffer();
-  buffer.innerHTML = sanitizedContent;
+  const newBlocks = fillPreviewBuffer(buffer, htmlBlocks.slice(change.start, change.endAfter));
   normalizeRenderedImageSources(buffer);
+  scopeDocumentStyles(buffer);
 
   const isCurrentRender = () => currentRenderCycle === renderCycleId;
   const finalizeRender = () => {
@@ -1121,14 +1200,21 @@ function renderContent() {
   const hasMath = Boolean(buffer.querySelector('.math-inline, .math-display'));
   // Until MathJax has loaded, show the text rather than an out-of-date preview.
   const typesetsOffscreen = hasMath && canTypesetMath();
-  if (!typesetsOffscreen) commitPreviewBuffer(buffer);
+  if (!typesetsOffscreen) {
+    commitPreviewBlocks(buffer, newBlocks, change);
+    previewIsTypeset = !hasMath;
+  }
 
   if (window.MathJax) {
     const target = typesetsOffscreen ? buffer : renderedOutput;
     queueMathTypeset(isCurrentRender, hasMath, target, () => {
       if (typesetsOffscreen) {
-        if (isCurrentRender()) commitPreviewBuffer(buffer);
-        else buffer.remove();
+        if (isCurrentRender()) {
+          commitPreviewBlocks(buffer, newBlocks, change);
+          previewIsTypeset = true;
+        } else buffer.remove();
+      } else if (isCurrentRender()) {
+        previewIsTypeset = !hasMath || canTypesetMath();
       }
       finalizeRender();
     });
@@ -1710,6 +1796,28 @@ async function exportHTML() {
       max-width: 100%;
       height: auto;
     }
+
+    ul:has(> .task-list-item) {
+      padding-left: 0;
+      list-style: none;
+    }
+
+    .task-list-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5em;
+    }
+
+    .task-list-item input {
+      flex-shrink: 0;
+      margin: 0.2em 0 0;
+      width: 1.1em;
+      height: 1.1em;
+    }
+
+    .page-break {
+      break-after: page;
+    }
   `;
   head.appendChild(style);
 
@@ -1732,6 +1840,7 @@ async function exportHTML() {
     head.appendChild(highlightLink);
   }
 
+  body.className = 'md-exported-doc';
   body.innerHTML = renderedHTML;
 
   if (isDarkMode) {
@@ -1792,30 +1901,17 @@ async function saveMarkdown() {
  */
 async function loadMarkdownFile() {
   dismissRestoreUndoToast();
-  if (sourceEditor.value.trim() !== '') {
-    const confirmed = await showConfirmationModal(
-      'Opening a file will replace your current content. Any unsaved changes will be lost.',
-      { isSuppressed: isOpenWarningSuppressed, saveSuppressed: saveOpenWarningSuppressed }
-    );
-    if (!confirmed) return;
-  }
+  if (!await confirmReplacingContent()) return;
 
   if (CAN_OPEN_WITH_FSA) {
     try {
       const [fileHandle] = await window.showOpenFilePicker({
         types: [{
           description: 'Markdown and plain text',
-          accept: { 'text/markdown': ['.md'], 'text/plain': ['.txt'] }
+          accept: { 'text/markdown': ['.md', '.markdown'], 'text/plain': ['.txt'] }
         }]
       });
-      const file = await fileHandle.getFile();
-      saveSnapshotIfNeeded(sourceEditor.value);
-      sourceEditor.value = await file.text();
-      clearUntouchedSampleContent();
-      markContentExported(sourceEditor.value);
-      renderContent();
-      saveDraft(sourceEditor.value);
-      updateDirtyIndicator(dirtyIndicator, false);
+      await openFile(await fileHandle.getFile());
       return;
     } catch (err) {
       if (err.name === 'AbortError') return;
@@ -1825,25 +1921,54 @@ async function loadMarkdownFile() {
 
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.md,.txt,text/markdown,text/plain';
-  input.onchange = e => {
-    const file = e.target.files[0];
-    if (file) {
-      saveSnapshotIfNeeded(sourceEditor.value);
-      const reader = new FileReader();
-      reader.onload = event => {
-        sourceEditor.value = event.target.result;
-        clearUntouchedSampleContent();
-        markContentExported(sourceEditor.value);
-        renderContent();
-        saveDraft(sourceEditor.value);
-        updateDirtyIndicator(dirtyIndicator, false);
-      };
-      reader.readAsText(file);
-    }
+  input.accept = '.md,.markdown,.txt,text/markdown,text/plain';
+  input.onchange = () => {
+    if (input.files[0]) openFile(input.files[0]);
   };
   input.click();
 }
+
+async function confirmReplacingContent() {
+  if (sourceEditor.value.trim() === '') return true;
+  return showConfirmationModal(
+    'Opening a file will replace your current content. Any unsaved changes will be lost.',
+    { isSuppressed: isOpenWarningSuppressed, saveSuppressed: saveOpenWarningSuppressed }
+  );
+}
+
+async function openFile(file) {
+  const text = await file.text();
+  saveSnapshotIfNeeded(sourceEditor.value);
+  sourceEditor.value = text;
+  clearUntouchedSampleContent();
+  markContentExported(sourceEditor.value);
+  renderContent();
+  storeDraft(sourceEditor.value);
+  updateDirtyIndicator(dirtyIndicator, false);
+}
+
+// Files dropped on the page or pasted into the editor. Left to the browser, a
+// dropped file opens in place of the app.
+document.addEventListener('dragover', event => {
+  if (!event.dataTransfer.types.includes('Files') || event.target.closest('input[type="file"]')) return;
+  event.preventDefault();
+  if (document.querySelector('.modal-overlay')) event.dataTransfer.dropEffect = 'none';
+});
+document.addEventListener('drop', async event => {
+  const file = event.dataTransfer.files[0];
+  if (!file || event.target.closest('input[type="file"]')) return;
+  event.preventDefault();
+  if (document.querySelector('.modal-overlay') || pagePreview.isOpen()) return;
+  if (file.type.startsWith('image/')) insertImageFile(file);
+  else if (/\.(?:md|markdown|txt)$/i.test(file.name) && await confirmReplacingContent()) openFile(file);
+});
+markdownInput.addEventListener('paste', event => {
+  const { files, types } = event.clipboardData;
+  // Word processors and spreadsheets copy a picture of the text beside the text.
+  if (!files.length || !files[0].type.startsWith('image/') || types.includes('text/plain')) return;
+  event.preventDefault();
+  insertImageFile(files[0]);
+});
 
 /**
  * Open a whole document sent in the link (#open=), as the Open button does:
@@ -1858,18 +1983,12 @@ async function openLinkedDocument(hash) {
     return;
   }
   if (sourceEditor.value === content) return;
-  if (sourceEditor.value.trim() !== '') {
-    const confirmed = await showConfirmationModal(
-      'Opening a file will replace your current content. Any unsaved changes will be lost.',
-      { isSuppressed: isOpenWarningSuppressed, saveSuppressed: saveOpenWarningSuppressed }
-    );
-    if (!confirmed) return;
-  }
+  if (!await confirmReplacingContent()) return;
   saveSnapshotIfNeeded(sourceEditor.value);
   sourceEditor.value = content;
   clearUntouchedSampleContent();
   renderContent();
-  saveDraft(sourceEditor.value);
+  storeDraft(sourceEditor.value);
   updateDirtyIndicator(dirtyIndicator, isDirty(sourceEditor.value));
 }
 
@@ -1924,6 +2043,13 @@ renderedOutput.addEventListener('mouseout', event => {
 });
 
 renderedOutput.addEventListener('click', event => {
+  // Opening a link here would replace the editor.
+  const link = event.target.closest('a[href]');
+  if (link && !event.defaultPrevented && !link.getAttribute('href').startsWith('#')) {
+    event.preventDefault();
+    window.open(link.href, '_blank', 'noopener');
+    return;
+  }
   // Disable click-to-copy while presenting
   if (!isInFullscreen()) {
     if (imageActions.handleClick(event)) {
@@ -2008,6 +2134,7 @@ if (previewFontPanel) {
     if (btn) {
       const font = getPreviewFontByKey(btn.dataset.fontKey);
       applyPreviewFont(font);
+      resizeEquations();
       updatePreviewFontPanelActiveState(font.key);
       debouncedSyncAnchorMapRebuild();
       closePreviewFontPanel();
@@ -2042,6 +2169,8 @@ clearButton.addEventListener('click', async () => {
   clearUntouchedSampleContent();
   markContentExported('');
   clearDraft();
+  restoredDraft = null;
+  draftIsStored = true;
   renderContent();
   updateDirtyIndicator(dirtyIndicator, false);
 });
@@ -2286,9 +2415,12 @@ if (presentZoomButton && presentZoomPanel) {
     }
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !presentZoomPanel.hidden) {
+    if (event.key !== 'Escape') return;
+    if (!presentZoomPanel.hidden) {
       setPresentZoomPanelOpen(false);
       presentZoomButton.focus({ preventScroll: true });
+    } else if (outputPane.classList.contains('pseudo-fullscreen')) {
+      togglePresentMode(); // the browser does this itself in real fullscreen
     }
   });
   applyPresentZoom(200);
@@ -2350,6 +2482,8 @@ const handleMobileQueryChange = () => {
   if (!mobileQuery.matches) {
     inputPane.classList.remove('mobile-hidden');
     outputPane.classList.remove('mobile-hidden');
+    // Typing does not render while the preview is hidden.
+    renderContent();
   } else {
     // Restore to whichever tab is active
     const activeTab = mobileTabBar
@@ -2378,6 +2512,13 @@ initializeSyncScrollToggle(syncScrollToggle);
 initializeFontSize(fontPanel, updateFontPanelActiveState);
 initializePreviewFont();
 updatePreviewFontOfflineState();
+if (document.fonts) {
+  document.fonts.addEventListener('loadingdone', event => {
+    const family = currentPreviewFont.fontFamily.split(',')[0].replace(/'/g, '');
+    if (event.fontfaces.some(face => face.family.replace(/["']/g, '') === family)
+      && renderedOutput.querySelector('mjx-container')) resizeEquations();
+  });
+}
 updatePresentButtonLabel();
 updatePresentThemeIcon();
 initMobileLayout();
@@ -2388,6 +2529,7 @@ if (laserCanvas && laserContext) {
 
 // Restore draft and render
 const savedDraft = restoreDraft();
+restoredDraft = savedDraft ?? '';
 if (savedDraft !== null) {
   sourceEditor.value = savedDraft;
   if (loadUntouchedSampleDraftFlag()) {
@@ -2409,7 +2551,7 @@ if (window.location.hash.startsWith('#import=')) {
     saveSnapshotIfNeeded(previous);
     sourceEditor.value = (previous.trim() ? previous.trimEnd() + '\n\n' : '') + imageMarkdown + '\n';
     clearUntouchedSampleContent();
-    saveDraft(sourceEditor.value);
+    storeDraft(sourceEditor.value);
     importedImage = true;
   } catch (error) {
     alert('The image in this link could not be read. Your draft has been kept.');
@@ -2443,7 +2585,7 @@ updateDirtyIndicator(dirtyIndicator, isDirty(sourceEditor.value));
 // ---------------------------------------------------------------------- //
 const SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000;
 setInterval(() => {
-  saveSnapshotIfNeeded(sourceEditor.value);
+  if (sourceEditor.value !== restoredDraft) saveSnapshotIfNeeded(sourceEditor.value);
 }, SNAPSHOT_INTERVAL_MS);
 
 // Persist immediately when the page is hidden or unloaded: the debounced
@@ -2451,7 +2593,7 @@ setInterval(() => {
 // beforeunload entirely.
 function flushDraftAndSnapshot() {
   persistDraftAndDirtyState();
-  saveSnapshotIfNeeded(sourceEditor.value);
+  if (sourceEditor.value !== restoredDraft) saveSnapshotIfNeeded(sourceEditor.value);
 }
 
 window.addEventListener('pagehide', flushDraftAndSnapshot);

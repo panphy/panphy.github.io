@@ -679,7 +679,8 @@
     function createVoice(channel, startTime, fadeIn) {
       const oscillator = audioCtx.createOscillator();
       oscillator.setPeriodicWave(makeWave(channel.wave, effectivePhase(channel) * Math.PI / 180));
-      oscillator.frequency.setValueAtTime(channel.frequency, startTime);
+      // Set now, not at startTime, so a change made before the voice starts is not undone by it.
+      oscillator.frequency.setValueAtTime(channel.frequency, audioCtx.currentTime);
       const fade = audioCtx.createGain();
       fade.gain.value = fadeIn ? 0 : 1;
       if (fadeIn) rampParam(fade.gain, 1, CROSSFADE_S, startTime);
@@ -744,7 +745,12 @@
 
     // Two tones can line up and add, so the worst-case peak at each speaker is kept at or
     // below full scale, allowing for volume and every pan setting. Volume and reduction
-    // share one gain, so changing both together cannot overshoot.
+    // share one gain, so changing both together cannot overshoot. When the tones get louder the
+    // output is down before they are up, and when they get quieter it waits until they are.
+    const REDUCE_S = 0.003;
+    const RELEASE_DELAY_S = 0.01 + CROSSFADE_S; // a waveform's crossfade is the slowest change
+    let lastPeak = 0;
+    let releaseAt = 0;
     function updateOutputGain() {
       let peakLeft = 0;
       let peakRight = 0;
@@ -756,8 +762,18 @@
         peakRight += amplitude * right;
       });
       const volume = state.volume / 100;
-      const reduction = Math.min(1, 1 / Math.max(1e-9, volume * Math.max(peakLeft, peakRight)));
-      rampParam(outputGain.gain, volume * reduction);
+      const peak = Math.max(peakLeft, peakRight);
+      const reduction = Math.min(1, 1 / Math.max(1e-9, volume * peak));
+      const target = volume * reduction;
+      const now = audioCtx.currentTime;
+      const current = scheduledValue(outputGain.gain, now);
+      if (target > current && (peak < lastPeak || releaseAt > now)) {
+        if (releaseAt <= now) releaseAt = now + RELEASE_DELAY_S;
+        rampParam(outputGain.gain, target, undefined, releaseAt);
+      } else {
+        rampParam(outputGain.gain, target, target < current && peak > lastPeak ? REDUCE_S : undefined);
+      }
+      lastPeak = peak;
       const percent = Math.round(reduction * 100);
       $('reducedChip').textContent = percent < 100 ? `Output reduced to ${percent}%` : '';
     }
@@ -766,9 +782,23 @@
       rampParam(channel.gainNode.gain, channel.on ? channel.level / 100 : 0);
     }
 
+    // While nothing plays, the audio output rests: left running, it keeps the sound hardware awake.
+    const REST_DELAY_MS = 300; // after the fade
+    let restTimer = 0;
+    let suspending = false;
+    function restSoon() {
+      clearTimeout(restTimer);
+      restTimer = setTimeout(() => {
+        if (state.playing || audioCtx.state !== 'running') return;
+        suspending = true;
+        audioCtx.suspend().catch(() => {}).finally(() => { suspending = false; });
+      }, REST_DELAY_MS);
+    }
+
     // resume() can stay pending for ever when the browser blocks sound, so it gets a time limit.
     async function ensureAudioContext() {
-      if (audioCtx.state !== 'running') {
+      clearTimeout(restTimer);
+      if (audioCtx.state !== 'running' || suspending) {
         try {
           await Promise.race([audioCtx.resume(), new Promise((resolve) => setTimeout(resolve, 1500))]);
         } catch (_) {
@@ -1118,7 +1148,10 @@
       state.playing = playing;
       if (playing) resyncOscillators();
       rampParam(transportGain.gain, playing ? 1 : 0);
-      if (!playing) setFrozen(false);
+      if (!playing) {
+        setFrozen(false);
+        restSoon();
+      }
       freezeBtn.disabled = !playing;
       setIconButton(toggleCombinedBtn, playing ? 'Pause' : 'Play', playing ? 'pause' : 'play');
       toggleCombinedBtn.classList.toggle('is-playing', playing);
@@ -1344,9 +1377,13 @@
 
     function resizeAllCanvases() {
       [combinedCanvas, ...channels.map((channel) => channel.canvas)].forEach(resizeCanvas);
+      drawPlots(); // resizing clears the canvases, so draw them again at once
     }
 
-    const canvasObserver = new ResizeObserver((entries) => entries.forEach(({ target }) => resizeCanvas(target)));
+    const canvasObserver = new ResizeObserver((entries) => {
+      entries.forEach(({ target }) => resizeCanvas(target));
+      drawPlots();
+    });
 
     // ---------- Controls ----------
 
@@ -1382,6 +1419,7 @@
     $('resetBtn').addEventListener('click', resetAll);
     addChannelBtn.addEventListener('click', async () => {
       if (await ensureAudioContext()) addChannel();
+      if (!state.playing) restSoon();
     });
     fitBeatsBtn.addEventListener('click', () => {
       const difference = Math.abs(channels[0].frequency - channels[1].frequency);
@@ -1392,9 +1430,9 @@
     });
 
     document.addEventListener('keydown', (event) => {
-      if (event.code !== 'Space' || event.repeat || event.target.closest?.('input, select, textarea, button, a, label')) return;
-      event.preventDefault();
-      togglePlaying();
+      if (event.code !== 'Space' || event.target.closest?.('input, select, textarea, button, a, label')) return;
+      event.preventDefault(); // also while it is held down, so it never scrolls the page
+      if (!event.repeat) togglePlaying();
     });
 
     canvasObserver.observe(combinedCanvas);

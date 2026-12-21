@@ -546,3 +546,21 @@ footer a { color: inherit; }
   #stamps { gap: 8px; }
   .primaryBtn { min-height: 52px; }
 }
+
+/* Phones: keep the buttons clear of the route card and the panels, and the stamps' text inside them. */
+@media (max-width: 480px) and (max-aspect-ratio: 6/5) {
+  #hud { flex-direction: column-reverse; justify-content: flex-start; align-items: stretch; }
+  #hudButtons { align-self: flex-end; }
+  #hudLeft { padding-left: 0; }
+  #routeCard { width: 100%; }
+  .panel { max-height: calc(100dvh - var(--top) - 88px); }
+  #stamps b { font-size: 8px; }
+  #stamps span { font-size: 12px; }
+  #stamps small { font-size: 8px; letter-spacing: 0; }
+  #stamps li.smashed small { letter-spacing: 0; }
+}
+
+@media (max-height: 470px) and (min-aspect-ratio: 6/5) {
+  #hudButtons { flex-direction: column; }
+  .panel, #readout { right: 76px; }
+}

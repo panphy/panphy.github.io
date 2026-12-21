@@ -1,21 +1,21 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261221k';
+import './app-state.js?v=20261221m';
 import * as THREE from 'three';
-import { autosave, fontStore } from './files.js?v=20261221k';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261221k';
+import { autosave, fontStore } from './files.js?v=20261221m';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261221m';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261221k';
-import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261221k';
-import { placeBusy } from './app-sizes.js?v=20261221k';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261221k';
-import { endPreview } from './app-commands.js?v=20261221k';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261221k';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221k';
-import { setTool } from './app-tools.js?v=20261221k';
-import { updateChrome } from './app-chrome.js?v=20261221k';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261221k';
+} from './app-state.js?v=20261221m';
+import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261221m';
+import { placeBusy } from './app-sizes.js?v=20261221m';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261221m';
+import { endPreview } from './app-commands.js?v=20261221m';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261221m';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221m';
+import { setTool } from './app-tools.js?v=20261221m';
+import { updateChrome } from './app-chrome.js?v=20261221m';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261221m';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -273,7 +273,7 @@ function showBusy() {
   if (state.busy) {
     ticking = setInterval(showWork, 1000);
     stopTimer = setTimeout(() => {
-      $('btn-stop').hidden = !(state.ready && state.busy && !lost && (kernel.busy() || checker));
+      $('btn-stop').hidden = !(state.ready && state.busy && !lost && !recovering && (kernel.busy() || checker));
       placeBusy();
     }, STOP_AFTER);
   }
@@ -334,6 +334,8 @@ function remapShapes(now, all = false) {
   keyMoves.clear();
   keyMovedTo.clear();
   for (const [at, { from, matrix }] of moves) moved({ key: to(at) }, to(from), matrix);
+  // An outline half drawn on a face goes on (syncOutline).
+  if (known(state.poly?.hostKey)) state.poly.hostKey = to(state.poly.hostKey);
   for (const r of state.rulers) {
     for (const end of [r.a, r.v, r.b]) {
       if (!end || !end.spots) continue;
@@ -351,6 +353,7 @@ function remapShapes(now, all = false) {
 // as soon as it is shown (run). Work on the second kernel (Shell's tries, a merge) is stopped
 // there alone, and loses nothing.
 let lost = false; // the kernel was started again, and its shapes have still to be loaded
+let recovering = false; // they are on their way: Stop, which would only start that again, is not offered
 export function stopWork() {
   $('btn-stop').hidden = true;
   if (checker) stopChecker(checker);
@@ -364,6 +367,7 @@ export function stopWork() {
 // it that their saved text allows (stepsToKeep, as the autosave keeps). Redo's steps are let go.
 async function recoverKernel() {
   lost = false;
+  recovering = true;
   const live = state.live;
   if (live) {
     try { live.steps.close(); } catch { /* already closed */ }
@@ -371,6 +375,7 @@ async function recoverKernel() {
     state.live = null;
   }
   endPreview();
+  let kept = false; // whether the model is back, and so may take the place of the one saved
   // A face, edges or corners selected, or a face tapped for Face to face, are kept by their
   // shape's key, which is another shape's now: the object stays selected instead.
   const s = state.sel;
@@ -408,7 +413,10 @@ async function recoverKernel() {
     state.doc = state.history[state.at];
     state.clipboard = copied.length ? copied.map((b) => ({ ...b, key: now.get(b.key) })) : null;
     remapShapes(now, true);
+    kept = true;
   } catch {
+    // Stopped again meanwhile: the model is still as it was, and its shapes are asked for again.
+    if (lost) return recoverKernel();
     // Without the text of what is shown, the model comes back as it was last saved.
     payloads.clear();
     brepTexts.clear();
@@ -425,11 +433,15 @@ async function recoverKernel() {
     state.history = [state.doc];
     state.at = 0;
     const saved = await autosave.load();
-    if (saved) {
+    while (saved && !kept) {
       try {
+        lost = false;
         await loadModel(saved, false);
         state.history = [state.doc];
-      } catch { /* nothing to bring back */ }
+        kept = true;
+      } catch {
+        if (!lost) break; // nothing to bring back
+      }
     }
   }
   hollowChecks.clear();
@@ -437,9 +449,11 @@ async function recoverKernel() {
   // The new kernel has only its own font: added ones are given again, built-in ones when next used.
   builtInLoads.clear();
   for (const { name, data } of await fontStore.load()) await kernel.call('font', { name, data }).catch(() => {});
+  recovering = false;
   setInspectorKey(null);
   refresh();
-  scheduleSave();
+  if (kept) scheduleSave();
   remeshFromPrims();
   toast('Stopped. The model is as it was.');
+  return undefined;
 }

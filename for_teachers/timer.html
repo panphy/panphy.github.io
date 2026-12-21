@@ -1135,12 +1135,14 @@
             justify-content: center;
             align-items: center;
             opacity: 0;
+            visibility: hidden;
             pointer-events: none;
-            transition: opacity 0.2s ease;
+            transition: opacity 0.2s ease, visibility 0.2s;
         }
 
         .confirm-overlay.show {
             opacity: 1;
+            visibility: visible;
             pointer-events: auto;
         }
 
@@ -1207,9 +1209,9 @@
         <div class="timer-container">
             <h1 id="current-clock" aria-live="off">Current Time: --:--</h1>
 
-            <div class="time" id="original-time" role="timer" aria-live="polite" aria-atomic="true">00:00:00</div>
+            <div class="time" id="original-time" role="timer">00:00:00</div>
             <div class="label" id="extra-label">25% Extra Time</div>
-            <div class="time extra-time" id="extra-time" role="timer" aria-live="polite" aria-atomic="true">00:00:00</div>
+            <div class="time extra-time" id="extra-time" role="timer">00:00:00</div>
             <div class="info" id="start-end-times" aria-live="polite"></div>
             <div id="preview-hint">Preview — click Set Time to confirm</div>
             <div class="inputs">
@@ -1261,7 +1263,7 @@
             </div>
         </div>
     </div>
-    <div id="confirmDialog" class="confirm-overlay" aria-hidden="true" role="dialog" aria-labelledby="confirmMessage">
+    <div id="confirmDialog" class="confirm-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="confirmMessage">
         <div class="confirm-card">
             <p id="confirmMessage">Are you sure?</p>
             <div class="confirm-actions">
@@ -1350,7 +1352,7 @@
 
         const playAlarm = () => {
             const ctx = getAudioCtx();
-            if (ctx.state === 'suspended') ctx.resume();
+            if (ctx.state !== 'running') ctx.resume();
             const beeps = 3, dur = 0.12, gap = 0.1;
             for (let i = 0; i < beeps; i++) {
                 const osc = ctx.createOscillator();
@@ -1381,8 +1383,10 @@
             const orig = secondsToHMS(Math.max(0, remaining));
             const extra = secondsToHMS(Math.max(0, extraRemaining));
 
-            originalEl.textContent = fmt(orig.h, orig.m, orig.s);
-            extraEl.textContent = fmt(extra.h, extra.m, extra.s);
+            // Runs ten times a second, so leave the page alone until a second has passed.
+            const show = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+            show(originalEl, fmt(orig.h, orig.m, orig.s));
+            show(extraEl, fmt(extra.h, extra.m, extra.s));
         };
 
         const updateInfoDisplay = () => {
@@ -1412,15 +1416,11 @@
 
             if (extraPercent > 0) {
                 html += `<span class="info-line extra-time">`;
-                if (extraEndTime && !extraComplete) {
-                    html += `Extra End: ${fClock(extraEndTime)}`;
-                }
-                if (originalComplete && !extraComplete) {
-                    html += ' | Original complete';
-                }
-                if (extraComplete) {
-                    html += 'Extra time complete';
-                }
+                const parts = [];
+                if (extraEndTime && !extraComplete) parts.push(`Extra End: ${fClock(extraEndTime)}`);
+                if (originalComplete && !extraComplete) parts.push('Original complete');
+                if (extraComplete) parts.push('Extra time complete');
+                html += parts.join(' | ');
                 html += '</span>';
             }
 
@@ -1486,42 +1486,40 @@
                 extraPercentSelect.value = extraPercent;
                 updateExtraLabel();
 
-                // If timer was running, calculate current remaining time
-                if (state.endTime && !state.paused && !originalComplete) {
-                    const now = Date.now();
-                    remaining = Math.max(0, Math.floor((state.endTime - now) / 1000));
-                    extraRemaining = Math.max(0, Math.floor((state.extraEndTime - now) / 1000));
-                    endTime = new Date(state.endTime);
-                    extraEndTime = new Date(state.extraEndTime);
-                    startTimestamp = state.startTimestamp ? new Date(state.startTimestamp) : null;
+                if (!(initTotal > 0)) return false;
 
-                    if (remaining > 0 || extraRemaining > 0) {
-                        paused = false;
-                        updateDisplays();
-                        updateInfoDisplay();
-                        restoreButtonStates(state);
-                        startTimerTick();
-                        return true;
-                    }
-                } else if (state.paused && state.remaining > 0) {
-                    // Timer was paused
-                    remaining = state.remaining;
-                    extraRemaining = state.extraRemaining;
-                    paused = true;
-                    startTimestamp = state.startTimestamp ? new Date(state.startTimestamp) : null;
-                    updateDisplays();
-                    restoreButtonStates(state);
-                    return true;
-                } else if (initTotal > 0 && !originalComplete) {
+                startTimestamp = state.startTimestamp ? new Date(state.startTimestamp) : null;
+                if (!startTimestamp) {
                     // Timer was set but not started
                     remaining = initTotal;
                     extraRemaining = Math.round(initTotal * (1 + extraPercent / 100));
-                    updateDisplays();
-                    restoreButtonStates(state);
-                    return true;
+                } else if (state.paused) {
+                    paused = true;
+                    remaining = state.remaining || 0;
+                    extraRemaining = state.extraRemaining || 0;
+                } else {
+                    // Timer was running: work out the time left from the end times. Either one may
+                    // have passed already, before the page closed or while it was closed.
+                    const now = Date.now();
+                    const left = end => Math.max(0, Math.ceil(((end || 0) - now) / 1000));
+                    remaining = originalComplete ? 0 : left(state.endTime);
+                    extraRemaining = extraComplete ? 0 : left(state.extraEndTime);
+                    endTime = state.endTime ? new Date(state.endTime) : null;
+                    extraEndTime = state.extraEndTime ? new Date(state.extraEndTime) : null;
+                    if (remaining === 0 && (extraPercent === 0 || extraRemaining === 0)) {
+                        originalComplete = true;
+                        extraComplete = extraPercent > 0;
+                    }
                 }
 
-                return false;
+                if (originalComplete) blink('original-time');
+                if (extraComplete) blink('extra-time');
+                updateDisplays();
+                updateInfoDisplay();
+                restoreButtonStates(state);
+                if (isFinished()) finishToggleButton();
+                else if (startTimestamp && !paused) startTimerTick();
+                return true;
             } catch (err) {
                 console.log('Failed to load state:', err);
                 return false;
@@ -1716,11 +1714,15 @@
             clearState();
         }
 
-        const resetToggleButton = () => {
+        const isFinished = () => originalComplete && (extraPercent === 0 || extraComplete);
+
+        // Nothing is left to start until the timer is reset or cleared.
+        const finishToggleButton = () => {
             toggleBtn.dataset.state = 'start';
             toggleBtn.querySelector('.button-label').textContent = 'Start';
             toggleBtn.classList.remove('btn-pause');
             toggleBtn.classList.add('btn-start');
+            toggleBtn.disabled = true;
         };
 
         /* ------------ Keep the screen awake while a timer runs ------------ */
@@ -1734,8 +1736,8 @@
                 lock.addEventListener('release', () => {
                     if (screenWakeLock === lock) screenWakeLock = null;
                 });
-                // The timer may have stopped while the request was pending.
-                if (timerInterval) screenWakeLock = lock;
+                // The timer may have stopped, or another request been answered, while this one was pending.
+                if (timerInterval && !screenWakeLock) screenWakeLock = lock;
                 else lock.release().catch(() => {});
             } catch (err) { }
         }
@@ -1750,63 +1752,70 @@
             if (document.visibilityState === 'visible' && timerInterval) holdScreenAwake();
         });
 
+        // Browsers run a hidden page's own timers as rarely as once a minute, which would sound the
+        // alarm late; a worker's timers keep going.
+        const hiddenTicker = (() => {
+            try {
+                const code = 'let id; onmessage = ({ data }) => { clearInterval(id); if (data) id = setInterval(() => postMessage(0), data); };';
+                const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+                worker.onmessage = () => { if (document.hidden && timerInterval) tick(); };
+                return worker;
+            } catch (err) {
+                return null;
+            }
+        })();
+
         /* ------------ Timestamp-based timer tick ------------ */
+        function tick() {
+            const now = Date.now();
+
+            // Calculate remaining from actual timestamps (prevents drift)
+            if (endTime && !originalComplete) {
+                remaining = Math.max(0, Math.ceil((endTime.getTime() - now) / 1000));
+            }
+            if (extraEndTime && !extraComplete) {
+                extraRemaining = Math.max(0, Math.ceil((extraEndTime.getTime() - now) / 1000));
+            }
+
+            updateDisplays();
+
+            // Check original timer completion
+            if (!originalComplete && remaining <= 0) {
+                originalComplete = true;
+                playAlarm();
+                blink('original-time');
+                updateInfoDisplay();
+                saveState();
+            }
+
+            // Check extra timer completion
+            if (!extraComplete && extraRemaining <= 0 && extraPercent > 0) {
+                extraComplete = true;
+                playAlarm();
+                blink('extra-time');
+                updateInfoDisplay();
+                saveState();
+            }
+
+            if (isFinished()) {
+                finishToggleButton();
+                stopTimerTick();
+            }
+        }
+
         function startTimerTick() {
             stopTimerTick();
             holdScreenAwake();
 
-            timerInterval = setInterval(() => {
-                const now = Date.now();
-
-                // Calculate remaining from actual timestamps (prevents drift)
-                if (endTime && !originalComplete) {
-                    remaining = Math.max(0, Math.ceil((endTime.getTime() - now) / 1000));
-                }
-                if (extraEndTime && !extraComplete) {
-                    extraRemaining = Math.max(0, Math.ceil((extraEndTime.getTime() - now) / 1000));
-                }
-
-                updateDisplays();
-
-                // Check original timer completion
-                if (!originalComplete && remaining <= 0) {
-                    originalComplete = true;
-                    playAlarm();
-                    blink('original-time');
-
-                    if (extraPercent === 0 || extraComplete) {
-                        resetToggleButton();
-                        stopTimerTick();
-                    }
-                    updateInfoDisplay();
-                    saveState();
-                }
-
-                // Check extra timer completion
-                if (!extraComplete && extraRemaining <= 0 && extraPercent > 0) {
-                    extraComplete = true;
-                    playAlarm();
-                    blink('extra-time');
-
-                    if (originalComplete) {
-                        resetToggleButton();
-                        stopTimerTick();
-                    }
-                    updateInfoDisplay();
-                    saveState();
-                }
-
-                // Stop if both complete
-                if (originalComplete && (extraPercent === 0 || extraComplete)) {
-                    stopTimerTick();
-                }
-            }, TICK_INTERVAL);
+            timerInterval = setInterval(tick, TICK_INTERVAL);
+            hiddenTicker?.postMessage(TICK_INTERVAL);
         }
 
         function stopTimerTick() {
             if (timerInterval) {
                 clearInterval(timerInterval);
                 timerInterval = null;
+                hiddenTicker?.postMessage(0);
             }
             releaseScreen();
         }
@@ -1834,6 +1843,10 @@
         const pauseTimer = () => {
             stopTimerTick();
             paused = true;
+            // The end times move on for as long as the pause lasts.
+            endTime = null;
+            extraEndTime = null;
+            updateInfoDisplay();
             saveState();
         };
 
@@ -2044,9 +2057,14 @@
             // Handle escape/cancel key for confirm dialog if open
             const confirmOverlay = document.getElementById('confirmDialog');
             if (confirmOverlay && confirmOverlay.classList.contains('show')) {
+                const cancelBtn = document.getElementById('confirmCancelBtn');
                 if (e.code === 'Escape') {
                     e.preventDefault();
-                    document.getElementById('confirmCancelBtn').click();
+                    cancelBtn.click();
+                } else if (e.code === 'Tab') {
+                    // Keep the focus in the dialog: it has two buttons.
+                    e.preventDefault();
+                    (document.activeElement === cancelBtn ? document.getElementById('confirmYesBtn') : cancelBtn).focus();
                 }
                 return;
             }
@@ -2057,8 +2075,10 @@
             }
 
             if (e.code === 'Space') {
+                // A button reached with the Tab key keeps its own Space.
+                if (e.target !== toggleBtn && e.target.matches?.('button:focus-visible, a:focus-visible')) return;
                 e.preventDefault();
-                toggleBtn.click();
+                if (!e.repeat) toggleBtn.click();
             } else if (e.code === 'Escape') {
                 e.preventDefault();
                 if (isDocumentFullscreen()) {
@@ -2070,14 +2090,14 @@
             }
         });
 
-        /* ------------ Unlock audio once ------------ */
+        /* ------------ Unlock audio ------------ */
+        // On any click, as a timer restored after a reload may never need its own buttons.
         const unlockAudio = () => {
             const ctx = getAudioCtx();
-            if (ctx.state === 'suspended') ctx.resume();
+            if (ctx.state !== 'running') ctx.resume();
         };
 
-        setResetBtn.addEventListener('click', unlockAudio, { once: true });
-        toggleBtn.addEventListener('click', unlockAudio, { once: true });
+        document.addEventListener('click', unlockAudio);
 
         /* ------------ Offline font handling ------------ */
         function updateOfflineFontState() {
