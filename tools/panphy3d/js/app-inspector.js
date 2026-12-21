@@ -1,44 +1,44 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261221a';
-import { AXIS_COLORS } from './handles.js?v=20261221a';
-import * as G from './geom.js?v=20261221a';
-import { chosenOf } from './sweep-path.js?v=20261221a';
-import * as O from './objects.js?v=20261221a';
-import * as U from './units.js?v=20261221a';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261221a';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261221a';
-import { icon, picArt } from './icons.js?v=20261221a';
+import './app-panels.js?v=20261221b';
+import { AXIS_COLORS } from './handles.js?v=20261221b';
+import * as G from './geom.js?v=20261221b';
+import { chosenOf } from './sweep-path.js?v=20261221b';
+import * as O from './objects.js?v=20261221b';
+import * as U from './units.js?v=20261221b';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261221b';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261221b';
+import { icon, picArt } from './icons.js?v=20261221b';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
-  isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view, lastGroup, isPart
-} from './app-state.js?v=20261221a';
-import { run, setFailText } from './app-kernel.js?v=20261221a';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261221a';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261221a';
+  isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view, lastGroup, isPart, PART_NOT
+} from './app-state.js?v=20261221b';
+import { run, setFailText } from './app-kernel.js?v=20261221b';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261221b';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261221b';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261221a';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261221a';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261221a';
+} from './app-values.js?v=20261221b';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261221b';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261221b';
 import {
   addMatching, cylinderOf, detailOf, dropToBed, edgeLinked, isLowPoly, lowPolyButton, mateShown, ownSizes, pickedFace, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setDetail, setEdgeSize, setMate, SPIN_MAX, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261221a';
+} from './app-commands.js?v=20261221b';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261221a';
-import { closeBoard, setTool } from './app-tools.js?v=20261221a';
-import { useSection } from './app-commands.js?v=20261221a';
-import { planeUV } from './app-draw.js?v=20261221a';
-import { cursor, idleGesture } from './app-gestures.js?v=20261221a';
+} from './app-import.js?v=20261221b';
+import { closeBoard, setTool } from './app-tools.js?v=20261221b';
+import { useSection } from './app-commands.js?v=20261221b';
+import { planeUV } from './app-draw.js?v=20261221b';
+import { cursor, idleGesture } from './app-gestures.js?v=20261221b';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261221a';
-import { updateChrome } from './app-chrome.js?v=20261221a';
-import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261221a';
+} from './app-panels.js?v=20261221b';
+import { updateChrome } from './app-chrome.js?v=20261221b';
+import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261221b';
 
 // ---------- Offset ----------
 
@@ -69,6 +69,7 @@ export function domeButton() {
 export function openOffsetPad() {
   const s = state.sel;
   if (s.type !== 'face') return;
+  if (isPart(body(s.bodyId))) return void toast(`Offset is ${PART_NOT}`);
   if (liveValue() !== 0) return void toast('Select the face again to offset it.');
   if (!s.planar) {
     const b = body(s.bodyId);
@@ -915,7 +916,7 @@ function inspectorCards() {
     const picked = pickedFace();
     const low = picked?.low ? [lowPolyCard(s.bodyId, picked.face)] : [];
     if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed, pulled or domed.'), faceSwatches()), ...low];
-    const mode = (s.dome || G.canDome(payloads.get(s.key), s.face)) && segmented([[false, 'Pull', 'Move the whole face out or in'], [true, 'Dome', 'Raise the face into a smooth dome, or sink it into a dish']],
+    const mode = (s.dome || (!isPart(body(s.bodyId)) && G.canDome(payloads.get(s.key), s.face))) && segmented([[false, 'Pull', 'Move the whole face out or in'], [true, 'Dome', 'Raise the face into a smooth dome, or sink it into a dish']],
       () => state.sel.dome === true, setFaceMode);
     const size = s.dome ? liveField('Dome', -2000, 'The height of the dome at its top; negative sinks a dish into the face')
       : liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in');
@@ -952,10 +953,12 @@ function inspectorCards() {
       sync();
       head = h('div', { class: 'icard-head' }, label, button);
     }
+    // A Part's edges are not rounded or chamfered (isPart): merged with another solid first, they can be.
+    const rounds = !isPart(body(s.bodyId));
     return [h('section', { class: 'icard icard-top' }, head,
       length,
-      segmented([[false, 'Round'], [true, 'Chamfer']], () => state.sel.chamfer === true, setEdgeStyle),
-      liveField('Size', 0, 'The radius of a round edge, or the width cut from a chamfered one')),
+      rounds && segmented([[false, 'Round'], [true, 'Chamfer']], () => state.sel.chamfer === true, setEdgeStyle),
+      rounds && liveField('Size', 0, 'The radius of a round edge, or the width cut from a chamfered one')),
     sweepTool.edgeCard(s.bodyId, s.edges)];
   }
   if (s.type === 'corners') {

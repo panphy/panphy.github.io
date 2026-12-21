@@ -24,10 +24,15 @@ test('a face has its color, Twist where it can be pulled with one, and the tools
   // A curved face can be made low poly by itself, and a facet of one has its Detail.
   assert.deepEqual(contextRows({ kind: 'face', planar: false, lowPoly: true }).actions, ['Shell', 'Low poly']);
   assert.deepEqual(contextRows({ kind: 'face', planar: true, twist: true, lowPoly: true, detail: true }), { colors: true, values: ['Twist', 'Detail'], actions: ['Dome', 'Offset', 'Shell', 'Low poly'] });
+  // A Part's face has no Dome, Offset or Shell.
+  assert.deepEqual(contextRows({ kind: 'face', planar: true, twist: true, part: true }).actions, []);
+  assert.deepEqual(contextRows({ kind: 'face', planar: false, part: true }).actions, []);
 });
 
 test('edges are rounded or chamfered to a size, and a drawing has its wall and how it rises', () => {
   assert.deepEqual(contextRows({ kind: 'edges' }), { colors: false, values: ['Size'], actions: ['Round', 'Chamfer'] });
+  // A Part's edges are not rounded.
+  assert.deepEqual(contextRows({ kind: 'edges', part: true }), { colors: false, values: [], actions: [] });
   assert.deepEqual(contextRows({ kind: 'sketch', wall: true, shape: true, live: false }), { colors: false, values: ['Wall', 'Taper', 'Twist'], actions: ['Duplicate', 'Copy', 'Delete'] });
   assert.deepEqual(contextRows({ kind: 'sketch', wall: true, shape: true, live: true }).values, ['Taper', 'Twist']);
   assert.deepEqual(contextRows({ kind: 'sketch', wall: false, shape: false, live: false }).values, []);

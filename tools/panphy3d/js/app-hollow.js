@@ -1,16 +1,16 @@
 /* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261221a';
-import { createKernelClient } from './kernel.js?v=20261221a';
-import * as G from './geom.js?v=20261221a';
-import { body, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261221a';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261221a';
-import { isLowPoly, partOf } from './app-commands.js?v=20261221a';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261221a';
-import { renderDims } from './app-values.js?v=20261221a';
-import { endLive } from './app-live.js?v=20261221a';
-import { hollowWall } from './app-import.js?v=20261221a';
-import { updateChrome } from './app-chrome.js?v=20261221a';
+import './app-commands.js?v=20261221b';
+import { createKernelClient } from './kernel.js?v=20261221b';
+import * as G from './geom.js?v=20261221b';
+import { body, isPart, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261221b';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261221b';
+import { isLowPoly, partOf } from './app-commands.js?v=20261221b';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261221b';
+import { renderDims } from './app-values.js?v=20261221b';
+import { endLive } from './app-live.js?v=20261221b';
+import { hollowWall } from './app-import.js?v=20261221b';
+import { updateChrome } from './app-chrome.js?v=20261221b';
 
 // ---------- Shell checks ----------
 
@@ -48,6 +48,8 @@ function dropWanted() {
 export function hollowCheck(s) {
   const id = `${s.key}:${s.face}`;
   let check = hollowChecks.get(id);
+  // A Part's faces are not asked about: Shell is not for it (canHollow).
+  if (isPart(body(s.bodyId))) return check || newCheck();
   if (!check) {
     check = newCheck();
     hollowChecks.set(id, check);
@@ -157,9 +159,9 @@ function idleChecker() {
 export function checkFlatFaces() {
   const s = state.sel;
   const b = s.type === 'face' ? body(s.bodyId) : s.type === 'bodies' && s.ids.length === 1 ? body(s.ids[0]) : null;
-  // A mesh is never hollowed. A low-poly solid has too many faces to ask about, and nearly any of
-  // them can be left open.
-  const payload = b && !b.mesh && !b.facets && payloads.get(b.key);
+  // A mesh is never hollowed, nor is a Part (isPart). A low-poly solid has too many faces to ask
+  // about, and nearly any of them can be left open.
+  const payload = b && !b.mesh && !b.facets && !isPart(b) && payloads.get(b.key);
   if (!payload) {
     checkSoon = { key: null, faces: [] };
     if (s.type === 'bodies' && (s.ids.length > 1 || b?.facets)) warmChecker();
@@ -267,22 +269,27 @@ async function checkFace(s, ahead = false) {
 
 // Whether Dome can be offered: the selected flat face can be domed (or is being domed), or with one
 // object, or a curved face of it, selected, one of its faces can.
+// Not for a Part (isPart), nor any of its faces.
 export function canDome() {
   const s = state.sel;
-  if (s.type === 'face' && s.planar) return Boolean(s.dome) || G.canDome(payloads.get(s.key), s.face);
   const ids = s.type === 'face' ? [s.bodyId] : selectedIds();
   const b = ids.length === 1 && body(ids[0]);
+  if (isPart(b)) return false;
+  if (s.type === 'face' && s.planar) return Boolean(s.dome) || G.canDome(payloads.get(s.key), s.face);
   const mesh = b && !b.mesh && payloads.get(b.key);
   return Boolean(mesh) && Array.from(mesh.facePlanar, (_, face) => face).some((face) => G.canDome(mesh, face));
 }
 
 // Whether Offset can be offered: the selected face is flat, or with one object, or a curved face of
 // it, selected, it has a flat face.
+// Neither Offset, Shell nor Dome is for a Part (isPart), nor any of its faces: merged with another
+// solid first, it can have them.
 export function canOffset() {
   const s = state.sel;
-  if (s.type === 'face' && s.planar) return true;
   const ids = s.type === 'face' ? [s.bodyId] : selectedIds();
   const b = ids.length === 1 && body(ids[0]);
+  if (isPart(b)) return false;
+  if (s.type === 'face' && s.planar) return true;
   return Boolean(b && !b.mesh && payloads.get(b.key)?.facePlanar.includes(1));
 }
 
@@ -292,10 +299,11 @@ export function canOffset() {
 export function canHollow() {
   const s = state.sel;
   const ok = (key, face) => hollowChecks.get(`${key}:${face}`)?.open === true;
-  if (s.type === 'face') return ok(s.key, s.face);
+  if (s.type === 'face') return !isPart(body(s.bodyId)) && ok(s.key, s.face);
   const ids = selectedIds();
   const b = ids.length === 1 && body(ids[0]);
-  if (b && b.facets) return true;
+  if (!b || isPart(b)) return false;
+  if (b.facets) return true;
   const faces = (b && payloads.get(b.key)?.facePlanar.length) || 0;
   return Array.from({ length: faces }, (_, face) => face).some((face) => ok(b.key, face));
 }

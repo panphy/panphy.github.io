@@ -1,30 +1,30 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261221a';
+import './app-inspector.js?v=20261221b';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261221a';
-import * as O from './objects.js?v=20261221a';
-import { shapeArt } from './icons.js?v=20261221a';
-import { problemSummary } from './beds.js?v=20261221a';
+import * as G from './geom.js?v=20261221b';
+import * as O from './objects.js?v=20261221b';
+import { shapeArt } from './icons.js?v=20261221b';
+import { problemSummary } from './beds.js?v=20261221b';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261221a';
-import { workText } from './app-kernel.js?v=20261221a';
-import { objectsBox, refresh } from './app-document.js?v=20261221a';
-import { activeSketch } from './app-knobs.js?v=20261221a';
-import { endLive } from './app-live.js?v=20261221a';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261221a';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261221a';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261221a';
-import { cursor } from './app-gestures.js?v=20261221a';
-import { printIssues } from './app-import.js?v=20261221a';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261221a';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261221a';
-import { isBlank } from './app-files.js?v=20261221a';
-import { changeSketch } from './app-values.js?v=20261221a';
-import { strokeHistory } from './app-draw.js?v=20261221a';
+} from './app-state.js?v=20261221b';
+import { workText } from './app-kernel.js?v=20261221b';
+import { objectsBox, refresh } from './app-document.js?v=20261221b';
+import { activeSketch } from './app-knobs.js?v=20261221b';
+import { endLive } from './app-live.js?v=20261221b';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261221b';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261221b';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261221b';
+import { cursor } from './app-gestures.js?v=20261221b';
+import { printIssues } from './app-import.js?v=20261221b';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261221b';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261221b';
+import { isBlank } from './app-files.js?v=20261221b';
+import { changeSketch } from './app-values.js?v=20261221b';
+import { strokeHistory } from './app-draw.js?v=20261221b';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -129,8 +129,12 @@ function showWarnings() {
 let introHidden = stored(INTRO_KEY);
 export const setIntroHidden = (value) => (introHidden = value); // introHidden is set from another part of the app
 
-// The Low poly button's own title, which a Part's selection puts aside.
+// The own titles of the buttons a Part's selection turns off, which then say why.
 const LOW_POLY_TITLE = "Low poly: turn the object's curved faces, or the one selected, into flat facets, or make them smooth again";
+const HOLLOW_TITLE = 'Shell: hollow it out. Tap the face to leave open';
+const OFFSET_TITLE = 'Offset: draw the outline of a flat face, smaller or bigger, on the face';
+const DOME_TITLE = 'Dome: raise a flat face into a dome, or sink it into a dish';
+const ROUND_TITLE = 'Round or chamfer every edge of the selection that can take the size';
 export function updateChrome() {
   const ids = selectedIds();
   // While a Sweep's line or a Revolve outline is drawn, they take back and put back its sections.
@@ -171,10 +175,14 @@ export function updateChrome() {
   // Off for a Part, it says why: a long press on it shows that on a touch screen.
   const part = (state.sel.type === 'face' ? [state.sel.bodyId] : ids).some((id) => isPart(body(id)));
   $('btn-lowpoly').title = part ? `Low poly: ${PART_NOT}` : LOW_POLY_TITLE;
+  $('btn-hollow').title = part ? `Shell: ${PART_NOT}` : HOLLOW_TITLE;
+  $('btn-offset').title = part ? `Offset: ${PART_NOT}` : OFFSET_TITLE;
   $('btn-lowpoly').setAttribute('aria-pressed', String(allLowPoly()));
   $('btn-dome').disabled = !canDome();
+  $('btn-dome').title = part ? `Dome: ${PART_NOT}` : DOME_TITLE;
   $('btn-dome').setAttribute('aria-pressed', String(state.tool === 'pick-dome' || (state.sel.type === 'face' && state.sel.planar && Boolean(state.sel.dome))));
-  $('btn-round').disabled = !ids.length || ids.some((id) => body(id)?.mesh); // a mesh's edges are its triangles'
+  $('btn-round').disabled = !ids.length || ids.some((id) => body(id)?.mesh || isPart(body(id))); // a mesh's edges are its triangles'
+  $('btn-round').title = part ? `Round edges: ${PART_NOT}` : ROUND_TITLE;
   $('draw-on').hidden = !DRAW_TOOLS.includes(state.tool) && !state.upright; // a plane drawn on stays up with Select
   for (const button of $('draw-on').querySelectorAll('[data-on]')) button.setAttribute('aria-pressed', String(state.drawOn === button.dataset.on));
   $('btn-cut').disabled = !cutTarget();
