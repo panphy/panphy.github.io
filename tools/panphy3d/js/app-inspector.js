@@ -35,7 +35,7 @@ import { planeUV } from './app-draw.js?v=20261221k';
 import { cursor, idleGesture } from './app-gestures.js?v=20261221k';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
-  syncs, textField
+  syncs, textField, typedLength
 } from './app-panels.js?v=20261221k';
 import { updateChrome } from './app-chrome.js?v=20261221k';
 import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261221k';
@@ -855,7 +855,7 @@ function mateCard() {
   // Enter) places them there, and leaving it unchanged puts them back.
   const gap = numField({ label: 'Gap', min: 0, max: 2000, get: () => opts().gap || 0, set: (value) => setMate({ gap: value }) });
   const gapInput = gap.querySelector('input');
-  const typedGap = () => U.typed(G.typedNumber(gapInput.value));
+  const typedGap = () => typedLength(gapInput.value);
   gapInput.addEventListener('input', () => {
     const value = typedGap();
     previewMate(Number.isFinite(value) && value >= 0 && value <= 2000 ? { gap: value } : null);
@@ -987,7 +987,7 @@ function inspectorCards() {
   }
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
-      textField({ label: 'Name', get: () => state.doc.name, set: setModelName }),
+      textField({ label: 'Name', get: () => state.doc.name, set: setModelName, disabled: () => !state.ready }),
       readings([['Overall size', () => (modelBox() ? sizeText(modelBox()) : '–')]]))
   ];
 }

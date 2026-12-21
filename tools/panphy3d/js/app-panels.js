@@ -42,6 +42,13 @@ export const setSyncs = (value) => (syncs = value); // syncs is set from another
 export let fieldCount = 0;
 export const setFieldCount = (value) => (fieldCount = value); // fieldCount is set from another part of the app
 
+// A length as typed, in millimeters: in the unit in use, unless the other one is typed after it.
+export function typedLength(text) {
+  const number = G.typedNumber(text);
+  const [, unit] = /(mm|in|")\s*$/i.exec(text) || [];
+  return !unit ? U.typed(number) : unit.toLowerCase() === 'mm' ? number : number * 25.4;
+}
+
 // labelHtml, if given, is the label as shown (an axis letter in its color), and label the words for messages.
 export function numField({ label: text, labelHtml, unit = 'mm', get, set, min = -1e5, max = 1e5, digits = 2, title, whole, disabled }) {
   const id = `field-${++fieldCount}`;
@@ -56,9 +63,8 @@ export function numField({ label: text, labelHtml, unit = 'mm', get, set, min = 
   };
   input.addEventListener('change', () => {
     // A length is typed in the unit in use, and kept in millimeters.
-    const number = G.typedNumber(input.value);
     // Either end of the range may be typed as it is shown, rounded.
-    const value = G.withinShown(length ? U.typed(number) : number, min, max, length ? U.typed(10 ** -(U.isInch() ? digits + 1 : digits)) : 10 ** -digits);
+    const value = G.withinShown(length ? typedLength(input.value) : G.typedNumber(input.value), min, max, length ? U.typed(10 ** -(U.isInch() ? digits + 1 : digits)) : 10 ** -digits);
     if (!Number.isFinite(value) || value < min - 1e-9 || value > max + 1e-9) {
       // A degree sign sits against its number; a label may be one thing or several (Columns).
       const range = length ? `${U.len(min)} to ${U.length(max)}` : `${G.fmt(min)} to ${G.fmt(max)}${unit === '°' ? unit : unit ? ` ${unit}` : ''}`;

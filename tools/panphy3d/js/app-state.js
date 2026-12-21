@@ -337,9 +337,9 @@ export function staleChips(root) {
 }
 
 // The number pad for a length: it shows and takes the length in the unit in use, and gives back
-// millimeters.
+// millimeters. An inch takes the decimals of its fractions, down to 1/64 (0.015625).
 export const openPad = ({ value, min, max, apply, ...rest }) => numpad.open({
-  ...rest, unit: U.unitName(), value: U.shown(value), min: U.shown(min), max: U.shown(max), apply: (number) => apply(U.typed(number))
+  ...rest, unit: U.unitName(), ...(U.isInch() ? { decimals: 6 } : {}), value: U.shown(value), min: U.shown(min), max: U.shown(max), apply: (number) => apply(U.typed(number))
 });
 
 export function h(tag, attrs, ...children) {
