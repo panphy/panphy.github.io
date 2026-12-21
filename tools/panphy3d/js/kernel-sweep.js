@@ -778,6 +778,7 @@ export function sweepParts(kernel) {
       for (const other of others) tools.Append(other.wrapped);
       builder.SetArguments(args);
       builder.SetTools(tools);
+      builder.SetNonDestructive(true); // it widens the tolerances of the shapes it is given otherwise, which are kept, and one that fails spoils the next try
       if (fuzzy && how.near) builder.SetFuzzyValue(fuzzy);
       builder.Build();
       if (builder.HasErrors() || !builder.IsDone()) throw new Error('FAILED');

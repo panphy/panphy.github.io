@@ -13,9 +13,9 @@ const SHELL_SEARCH_MS = 40000; // how long ways of hollowing a solid with facets
 
 export function shellParts(kernel) {
   const {
-    r, lent, get, facePrism, prismOn, fresh, welded, shellsOf, facetedSize, triples, patchOf, faceLowPoly, edgesRound, withFacets, joinedPatches,
+    r, lent, get, facePrism, prismOn, fresh, welded, meshVolume, shellsOf, facetedSize, triples, patchOf, faceLowPoly, edgesRound, withFacets, joinedPatches,
     nearestOf, facetGroups, transformed, compoundOf, knotsAlong, sideSurface, weighed, isValid, atOnce, circleThrough, CORNER_NEAR, straightEdge,
-    facePoints, loopWire, sewnShell, solidOfShells, boundsOf, shown, closedMesh, meshAt, normalBeside, roundOf, solidOf
+    facePoints, loopWire, sewnShell, solidOfShells, boundsOf, shown, forget, partsOf, movedPoint, closedMesh, meshAt, normalBeside, roundOf, solidOf
   } = kernel;
 
   // A solid as walls of the given thickness inside its outer surface, open at one face, or null
@@ -591,10 +591,96 @@ export function shellParts(kernel) {
   // Objects that meet nowhere are not joined by a fuse, and a cut that takes nothing away changes
   // nothing: both are refused (APART), since the others would be used up for nothing. So is a
   // result that cannot be right (FAILED): the kernel can give a ring back inside out.
+  const BOOL_SEARCH_MS = 30000; // how long other ways of a merge or a cut are tried
   const BOOL_FUZZ = 2e-6; // millimeters: boxes are given to the nearest millionth, so objects lined up by them can miss by that
+  // How much several shapes share, told from their display triangles alone, by lines straight through
+  // them: the kernel's own volumes of a wrong result agree with one another. counted(within), for how
+  // many of the shapes a stretch of a line is within ([true or false]), says how many times it counts.
+  // { shared, slack, sizes }, slack how far out that may be, and sizes what each shape's own triangles
+  // enclose; or null where the triangles do not say (an
+  // imported solid that runs through itself, or faces that do not meet).
+  const SHARE_LINES = 64; // each way
+  function sharedBy(parts, keys, pairs, counted) {
+    const boxes = parts.map((part, k) => shown.get(keys[k])?.bounds || boundsOf(part));
+    const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+    for (const [i, j] of pairs) {
+      const [low, high] = [0, 1].map((side) => [0, 1, 2].map((k) => Math[side ? 'min' : 'max'](boxes[i][side][k], boxes[j][side][k])));
+      if (low.every((v, k) => v < high[k])) for (let k = 0; k < 3; k++) [box[0][k], box[1][k]] = [Math.min(box[0][k], low[k]), Math.max(box[1][k], high[k])];
+    }
+    if (!(box[0][0] < box[1][0])) return { shared: 0, slack: 0, sizes: null };
+    // The lines run the shortest way across the box where they may share anything.
+    const size = sub(box[1], box[0]);
+    const h = size.indexOf(Math.min(...size));
+    const [u, v] = [(h + 1) % 3, (h + 2) % 3];
+    const [du, dv] = [size[u] / SHARE_LINES, size[v] / SHARE_LINES];
+    const met = Array.from({ length: SHARE_LINES ** 2 }, () => []); // where each line goes in and out: [height, 1 or -1, which shape]
+    const sizes = parts.map(() => 0);
+    parts.forEach((part, k) => throughFaces(part, keys[k], (p, t) => {
+      sizes[k] += meshVolume(p, t);
+      for (let i = 0; i < t.length; i += 3) {
+        const [a, b, c] = [3 * t[i], 3 * t[i + 1], 3 * t[i + 2]];
+        const [au, av, bu, bv, cu, cv] = [p[a + u], p[a + v], p[b + u], p[b + v], p[c + u], p[c + v]];
+        const twice = (bu - au) * (cv - av) - (cu - au) * (bv - av);
+        if (!twice) continue;
+        const from = [Math.max(0, Math.floor((Math.min(au, bu, cu) - box[0][u]) / du) - 1), Math.max(0, Math.floor((Math.min(av, bv, cv) - box[0][v]) / dv) - 1)];
+        const to = [Math.min(SHARE_LINES - 1, (Math.max(au, bu, cu) - box[0][u]) / du), Math.min(SHARE_LINES - 1, (Math.max(av, bv, cv) - box[0][v]) / dv)];
+        for (let x = from[0]; x <= to[0]; x++) for (let y = from[1]; y <= to[1]; y++) {
+          const [pu, pv] = [box[0][u] + (x + 0.5137) * du, box[0][v] + (y + 0.4871) * dv]; // off the middle, where edges run
+          const e = ((bu - pu) * (cv - pv) - (cu - pu) * (bv - pv)) / twice;
+          const f = ((cu - pu) * (av - pv) - (au - pu) * (cv - pv)) / twice;
+          if (e >= 0 && f >= 0 && e + f <= 1) met[x * SHARE_LINES + y].push([e * p[a + h] + f * p[b + h] + (1 - e - f) * p[c + h], twice > 0 ? -1 : 1, k]);
+        }
+      }
+    }));
+    let [sum, crossed, bad] = [0, 0, 0];
+    for (const line of met) {
+      if (!line.length) continue;
+      crossed++;
+      line.sort((a, b) => a[0] - b[0]);
+      const depth = parts.map(() => 0);
+      let [own, last, whole] = [0, 0, true];
+      for (const [at, way, k] of line) {
+        own += (at - last) * counted(depth);
+        depth[k] += way;
+        last = at;
+        whole &&= depth[k] === 0 || depth[k] === 1;
+      }
+      if (whole && depth.every((one) => !one)) sum += own;
+      else bad++;
+    }
+    if (bad > 0.05 * crossed) return null;
+    const shared = (sum * du * dv * crossed) / Math.max(1, crossed - bad);
+    // The triangles of a round face lie up to their tolerance inside it.
+    return { shared, slack: 0.02 * shared + DISPLAY.tolerance * size[u] * size[v], sizes };
+  }
+  // A shape's display triangles where it is: visit(positions, indices) for each lot of them.
+  function throughFaces(part, key, visit) {
+    if (!shown.has(key)) {
+      const { positions, indices } = meshAt(part.wrapped, DISPLAY);
+      return visit(positions, indices);
+    }
+    const used = new Set();
+    try {
+      for (const { entry, at, reversed } of partsOf(part, used, shown.get(key).hint)) {
+        const p = entry.positions;
+        const placed = at ? Float64Array.from({ length: p.length }, () => 0) : p;
+        if (at) for (let i = 0; i < p.length; i += 3) placed.set(movedPoint(at, [p[i], p[i + 1], p[i + 2]]), i);
+        visit(placed, reversed === entry.reversed ? entry.indices : entry.indices.slice().reverse());
+      }
+    } finally {
+      for (const entry of used) if (!entry.refs) forget(entry);
+    }
+  }
+
+  // The shapes given to these are kept, so they are not to be changed (atOnce).
+  const cutOf = (a, b) => atOnce('BRepAlgoAPI_Cut', a, [b]);
+  const commonOf = (a, b, fuzz = 0) => atOnce('BRepAlgoAPI_Common', a, [b], fuzz);
   function solidsBool(op, keys) {
     const parts = keys.map(get);
-    const volumes = parts.map((part, k) => shown.get(keys[k])?.volume || weighed(part)); // a shape drawn has been measured
+    const free = (part) => part.faces.some((face) => FREE_FACES.includes(String(face.geomType)));
+    // Measured as the result will be. A shape drawn has been, on its triangles, where it has free faces;
+    // the volume a gear is shown with is its triangles' too, a little off the kernel's own.
+    const volumes = parts.map((part, k) => (free(part) && shown.get(keys[k])?.volume) || weighed(part));
     const most = op === 'fuse' ? volumes.reduce((sum, one) => sum + one, 0) : op === 'cut' ? volumes[0] : Math.min(...volumes);
     // A cut takes no more than there is of the others: a ring cut out of a block left a third of it.
     const least = op === 'fuse' ? Math.max(...volumes) : op === 'cut' ? Math.max(0, volumes[0] - volumes.slice(1).reduce((sum, one) => sum + one, 0)) : 0;
@@ -615,31 +701,42 @@ export function shellParts(kernel) {
     const aside = (shape, k = 0) => shape.clone().translate([1e-6, 0.7e-6, 0.4e-6].map((v, i, all) => (k % 2 ? -1 : 1) * all[(i + k) % 3]));
     const made = (first, fuzz = BOOL_FUZZ, rest = others) => {
       if (op !== 'intersect') return atOnce(op === 'fuse' ? 'BRepAlgoAPI_Fuse' : 'BRepAlgoAPI_Cut', first, rest, fuzz);
-      return rest.reduce((out, other) => (rest === others ? out.intersect(other) : atOnce('BRepAlgoAPI_Common', out, [other], fuzz)), first);
+      return rest.reduce((out, other) => commonOf(out, other, rest === others ? 0 : fuzz), first);
     };
     const bulk = (shape) => (shape.solids.length ? weighed(shape) : 0);
     // What two share is also the first less what a cut leaves of it, where the cut can be trusted.
     const byCuts = () => parts.reduce((out, other) => {
-      const left = out.cut(other);
+      const left = cutOf(out, other);
       const [whole, rest] = [bulk(out), bulk(left)];
       if (rest < whole - weighed(other) - whole * 0.01) throw new Error('FAILED');
-      const common = rest ? out.cut(left) : out;
+      const common = rest ? cutOf(out, left) : out;
       if (Math.abs(bulk(common) + rest - whole) > whole * 0.01 || !isValid(common)) throw new Error('FAILED');
       return common;
     });
     // Whether two shapes share more than least, by the ways of asking that are not op's own, whose answer
     // is in doubt: the kernel can be wrong and say nothing.
-    const share = (a, b, least) => [...(op === 'intersect' ? [] : [() => bulk(a.intersect(b))]), () => bulk(a.intersect(aside(b))), ...(op === 'cut' ? [] : [() => bulk(a) - bulk(a.cut(b))])]
+    const share = (a, b, least) => [...(op === 'intersect' ? [] : [() => bulk(commonOf(a, b))]), () => bulk(commonOf(a, aside(b))), ...(op === 'cut' ? [] : [() => bulk(a) - bulk(cutOf(a, b))])]
       .some((ask) => { try { return ask() > least; } catch { return false; } });
     const hair = Math.min(...volumes) * 1e-6;
     // Volumes of solids with free faces are measured on a mesh, no finer than its triangles.
-    const exact = !parts.some((part) => part.faces.some((face) => FREE_FACES.includes(String(face.geomType))));
+    const exact = !parts.some(free);
     const lost = (out) => volumes[0] - sizeOf(out);
     const took = (out) => lost(out) > volumes[0] * (exact ? 1e-9 : 1e-4) || (!exact && others.some((other) => share(parts[0], other, hair)));
     // Where it is wrong shows in what it claims: that a cut took next to nothing, that nothing is
     // shared, or that all but the largest lies inside it. Each is asked the other way.
     let broken = null; // the first of the right volume that fails the kernel's check: kept where no way passes it
+    // And its volume must be what the display triangles say it comes to, as near as they can.
+    const told = sharedBy(parts, keys, parts.flatMap((_, j) => parts.slice(0, op === 'fuse' ? j : Math.min(j, 1)).map((__, i) => [i, j])), {
+      fuse: (depth) => Math.max(0, depth.filter((one) => one > 0).length - 1),
+      cut: (depth) => (depth[0] > 0 && depth.some((one, k) => k && one > 0) ? 1 : 0),
+      intersect: (depth) => (depth.every((one) => one > 0) ? 1 : 0)
+    }[op]);
+    const sizes = (!exact && told?.sizes) || volumes; // measured as the result is
+    const want = told && { fuse: sizes.reduce((sum, one) => sum + one, -told.shared), cut: sizes[0] - told.shared, intersect: told.shared }[op];
+    const off = told && told.slack + (exact ? 1e-6 : 5e-3) * (op === 'intersect' ? told.shared : want);
+    const asTold = (volume) => !told || Math.abs(volume - want) <= off;
     const believed = (out) => {
+      if (!asTold(out.solids.length ? sizeOf(out) : 0)) return false;
       if (!out.solids.length) return op === 'intersect' ? parts.length > 2 || !share(...parts, hair) : op === 'cut' && around();
       if (!right(out)) return false;
       if (!passed.has(out) && !isValid(out)) {
@@ -647,15 +744,16 @@ export function shellParts(kernel) {
         return false;
       }
       if (op === 'cut') return lost(out) > volumes[0] * 1e-3 || !others.some((other) => share(parts[0], other, Math.max(hair, 2 * lost(out))));
-      if (op !== 'fuse' || sizeOf(out) > least * (1 + 1e-6)) return true;
       const largest = volumes.indexOf(least);
-      return parts.every((part, k) => k === largest || bulk(part.cut(parts[largest])) < volumes[k] * 1e-3);
+      // What sticks out of the largest can be less than triangles tell, but it has faces of its own.
+      if (op !== 'fuse' || sizeOf(out) > least * (1 + 1e-6) || (!exact && out.faces.length > parts[largest].faces.length)) return true;
+      return parts.every((part, k) => k === largest || bulk(cutOf(part, parts[largest])) < volumes[k] * 1e-3);
     };
     let out = null;
     try {
       out = made(parts[0]);
     } catch { /* it may yet work in halves */ }
-    if (op === 'fuse' && out && out.solids.length >= parts.reduce((sum, part) => sum + part.solids.length, 0)) throw new Error('APART');
+    if (op === 'fuse' && out && !(told?.shared > told?.slack) && out.solids.length >= parts.reduce((sum, part) => sum + part.solids.length, 0)) throw new Error('APART');
     // Nothing left of a cut is believed only where the others reach round all of the first.
     const around = () => {
       const [low, high] = boundsOf(parts[0]);
@@ -667,7 +765,12 @@ export function shellParts(kernel) {
       // or without the tolerance, or each half of it does.
       const halved = [[0, 0, 1], [1, 0, 0], [0, 1, 0]].map((way) => () => inHalves(parts[0], way, (half) => made(half)));
       let found = null;
-      for (const way of [() => made(parts[0], BOOL_FUZZ, others.map(aside)), () => made(parts[0], 0), ...(op === 'intersect' ? [byCuts] : []), ...halved]) {
+      // Last, all of the others further aside, a micron at the most: where round faces run into flat ones
+      // that lie in one plane with the other's, it takes that much, and one way does where the other does not.
+      const further = [1e-5, 1e-4, 1e-3].flatMap((by) => [[1, 0.7, -0.4], [1, 0.7, 0.4], [-1, -0.7, -0.4], [-1, -0.7, 0.4]].map((way) => () => made(parts[0], 0, others.map((other) => other.clone().translate(mul(way, by))))));
+      const until = performance.now() + BOOL_SEARCH_MS;
+      for (const way of [() => made(parts[0], BOOL_FUZZ, others.map(aside)), () => made(parts[0], 0), ...(op === 'intersect' ? [byCuts] : []), ...halved, ...further]) {
+        if (performance.now() > until) break;
         let again = null;
         try {
           again = way();
@@ -692,7 +795,7 @@ export function shellParts(kernel) {
       const size = len(sub(high, low)) * 2 + 10;
       const middle = mul(add(low, high), 0.5);
       const box = r.makeBaseBox(size, size, size).translate(add(sub(middle, [0, 0, size / 2]), mul(way, size / 2)));
-      const made = [shape.intersect(box), shape.cut(box)].map((half) => work(half)).filter((one) => one.solids.length);
+      const made = [commonOf(shape, box), cutOf(shape, box)].map((half) => work(half)).filter((one) => one.solids.length);
       if (made.length < 2) return made[0] || null;
       const out = made[0].fuse(made[1]);
       return isValid(out) ? out : null;

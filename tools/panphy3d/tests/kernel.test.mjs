@@ -3357,3 +3357,59 @@ kernelTest('a face made low poly keeps its facets when a face beside it is made 
     before = low;
   }
 });
+
+// What two solids share is known here from the four results together: what each cut leaves, with what is
+// shared, is the whole of it, and the two merged are both less what they share.
+async function sharing(a, b, want) {
+  const made = {};
+  for (const [name, op, keys] of [['fuse', 'fuse', [a, b]], ['cut', 'cut', [a, b]], ['back', 'cut', [b, a]], ['both', 'intersect', [a, b]]]) {
+    const mesh = await run('bool', { op, keys: keys.map((one) => one.key) });
+    made[name] = mesh.volume;
+    const [fine] = await run('fine', { keys: [mesh.key] });
+    assert.equal(fine.open || 0, 0, `${name} has a gap`);
+    await freed(mesh);
+  }
+  close(made.both, want, 0.01);
+  close(made.cut, a.volume - want, 0.01);
+  close(made.back, b.volume - want, 0.01);
+  close(made.fuse, a.volume + b.volume - want, 0.01);
+}
+const moved = (t) => ({ t });
+
+kernelTest('a merge, a cut or an intersection the engine gets wrong and calls sound is made another way', async () => {
+  // Left to itself, the engine kept 5,723 mm³ of a loft that this block cuts to 5,000, and found nothing shared.
+  const loft = await run('prim', { kind: 'loft', p: { a: { profile: rect(0, 0, 20, 12) }, b: { profile: circle(0, 0, 8) }, h: 28 }, steps: [] });
+  const block = await run('prim', { kind: 'box', p: { w: 14, d: 32, h: 38 }, steps: [moved([12, 10, 0])] });
+  await sharing(loft, block, 1207);
+  // A gear through a cone was said not to touch it, though they share 727 mm³.
+  const cone = await run('prim', { kind: 'cylinder', p: { dia: 22, top: 0, h: 24 }, steps: [] });
+  const gear = await run('prim', { kind: 'gear', p: { teeth: 10, module: 2, h: 6, bore: 5 }, steps: [moved([0, 2, 6])] });
+  await sharing(cone, gear, 727);
+  // A cone on the bed inside a block rounded all over: the cut of it by the block took away nothing.
+  const plain = await run('prim', { kind: 'box', p: { w: 20, d: 24, h: 16 }, steps: [] });
+  const small = await run('fillet', { key: plain.key, edges: [...Array(12).keys()], radius: 8, most: true });
+  const round = await run('xform', { key: small.key, steps: [{ s: { k: 3, center: [0, 0, 0] } }] });
+  const foot = await run('prim', { kind: 'cylinder', p: { dia: 27, top: 6, h: 13 }, steps: [] });
+  await assert.doesNotReject(run('bool', { op: 'fuse', keys: [round.key, foot.key] }));
+  const left = await run('bool', { op: 'cut', keys: [foot.key, round.key] });
+  close(left.volume, 62.85, 0.02);
+  // Objects that do not meet are still told so, gears too, whose sides are no exact shape.
+  const far = await run('prim', { kind: 'gear', p: { teeth: 9, module: 2, h: 8, bore: 5 }, steps: [moved([13, 13, 13])] });
+  for (const op of ['fuse', 'cut']) await assert.rejects(run('bool', { op, keys: [far.key, cone.key] }), /APART/);
+});
+
+kernelTest('a flat face the engine leaves without triangles is drawn at another setting', async () => {
+  // Two gears across each other: a face between two arcs that all but touch at its tip.
+  const a = await run('prim', { kind: 'gear', p: { teeth: 9, module: 2, h: 8, bore: 5 }, steps: [{ r: { angle: 291.2164845317602, axis: [-0.685195725876838, 0.41974053625017405, 0.08858047099784017], center: [0, 0, 0] } }] });
+  const b = await run('prim', { kind: 'gear', p: { teeth: 16, module: 2, h: 8, bore: 5 }, steps: [{r: {angle: 138.3480992540717, axis: [0.966339835897088, -0.25427974155172706, -0.5718554235063493], center: [0, 0, 0]}}] });
+  await sharing(a, b, 950);
+});
+
+kernelTest('a merge or a cut leaves the shapes it was made from as they were', async () => {
+  const plain = await run('prim', { kind: 'box', p: { w: 20, d: 24, h: 16 }, steps: [] });
+  const round = await run('fillet', { key: plain.key, edges: [...Array(12).keys()], radius: 4, most: true });
+  const cone = await run('prim', { kind: 'cylinder', p: { dia: 9, top: 2, h: 5 }, steps: [] });
+  const before = await run('brep', { keys: [round.key, cone.key] });
+  for (const op of ['fuse', 'cut', 'intersect']) await freed(await run('bool', { op, keys: [round.key, cone.key] }));
+  assert.deepEqual(await run('brep', { keys: [round.key, cone.key] }), before);
+});
