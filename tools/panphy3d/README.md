@@ -17,6 +17,8 @@ watch for. Why a function works as it does is in the comment above it.
   back from their saved text (`recoverKernel`).
 - **Files** (`.pp3d`) are JSON with each solid's BREP text. The autosave in IndexedDB adds the last undo steps
   and added fonts.
+  Tabs share it: each save has a name, and a tab may save only over the one its model comes from
+  (`makeAutosave` in `js/files.js`); a tab that is refused stops saving and offers the two ways on.
 
 | Files in `js/` | Hold |
 | --- | --- |

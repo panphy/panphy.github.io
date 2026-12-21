@@ -4,8 +4,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../js/embedded-images.js'), 'utf8').replace(/export /g, '');
-const { createEmbeddedImageModel, createEmbeddedImageEditor, parseLinkedImageImport, parseLinkedDocumentOpen, MAX_LINKED_DOCUMENT_LENGTH } = vm.runInNewContext(`${source}\n({createEmbeddedImageModel, createEmbeddedImageEditor, parseLinkedImageImport, parseLinkedDocumentOpen, MAX_LINKED_DOCUMENT_LENGTH})`, {
-  crypto: { randomUUID: () => 'test-session' }, Event, document: { execCommand: () => false }
+const page = { activeElement: null, execCommand: () => false };
+const { createEmbeddedImageModel, createEmbeddedImageEditor, parseLinkedImageImport, parseLinkedDocumentOpen, MAX_LINKED_DOCUMENT_LENGTH, replaceInputRange } = vm.runInNewContext(`${source}\n({createEmbeddedImageModel, createEmbeddedImageEditor, parseLinkedImageImport, parseLinkedDocumentOpen, MAX_LINKED_DOCUMENT_LENGTH, replaceInputRange})`, {
+  crypto: { randomUUID: () => 'test-session' }, Event, document: page
 });
 const png = 'data:image/png;base64,' + 'Ab12+/'.repeat(1000) + '==';
 const svg = 'data:image/svg+xml;base64,PHN2Zy8+';
@@ -152,4 +153,31 @@ test('#open= links reject empty, oversized and malformed documents', () => {
   assert.throws(() => parseLinkedDocumentOpen(link({ text: 'x' })));
   assert.throws(() => parseLinkedDocumentOpen(link({ markdown: 'x'.repeat(MAX_LINKED_DOCUMENT_LENGTH + 1) })));
   assert.throws(() => parseLinkedDocumentOpen('#open=%7Bnot-json'));
+});
+
+test('an edit is made as if typed only while the editor has the focus', () => {
+  const editor = (canFocus) => ({
+    value: 'one two', inputs: 0,
+    focus() { if (canFocus) page.activeElement = this; },
+    setSelectionRange() {},
+    setRangeText(text, start, end) { this.value = this.value.slice(0, start) + text + this.value.slice(end); },
+    dispatchEvent() { this.inputs += 1; }
+  });
+  const typed = [];
+  page.execCommand = (command, _, text) => { typed.push([command, text]); return true; };
+  try {
+    const shown = editor(true);
+    replaceInputRange(shown, 0, 3, 'six');
+    assert.deepEqual(typed, [['insertText', 'six']]);
+    // A hidden editor takes no focus: the command would type into the field that has it.
+    page.activeElement = { value: '45' };
+    const hidden = editor(false);
+    replaceInputRange(hidden, 0, 3, 'six');
+    assert.equal(typed.length, 1);
+    assert.equal(hidden.value, 'six two');
+    assert.equal(hidden.inputs, 1);
+  } finally {
+    page.execCommand = () => false;
+    page.activeElement = null;
+  }
 });
