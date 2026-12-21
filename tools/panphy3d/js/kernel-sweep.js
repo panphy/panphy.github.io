@@ -262,6 +262,7 @@ export function sweepParts(kernel) {
       if (most !== null && bars.length > MANY_BARS && 2 * half > most * 1.25) throw new Error(`THICK_FRAME ${most}`);
     }
     const solidMiddle = !shape.wall && ['circle', 'rect'].includes(shape.profile.kind);
+    const allCurved = [flat[0].outer, ...flat[0].holes].every((wire) => wire.edges.every((edge) => String(edge.geomType) !== 'LINE'));
     // The chains of each run as one spine, or each by itself where that cannot be swept, and in
     // pieces from one corner to the next where that cannot either (inPieces: at once).
     const made = (runs, jitter = 0, inPieces = false) => {
@@ -301,6 +302,10 @@ export function sweepParts(kernel) {
         }
       }
       if (!pieces.length) throw new Error('NO_SWEEP_EDGES');
+      // Where two bars of one curved section cross, their sides touch along whole curves, and a merge of
+      // them can go on for minutes: each is a hair aside of the last. One with straight sides has flat
+      // faces in one plane at a corner, which are to stay so.
+      if (!round && allCurved) for (let i = 1; i < pieces.length; i++) pieces[i] = pieces[i].translate(mul([1, 0.7, -0.4], 1e-5 * i));
       // A ball a hundredth larger than the section crosses the tubes cleanly (see beaded).
       const balls = [];
       if (round) for (const [name, point] of joined) if (groups.some((group) => group.has(name))) { pieces.push(r.makeSphere(half * 1.01).translate(point)); balls.push([name]); }
