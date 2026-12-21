@@ -458,6 +458,7 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   Offset and Dome (`canHollow`, `canOffset`, `canDome` in `js/app-hollow.js`) and rounding or chamfering
   edges (no arrow, Size or Round edges) are not offered for them, nor for any of their faces, until a
   part is merged with another solid or reshaped. The kernel itself still takes them, as merged gears need.
+  One given low-poly faces before this rule (an older file) can still be made smooth (`canLowPoly`).
 - **Align's centers** (`alignBodies` in `js/app-commands.js`) are centroids, except for parts that turn
   about an axis (`axisMiddle` in `js/geom.js`): a thread winds round its axis, so its centroid is up to a few
   hundredths of a millimeter off it, and those parts center on the middle of the axis their prim places.
