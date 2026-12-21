@@ -116,12 +116,12 @@ function handleFitWorkerMessage(event) {
 }
 
 function handleFitWorkerError(error) {
-	const message = error && error.message ? error.message : 'Worker runtime error.';
+	const failure = Object.assign(new Error(error && error.message ? error.message : 'Worker runtime error.'), { timedOut: error?.timedOut === true });
 	const pending = Array.from(fitWorkerPendingRequests.values());
 	fitWorkerPendingRequests.clear();
 	pending.forEach(({ reject, timeoutId }) => {
 		window.clearTimeout(timeoutId);
-		reject(new Error(message));
+		reject(failure);
 	});
 
 	if (fitWorkerInstance) {
@@ -160,8 +160,7 @@ function runFitWorkerTask(task, payload, timeoutMs = FIT_WORKER_TIMEOUT_MS) {
 		fitWorkerRequestCounter += 1;
 		const requestId = fitWorkerRequestCounter;
 		const timeoutId = window.setTimeout(() => {
-			handleFitWorkerError(new Error('Fit exceeded the time limit.'));
-			reject(new Error(`Worker fit timed out for task "${task}".`));
+			handleFitWorkerError(Object.assign(new Error('Fit exceeded the time limit.'), { timedOut: true }));
 		}, timeoutMs);
 
 		fitWorkerPendingRequests.set(requestId, { resolve, reject, timeoutId });
@@ -178,6 +177,8 @@ async function runWorkerFitWithFallback(task, payload, fallbackSolver) {
 	try {
 		return await runFitWorkerTask(task, payload);
 	} catch (workerError) {
+		// The same work on the page would freeze it for as long again, so a timeout is not retried there.
+		if (workerError.timedOut) throw workerError;
 		console.warn(`Falling back to main-thread ${task} fit:`, workerError);
 		if (!fitWorkerDisabled) {
 			fitWorkerDisabled = true;
@@ -187,6 +188,12 @@ async function runWorkerFitWithFallback(task, payload, fallbackSolver) {
 		}
 		return fallbackSolver();
 	}
+}
+
+function describeFitFailure(error, message) {
+	return error?.timedOut
+		? `The fit was stopped after ${FIT_WORKER_TIMEOUT_MS / 1000} seconds. Try different initial parameters, or fewer points.`
+		: message;
 }
 
 function getCustomFitUiElements() {
@@ -200,7 +207,12 @@ function getCustomFitUiElements() {
 	};
 }
 
+// The formula typed while no series is shown on the graph. It belongs to no fit, so it is not saved:
+// an entry without a series would also make the project file invalid.
+const unattachedCustomFit = { formula: '', initialValues: {} };
+
 function ensureCustomFitState(index = activeFitKey) {
+	if (!index) return unattachedCustomFit;
 	if (!customFitStates || typeof customFitStates !== 'object') {
 		customFitStates = {};
 	}
@@ -394,7 +406,8 @@ function getCustomFitDataStats() {
 	};
 }
 
-function getCustomFitGuessByName(parameterName, stats, expression = null) {
+// fallback: the value for a parameter whose name and place in the formula say nothing about its size.
+function getCustomFitGuessByName(parameterName, stats, expression = null, fallback = 1) {
 	const key = String(parameterName || '').trim().toLowerCase();
 	if (/^(x0|mu|center)$/.test(key)) return stats.xMean;
 	if (/^(phi|phase)$/.test(key)) return 0;
@@ -421,7 +434,7 @@ function getCustomFitGuessByName(parameterName, stats, expression = null) {
 	if (/^(a|amp|amplitude)$/.test(key)) return stats.ySpan / 2;
 	if (/^(c|offset|intercept|b0)$/.test(key)) return stats.yMean;
 	if (/^(m|slope)$/.test(key)) return stats.slope;
-	return 1;
+	return fallback;
 }
 
 function formatCustomFitInputValue(value) {
@@ -735,14 +748,22 @@ function buildCustomFitEquationLatex(parsedExpression, parameterNames, parameter
 		replacementMap[name] = Number(numeric.toPrecision(8));
 	});
 
+	// A number typed in the formula, such as the 0.5 of 0.5*g*x^2, is not a fitted value: the {}
+	// before it keeps it whole when the equation is rounded to fixed decimal places.
+	const fitted = new Set();
+	const substitute = (node) => {
+		if (node.isSymbolNode && Object.prototype.hasOwnProperty.call(replacementMap, node.name)) {
+			const value = math.parse(String(replacementMap[node.name]));
+			value.traverse(child => fitted.add(child));
+			return value;
+		}
+		return node.isConstantNode || node.isSymbolNode ? node : node.map(substitute);
+	};
 	try {
-		const substituted = parsedExpression.transform((node) => {
-			if (node.type === 'SymbolNode' && Object.prototype.hasOwnProperty.call(replacementMap, node.name)) {
-				return math.parse(String(replacementMap[node.name]));
-			}
-			return node;
+		const tex = substitute(parsedExpression).toTex({
+			handler: node => (node.isConstantNode && !fitted.has(node) ? `{}${new math.ConstantNode(node.value).toTex()}` : undefined)
 		});
-		return `y = ${normalizeCustomFitEquationSigns(substituted.toTex())}`;
+		return `y = ${normalizeCustomFitEquationSigns(tex)}`;
 	} catch {
 		const fallbackTerms = parameterNames
 			.map((name, index) => `${name}=${formatFitNumber(Number(parameterValues[index]))}`)
@@ -780,7 +801,45 @@ function solveLinearCustomFit(data, analysis, bounds) {
 	} catch { return null; }
 }
 
-function buildCustomFitInitialCandidates(baseParams, automatic = baseParams, bounds = []) {
+// Starts for the parameters whose size is unknown (r in q*x/(r+x)): every combination of the
+// magnitudes that the data's x and y suggest is scored on a few points, and the best are kept, so
+// that a fit in SI units starts as near its solution as one in convenient units.
+const CUSTOM_FIT_SCAN_LIMIT = 4000;
+const CUSTOM_FIT_SCAN_KEEP = 8;
+
+function scanCustomFitMagnitudes(data, automatic, unknown, model) {
+	const open = unknown.flatMap((isUnknown, index) => (isUnknown ? [index] : []));
+	if (!open.length || !data.length) return [];
+	const x = Math.max(...minMaxAbs(data.map(point => point.x)));
+	const y = Math.max(...minMaxAbs(data.map(point => point.y)));
+	if (!(x > 0) || !(y > 0)) return [];
+	let magnitudes = [];
+	for (const value of [1, x, y, y / x, 1 / x, x * y, y / x ** 2, x ** 2, 1 / x ** 2, x / y, 1 / y]) {
+		if (Number.isFinite(value) && value > 0 && !magnitudes.some(other => Math.abs(Math.log10(other / value)) < 0.5)) magnitudes.push(value);
+	}
+	while (magnitudes.length > 2 && magnitudes.length ** open.length > CUSTOM_FIT_SCAN_LIMIT) magnitudes = magnitudes.slice(0, -1);
+	const stride = Math.max(1, Math.floor(data.length / 16));
+	const sample = data.filter((_, index) => index % stride === 0);
+	const scored = [];
+	for (let code = 0; code < magnitudes.length ** open.length; code++) {
+		const params = automatic.slice();
+		let rest = code;
+		for (const index of open) { params[index] = magnitudes[rest % magnitudes.length]; rest = Math.floor(rest / magnitudes.length); }
+		const cost = sample.reduce((sum, point) => sum + ((model(params, point.x) - point.y) / y) ** 2, 0);
+		if (Number.isFinite(cost)) scored.push({ params, cost });
+	}
+	// Starts that give the same curve (r far below every x, say) count once.
+	scored.sort((a, b) => a.cost - b.cost);
+	return scored.filter((entry, index) => index === 0 || entry.cost - scored[index - 1].cost > 1e-6 * entry.cost)
+		.slice(0, CUSTOM_FIT_SCAN_KEEP).map(entry => entry.params);
+}
+
+function minMaxAbs(values) {
+	const { min, max } = minMaxFinite(values);
+	return [Math.abs(min), Math.abs(max)];
+}
+
+function buildCustomFitInitialCandidates(baseParams, automatic = baseParams, bounds = [], scanned = []) {
 	const candidates = [], seen = new Set();
 	const add = values => {
 		const p = values.map((value, i) => Math.min(bounds[i]?.max ?? Infinity, Math.max(bounds[i]?.min ?? -Infinity, value)));
@@ -788,6 +847,7 @@ function buildCustomFitInitialCandidates(baseParams, automatic = baseParams, bou
 		if (p.every(Number.isFinite) && !seen.has(key)) { seen.add(key); candidates.push(p); }
 	};
 	add(baseParams.slice()); add(automatic.slice());
+	scanned.forEach(add);
 	// Cover orders of magnitude, including sign changes; retain both the supplied
 	// vector and a newly computed automatic vector after data or unit changes.
 	for (let i = 0; i < baseParams.length; i++) {
@@ -827,6 +887,10 @@ function fitCurve() {
 		const minimumPoints = degree + 1;
 		if (filteredData.length < minimumPoints) {
 			alert(`Please enter at least ${minimumPoints} data points for a degree ${degree} polynomial fit.`);
+			return;
+		}
+		if (new Set(xValues).size < minimumPoints) {
+			alert(`A degree ${degree} polynomial needs at least ${minimumPoints} different x values.`);
 			return;
 		}
 		performPolynomialFit(xValues, yValues, degree);
@@ -1028,15 +1092,23 @@ function effectiveSigmas(data, model) {
 }
 
 function numericJacobian(model, params, data, scales = []) {
-	return data.map(({ x }) => params.map((value, index) => {
-		const step = Math.max((Math.abs(scales[index]) || Math.abs(value) || 1) * 1e-6, Math.abs(value) * Number.EPSILON * 8);
-		const plus = params.slice();
-		const minus = params.slice();
-		plus[index] = value + step;
-		minus[index] = value - step;
-		const derivative = (model(plus, x) - model(minus, x)) / (2 * step);
-		return Number.isFinite(derivative) ? derivative : 0;
-	}));
+	const size = data.reduce((most, { x }) => Math.max(most, Math.abs(model(params, x)) || 0), 0);
+	const columns = params.map((value, index) => {
+		let step = Math.max((Math.abs(scales[index]) || Math.abs(value) || 1) * 1e-6, Math.abs(value) * Number.EPSILON * 8);
+		// A value far below its own scale (an offset of 1e-15) needs a longer step than its size
+		// suggests, or the change it makes is lost to rounding.
+		for (let tries = 0; ; tries++) {
+			const plus = params.slice();
+			const minus = params.slice();
+			plus[index] = value + step;
+			minus[index] = value - step;
+			const changes = data.map(({ x }) => model(plus, x) - model(minus, x));
+			const change = changes.reduce((most, entry) => Math.max(most, Math.abs(entry) || 0), 0);
+			if (tries >= 12 || !(size > 0) || change >= 1e-9 * size) return changes.map(entry => (Number.isFinite(entry) ? entry / (2 * step) : 0));
+			step *= 10;
+		}
+	});
+	return data.map((_, row) => columns.map(column => column[row]));
 }
 
 function runLeastSquares(data, params, model, sigmas, options = {}) {
@@ -1155,8 +1227,8 @@ function updateResults(equation, x, y, fitFunction, datasetIndex = activeFitKey,
 	let scale = 0;
 	for (const point of finiteResiduals) scale = Math.max(scale, Math.abs(point.y));
 	const rmse = scale === 0 ? 0 : scale * Math.sqrt(finiteResiduals.reduce((sum, point) => sum + (point.y / scale) ** 2, 0) / finiteResiduals.length);
-	const stopReason = solver?.reason === 'iteration-limit' ? 'iteration limit reached' : 'no further improvement found';
-	let status = solver ? (solver.converged ? `Converged in ${solver.iterations} iterations.` : `Convergence not confirmed: ${stopReason}. Try different initial parameters.`) : 'Least-squares solution calculated.';
+	const stopReason = solver?.reason === 'iteration-limit' ? 'iteration limit reached' : solver?.reason === 'insensitive' ? 'a parameter has no effect on the curve' : 'no further improvement found';
+	let status = solver ? (solver.converged ? `Converged in ${solver.iterations} ${solver.iterations === 1 ? 'iteration' : 'iterations'}.` : `Convergence not confirmed: ${stopReason}. Try different initial parameters.`) : 'Least-squares solution calculated.';
 	if (finiteResiduals.length !== x.length) status = 'Fit is undefined for some measurements. Check the model and initial parameters.';
 	const result = {
 		equation,
@@ -1323,8 +1395,11 @@ async function fitCustomCurve() {
 		}
 		const stats = getCustomFitDataStats();
 		const automatic = analysis.parameterNames.map(name => getCustomFitGuessByName(name, stats, analysis.parsedExpression));
-		const scales = automatic.map(value => Math.abs(value) || 1);
-		const starts = buildCustomFitInitialCandidates(initialParams, automatic, bounds);
+		const model = (values, xInput) => evaluateCustomExpression(analysis.compiledExpression, analysis.parameterNames, values, xInput);
+		// A parameter of unknown size has no scale of its own: each start then sets it.
+		const unknown = analysis.parameterNames.map(name => !Number.isFinite(getCustomFitGuessByName(name, stats, analysis.parsedExpression, NaN)));
+		const scales = automatic.map((value, index) => (unknown[index] ? 0 : Math.abs(value) || 1));
+		const starts = buildCustomFitInitialCandidates(initialParams, automatic, bounds, scanCustomFitMagnitudes(data, automatic, unknown, model));
 		const residualFn = buildCustomResidualFn(analysis.compiledExpression, analysis.parameterNames, CUSTOM_FIT_PENALTY);
 		const jacobianFn = buildCustomJacobianFn(analysis.compiledExpression, analysis.parameterNames);
 
@@ -1356,8 +1431,7 @@ async function fitCustomCurve() {
 		const final = finalizeParametricFit(data, {
 			names: analysis.parameterNames,
 			params: bestParams,
-			refine: false, scales, bounds,
-			model: (values, xInput) => evaluateCustomExpression(analysis.compiledExpression, analysis.parameterNames, values, xInput)
+			refine: false, scales, bounds, model
 		});
 		bestParams = final.params;
 		if (final.solver) solved = final.solver;
@@ -1399,7 +1473,7 @@ async function fitCustomCurve() {
 		if (typeof scheduleSaveState === 'function') scheduleSaveState();
 	} catch (error) {
 		console.error('Error performing custom fit:', error);
-		alert('An error occurred during custom fitting. Please check the console for details.');
+		alert(describeFitFailure(error, 'An error occurred during custom fitting. Please check the console for details.'));
 	}
 }
 
@@ -1710,7 +1784,7 @@ async function performSinusoidalFit() {
 		}
 	} catch (error) {
 		console.error('Error performing sinusoidal fit:', error);
-		alert('An error occurred during sinusoidal fitting. Please check the console for details.');
+		alert(describeFitFailure(error, 'An error occurred during sinusoidal fitting. Please check the console for details.'));
 	}
 }
 
@@ -1799,7 +1873,7 @@ async function performGaussianFit() {
 		}
 	} catch (error) {
 		console.error('Error performing Gaussian fit:', error);
-		alert('An error occurred during Gaussian fitting. Please check the console for details.');
+		alert(describeFitFailure(error, 'An error occurred during Gaussian fitting. Please check the console for details.'));
 	}
 }
 

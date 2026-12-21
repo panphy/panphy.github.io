@@ -102,9 +102,8 @@ function solveSinusoidalFit(payload) {
 		penalty: WORKER_PENALTY,
 		sampleCount: DEFAULT_SAMPLE_POINTS
 	});
-	if (!result) {
-		throw new Error('Sinusoidal fit did not converge.');
-	}
+	// No solution is an answer, not a broken worker: the page says that the fit did not converge.
+	if (!result) return null;
 	const p = result.params;
 	if (!Number.isFinite(p.A) || !Number.isFinite(p.b) || !Number.isFinite(p.k)
 		|| !Number.isFinite(p.phi) || !Number.isFinite(p.c)) {
@@ -134,9 +133,7 @@ function solveGaussianFit(payload) {
 		penalty: WORKER_PENALTY,
 		sampleCount: DEFAULT_SAMPLE_POINTS
 	});
-	if (!result) {
-		throw new Error('Gaussian fit did not converge.');
-	}
+	if (!result) return null;
 	const p = result.params;
 	if (!Number.isFinite(p.A) || !Number.isFinite(p.mu) || !Number.isFinite(p.sigma) || !Number.isFinite(p.c)) {
 		throw new Error('Gaussian fit returned invalid parameters.');
@@ -224,9 +221,7 @@ async function solveCustomFit(payload) {
 		data, starts, residualFn, jacobianFn, { maxIterations, tolerance, scales: payload.scales, bounds: payload.bounds }
 	);
 
-	if (!result.params || !Array.isArray(result.params)) {
-		throw new Error('Custom fit did not converge.');
-	}
+	if (!result.params || !Array.isArray(result.params)) return null;
 
 	return {
 		...result,
