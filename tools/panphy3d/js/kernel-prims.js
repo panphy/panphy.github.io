@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: primitives: the common solids, springs, threads, gears, text and revolved
    drawings. Part of kernel-core.js. */
 
-import { add, cross, len, mul, sub, threadProfile, unit } from './geom.js?v=20261221k';
-import { stepsRound } from './sweep.js?v=20261221k';
-import { COIL_SHAPES, COIL_WIRES, TWISTS } from './kernel-sizes.js?v=20261221k';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221k';
+import { add, cross, len, mul, sub, threadProfile, unit } from './geom.js?v=20261221l';
+import { stepsRound } from './sweep.js?v=20261221l';
+import { COIL_SHAPES, COIL_WIRES, TWISTS } from './kernel-sizes.js?v=20261221l';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221l';
 
 const MIN_WALL = 1; // mm, round a threaded hole
 
