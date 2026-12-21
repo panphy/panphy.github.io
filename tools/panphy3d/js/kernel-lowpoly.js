@@ -739,5 +739,5 @@ export function lowPolyParts(kernel) {
     });
   }
 
-  return { lowPolyOf, facetedSize, triples, patchOf, faceLowPoly, edgesRound, withFacets, joinedPatches, nearestOf, facetGroups };
+  return { lowPolyOf, facetedSize, facetedMesh, triples, patchOf, faceLowPoly, edgesRound, withFacets, joinedPatches, nearestOf, facetGroups };
 }

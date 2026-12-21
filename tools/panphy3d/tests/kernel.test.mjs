@@ -3552,3 +3552,60 @@ kernelTest('a smooth or twisted loft from a face adds all of the loft, and its m
     assert.ok(made.volume > loft.volume + 900);
   }
 });
+
+// The thinnest wall of a shell and the thickest, from the triangles of an export alone: how far points of its
+// inside are from the outside of the solid it was made of, away from the opening.
+async function wallsOf(shell, solid, open, wall) {
+  const [[inside], [whole]] = [await run('fine', { keys: [shell.key] }), await run('fine', { keys: [solid.key], faces: true })];
+  assert.equal(inside.open || 0, 0);
+  const triangles = (mesh, wanted) => Array.from({ length: mesh.indices.length / 3 }, (_, i) => i).filter(wanted)
+    .map((i) => [0, 1, 2].map((k) => Array.from(mesh.positions.slice(3 * mesh.indices[3 * i + k], 3 * mesh.indices[3 * i + k] + 3))));
+  const [outside, mouth] = [triangles(whole, (i) => whole.faceOf[i] !== open), triangles(whole, (i) => whole.faceOf[i] === open)];
+  const away = (p, list) => list.reduce((least, corners) => Math.min(least, G.len(G.sub(p, onTriangle(p, ...corners)))), Infinity);
+  const all = triangles(inside, () => true);
+  let [thin, thick] = [Infinity, 0];
+  for (let i = 0; i < all.length; i += Math.max(1, Math.floor(all.length / 500))) {
+    const middle = G.mul(G.add(G.add(all[i][0], all[i][1]), all[i][2]), 1 / 3);
+    const d = away(middle, outside);
+    if (d < 0.3 * wall || away(middle, mouth) < 1.3 * wall) continue; // the outside itself, or the rim
+    [thin, thick] = [Math.min(thin, d), Math.max(thick, d)];
+  }
+  return [thin, thick];
+}
+
+kernelTest('a box with a dome or a dish is hollowed, open below or at a side, its outside kept and its walls as thick as asked', async () => {
+  const slope = (mesh, f) => mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2];
+  for (const [size, height, walls] of [[{ w: 30, d: 24, h: 14 }, 5, [0.6, 5]], [{ w: 30, d: 24, h: 14 }, -4, [1]], [{ w: 50, d: 14, h: 12 }, 5, [1]]]) {
+    const box = await run('prim', { kind: 'box', p: size, steps: [] });
+    const domed = await run('dome', { key: box.key, face: topOf(box), n: [0, 0, 1], height });
+    const flat = Array.from(domed.facePlanar, (_, f) => f).filter((f) => domed.facePlanar[f]);
+    for (const face of [flat.find((f) => slope(domed, f) < -0.99), flat.find((f) => Math.abs(slope(domed, f)) < 0.01)]) {
+      for (const wall of walls) {
+        const began = performance.now();
+        const brep = await run('hollowBrep', { key: domed.key, face, wall });
+        assert.ok(performance.now() - began < 15000); // it took most of a minute to be refused
+        const [shell] = await run('load', { breps: [brep] });
+        const [thin, thick] = await wallsOf(shell, domed, face, wall);
+        assert.ok(thin > 0.95 * wall - 0.03 && thick < wall + 1.2, `${thin} to ${thick} for ${wall}`);
+        for (let k = 0; k < 6; k++) close(shell.bbox[k] + 100, domed.bbox[k] + 100, 1e-6);
+        // The dome is still the four smooth faces it was.
+        assert.ok(Array.from(shell.facePlanar).filter((one) => !one).length >= 4);
+        const [again] = await run('load', { breps: await run('brep', { keys: [shell.key] }) });
+        close(again.volume, shell.volume, 1e-6);
+      }
+    }
+    // Walls that would leave no hollow, and an opening at one of the dome's own sides, are refused, and soon.
+    const began = performance.now();
+    await assert.rejects(run('hollowBrep', { key: domed.key, face: flat[0], wall: 13 }), /FAILED/);
+    await assert.rejects(run('hollowBrep', { key: domed.key, face: domed.facePlanar.indexOf(0), wall: 1 }), /FAILED/);
+    assert.ok(performance.now() - began < 15000);
+  }
+  // A domed cylinder is hollowed smooth, as before, open at the bottom or at the dome.
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 26, h: 14 }, steps: [] });
+  const round = await run('dome', { key: post.key, face: topOf(post), n: [0, 0, 1], height: 5 });
+  for (let face = 0; face < 3; face++) {
+    if (round.facePlanar[face] === 0 && Math.abs(slope(round, face)) < 0.01) continue; // its side
+    const [shell] = await run('load', { breps: [await run('hollowBrep', { key: round.key, face, wall: 2 })] });
+    assert.equal(shell.facePlanar.length, 5);
+  }
+});

@@ -7,13 +7,12 @@ import { openSides, uncollapsed } from './mesh-simplify.js?v=20261221n';
 import { passed } from './kernel-engine.js?v=20261221n';
 import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261221n';
 import { EXPORT } from './kernel-mesh.js?v=20261221n';
-import { FACETED } from './kernel-lowpoly.js?v=20261221n';
 
 const SHELL_SEARCH_MS = 40000; // how long ways of hollowing a solid with facets on some of its faces are tried (partShell)
 
 export function shellParts(kernel) {
   const {
-    r, lent, get, facePrism, prismOn, fresh, welded, meshVolume, shellsOf, facetedSize, triples, patchOf, faceLowPoly, edgesRound, withFacets, joinedPatches,
+    r, lent, get, facePrism, prismOn, fresh, welded, meshVolume, shellsOf, facetedSize, facetedMesh, triples, patchOf, faceLowPoly, edgesRound, withFacets, joinedPatches,
     nearestOf, facetGroups, transformed, compoundOf, knotsAlong, sideSurface, weighed, isValid, atOnce, circleThrough, CORNER_NEAR, straightEdge,
     facePoints, loopWire, sewnShell, solidOfShells, boundsOf, shown, forget, partsOf, movedPoint, closedMesh, meshAt, normalBeside, roundOf, solidOf
   } = kernel;
@@ -38,15 +37,52 @@ export function shellParts(kernel) {
         () => cappedShell(base, face, wall, true, { join: 'GeomAbs_Intersection', past: OVERSHOOT }));
     }
     ways.push(() => unroundedShell(base, face, wall));
+    // A dome or a dish the kernel can seldom move in, and it can take most of a minute to say so: the hollow
+    // of one is worked out from its triangles, the inside in flat facets. Only the ways that sometimes make
+    // one, whose walls are then smooth inside, come before it: the first six, but for a dome over more than
+    // three straight sides, where one may over five or six, and none over a box or over more.
+    const caps = facets || part ? [] : capsOf(base);
+    if (caps.length) {
+      const steep = caps.filter(({ raised, sides, straight }) => raised && straight && sides > 3);
+      const kept = !steep.length ? ways.slice(0, 6) : steep.every(({ sides }) => sides === 5 || sides === 6) ? ways.slice(4, 5) : [];
+      ways.splice(0, ways.length, ...kept, () => meshedShell(base, face, wall, true));
+    }
     if (part) ways.splice(flat ? 1 : 0, ways.length, () => partShell(base, face, wall, part));
     if (facets && (part || !flat)) ways.push(() => meshedShell(base, face, wall));
     for (const way of ways) {
       const out = way();
       if (!out) continue;
-      if (closedWalls(base, out) && !(facets && runsThrough(out))) return out;
+      if (closedWalls(base, out) && !((facets || caps.length) && runsThrough(out))) return out;
       out.delete();
     }
     return null;
+  }
+
+  // The domes and dishes of a solid (dome in kernel-core.js): where free faces that close up to a point meet,
+  // or to a top too small to see, which some outlines have instead, as { sides, raised, straight }: how many
+  // do, whether it stands out of the solid or goes into it, and whether its outline has straight sides.
+  function capsOf(base) {
+    const oc = r.getOC();
+    const caps = [];
+    for (const face of base.faces) {
+      if (!FREE_FACES.includes(String(face.geomType))) continue;
+      const edges = face.edges.map((edge) => ({ edge, length: oc.BRep_Tool.Degenerated(edge.wrapped) ? 0 : edge.length }));
+      const longest = Math.max(...edges.map(({ length }) => length));
+      const tip = edges.find(({ length }) => length < 0.01 * longest);
+      if (!tip) continue;
+      const at = tuple(tip.edge.startPoint);
+      const rim = edges.filter((one) => one !== tip).flatMap(({ edge }) => [0, 0.5, 1].map((s) => tuple(edge.pointAt(s))));
+      const way = sub(at, mul(rim.reduce(add, [0, 0, 0]), 1 / rim.length));
+      let cap = caps.find((one) => len(sub(one.at, at)) < 0.02 * longest);
+      if (!cap) caps.push(cap = { at, sides: 0, way: [0, 0, 0], out: [0, 0, 0], straight: true });
+      // Up to the point and out of the solid, over all of its sides: what each leans to one side goes.
+      cap.sides++;
+      cap.way = add(cap.way, way);
+      const away = (p) => len(sub(tuple(p), at)) > 0.02 * longest;
+      cap.straight &&= edges.every(({ edge }) => !away(edge.startPoint) || !away(edge.endPoint) || straightEdge(edge));
+      cap.out = edges.reduce((sum, { edge, length }) => (length > 0.5 * longest ? add(sum, unit(normalBeside(edge, face))) : sum), cap.out);
+    }
+    return caps.map(({ sides, way, out, straight }) => ({ sides, raised: dot(way, out) > 0, straight }));
   }
 
   // Walls of a solid with only some of its faces made low poly, which the kernel can seldom offset:
@@ -501,15 +537,26 @@ export function shellParts(kernel) {
   // Walls of a solid with facets and curved faces both, whatever was made of it since: its hollow is
   // worked out from its triangles, a wall or more behind each, and cut out of it. The hollow's own
   // sides are then small facets behind the curved faces too.
-  function meshedShell(base, face, wall) {
+  // smooth: the solid has no facets yet. It then has no ledges, which the side of a long low dome would pass
+  // for, and where its mesh comes to nothing the finer one of an export is tried.
+  function meshedShell(base, face, wall, smooth = false) {
     const outer = trianglesBy(base).filter((one) => one.face !== face);
     const size = Math.max(...sub(...boundsOf(base).reverse())) / 100;
-    const whole = ledgesFolded(base, uncollapsed(meshAt(base.wrapped, { ...FACETED[0], tolerance: FACETED[0].tolerance * size }, true)));
     const curved = base.faces.some((one) => String(one.geomType) !== 'PLANE');
-    for (const finer of curved ? [1.5, 0.8, 2.5] : [1]) {
+    const fineOf = (shape) => closedMesh(shape.wrapped, true);
+    // Facets behind a curve that goes in cut into the wall, which is then made thicker all over: smaller
+    // ones do so less, and of those tried the ones with the thinnest walls are taken.
+    const tries = smooth ? [[facetedMesh, 1.5], [facetedMesh, 2.5], [fineOf, 2.5], [facetedMesh, 0.8], [fineOf, 1.5], [fineOf, 0.8]] : (curved ? [1.5, 0.8, 2.5] : [1]).map((by) => [facetedMesh, by]);
+    const until = performance.now() + 3000;
+    let whole = null;
+    let best = null;
+    for (const [k, [from, finer]] of tries.entries()) {
+      if ((best && k > 2) || (smooth && performance.now() > until)) break;
       try {
-        const mesh = evenMesh(whole, finer);
-        for (let i = 0, by = wall; i < 5; i++) {
+        if (whole?.from !== from) whole = { from, mesh: smooth ? from(base, size) : ledgesFolded(base, from(base, size)) };
+        const mesh = evenMesh(whole.mesh, finer);
+        if (best && mesh.indices.length > 3 * FACETS_FINE) continue;
+        for (let i = 0, by = wall; i < 5 && !(best && by >= best.by); i++) {
           const inside = facetHollow(mesh, face, by);
           if (!inside) break;
           const hollow = solidOf(inside, true);
@@ -519,13 +566,17 @@ export function shellParts(kernel) {
           if (least < 0.975 * wall) { by += 1.05 * (wall - least); continue; }
           const out = atOnce('BRepAlgoAPI_Cut', base, [hollow]);
           const want = r.measureVolume(base) - r.measureVolume(hollow);
-          if (out.solids.length === 1 && Math.abs(r.measureVolume(out) - want) < 1e-3 * r.measureVolume(base)) return out;
+          if (out.solids.length === 1 && Math.abs(r.measureVolume(out) - want) < 1e-3 * r.measureVolume(base)) {
+            if (!smooth || by < 1.1 * wall) return out;
+            best = { out, by };
+          }
           break;
         }
       } catch { /* the next setting */ }
     }
-    return null;
+    return best && best.out;
   }
+  const FACETS_FINE = 700; // triangles of a solid whose walls are only made closer to the thickness asked: more take the kernel ten seconds
   const normalOf = (triangles) => unit(triangles.reduce((sum, { corners: [a, b, c] }) => add(sum, cross(sub(b, a), sub(c, a))), [0, 0, 0]));
 
   // A solid's mesh without the ledges beside its facets (withFacets): each, a sliver between a curve
