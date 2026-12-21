@@ -231,18 +231,23 @@ function prepareProject(text) {
 	return project;
 }
 
-function commitProject(project) {
+// unsaved: open it even though this browser cannot store it; the stored workspace stays as it was.
+function commitProject(project, { unsaved = false } = {}) {
 	if (persistenceDisabled || changedElsewhere) throw new Error('Finish the tour or resolve the other-tab changes before opening a project.');
 	if (projectFitBusy()) throw new Error('Wait for the current fit to finish before opening a project.');
 	// The original-data offer belongs to this browser, rather than the imported project.
 	project.state.originalImportDecision = plotState.originalImportDecision;
 	const serialized = JSON.stringify(project.state);
 	// Storage failure leaves the current project intact, as with original-data import.
-	localStorage.setItem(STORAGE_KEY, serialized);
+	try {
+		localStorage.setItem(STORAGE_KEY, serialized);
+	} catch (error) {
+		if (!unsaved) throw Object.assign(error, { notStored: true });
+	}
 	clearTimeout(saveTimeout);
 	Object.keys(fitEpochs).forEach(key => invalidatePendingFit(key));
 	loadState(project.state);
-	lastSavedSerialized = serialized;
+	lastSavedSerialized = unsaved ? null : serialized;
 	document.getElementById('latex-mode-toggle').checked = latexMode;
 	if (document.getElementById('popup-container').style.display === 'block') closePopup();
 	forceReplot();
@@ -260,7 +265,13 @@ async function openProjectFile(file) {
 		if (file.size > window.PanPhyPlotProject.MAX_BYTES) throw new Error('The project file is too large (maximum 50 MB).');
 		const project = prepareProject(await file.text());
 		if (!window.confirm(`Open “${file.name}”? This replaces all current sheets, graphs and fits. Save your current project first if you want to keep it.`)) return;
-		commitProject(project);
+		try {
+			commitProject(project);
+		} catch (error) {
+			if (!error.notStored) throw error;
+			if (!window.confirm(`“${file.name}” is too large for this browser to store, or its storage is blocked. Open it without saving it in this browser? The sheets stored now stay as they are.`)) return;
+			commitProject(project, { unsaved: true });
+		}
 		projectFilename = file.name.replace(/\.ppplot$/i, '');
 		showToast('Project opened.');
 	} catch (error) {
