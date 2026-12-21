@@ -109,9 +109,11 @@ controls.enableDamping = true;
 controls.saveState();
 // A drag that is still coasting must not carry the view on after something else has moved it.
 function stopCoasting() {
+  const position = camera.position.clone();
   controls.enableDamping = false;
-  controls.update();
+  controls.update(); // spends what is left of the drag at once, so the camera is put back
   controls.enableDamping = true;
+  camera.position.copy(position);
 }
 // Until the view is moved, a change in the viewer's shape (turning a tablet, fullscreen) frames the model again.
 let viewIsHome = false;
