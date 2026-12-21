@@ -782,6 +782,135 @@ test('a pendulum on an ideal rod or rope keeps its energy', () => {
   }
 });
 
+// A ball (radius r) swinging on a solid rope from the origin, released at angle a from straight down.
+function ropePendulum({ a = Math.PI / 3, mass = 1, ropeMass = 0.1, length = 1, r = 0.25, accuracy } = {}) {
+  const scene = emptyScene();
+  if (accuracy) scene.world.accuracy = accuracy;
+  const ball = S.makeBody(scene, 'ball', length * Math.sin(a), -length * Math.cos(a));
+  ball.mass = mass; ball.r = r;
+  scene.bodies.push(ball);
+  const rope = S.makeLink(scene, 'rope', ball.id, { x: 0, y: 0 }, null, { x: 0, y: 0 });
+  rope.length = length; rope.solid = true; rope.mass = ropeMass;
+  scene.links.push(rope);
+  return { scene, ball, rope, sim: P.createSim(scene) };
+}
+
+test('a mass swinging on a solid rope keeps its energy and length, never gaining any', () => {
+  const cases = [
+    {}, { a: Math.PI / 2 }, { mass: 0.01 }, { mass: 100 }, { ropeMass: 1 }, { ropeMass: 0.01 },
+    { length: 4.8, ropeMass: 0.48 }, { length: 0.3, ropeMass: 0.03, r: 0.05 }, { accuracy: 'fine' }, { accuracy: 'veryFine' }
+  ];
+  for (const c of cases) {
+    const { sim, rope, scene } = ropePendulum(c);
+    const E0 = sim.totals().E;
+    const a = c.a || Math.PI / 3, L = c.length || 1;
+    const swing = 9.81 * ((c.mass || 1) + (c.ropeMass || 0.1) / 2) * L * (1 - Math.cos(a));
+    let gain = 0, stretch = 0;
+    run(sim, 20, () => {
+      gain = Math.max(gain, sim.totals().E - E0);
+      const p = sim.solidPoints(rope.id);
+      stretch = Math.max(stretch, Math.hypot(p[0].x - p[p.length - 1].x, p[0].y - p[p.length - 1].y) / L);
+    });
+    const label = JSON.stringify(c);
+    assert.ok(Math.abs(sim.totals().E - E0) < 0.01 * swing, `${label}: energy changed by ${((sim.totals().E - E0) / swing * 100).toFixed(2)}% of the swing`);
+    assert.ok(gain < 0.001 * swing, `${label}: energy rose by ${(gain / swing * 100).toFixed(3)}%`);
+    assert.ok(stretch < 1.003, `${label}: stretched to ${stretch}`);
+    assert.ok(scene.links.length === 1);
+  }
+});
+
+test('a solid rope pulls with T = mg cos θ + mv²/L and swings with the compound pendulum’s period', () => {
+  const { sim, ball, rope } = ropePendulum({ ropeMass: 0.001, r: 0.1 });
+  let worst = 0;
+  run(sim, 6, () => {
+    const p = sim.readBody(ball.id);
+    const T = sim.readLink(rope.id).force; // end a is the ball
+    worst = Math.max(worst, Math.abs(T - (9.81 * Math.cos(Math.atan2(p.x, -p.y)) + p.speed * p.speed)));
+  });
+  assert.ok(worst < 0.01 * 9.81, `tension off by up to ${worst} N`);
+
+  const m = 1, rm = 0.5, L = 2, r = 0.25, a = 0.14;
+  const swing = ropePendulum({ a, ropeMass: rm, length: L, r });
+  const ups = [];
+  let last = null;
+  run(swing.sim, 20, () => {
+    const x = swing.sim.readBody(swing.ball.id).x;
+    if (last !== null && last < 0 && x >= 0) ups.push(swing.sim.t - swing.sim.h * x / (x - last));
+    last = x;
+  });
+  const period = (ups[ups.length - 1] - ups[0]) / (ups.length - 1);
+  const I = m * L * L + 0.5 * m * r * r + rm * L * L / 3, M = m + rm, d = (m * L + rm * L / 2) / M;
+  const expected = 2 * Math.PI * Math.sqrt(I / (M * 9.81 * d)) * (1 + a * a / 16);
+  assert.ok(Math.abs(period / expected - 1) < 0.005, `period ${period} s, expected ${expected} s`);
+});
+
+test('a solid rope that is snatched taut loses energy and never gains any', () => {
+  const scene = emptyScene();
+  const ball = S.makeBody(scene, 'ball', 0, -0.3); ball.r = 0.1;
+  scene.bodies.push(ball);
+  const rope = S.makeLink(scene, 'rope', ball.id, { x: 0, y: 0 }, null, { x: 0, y: 0 });
+  rope.length = 1; rope.solid = true;
+  scene.links.push(rope);
+  const sim = P.createSim(scene);
+  const E0 = sim.totals().E;
+  let most = -Infinity;
+  run(sim, 30, () => { most = Math.max(most, sim.totals().E - E0); });
+  assert.ok(most < 0.005, `energy rose by ${most} J`);
+  assert.ok(sim.totals().E - E0 < -1, 'the snatch costs energy');
+});
+
+test('solid ropes: two masses spinning in space, and a rope pulled straight between two pegs', () => {
+  const scene = emptyScene();
+  scene.world.gravity = 0;
+  const a = S.makeBody(scene, 'ball', -0.5, 0), b = S.makeBody(scene, 'ball', 0.5, 0);
+  a.vy = -2; b.vy = 2;
+  scene.bodies.push(a, b);
+  const rope = S.makeLink(scene, 'rope', a.id, { x: 0, y: 0 }, b.id, { x: 0, y: 0 });
+  rope.length = 1; rope.solid = true;
+  scene.links.push(rope);
+  const sim = P.createSim(scene);
+  run(sim, 0.5);
+  const E0 = sim.totals().E;
+  const spin = () => { const p = sim.readBody(a.id), q = sim.readBody(b.id); return (p.x * p.vy - p.y * p.vx) + (q.x * q.vy - q.y * q.vx); };
+  const L0 = spin();
+  run(sim, 20);
+  assert.ok(Math.abs(sim.totals().E / E0 - 1) < 0.005, `energy ${E0} → ${sim.totals().E}`);
+  assert.ok(Math.abs(spin() / L0 - 1) < 0.01, `angular momentum ${L0} → ${spin()}`);
+
+  // Pulled straight, a rope cannot sag without stretching: it stretches a little and holds.
+  const bridge = emptyScene(true);
+  const p1 = S.makeBody(bridge, 'ball', -2, 3); p1.r = 0.1; p1.fixed = true;
+  const p2 = S.makeBody(bridge, 'ball', 2, 3); p2.r = 0.1; p2.fixed = true;
+  const ball = S.makeBody(bridge, 'ball', 0.3, 4.5); ball.r = 0.3;
+  bridge.bodies.push(p1, p2, ball);
+  const line = S.makeLink(bridge, 'rope', p1.id, { x: 0, y: 0 }, p2.id, { x: 0, y: 0 });
+  line.length = 4; line.solid = true;
+  bridge.links.push(line);
+  const held = P.createSim(bridge);
+  run(held, 8);
+  assert.ok(held.readBody(ball.id).y > 3, `the ball rests on the rope, y = ${held.readBody(ball.id).y}`);
+  const pts = held.solidPoints(line.id);
+  assert.ok(Math.hypot(pts[0].x + 2, pts[0].y - 3) < 0.005 && Math.hypot(pts[pts.length - 1].x - 2, pts[pts.length - 1].y - 3) < 0.005, 'both ends stay on their pegs');
+  assert.ok(held.readLink(line.id).force < 5000, `tension ${held.readLink(line.id).force} N`);
+
+  // A box dropped on it rests there too, and the rope never comes apart at a pin.
+  const boxed = emptyScene(true);
+  const q1 = S.makeBody(boxed, 'ball', -2, 3); q1.r = 0.1; q1.fixed = true;
+  const q2 = S.makeBody(boxed, 'ball', 2, 3); q2.r = 0.1; q2.fixed = true;
+  const box = S.makeBody(boxed, 'box', 0.2, 4);
+  boxed.bodies.push(q1, q2, box);
+  const line2 = S.makeLink(boxed, 'rope', q1.id, { x: 0, y: 0 }, q2.id, { x: 0, y: 0 });
+  line2.length = 4; line2.solid = true;
+  boxed.links.push(line2);
+  const sim2 = P.createSim(boxed);
+  const pins = [];
+  for (let j = sim2.world.getJointList(); j; j = j.getNext()) if (j.getType() === 'revolute-joint') pins.push(j);
+  let gap = 0;
+  run(sim2, 8, () => pins.forEach((j) => { const a = j.getAnchorA(), b = j.getAnchorB(); gap = Math.max(gap, Math.hypot(a.x - b.x, a.y - b.y)); }));
+  assert.ok(sim2.readBody(box.id).y > 3, `the box rests on the rope, y = ${sim2.readBody(box.id).y}`);
+  assert.ok(gap < 0.01, `a pin opened by ${gap} m`);
+});
+
 test('force arrows: a block on a ramp feels W, N = mg cos θ and friction μN, each where it acts', () => {
   const scene = E.list.find((e) => /ramp/i.test(e.title)).build();
   const block = scene.bodies.find((b) => b.name === 'Block');
@@ -1084,6 +1213,31 @@ test('planks swinging on hinges, one or two in a chain, keep their energy', () =
     const E0 = sim.totals().E, drop = 2 * 9.81 * 0.5 * links * links; // energy to the lowest point
     run(sim, 20);
     assert.ok(Math.abs(sim.totals().E - E0) < 0.01 * drop, `${links}: energy changed by ${(sim.totals().E - E0) / drop} of the drop`);
+  }
+});
+
+test('a hinge reads m(g + v²/r) at the bottom of a swing, and exactly the weight at rest', () => {
+  const swing = emptyScene();
+  const plank = S.makeBody(swing, 'plank', 0.5, 0); plank.w = 1;
+  swing.bodies.push(plank);
+  const pin = S.makeLink(swing, 'hinge', plank.id, { x: -0.5, y: 0 }, null, { x: 0, y: 0 });
+  swing.links.push(pin);
+  const sim = P.createSim(swing);
+  let bottom = null;
+  run(sim, 1.5, () => { const b = sim.readBody(plank.id); if (!bottom || b.y < bottom.y) bottom = { y: b.y, F: sim.readLink(pin.id).force, expected: plank.mass * (9.81 + b.speed * b.speed / 0.5) }; });
+  assert.ok(Math.abs(bottom.F / bottom.expected - 1) < 0.01, `hinge force ${bottom.F} N, expected ${bottom.expected} N`);
+
+  // Hanging still, and a wheel spinning on its axle: the weight, at every step.
+  for (const [kind, spin] of [['plank', 0], ['ball', 20]]) {
+    const still = emptyScene();
+    const body = S.makeBody(still, kind, 0, kind === 'plank' ? -0.5 : 0);
+    if (kind === 'plank') { body.w = 1; body.angle = -Math.PI / 2; }
+    body.omega = spin;
+    still.bodies.push(body);
+    const axle = S.makeLink(still, 'hinge', body.id, kind === 'plank' ? { x: 0.5, y: 0 } : { x: 0, y: 0 }, null, { x: 0, y: 0 });
+    still.links.push(axle);
+    const s2 = P.createSim(still);
+    run(s2, 2, () => assert.ok(Math.abs(s2.readLink(axle.id).force - body.mass * 9.81) < 1e-9, `${kind}: ${s2.readLink(axle.id).force} N at ${s2.t} s`));
   }
 });
 

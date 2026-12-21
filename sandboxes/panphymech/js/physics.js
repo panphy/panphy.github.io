@@ -245,6 +245,8 @@
     // Solid rods and ropes: real bodies with mass that other objects collide with.
     const solids = new Map(); // link id → { segs, seg, endJoint }
     const swingJoints = []; // hinges and glue whose swings keep their energy (keepSwingSpeeds)
+    const solidRopes = []; // each solid rope's pins, solved together (see Solid ropes)
+    let solidRods = 0;
     let solidGroup = 0;
     function pathPoints(pa, pb, L, n) {
       // n + 1 points along the connector: straight when taut, else a sagging parabola.
@@ -291,26 +293,35 @@
         segs.push(body);
       }
       const hinge = (X, Y, local) => world.createJoint(new pl.RevoluteJoint({ localAnchorA: pl.Vec2(local.ax, local.ay), localAnchorB: pl.Vec2(local.bx, local.by) }, X, Y));
-      const endJoint = hinge(A, segs[0], { ax: l.la.x, ay: l.la.y, bx: -seg / 2, by: 0 });
-      if (!rope) swingJoints.push({ j: endJoint });
+      const pins = [hinge(A, segs[0], { ax: l.la.x, ay: l.la.y, bx: -seg / 2, by: 0 })];
+      for (let i = 0; i < n - 1; i++) pins.push(hinge(segs[i], segs[i + 1], { ax: seg / 2, ay: 0, bx: -seg / 2, by: 0 }));
+      pins.push(hinge(segs[n - 1], B, { ax: seg / 2, ay: 0, bx: l.lb.x, by: l.lb.y }));
+      const endJoint = pins[0];
       const endJoints = [endJoint]; // every joint pulling on end a, to read the tension there
-      for (let i = 0; i < n - 1; i++) hinge(segs[i], segs[i + 1], { ax: seg / 2, ay: 0, bx: -seg / 2, by: 0 });
       // Every joint pulling on end b, with the sign that gives the force on b.
-      const endJointsB = [{ j: hinge(segs[n - 1], B, { ax: seg / 2, ay: 0, bx: l.lb.x, by: l.lb.y }), sign: 1 }];
-      if (!rope) swingJoints.push({ j: endJointsB[0].j });
-      // A chain of light links stretches under a heavy load. Each joint is therefore also kept
-      // no farther from either end than the rope's length between them (and the ends within
-      // the whole length), which holds the rope to its length without making it stiff.
+      const endJointsB = [{ j: pins[n], sign: 1 }];
+      if (!rope) { swingJoints.push({ j: pins[0] }, { j: pins[n] }); solidRods++; }
+      // Each joint of a rope can also be kept no farther from either end than the rope's length
+      // between them (and the ends within the whole length). The pins alone do that while they
+      // hold; these limits are made only while something presses on the rope (see noteRopes),
+      // which would otherwise squeeze its links out of line and let a load sink through it.
       if (rope) {
-        const limit = (X, ax, ay, Y, bx, by, max, collide = false) => world.createJoint(new pl.RopeJoint({ localAnchorA: pl.Vec2(ax, ay), localAnchorB: pl.Vec2(bx, by), maxLength: max, collideConnected: collide }, X, Y));
+        const specs = [];
         // The end objects still collide with each other, as they would on a real rope.
-        const ends = limit(A, l.la.x, l.la.y, B, l.lb.x, l.lb.y, l.length, true);
-        endJoints.push(ends);
-        endJointsB.push({ j: ends, sign: 1 });
+        if (!(isStatic(A) && isStatic(B))) specs.push({ X: A, a: l.la, Y: B, b: l.lb, max: l.length, side: 'ends' });
         for (let i = 1; i < n; i++) {
-          endJoints.push(limit(A, l.la.x, l.la.y, segs[i], -seg / 2, 0, i * seg));
-          endJointsB.push({ j: limit(B, l.lb.x, l.lb.y, segs[i - 1], seg / 2, 0, (n - i) * seg), sign: -1 });
+          specs.push({ X: A, a: l.la, Y: segs[i], b: { x: -seg / 2, y: 0 }, max: i * seg, side: 'a' });
+          specs.push({ X: B, a: l.lb, Y: segs[i - 1], b: { x: seg / 2, y: 0 }, max: (n - i) * seg, side: 'b' });
         }
+        solidRopes.push({ pins, specs, limits: [], pressedAt: -Infinity, A, B, length: l.length, segs, endJoints, endJointsB });
+        // The segments pass through the objects at the rope's ends, which would otherwise catch
+        // on the links next to the one they are tied to.
+        const own = new Set(segs);
+        segs.forEach((pb) => { pb.shouldCollide = function shouldCollide(that) { return that !== A && that !== B && pl.Body.prototype.shouldCollide.call(this, that); }; });
+        [A, B].forEach((end) => {
+          const before = end.shouldCollide;
+          end.shouldCollide = function shouldCollide(that) { return !own.has(that) && before.call(this, that); };
+        });
       }
       solids.set(l.id, { segs, seg, endJoint, endJoints, endJointsB });
     }
@@ -338,7 +349,7 @@
       }, A, B);
       // lambda: the rope's tension impulse in the latest step (never negative).
       // turn: the wrap angle, followed continuously from step to step (see S.pulleyGeometry).
-      const st = { joint, wind, turn: S.pulleyGeometry(c, l.r, pa0, pb0, wind).turn, L: l.length, lambda: 0, ua: { x: 0, y: 0 }, ub: { x: 0, y: 0 }, C: 0 };
+      const st = { joint, wind, turn: S.pulleyGeometry(c, l.r, pa0, pb0, wind).turn, L: l.length, lambda: 0, after: 0, ua: { x: 0, y: 0 }, ub: { x: 0, y: 0 }, C: 0 };
       const ends = [
         { body: joint.m_bodyA, local: joint.m_localAnchorA },
         { body: joint.m_bodyB, local: joint.m_localAnchorB }
@@ -404,7 +415,7 @@
         return C < pl.Settings.linearSlop;
       };
       // Planck reports the force on body B.
-      joint.getReactionForce = (inv) => pl.Vec2(-st.lambda * inv * st.ub.x, -st.lambda * inv * st.ub.y);
+      joint.getReactionForce = (inv) => pl.Vec2(-(st.lambda + st.after) * inv * st.ub.x, -(st.lambda + st.after) * inv * st.ub.y);
       joint.getReactionTorque = () => 0;
       joints.set(l.id, world.createJoint(joint));
       pulleys.set(l.id, st);
@@ -866,6 +877,14 @@
       });
       return [...new Set(group.values())].map((g) => ({ ...g, bodies: [...g.bodies] }));
     })();
+    // A joint's force and torque in a step are those of the solver and of the impulses that bring
+    // the velocities back into agreement after it (j.after: force on body B, and torque).
+    swingJoints.forEach(({ j }) => {
+      const force = j.getReactionForce, torque = j.getReactionTorque;
+      j.after = { x: 0, y: 0, z: 0 };
+      j.getReactionForce = function getReactionForce(inv) { const f = force.call(j, inv); return pl.Vec2(f.x + inv * j.after.x, f.y + inv * j.after.y); };
+      j.getReactionTorque = function getReactionTorque(inv) { return torque.call(j, inv) + inv * j.after.z; };
+    });
     // Gears and running motors also tie spins together, which this would undo.
     const tiedSpins = new Set();
     scene.links.forEach((l) => { if (l.kind === 'gear') [l.a, l.b].forEach((id) => tiedSpins.add(bodies.get(id))); });
@@ -874,6 +893,7 @@
       swingGroups.forEach((g) => { if (!g.pinned) g.bodies.forEach((pb) => { const c = pb.getWorldCenter(); centersBefore.set(pb, { x: c.x, y: c.y }); }); });
     }
     function keepSwingSpeeds() {
+      swingGroups.forEach((g) => g.joints.forEach(({ j }) => { j.after.x = 0; j.after.y = 0; j.after.z = 0; }));
       const touching = new Set();
       if (swingGroups.length) contactForces.forEach((f) => { touching.add(f.A); touching.add(f.B); });
       swingGroups.forEach((g) => {
@@ -892,18 +912,19 @@
           const ax = pa.x - a.cx, ay = pa.y - a.cy, bx = pb.x - b.cx, by = pb.y - b.cy;
           const k11 = a.im + b.im + a.ii * ay * ay + b.ii * by * by, k22 = a.im + b.im + a.ii * ax * ax + b.ii * bx * bx;
           const k12 = -a.ii * ax * ay - b.ii * bx * by;
-          return { a, b, weld, ax, ay, bx, by, k11, k12, k22, det: k11 * k22 - k12 * k12 };
+          return { j, a, b, weld, ax, ay, bx, by, k11, k12, k22, det: k11 * k22 - k12 * k12, Px: 0, Py: 0, L: 0 };
         }).filter((p) => p.det > 0);
         const tiny = 1e-18 * before;
         for (let pass = 0; pass < 20; pass++) {
           let worst = 0;
           pins.forEach((p) => {
             const { a, b } = p;
-            if (p.weld && a.ii + b.ii > 0) { const L = (a.w - b.w) / (a.ii + b.ii); a.w -= a.ii * L; b.w += b.ii * L; }
+            if (p.weld && a.ii + b.ii > 0) { const L = (a.w - b.w) / (a.ii + b.ii); a.w -= a.ii * L; b.w += b.ii * L; p.L += L; }
             const dx = b.x - b.w * p.by - a.x + a.w * p.ay, dy = b.y + b.w * p.bx - a.y - a.w * p.ax;
             const Px = (p.k12 * dy - p.k22 * dx) / p.det, Py = (p.k12 * dx - p.k11 * dy) / p.det;
             a.x -= a.im * Px; a.y -= a.im * Py; a.w -= a.ii * (p.ax * Py - p.ay * Px);
             b.x += b.im * Px; b.y += b.im * Py; b.w += b.ii * (p.bx * Py - p.by * Px);
+            p.Px += Px; p.Py += Py;
             worst = Math.max(worst, dx * dx + dy * dy);
           });
           if (worst < tiny) break;
@@ -936,6 +957,7 @@
           if (s.ii > 0) s.w = whole.w + extra + k * dw;
         });
         at.forEach((s, pb) => { pb.setLinearVelocity(pl.Vec2(s.x, s.y)); pb.setAngularVelocity(s.w); });
+        pins.forEach((p) => { p.j.after.x = p.Px; p.j.after.y = p.Py; p.j.after.z = p.L; });
       });
     }
 
@@ -943,6 +965,7 @@
     // the speed at which the rope would lengthen goes back to the motion it allows.
     function keepPulleySpeeds() {
       pulleys.forEach((st, id) => {
+        st.after = 0;
         if (!(st.lambda > 0)) return;
         const l = S.linkById(scene, id);
         const ends = [st.joint.getBodyA(), st.joint.getBodyB()];
@@ -964,8 +987,518 @@
         sides.forEach((e) => { e.x -= e.im * P * e.u.x; e.y -= e.im * P * e.u.y; e.w -= e.ii * P * e.cr; });
         const after = energy();
         if (!(after > 0.99 * before)) return; // a jolt, such as the rope going taut
+        st.after = P; // the rope's pull in this, as in the step (readings)
         const f = Math.sqrt(before / after);
         sides.forEach((e) => { if (e.im > 0) { e.pb.setLinearVelocity(pl.Vec2(e.x * f, e.y * f)); if (e.ii > 0) e.pb.setAngularVelocity(e.w * f); } });
+      });
+    }
+
+    // ---------- Solid ropes ----------
+    // A solid rope is a chain of segments pinned end to end. Box2D solves one joint at a time,
+    // which passes a pull along a chain only a few segments per pass, so a loaded rope stretched;
+    // and as with hinges, each step deleted part of a swing (a mass on a rope lost a quarter of its
+    // energy in 20 s at Standard accuracy). So the pins of ropes that share objects are solved
+    // here together, exactly, and after each step the swing gets back what the step cost it.
+    //
+    // jointRows holds the constraints of a set of pins and glue joints as the rows of J, with
+    // J·v = 0 while they hold: two rows a pin (its two points move together), and a third for glue
+    // (the angle). Rows meet only through a body they share, so numbered along a chain the matrix
+    // J M⁻¹ Jᵀ is a narrow band, factored (Cholesky, within its envelope) in time ∝ its length.
+    const ROPE_STRETCH = 1e-7; // how far a pin opens per meter of segment and per newton of pull
+    function jointRows(list) {
+      const moving = (pb) => pb.isDynamic();
+      const ends = (x) => [x.j.getBodyA(), x.j.getBodyB()].filter(moving);
+      // Number the joints outward from one end (breadth first), keeping neighbors close.
+      const near = list.map((x) => list.filter((y) => y !== x && ends(x).some((pb) => ends(y).includes(pb))));
+      const order = [], seen = new Set();
+      while (order.length < list.length) {
+        let start = -1;
+        list.forEach((x, i) => { if (!seen.has(x) && (start < 0 || near[i].length < near[start].length)) start = i; });
+        seen.add(list[start]); order.push(list[start]);
+        for (let q = order.length - 1; q < order.length; q++) near[list.indexOf(order[q])].forEach((y) => { if (!seen.has(y)) { seen.add(y); order.push(y); } });
+      }
+      const bodies = [], index = new Map();
+      const slot = (pb) => { if (!moving(pb)) return -1; if (!index.has(pb)) { index.set(pb, bodies.length); bodies.push(pb); } return index.get(pb); };
+      const cons = order.map(({ j, weld }) => ({ j, weld: !!weld, A: j.getBodyA(), B: j.getBodyB(), a: slot(j.getBodyA()), b: slot(j.getBodyB()) }));
+      const ra = [], rb = [];
+      cons.forEach((c) => { c.row = ra.length; for (let i = 0; i < (c.weld ? 3 : 2); i++) { ra.push(c.a); rb.push(c.b); } });
+      const N = ra.length, nb = bodies.length;
+      const ja = new Float64Array(3 * N), jb = new Float64Array(3 * N), gap = new Float64Array(N);
+      const im = new Float64Array(nb), ii = new Float64Array(nb);
+      // Row r fills columns first[r] to r of the factor, stored from L[at[r] + first[r]].
+      const first = new Int32Array(N), at = new Int32Array(N);
+      const meets = (r, k) => (ra[r] >= 0 && (ra[r] === ra[k] || ra[r] === rb[k])) || (rb[r] >= 0 && (rb[r] === ra[k] || rb[r] === rb[k]));
+      let size = 0;
+      for (let r = 0; r < N; r++) {
+        let k = 0;
+        while (k < r && !meets(r, k)) k++;
+        first[r] = k; at[r] = size - k; size += r - k + 1;
+      }
+      const L = new Float64Array(size);
+      const dot = (J, r, K, k, s) => im[s] * (J[3 * r] * K[3 * k] + J[3 * r + 1] * K[3 * k + 1]) + ii[s] * J[3 * r + 2] * K[3 * k + 2];
+      return {
+        cons, bodies, index, N, ja, jb, gap, im, ii, ra, rb,
+        // The bodies' masses as the solver has them now.
+        weigh() {
+          let changed = false;
+          bodies.forEach((pb, s) => { if (im[s] !== pb.m_invMass || ii[s] !== pb.m_invI) { changed = true; im[s] = pb.m_invMass; ii[s] = pb.m_invI; } });
+          return changed;
+        },
+        // The rows (unless only the gaps are wanted) and the gaps at a pose: pose(body) → { c, a }.
+        fill(pose, gapsOnly = false) {
+          cons.forEach((c) => {
+            const pa = pose(c.A), pb = pose(c.B);
+            const la = c.j.m_localAnchorA, lb = c.j.m_localAnchorB, ca = c.A.m_sweep.localCenter, cb = c.B.m_sweep.localCenter;
+            const cA = Math.cos(pa.a), sA = Math.sin(pa.a), cB = Math.cos(pb.a), sB = Math.sin(pb.a);
+            const ax = cA * (la.x - ca.x) - sA * (la.y - ca.y), ay = sA * (la.x - ca.x) + cA * (la.y - ca.y);
+            const bx = cB * (lb.x - cb.x) - sB * (lb.y - cb.y), by = sB * (lb.x - cb.x) + cB * (lb.y - cb.y);
+            const r = c.row, i = 3 * r;
+            gap[r] = pb.c.x + bx - pa.c.x - ax; gap[r + 1] = pb.c.y + by - pa.c.y - ay;
+            if (c.weld) gap[r + 2] = pb.a - pa.a - c.j.m_referenceAngle;
+            if (gapsOnly) return;
+            ja[i] = -1; ja[i + 1] = 0; ja[i + 2] = ay; ja[i + 3] = 0; ja[i + 4] = -1; ja[i + 5] = -ax;
+            jb[i] = 1; jb[i + 1] = 0; jb[i + 2] = -by; jb[i + 3] = 0; jb[i + 4] = 1; jb[i + 5] = bx;
+            if (c.weld) { ja[i + 6] = 0; ja[i + 7] = 0; ja[i + 8] = -1; jb[i + 6] = 0; jb[i + 7] = 0; jb[i + 8] = 1; }
+          });
+        },
+        factor(give = 0) {
+          for (let r = 0; r < N; r++) {
+            for (let k = first[r]; k <= r; k++) {
+              let s = 0;
+              if (ra[r] >= 0) { if (ra[r] === ra[k]) s += dot(ja, r, ja, k, ra[r]); if (ra[r] === rb[k]) s += dot(ja, r, jb, k, ra[r]); }
+              if (rb[r] >= 0) { if (rb[r] === ra[k]) s += dot(jb, r, ja, k, rb[r]); if (rb[r] === rb[k]) s += dot(jb, r, jb, k, rb[r]); }
+              // A rope pulled straight between fixed points has a row more than it can use; the
+              // smallest give on the diagonal keeps the factor finite there.
+              const own = k !== r ? s : s > 0 ? s * (1 + 1e-9) + give : 1; // a row nothing can move stays out of the way
+              let t = own;
+              for (let m = Math.max(first[r], first[k]); m < k; m++) t -= L[at[r] + m] * L[at[k] + m];
+              L[at[r] + k] = k === r ? 1 / Math.sqrt(Math.max(t, 1e-12 * own)) : t * L[at[k] + k];
+            }
+          }
+        },
+        // x ← (J M⁻¹ Jᵀ)⁻¹ x
+        solve(x) {
+          for (let r = 0; r < N; r++) { let s = x[r]; for (let m = first[r]; m < r; m++) s -= L[at[r] + m] * x[m]; x[r] = s * L[at[r] + r]; }
+          for (let r = N - 1; r >= 0; r--) { x[r] *= L[at[r] + r]; const v = x[r]; for (let m = first[r]; m < r; m++) x[m] -= L[at[r] + m] * v; }
+          return x;
+        },
+        // out ← −J·V for velocities V (x, y, ω of each body); returns the largest |J·V|.
+        rate(V, out) {
+          let worst = 0;
+          for (let r = 0; r < N; r++) {
+            const i = 3 * r, a = 3 * ra[r], b = 3 * rb[r];
+            let s = 0;
+            if (a >= 0) s += ja[i] * V[a] + ja[i + 1] * V[a + 1] + ja[i + 2] * V[a + 2];
+            if (b >= 0) s += jb[i] * V[b] + jb[i + 1] * V[b + 1] + jb[i + 2] * V[b + 2];
+            out[r] = -s;
+            worst = Math.max(worst, Math.abs(s));
+          }
+          return worst;
+        },
+        // V ← V + M⁻¹ Jᵀ λ
+        push(lambda, V) {
+          for (let r = 0; r < N; r++) {
+            const i = 3 * r, a = ra[r], b = rb[r], p = lambda[r];
+            if (a >= 0) { V[3 * a] += im[a] * ja[i] * p; V[3 * a + 1] += im[a] * ja[i + 1] * p; V[3 * a + 2] += ii[a] * ja[i + 2] * p; }
+            if (b >= 0) { V[3 * b] += im[b] * jb[i] * p; V[3 * b + 1] += im[b] * jb[i + 1] * p; V[3 * b + 2] += ii[b] * jb[i + 2] * p; }
+          }
+        }
+      };
+    }
+    const loadVelocities = (list, V) => list.forEach((pb, s) => { const v = pb.c_velocity; V[3 * s] = v.v.x; V[3 * s + 1] = v.v.y; V[3 * s + 2] = v.w; });
+    const storeVelocities = (list, V) => list.forEach((pb, s) => { const v = pb.c_velocity; v.v.x = V[3 * s]; v.v.y = V[3 * s + 1]; v.w = V[3 * s + 2]; });
+    const inStep = (pb) => pb.c_position;
+    const afterStep = (pb) => pb.m_sweep;
+
+    // Each group: ropes that share an object, with the hinged and glued groups on their objects.
+    const ropeGroups = [];
+    (() => {
+      const items = solidRopes.map((rope) => ({ ropes: [rope], swings: [], bodies: [...rope.segs, rope.A, rope.B].filter((pb) => pb.isDynamic()) }))
+        .concat(swingGroups.map((g) => ({ ropes: [], swings: [g], bodies: [...g.bodies] })));
+      const owner = new Map();
+      items.forEach((it) => {
+        new Set(it.bodies.map((pb) => owner.get(pb)).filter(Boolean)).forEach((o) => { it.ropes.push(...o.ropes); it.swings.push(...o.swings); it.bodies.push(...o.bodies); });
+        it.bodies.forEach((pb) => owner.set(pb, it));
+      });
+      new Set(owner.values()).forEach((it) => {
+        if (!it.ropes.length) return;
+        it.swings.forEach((g) => swingGroups.splice(swingGroups.indexOf(g), 1));
+        ropeGroups.push({ ropes: it.ropes, swings: [].concat(...it.swings.map((g) => g.joints)) });
+      });
+    })();
+    ropeGroups.forEach((g) => {
+      const pins = [].concat(...g.ropes.map((r) => r.pins)).map((j) => ({ j }));
+      const R = g.rows = jointRows(pins.concat(g.swings));
+      g.pinRows = jointRows(pins); // for closing gaps by moving the segments only (closeGaps)
+      const N = R.N;
+      const lam = g.lam = new Float64Array(N); // each row's impulse in the latest step's solver
+      g.post = new Float64Array(N); // and after it
+      g.ja0 = new Float64Array(3 * N); g.jb0 = new Float64Array(3 * N); // the rows the solver used
+      g.segs = new Set([].concat(...g.ropes.map((r) => r.segs)));
+      g.segLength = Math.min(...g.ropes.map((r) => r.length / r.segs.length));
+      g.members = new Set(R.bodies);
+      g.trueII = new Float64Array(R.bodies.length);
+      g.need = new Float64Array(R.bodies.length);
+      g.ready = false; // whether the rows were factored after the last step, at the poses in g.pose
+      g.pose = new Float64Array(3 * R.bodies.length);
+      g.was = new Float64Array(5 * R.bodies.length); // each body's x, y, vx, vy, ω before the step
+      g.V = new Float64Array(3 * R.bodies.length); g.P = g.V.slice(); g.V1 = g.V.slice(); g.Vp = g.V.slice(); // work arrays
+      g.touching = new Set();
+      g.motors = g.swings.map((s) => s.j).filter((j) => j.isMotorEnabled);
+      // Held at one fixed point, the group swings about it; held at two or more, it has no swing of its own.
+      const fixedAt = [];
+      R.cons.forEach((c) => [[c.A, c.j.getAnchorA()], [c.B, c.j.getAnchorB()]].forEach(([pb, p]) => {
+        if (!pb.isDynamic() && !fixedAt.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1e-9)) fixedAt.push({ x: p.x, y: p.y });
+      }));
+      g.pivot = fixedAt.length === 1 ? fixedAt[0] : null;
+      g.free = !fixedAt.length;
+      const x = new Float64Array(N), V = new Float64Array(3 * R.bodies.length), start = new Float64Array(3 * R.bodies.length);
+      let passes = 0, alone = false, checked = false;
+      // Whether anything but the rope's own pins acts on its bodies in this step: a contact or another joint.
+      const mine = g.mine = new Set(R.cons.map((c) => c.j));
+      const motorOn = () => g.motors.some((j) => j.m_enableMotor);
+      const coupled = () => R.bodies.some((pb) => {
+        for (let ce = pb.m_contactList; ce; ce = ce.next) if (ce.contact.isTouching() && ce.contact.isEnabled()) return true;
+        for (let je = pb.m_jointList; je; je = je.next) if (!mine.has(je.joint)) return true;
+        return false;
+      });
+      R.cons.forEach((c) => {
+        const r = c.row, j = c.j;
+        j.initVelocityConstraints = j.solveVelocityConstraints = () => {};
+        j.solvePositionConstraints = () => true;
+        // The force on body B in the latest step: the solver's impulse and the one after it.
+        j.getReactionForce = (inv) => pl.Vec2(inv * (lam[r] + g.post[r]), inv * (lam[r + 1] + g.post[r + 1]));
+        j.getReactionTorque = (inv) => (c.weld ? inv * (lam[r + 2] + g.post[r + 2]) : 0);
+      });
+      // A motor on one of the hinges still turns it, as Box2D's own solver would, but only the
+      // motor: the pin itself is held with the rest.
+      g.motors.forEach((j) => {
+        const init = pl.RevoluteJoint.prototype.initVelocityConstraints;
+        j.initVelocityConstraints = function initVelocityConstraints(step) {
+          if (!j.m_enableMotor) { j.m_motorImpulse = 0; return; }
+          j.m_impulse.setZero(); // so that only the motor's impulse is carried over
+          init.call(j, step);
+        };
+        j.solveVelocityConstraints = function solveVelocityConstraints(step) {
+          if (!j.m_enableMotor) return;
+          const a = j.m_bodyA.c_velocity, b = j.m_bodyB.c_velocity;
+          const max = step.dt * j.m_maxMotorTorque, old = j.m_motorImpulse;
+          j.m_motorImpulse = Math.min(max, Math.max(-max, old - j.m_motorMass * (b.w - a.w - j.m_motorSpeed)));
+          a.w -= j.m_invIA * (j.m_motorImpulse - old);
+          b.w += j.m_invIB * (j.m_motorImpulse - old);
+        };
+      });
+      const master = R.cons[0].j;
+      master.initVelocityConstraints = (step) => {
+        passes = 0; checked = false;
+        alone = !coupled() && !motorOn();
+        // The factor made after the last step still holds unless something has moved or changed since.
+        const changed = R.weigh();
+        if (!g.ready || changed || R.bodies.some((pb, s) => { const p = pb.c_position; return p.c.x !== g.pose[3 * s] || p.c.y !== g.pose[3 * s + 1] || p.a !== g.pose[3 * s + 2]; })) {
+          R.fill(inStep); R.factor();
+        }
+        g.ready = false;
+        g.ja0.set(R.ja); g.jb0.set(R.jb);
+        loadVelocities(R.bodies, start);
+        if (step.warmStarting) { V.set(start); R.push(lam, V); storeVelocities(R.bodies, V); } else lam.fill(0);
+      };
+      master.solveVelocityConstraints = () => {
+        // Solved exactly, the pins need no second pass unless something else acts on their bodies.
+        if (alone && passes++) return;
+        loadVelocities(R.bodies, V);
+        const res = R.rate(V, x);
+        if (!(res > 1e-6)) return; // m/s: far below anything that shows, and the step's end mends it
+        R.solve(x);
+        // A sudden strong pull (a rope going taut, a hard start) needs steadier segments at once.
+        if (!checked) {
+          checked = true;
+          for (let r = 0; r < N; r++) x[r] += lam[r];
+          // Then the step starts again without the last step's impulses, all of it with the new inertia.
+          if (steadyRope(g, x)) { R.weigh(); R.factor(); lam.fill(0); V.set(start); R.rate(V, x); R.solve(x); } else for (let r = 0; r < N; r++) x[r] -= lam[r];
+        }
+        R.push(x, V);
+        storeVelocities(R.bodies, V);
+        for (let r = 0; r < N; r++) lam[r] += x[r];
+      };
+      // Newton's method on the gaps: while they close fast, the rows at the start of the step
+      // serve; once they stop doing so (a fast turn), the rows are made afresh at each pass.
+      let before = Infinity, fresh = false;
+      // While something presses on it, a solid rope stretches a little, as a real one does, by
+      // its pull × ROPE_STRETCH at each pin (as XPBD does): so a rope pulled straight between
+      // fixed points sags a little under a load instead of pulling without limit.
+      const pulled = new Float64Array(N);
+      let give = 0;
+      master.solvePositionConstraints = (step) => {
+        if (alone) { alone = false; passes = 0; }
+        // The first passes use the solver's factor: the stretch is far too small to matter there.
+        if (!passes++) {
+          before = Infinity; fresh = false;
+          for (let r = 0; r < N; r++) pulled[r] = step.dt * (lam[r] + g.post[r]);
+          give = g.ropes.some((rope) => rope.limits.length) ? ROPE_STRETCH * g.segLength * step.inv_dt * step.inv_dt : 0;
+          // While something presses on a rope, its gaps are closed by moving its own segments
+          // only: a contact that can never let go (a knot inside another object) would otherwise
+          // shift the objects on the rope at every step, and keep feeding them energy.
+          if (g.ropes.some((rope) => rope.limits.length)) {
+            R.bodies.forEach((pb, s) => { if (!g.segs.has(pb)) { R.im[s] = 0; R.ii[s] = 0; } });
+            R.factor(give);
+          }
+        }
+        R.fill(inStep, !fresh);
+        let worst = 0;
+        for (let r = 0; r < N; r++) { x[r] = -(R.gap[r] + give * pulled[r]); worst = Math.max(worst, Math.abs(x[r])); }
+        if (worst < 1e-10) return true;
+        if (!fresh && worst > 0.25 * before) { fresh = true; R.fill(inStep); }
+        before = worst;
+        if (fresh) R.factor(give);
+        R.solve(x);
+        V.fill(0); R.push(x, V);
+        // A rope pulled straight between fixed points cannot close a gap that would need it
+        // longer; Newton's step would then fly off. No body moves more than a few gaps' worth.
+        let most = 0;
+        R.bodies.forEach((pb, s) => { most = Math.max(most, Math.hypot(V[3 * s], V[3 * s + 1])); });
+        const k = Math.min(1, Math.min(4 * worst, pl.Settings.maxLinearCorrection) / most);
+        for (let r = 0; r < N; r++) pulled[r] += k * x[r];
+        R.bodies.forEach((pb, s) => { const p = pb.c_position; p.c.x += k * V[3 * s]; p.c.y += k * V[3 * s + 1]; p.a += k * V[3 * s + 2]; });
+        return worst < 0.1 * pl.Settings.linearSlop;
+      };
+    });
+
+    // Close the gaps at a rope's pins by moving its own segments only (Newton's method on the
+    // poses after a step). Says whether they closed.
+    function closeGaps(g, R, passes) {
+      const x = new Float64Array(R.N), V = new Float64Array(3 * R.bodies.length);
+      for (let pass = 0; pass < passes; pass++) {
+        R.weigh();
+        R.bodies.forEach((pb, s) => { if (!g.segs.has(pb)) { R.im[s] = 0; R.ii[s] = 0; } });
+        R.fill(afterStep);
+        let worst = 0;
+        for (let r = 0; r < R.N; r++) { worst = Math.max(worst, Math.abs(R.gap[r])); x[r] = -R.gap[r]; }
+        if (worst < 1e-10) return true;
+        R.factor(); R.solve(x);
+        V.fill(0); R.push(x, V);
+        let most = 0;
+        R.bodies.forEach((pb, s) => { most = Math.max(most, Math.hypot(V[3 * s], V[3 * s + 1])); });
+        const k = Math.min(1, 4 * worst / most);
+        R.bodies.forEach((pb, s) => { if (g.segs.has(pb)) { const c = pb.getPosition(); pb.setTransform(pl.Vec2(c.x + k * V[3 * s], c.y + k * V[3 * s + 1]), pb.getAngle() + k * V[3 * s + 2]); } });
+      }
+      return false;
+    }
+    // A slack rope starts along a curve whose length only approximates the rope's, which leaves
+    // small gaps at its pins. Close them before time starts, or the first step would snap the
+    // rope together and change its energy. A rope too short to reach is left as it was.
+    ropeGroups.forEach((g) => {
+      const segs = [...g.segs], was = segs.map((pb) => [pb.getPosition().clone(), pb.getAngle()]);
+      if (!closeGaps(g, g.pinRows, 20)) segs.forEach((pb, i) => pb.setTransform(was[i][0], was[i][1]));
+    });
+
+    // A chain of light segments under a strong pull can flick from side to side faster than the
+    // step can follow, and would shake itself apart. So each body on a rope gets at least the
+    // moment of inertia 4h² × (pull × lever arm), which keeps such a flick below half a radian a
+    // step. The swing barely notices: that adds about 4(h × its angular speed)² to its inertia.
+    // With extra impulses (in the step), it only adds inertia where a body has less than half
+    // what they need, and says whether it did.
+    function steadyRope(g, extra = null) {
+      const R = g.rows, need = g.need.fill(0), post = g.post, lam = g.lam, ja0 = g.ja0, jb0 = g.jb0;
+      for (const c of R.cons) {
+        const r = c.row, i = 3 * r;
+        const p = extra ? Math.sqrt(extra[r] ** 2 + extra[r + 1] ** 2) + Math.sqrt(post[r] ** 2 + post[r + 1] ** 2) : Math.sqrt((lam[r] + post[r]) ** 2 + (lam[r + 1] + post[r + 1]) ** 2);
+        if (c.a >= 0) need[c.a] += p * Math.sqrt(ja0[i + 2] ** 2 + ja0[i + 5] ** 2);
+        if (c.b >= 0) need[c.b] += p * Math.sqrt(jb0[i + 2] ** 2 + jb0[i + 5] ** 2);
+      }
+      let changed = false;
+      R.bodies.forEach((pb, s) => {
+        if (!(pb.m_I > 0)) return;
+        const ii = Math.min(1 / pb.m_I, 0.25 / (sim.h * need[s]));
+        if (!extra) pb.m_invI = ii;
+        else if (ii < 0.5 * pb.m_invI) { pb.m_invI = ii; changed = true; }
+      });
+      return changed;
+    }
+    // A rope's length limits, made while something outside its group touches its segments and
+    // for a moment after.
+    function ropeLimits(g, rope, on) {
+      if (on === rope.limits.length > 0) return;
+      if (on) {
+        rope.specs.forEach((p) => {
+          const j = world.createJoint(new pl.RopeJoint({ localAnchorA: pl.Vec2(p.a.x, p.a.y), localAnchorB: pl.Vec2(p.b.x, p.b.y), maxLength: p.max, collideConnected: p.side === 'ends' }, p.X, p.Y));
+          rope.limits.push(j);
+          g.mine.add(j);
+          if (p.side !== 'b') rope.endJoints.push(j);
+          if (p.side !== 'a') rope.endJointsB.push({ j, sign: p.side === 'ends' ? 1 : -1 });
+        });
+      } else {
+        rope.limits.forEach((j) => { g.mine.delete(j); world.destroyJoint(j); });
+        rope.limits = [];
+        rope.endJoints.length = 1;
+        rope.endJointsB.length = 1;
+      }
+    }
+    // Each rope's state before a step.
+    function noteRopes() {
+      ropeGroups.forEach((g) => g.ropes.forEach((rope) => {
+        const pressed = rope.segs.some((pb) => {
+          for (let ce = pb.m_contactList; ce; ce = ce.next) if (ce.contact.isTouching() && !g.members.has(ce.other)) return true;
+          return false;
+        });
+        if (pressed) rope.pressedAt = sim.t;
+        ropeLimits(g, rope, sim.t - rope.pressedAt < 0.1);
+      }));
+      ropeGroups.forEach((g) => g.rows.bodies.forEach((pb, s) => {
+        const c = pb.m_sweep.c, v = pb.m_linearVelocity, o = 5 * s;
+        g.was[o] = c.x; g.was[o + 1] = c.y; g.was[o + 2] = v.x; g.was[o + 3] = v.y; g.was[o + 4] = pb.m_angularVelocity;
+        g.trueII[s] = pb.m_I > 0 ? 1 / pb.m_I : 0;
+      }));
+    }
+
+    // After the step the joints are made to agree again at the new pose, and the kinetic energy
+    // that costs, beyond the work every other force and contact did in the step, goes back to the
+    // swing: a group held at one fixed point turns a little faster about it, and a free one keeps
+    // its momentum and spin and gets the energy back in its motion within itself. Never more than
+    // was lost, and never across a jolt: while a rope hangs slack, lies on something or goes taut
+    // with a snap, what it loses stays lost. An energy gain is always taken away.
+    const ROPE_MOST = 0.05; // the largest share of the energy one step may lose and still get back
+    const ROPE_TOUCH = 0.01; // the same while the rope's objects touch something
+    const ROPE_GIVE = 0.05; // the most one step gives back, as a share of the swing's energy
+    const ROPE_TAUT = 0.9; // a rope whose ends are closer than this share of its length is slack
+    function keepRopeSpeeds() {
+      if (!ropeGroups.length) return;
+      const h = sim.h;
+      ropeGroups.forEach((g) => {
+        // Bodies the group's bodies touch outside the group (contacts within it do no harm).
+        const touching = g.touching;
+        touching.clear();
+        contactForces.forEach((f) => { const a = g.members.has(f.A), b = g.members.has(f.B); if (a !== b) touching.add(a ? f.A : f.B); });
+        const W = g.rows, was = g.was, V = g.V, P = g.P, V1 = g.V1, Vp = g.Vp;
+        // Something pressing on a rope can hold its pins open through the step (a knot, a rope
+        // tied inside another object); the rope then lets it through rather than come apart.
+        const pressed = g.ropes.some((rope) => rope.limits.length);
+        if (pressed) {
+          g.pinRows.fill(afterStep, true);
+          if (g.pinRows.gap.some((C) => Math.abs(C) > pl.Settings.linearSlop)) closeGaps(g, g.pinRows, 4);
+        }
+        W.weigh();
+        let finite = true;
+        W.bodies.forEach((pb, s) => { const v = pb.m_linearVelocity; V[3 * s] = v.x; V[3 * s + 1] = v.y; V[3 * s + 2] = pb.m_angularVelocity; finite = finite && Number.isFinite(v.x + v.y + pb.m_angularVelocity); });
+        if (!finite) return;
+        // The impulse each body took in the step from everything but the rope's pins.
+        W.bodies.forEach((pb, s) => {
+          const o = 5 * s;
+          P[3 * s] = W.im[s] > 0 ? (V[3 * s] - was[o + 2]) / W.im[s] : 0;
+          P[3 * s + 1] = W.im[s] > 0 ? (V[3 * s + 1] - was[o + 3]) / W.im[s] : 0;
+          P[3 * s + 2] = W.ii[s] > 0 ? (V[3 * s + 2] - was[o + 4]) / W.ii[s] : 0;
+        });
+        // Less what the joints did in the solver. Their own work there is none, unless the step
+        // began with the rope's parts moving apart (a rope snatched taut, a fast start), and then
+        // that loss is a jolt.
+        V1.set(V);
+        let jolt = 0;
+        const ja0 = g.ja0, jb0 = g.jb0, lam = g.lam;
+        for (let r = 0; r < W.N; r++) {
+          const i = 3 * r, a = W.ra[r], b = W.rb[r], p = lam[r];
+          let u = 0;
+          if (a >= 0) { const s = 3 * a, o = 5 * a; P[s] -= ja0[i] * p; P[s + 1] -= ja0[i + 1] * p; P[s + 2] -= ja0[i + 2] * p; u += ja0[i] * (was[o + 2] + V[s]) + ja0[i + 1] * (was[o + 3] + V[s + 1]) + ja0[i + 2] * (was[o + 4] + V[s + 2]); }
+          if (b >= 0) { const s = 3 * b, o = 5 * b; P[s] -= jb0[i] * p; P[s + 1] -= jb0[i + 1] * p; P[s + 2] -= jb0[i + 2] * p; u += jb0[i] * (was[o + 2] + V[s]) + jb0[i + 1] * (was[o + 3] + V[s + 1]) + jb0[i + 2] * (was[o + 4] + V[s + 2]); }
+          jolt += 0.5 * p * u;
+        }
+        // The joints agree again.
+        steadyRope(g);
+        W.weigh(); W.fill(afterStep); W.factor();
+        g.ready = true;
+        W.bodies.forEach((pb, s) => { const q = pb.m_sweep; g.pose[3 * s] = q.c.x; g.pose[3 * s + 1] = q.c.y; g.pose[3 * s + 2] = q.a; });
+        g.ja0.set(W.ja); g.jb0.set(W.jb);
+        W.rate(V, g.post); W.solve(g.post); W.push(g.post, V);
+        // The kinetic energy the group should have now: what it had, and the work the other
+        // impulses did (over the step, and over the distance the solver moved each body).
+        let target = 0, K = 0;
+        W.bodies.forEach((pb, s) => {
+          const o = 5 * s, i = 3 * s, m = W.im[s] > 0 ? 1 / W.im[s] : 0, I = g.trueII[s] > 0 ? 1 / g.trueII[s] : 0;
+          const c = pb.m_sweep.c;
+          target += 0.5 * m * (was[o + 2] ** 2 + was[o + 3] ** 2) + 0.5 * I * was[o + 4] ** 2
+            + 0.5 * (P[i] * (was[o + 2] + V1[i]) + P[i + 1] * (was[o + 3] + V1[i + 1]) + P[i + 2] * (was[o + 4] + V1[i + 2]))
+            + (P[i] * (c.x - was[o] - h * V1[i]) + P[i + 1] * (c.y - was[o + 1] - h * V1[i + 1])) / h
+            - 0.5 * (P[i] * (V[i] - V1[i]) + P[i + 1] * (V[i + 1] - V1[i + 1]));
+          K += 0.5 * m * (V[i] ** 2 + V[i + 1] ** 2) + 0.5 * I * V[i + 2] ** 2;
+        });
+        target += jolt;
+        const scale = (k) => { for (let i = 0; i < V.length; i++) V[i] *= k; };
+        Vp.set(V);
+        const locked = g.trueII.some((ii) => !(ii > 0));
+        // The group's motion as one rigid body (its center's velocity and its spin about it), and
+        // the kinetic energy of its motion within itself.
+        const whole = () => {
+          let M = 0, px = 0, py = 0, cx = 0, cy = 0, Lz = 0, I = 0, inner = 0;
+          W.bodies.forEach((pb, s) => { const m = 1 / W.im[s], c = pb.m_sweep.c; M += m; px += m * V[3 * s]; py += m * V[3 * s + 1]; cx += m * c.x; cy += m * c.y; });
+          px /= M; py /= M; cx /= M; cy /= M;
+          W.bodies.forEach((pb, s) => {
+            const m = 1 / W.im[s], c = pb.m_sweep.c, rx = c.x - cx, ry = c.y - cy, Is = g.trueII[s] > 0 ? 1 / g.trueII[s] : 0;
+            Lz += m * (rx * (V[3 * s + 1] - py) - ry * (V[3 * s] - px)) + Is * V[3 * s + 2]; I += m * (rx * rx + ry * ry) + Is;
+          });
+          const w = locked ? 0 : Lz / I;
+          const own = W.bodies.map((pb, s) => {
+            const c = pb.m_sweep.c, ux = px - w * (c.y - cy), uy = py + w * (c.x - cx), i = 3 * s;
+            const d = [V[i] - ux, V[i + 1] - uy, V[i + 2] - w];
+            inner += 0.5 * (d[0] * d[0] + d[1] * d[1]) / W.im[s] + (g.trueII[s] > 0 ? 0.5 * d[2] * d[2] / g.trueII[s] : 0);
+            return [ux, uy, d];
+          });
+          return { cx, cy, I, w, own, inner };
+        };
+        // Change the energy of the motion within the group by dK, keeping its momentum and spin.
+        const scaleWithin = (dK) => {
+          const b = whole();
+          if (!(b.inner > 1e-12)) return;
+          const k = Math.sqrt(Math.max(0, 1 + dK / b.inner));
+          b.own.forEach(([ux, uy, d], s) => { V[3 * s] = ux + k * d[0]; V[3 * s + 1] = uy + k * d[1]; V[3 * s + 2] = b.w + k * d[2]; });
+        };
+        const energy = () => W.bodies.reduce((sum, pb, s) => sum + 0.5 * (V[3 * s] ** 2 + V[3 * s + 1] ** 2) / W.im[s] + (g.trueII[s] > 0 ? 0.5 * V[3 * s + 2] ** 2 / g.trueII[s] : 0), 0);
+        if (g.free && !touching.size && !locked) {
+          // Nothing holds a free group, so it keeps the angular momentum the other impulses
+          // leave it: what the solver's corrections and the steadier segments changed goes back
+          // to its spin as one body.
+          let Lt = 0, Ln = 0;
+          W.bodies.forEach((pb, s) => {
+            const o = 5 * s, i = 3 * s, m = 1 / W.im[s], I = 1 / g.trueII[s], c = pb.m_sweep.c;
+            Lt += m * (was[o] * was[o + 3] - was[o + 1] * was[o + 2]) + I * was[o + 4] + was[o] * P[i + 1] - was[o + 1] * P[i] + P[i + 2];
+            Ln += m * (c.x * V[i + 1] - c.y * V[i]) + I * V[i + 2];
+          });
+          const b = whole(), dw = (Lt - Ln) / b.I;
+          if (Number.isFinite(dw)) W.bodies.forEach((pb, s) => { const c = pb.m_sweep.c, i = 3 * s; V[i] -= dw * (c.y - b.cy); V[i + 1] += dw * (c.x - b.cx); V[i + 2] += dw; });
+          K = energy();
+        }
+        let lost = target - K;
+        if (!Number.isFinite(lost) || !(K > 1e-12)) lost = 0;
+        else if (lost < 0) {
+          // A gain is taken away, unless something outside touches the group: its contacts push
+          // what they overlap apart without regard to energy, as everywhere else in the world.
+          if (!touching.size) { if (g.free) scaleWithin(lost); else scale(Math.sqrt(Math.max(0, target) / K)); }
+        } else {
+          const taut = g.ropes.every((rope) => {
+            const p = rope.pins[0].getAnchorA(), q = rope.pins[rope.pins.length - 1].getAnchorB();
+            return Math.hypot(p.x - q.x, p.y - q.y) >= ROPE_TAUT * rope.length;
+          });
+          const most = W.bodies.some((pb) => !g.segs.has(pb) && touching.has(pb)) ? ROPE_TOUCH : ROPE_MOST;
+          const tied = W.bodies.some((pb) => tiedSpins.has(pb)) || g.motors.some((j) => j.isMotorEnabled());
+          if (!taut || tied || lost > most * K || W.bodies.some((pb) => g.segs.has(pb) && touching.has(pb))) lost = 0;
+          else if (g.pivot && !locked) {
+            // Turn the whole group a little faster about its pivot.
+            let Lz = 0, I = 0;
+            W.bodies.forEach((pb, s) => {
+              const c = pb.m_sweep.c, rx = c.x - g.pivot.x, ry = c.y - g.pivot.y, m = 1 / W.im[s], i = 3 * s;
+              Lz += m * (rx * V[i + 1] - ry * V[i]) + V[i + 2] / g.trueII[s];
+              I += m * (rx * rx + ry * ry) + 1 / g.trueII[s];
+            });
+            const give = Math.min(lost, ROPE_GIVE * 0.5 * Lz * Lz / I);
+            const dw = Lz ? (Math.sign(Lz) * Math.sqrt(Lz * Lz + 2 * I * give) - Lz) / I : 0;
+            W.bodies.forEach((pb, s) => { const c = pb.m_sweep.c, i = 3 * s; V[i] -= dw * (c.y - g.pivot.y); V[i + 1] += dw * (c.x - g.pivot.x); V[i + 2] += dw; });
+          } else if (g.pivot) scale(Math.sqrt(1 + Math.min(lost, ROPE_GIVE * K) / K));
+          else if (g.free) scaleWithin(Math.min(lost, ROPE_GIVE * whole().inner));
+        }
+        // The target counted the work of the other forces over the velocities before this change; count it over these.
+        if (V.some((v, i) => v !== Vp[i])) {
+          let t2 = target, K2 = 0;
+          W.bodies.forEach((pb, s) => { const i = 3 * s, m = 1 / W.im[s], I = g.trueII[s] > 0 ? 1 / g.trueII[s] : 0; t2 -= 0.5 * (P[i] * (V[i] - Vp[i]) + P[i + 1] * (V[i + 1] - Vp[i + 1])); K2 += 0.5 * m * (V[i] ** 2 + V[i + 1] ** 2) + 0.5 * I * V[i + 2] ** 2; });
+          if (t2 > 0 && K2 > 1e-12 && Math.abs(t2 - K2) <= 0.5 * Math.abs(K2 - K)) { if (g.free) scaleWithin(t2 - K2); else scale(Math.sqrt(t2 / K2)); }
+        }
+        W.bodies.forEach((pb, s) => { pb.setLinearVelocity(pl.Vec2(V[3 * s], V[3 * s + 1])); pb.setAngularVelocity(V[3 * s + 2]); });
       });
     }
 
@@ -976,14 +1509,17 @@
       sim.lastStep = h;
       applyForces();
       noteCenters();
+      noteRopes();
       // Two objects that move a good part of their own size in a step could pass through each
       // other between steps, so those are checked along their whole path, as balls always are.
       fastBodies.forEach(({ pb, size }) => { const v = pb.getLinearVelocity(); pb.setBullet(Math.hypot(v.x, v.y) * h > 0.2 * size); });
-      // Chains of rope links need more solver passes to stay together under load.
-      world.step(h, solids.size ? 24 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
+      // Solid rods need more solver passes to stay on their pins; solid ropes are held exactly
+      // (see Solid ropes) and need them only against contacts.
+      world.step(h, solidRods ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
       keepLineSpeeds();
       keepSwingSpeeds();
       keepPulleySpeeds();
+      keepRopeSpeeds();
       sim.lastH = h;
       sim.t += h;
       noteContacts();
@@ -1141,7 +1677,7 @@
           // Tension along each straight part, toward its tangent point on the wheel.
           const ps = pulleys.get(l.id);
           if (!ps) return;
-          const T = ps.lambda * inv;
+          const T = (ps.lambda + ps.after) * inv;
           const g = S.pulleyGeometry({ x: l.px, y: l.py }, l.r, pa, pbw, ps.wind, ps.turn);
           if (atA) add('T', surfacePoint(pa, g.ta), -T * g.ua.x, -T * g.ua.y);
           if (atB) add('T', surfacePoint(pbw, g.tb), -T * g.ub.x, -T * g.ub.y);
@@ -1212,7 +1748,7 @@
         // One tension all along an ideal rope over a frictionless wheel.
         const ps = pulleys.get(id);
         const path = sim.pulleyPath(id);
-        const force = ps && sim.t > 0 ? ps.lambda / sim.lastH : 0;
+        const force = ps && sim.t > 0 ? (ps.lambda + ps.after) / sim.lastH : 0;
         return { length: path.total, slack: Math.max(0, l.length - path.total), sideA: path.segA, sideB: path.segB, force, pa: path.pa, pb: path.pb };
       }
       if (l.kind === 'gear') {
