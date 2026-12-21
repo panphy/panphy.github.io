@@ -2,7 +2,7 @@
    all edges. Merging the bars takes the kernel about a tenth of a second for every bar, since it
    works out where each crosses every other at a corner. Bars of one radius that run out from one
    point cross in the plane half way between them, so the curves are known: this works them out,
-   and kernel-core.js makes the faces from them and sews them.
+   and kernel-sweep.js makes the faces from them and sews them.
 
    No DOM and no kernel, so Node can test it. */
 

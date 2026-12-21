@@ -13,7 +13,7 @@
    channel): a solid made with one is read as a drawing of that shape.
    Before there were lines the path was the outline of a drawing, which a polygon or a freehand
    one could be followed along without its closing side (open): such solids are still read, and
-   their fields still shown. The geometry is alongPath in kernel-core.js. The app's own pieces
+   their fields still shown. The geometry is alongPath in kernel-sweep.js. The app's own pieces
    come in through `app`, so this file needs none of the app's parts (app-*.js). */
 
 export const SWEEP_MESSAGES = {

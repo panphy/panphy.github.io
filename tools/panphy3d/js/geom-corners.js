@@ -2,9 +2,9 @@
    the preview of a move.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221e';
-import { edgeCatches } from './geom-align.js?v=20261221e';
-import { fillRegion } from './geom-surface.js?v=20261221e';
+import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221f';
+import { edgeCatches } from './geom-align.js?v=20261221f';
+import { fillRegion } from './geom-surface.js?v=20261221f';
 
 // ---------- Moving corners ----------
 
@@ -432,7 +432,7 @@ export function gridTurns({ p, d }) {
 
 // A drag's preview of moved corners (a display mesh, { positions, indices, faceGroups }, with its
 // points at the corners moved), made as the kernel makes the solid (movedCorners in
-// kernel-core.js) so it looks like what a release makes: a face that stays flat is cut into
+// kernel-corners.js) so it looks like what a release makes: a face that stays flat is cut into
 // triangles again from its moved outline, a four-sided one that does not is a twisted patch (a
 // grid of PATCH by PATCH across its corners), and one with more sides keeps the triangles of its
 // outline as it was. Moving the mesh's own points kept its old triangles, which folded over one
@@ -525,7 +525,7 @@ export function cornerPreview(mesh, pts, follow = null, near = 1e-3) {
         // Its foot lies in the flat face it stands on (a cone's base): of the flat faces, the one
         // whose plane holds the most of the points round its edge (its seam, a straight line up to
         // the point, is edge too). By plane, not by shared points: a side drawn as a grid
-        // (gridFace in kernel-core.js) has points of its own along the foot.
+        // (gridFace in kernel-mesh.js) has points of its own along the foot.
         const edge = [...rim.keys()].filter((v) => !moved.has(v)).map(at);
         let foot = [];
         for (let g = 0; g < faceGroups.length / 2; g++) {
@@ -790,7 +790,7 @@ export function previewMesh(prep, by) {
   return { positions: Float32Array.from(pos), indices: Uint32Array.from(out), faceGroups: Uint32Array.from(groups), box, turns, stiff, followed: followed.size > 0, kept, refilled, stayed };
 }
 // Whether a preview (previewMesh) passes through itself where it changed, as the kernel would
-// refuse it (foldsIn in kernel-core.js). Along a curved edge, a face drawn by its plan and the mesh
+// refuse it (foldsIn in kernel-corners.js). Along a curved edge, a face drawn by its plan and the mesh
 // beside it stray from each other by as much as each does from the edge (SLACK), which is no fold.
 const SLACK = 0.12; // mm
 //

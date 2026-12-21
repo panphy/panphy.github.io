@@ -1,9 +1,9 @@
 /* PanPhy3D geometry: surfaces made of triangles: a filled outline, a dome, and text round a cylinder.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221e';
-import { box2d, polygonArea } from './geom-outline.js?v=20261221e';
-import { at } from './geom-mesh.js?v=20261221e';
+import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261221f';
+import { box2d, polygonArea } from './geom-outline.js?v=20261221f';
+import { at } from './geom-mesh.js?v=20261221f';
 
 // ---------- Filling a region with triangles ----------
 
@@ -352,7 +352,7 @@ export function domeOutline(mesh, face, n, height, want = null) {
 
 // A drawing with wrap: { r, inner } lies on a cylinder that touches its plane at plane.o, n out of
 // the material (toward the axis on a hole's wall), x the way it reads, y along the axis (see
-// wrappedLetters in kernel-core.js). Its points (u, v) are measured over the surface: u round it
+// wrappedLetters in kernel-pull.js). Its points (u, v) are measured over the surface: u round it
 // along x, v along y, both from plane.o.
 function wrapFrame({ plane, wrap }) {
   const n = unit(plane.n);

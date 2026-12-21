@@ -1,16 +1,16 @@
 /* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261221e';
-import { createKernelClient } from './kernel.js?v=20261221e';
-import * as G from './geom.js?v=20261221e';
-import { body, isPart, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261221e';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261221e';
-import { isLowPoly, partOf } from './app-commands.js?v=20261221e';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261221e';
-import { renderDims } from './app-values.js?v=20261221e';
-import { endLive } from './app-live.js?v=20261221e';
-import { hollowWall } from './app-import.js?v=20261221e';
-import { updateChrome } from './app-chrome.js?v=20261221e';
+import './app-commands.js?v=20261221f';
+import { createKernelClient } from './kernel.js?v=20261221f';
+import * as G from './geom.js?v=20261221f';
+import { body, isPart, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261221f';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261221f';
+import { isLowPoly, partOf } from './app-commands.js?v=20261221f';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261221f';
+import { renderDims } from './app-values.js?v=20261221f';
+import { endLive } from './app-live.js?v=20261221f';
+import { hollowWall } from './app-import.js?v=20261221f';
+import { updateChrome } from './app-chrome.js?v=20261221f';
 
 // ---------- Shell checks ----------
 
@@ -188,9 +188,9 @@ function newCheck() {
 }
 export const whenKnown = (check) => (check.open !== undefined ? Promise.resolve(check.open) : new Promise((resolve) => check.waiting.push(resolve)));
 
-// What Shell is told of a low-poly solid: 'cut' once it has been reshaped (shelled in kernel-core.js).
+// What Shell is told of a low-poly solid: 'cut' once it has been reshaped (shelled in kernel-shell.js).
 // Some of its curved faces are facets and others not. Walls for it take the kernel seconds (partShell
-// and meshedShell in kernel-core.js), so they are not tried out ahead.
+// and meshedShell in kernel-shell.js), so they are not tried out ahead.
 const mixed = (b) => Boolean(b?.facets && payloads.get(b.key)?.facePlanar.includes(0));
 const facetsOf = (b) => (b?.facets ? (isLowPoly(b) ? 'whole' : 'cut') : false);
 
