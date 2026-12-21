@@ -939,6 +939,36 @@
       });
     }
 
+    // The same for the two sides of a taut pulley rope, whose straight parts turn as the ends swing:
+    // the speed at which the rope would lengthen goes back to the motion it allows.
+    function keepPulleySpeeds() {
+      pulleys.forEach((st, id) => {
+        if (!(st.lambda > 0)) return;
+        const l = S.linkById(scene, id);
+        const ends = [st.joint.getBodyA(), st.joint.getBodyB()];
+        if (!l || ends[0] === ends[1]) return;
+        const at = [st.joint.getAnchorA(), st.joint.getAnchorB()];
+        const g = S.pulleyGeometry({ x: l.px, y: l.py }, l.r, at[0], at[1], st.wind, st.turn);
+        if (g.inside) return;
+        const sides = ends.map((pb, i) => {
+          const u = i ? g.ub : g.ua, c = pb.getWorldCenter(), v = pb.getLinearVelocity();
+          const cr = (at[i].x - c.x) * u.y - (at[i].y - c.y) * u.x;
+          return { pb, u, cr, im: invMassOf(pb), ii: invInertiaOf(pb), x: v.x, y: v.y, w: pb.getAngularVelocity() };
+        });
+        const energy = () => sides.reduce((sum, e) => sum + (e.im > 0 ? 0.5 * (e.x * e.x + e.y * e.y) / e.im : 0) + (e.ii > 0 ? 0.5 * e.w * e.w / e.ii : 0), 0);
+        const rate = sides.reduce((sum, e) => sum + e.x * e.u.x + e.y * e.u.y + e.w * e.cr, 0);
+        const k = sides.reduce((sum, e) => sum + e.im + e.ii * e.cr * e.cr, 0);
+        const before = energy();
+        if (!(rate > 0) || !(k > 0) || !(before > 1e-12)) return; // shortening: the rope goes slack
+        const P = rate / k;
+        sides.forEach((e) => { e.x -= e.im * P * e.u.x; e.y -= e.im * P * e.u.y; e.w -= e.ii * P * e.cr; });
+        const after = energy();
+        if (!(after > 0.99 * before)) return; // a jolt, such as the rope going taut
+        const f = Math.sqrt(before / after);
+        sides.forEach((e) => { if (e.im > 0) { e.pb.setLinearVelocity(pl.Vec2(e.x * f, e.y * f)); if (e.ii > 0) e.pb.setAngularVelocity(e.w * f); } });
+      });
+    }
+
     sim.step = function step() {
       const h = sim.h;
       quadDrag.clear();
@@ -953,6 +983,7 @@
       world.step(h, solids.size ? 24 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
       keepLineSpeeds();
       keepSwingSpeeds();
+      keepPulleySpeeds();
       sim.lastH = h;
       sim.t += h;
       noteContacts();

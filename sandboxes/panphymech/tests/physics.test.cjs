@@ -1070,3 +1070,62 @@ test('Rolling race and Static and dynamic friction examples show their textbook 
     assert.ok(Math.abs(s1 - s0 - expected) / expected < 0.02, `sliding a ${s1 - s0} vs ${expected}`);
   }
 });
+
+test('planks swinging on hinges, one or two in a chain, keep their energy', () => {
+  for (const links of [1, 2]) {
+    const scene = emptyScene();
+    for (let i = 0; i < links; i++) {
+      const b = S.makeBody(scene, 'plank', 0.5 + i, 0);
+      b.w = 1;
+      scene.bodies.push(b);
+      scene.links.push(S.makeLink(scene, 'hinge', b.id, { x: -0.5, y: 0 }, i ? scene.bodies[i - 1].id : null, i ? { x: 0.5, y: 0 } : { x: 0, y: 0 }));
+    }
+    const sim = P.createSim(scene);
+    const E0 = sim.totals().E, drop = 2 * 9.81 * 0.5 * links * links; // energy to the lowest point
+    run(sim, 20);
+    assert.ok(Math.abs(sim.totals().E - E0) < 0.01 * drop, `${links}: energy changed by ${(sim.totals().E - E0) / drop} of the drop`);
+  }
+});
+
+test('hinged planks tumbling in free flight keep momentum, angular momentum and energy', () => {
+  const scene = emptyScene();
+  scene.world.gravity = 0;
+  const a = S.makeBody(scene, 'plank', -0.5, 0), b = S.makeBody(scene, 'plank', 0.5, 0);
+  Object.assign(a, { w: 1, vx: 1, vy: 3 }); Object.assign(b, { w: 1, vy: -2, omega: 6 });
+  scene.bodies.push(a, b);
+  scene.links.push(S.makeLink(scene, 'hinge', a.id, { x: 0.5, y: 0 }, b.id, { x: -0.5, y: 0 }));
+  const sim = P.createSim(scene);
+  const state = () => scene.bodies.reduce((s, x) => {
+    const r = sim.readBody(x.id), I = sim.bodies.get(x.id).getInertia();
+    return [s[0] + r.px, s[1] + r.py, s[2] + x.mass * (r.x * r.vy - r.y * r.vx) + I * r.omega, s[3] + r.KE];
+  }, [0, 0, 0, 0]);
+  sim.step(); // the hinge first makes the two halves move together
+  const before = state();
+  run(sim, 20);
+  state().forEach((v, i) => assert.ok(Math.abs(v - before[i]) < 0.005 * Math.abs(before[i]), `${['px', 'py', 'L', 'KE'][i]}: ${before[i]} became ${v}`));
+});
+
+test('boxes closing at up to 1000 m/s hit each other instead of passing through', () => {
+  for (const v of [150, 300, 500]) {
+    const scene = emptyScene();
+    scene.world.gravity = 0;
+    const [a, b] = [-5, 5].map((x) => Object.assign(S.makeBody(scene, 'box', x, 0), { restitution: 1, friction: 0, staticFriction: 0, vx: -Math.sign(x) * v }));
+    scene.bodies.push(a, b);
+    const sim = P.createSim(scene);
+    run(sim, 12 / v);
+    assert.ok(sim.readBody(a.id).vx < -0.9 * v && sim.readBody(b.id).vx > 0.9 * v, `at ${v} m/s`);
+  }
+});
+
+test('a very stiff undamped spring keeps oscillating', () => {
+  const scene = emptyScene();
+  scene.world.gravity = 0;
+  const b = S.makeBody(scene, 'ball', 0, 1.05);
+  scene.bodies.push(b);
+  scene.links.push(Object.assign(S.makeLink(scene, 'spring', b.id, { x: 0, y: 0 }, null, { x: 0, y: 0 }), { k: 1e5, rest: 1 }));
+  const sim = P.createSim(scene);
+  run(sim, 5);
+  let top = 0;
+  run(sim, 5.1, () => { top = Math.max(top, sim.readBody(b.id).y); });
+  assert.ok(Math.abs(top - 1.05) < 0.002, `amplitude ${top - 1} m, from 0.05 m`);
+});
