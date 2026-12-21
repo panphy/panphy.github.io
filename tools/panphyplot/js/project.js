@@ -247,6 +247,7 @@ function commitProject(project, { unsaved = false } = {}) {
 	clearTimeout(saveTimeout);
 	Object.keys(fitEpochs).forEach(key => invalidatePendingFit(key));
 	loadState(project.state);
+	plotState.sheets.forEach(sheet => PlotModel.recomputeFormulas(sheet, math));
 	lastSavedSerialized = unsaved ? null : serialized;
 	document.getElementById('latex-mode-toggle').checked = latexMode;
 	if (document.getElementById('popup-container').style.display === 'block') closePopup();

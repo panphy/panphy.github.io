@@ -405,7 +405,7 @@ function tableAsLatex(view) {
 	const header = view.columns.map((entry) => {
 		const name = latexMode && !entry.label ? `$${entry.name}$` : escapeLatexText(entry.name);
 		const unit = String(entry.unit || '').trim();
-		return unit ? `${name} / $\\mathrm{${unit.replace(/\s+/g, '\\,')}}$` : name;
+		return unit ? `${name} / $\\mathrm{${unit.replace(/\s+/g, '\\,').replace(/\\?%/g, '\\%')}}$` : name;
 	});
 	const body = view.rows.map(row => row.map((cell) => {
 		if (!cell.value) return '';

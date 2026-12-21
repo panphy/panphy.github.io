@@ -650,3 +650,9 @@ test('a name that becomes a column letter keeps meaning the column it named', ()
 	assert.equal(sheet.columns.length, 6);
 	assert.equal(sheet.columns[2].cells[0], '20');
 });
+
+test('a percent sign in a LaTeX label is a symbol, not a TeX comment', () => {
+	assert.equal(model.formatAxisLabel('\\eta', '%', true), '\\eta\\ /\\ \\mathrm{\\%}');
+	assert.equal(model.formatAxisLabel('\\eta', '\\%', true), '\\eta\\ /\\ \\mathrm{\\%}');
+	assert.equal(model.formatAxisLabel('efficiency', '%'), 'efficiency / %');
+});

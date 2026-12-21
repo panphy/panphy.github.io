@@ -736,7 +736,7 @@
 
 	function processLabel(label) {
 		if (!label) return '';
-		return latexMode ? `$${label}$` : label;
+		return latexMode ? `$${label.replace(/\\?%/g, '\\%')}$` : label;
 	}
 
 	function formatLabelForLatex(label) {
@@ -747,7 +747,8 @@
 			else if (ch === '}' && depth > 0) depth--;
 			out += ch === ' ' && depth === 0 ? '\\space ' : ch;
 		}
-		return out;
+		// Outside a command, % would hide the rest of the label as a comment.
+		return out.replace(/\\?%/g, '\\%');
 	}
 
 	// Typesetting runs one element at a time, after MathJax has started.

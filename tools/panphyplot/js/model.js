@@ -255,8 +255,9 @@
 	}
 
 	// LaTeX \mathrm drops spaces, so "m s^{-1}" would read as per millisecond; keep them as thin spaces.
+	// A bare % would start a TeX comment and take the rest of the label with it.
 	function formatUnitForLatex(unit) {
-		return String(unit).trim().replace(/\s+/g, '\\,');
+		return String(unit).trim().replace(/\s+/g, '\\,').replace(/\\?%/g, '\\%');
 	}
 
 	function formatAxisLabel(name, unit, latex = false) {

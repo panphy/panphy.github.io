@@ -13,6 +13,8 @@ const CUSTOM_FIT_HELP_URL = '/tools/panphyplot/math_ref.html';
 const debouncedPlot = debounce(() => plotGraph(), 150);
 
 function showToast(message, duration = 3000) {
+	// One message at a time: an earlier one would show at both ends behind a shorter new one.
+	document.querySelectorAll('.toast-notification').forEach(previous => previous.remove());
 	const toast = document.createElement('div');
 	toast.className = 'toast-notification';
 	toast.textContent = message;
@@ -1952,7 +1954,7 @@ function renderTitleDisplay() {
 	}
 	if (renderedTitle === text) return;
 	renderedTitle = text;
-	typesetLabel(display, `\\(${text}\\)`);
+	typesetLabel(display, `\\(${text.replace(/\\?%/g, '\\%')}\\)`);
 }
 
 function editTitle() {
@@ -2557,6 +2559,11 @@ function initializeInterface() {
 		}
 	});
 	document.getElementById('neo-menu').addEventListener('keydown', (event) => {
+		// Tab leaves a menu: it closes, and the focus goes on from the button that opened it.
+		if (event.key === 'Tab' && !event.currentTarget.classList.contains('neo-style-pop')) {
+			closeMenu();
+			return;
+		}
 		// In the colors and shapes popover the choices lie in rows, so Left and Right move too.
 		const sideways = event.currentTarget.classList.contains('neo-style-pop') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight');
 		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && !sideways) return;
