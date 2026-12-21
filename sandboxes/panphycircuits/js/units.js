@@ -14,7 +14,8 @@
   function roundSig(value, sig) {
     if (!Number.isFinite(value)) return String(value);
     if (value === 0) return (0).toFixed(Math.max(0, sig - 1));
-    const magnitude = Math.floor(Math.log10(Math.abs(value)));
+    // From the rounded value: 99.96 to 3 figures is 100, not 100.0.
+    const magnitude = Math.floor(Math.log10(Math.abs(Number(value.toPrecision(sig)))));
     const decimals = Math.max(0, sig - 1 - magnitude);
     return value.toFixed(Math.min(decimals, 15));
   }
@@ -46,16 +47,19 @@
     return text.includes('.') ? text.replace(/0+$/, '').replace(/\.$/, '') : text;
   }
 
-  // Format a value for an editable field: compact, up to 4 significant figures.
+  // Format a value for an editable field: compact, up to 6 significant figures, so that a value
+  // typed there reads back as it was typed.
   function fmtInput(value, unit = '') {
     if (!Number.isFinite(value)) return '';
-    return fmtSI(value, unit, 4, { trim: true }).replace('−', '-');
+    return fmtSI(value, unit, 6, { trim: true }).replace('−', '-');
   }
 
-  // Parse "4.7k", "4k7", "2.2 µF", "100n", "1e3", "-3.5" (with an optional unit).
+  // Parse "4.7k", "4k7", "2.2 µF", "100n", "1e3", "-3.5" (with an optional unit). Commas
+  // group thousands ("1,000"); any other single comma is a decimal one ("1,5").
   // Returns NaN when the text is not a number.
   function parseSI(text, unit = '') {
-    let s = String(text ?? '').trim().replace(/−/g, '-').replace(/,/g, '');
+    let s = String(text ?? '').trim().replace(/−/g, '-');
+    s = /^[+-]?[1-9]\d{0,2}(,\d{3})+(?!\d)/.test(s) ? s.replace(/,/g, '') : s.replace(/^([+-]?\d*),(\d+)(?![\d.,])/, '$1.$2');
     if (!s) return NaN;
     if (unit) {
       const u = unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -66,12 +70,13 @@
     s = s.trim();
     // 4k7 style (prefix in place of the decimal point).
     let m = s.match(/^([+-]?\d+)([GMkKmuµμnp])(\d+)$/);
-    if (m) return Number(m[1] + '.' + m[3]) * Math.pow(10, PARSE_PREFIX[m[2]]);
+    if (m) return Number(`${m[1]}.${m[3]}e${PARSE_PREFIX[m[2]]}`);
     m = s.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([GMkKmuµμnp])?$/);
     if (!m) return NaN;
-    const base = Number(m[1]);
-    if (!Number.isFinite(base)) return NaN;
-    return m[2] ? base * Math.pow(10, PARSE_PREFIX[m[2]]) : base;
+    // Joined as text, so that 100n is exactly 1e-7.
+    const [digits, exponent = '0'] = m[1].toLowerCase().split('e');
+    const value = Number(`${digits}e${Number(exponent) + (m[2] ? PARSE_PREFIX[m[2]] : 0)}`);
+    return Number.isFinite(value) ? value : NaN;
   }
 
   // Below these a reading is the solver's rounding, not a measurement: show zero. (A small

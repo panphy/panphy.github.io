@@ -1532,3 +1532,17 @@ test('files with impossible types or ids are read without them', () => {
   const { doc } = circuit.importDoc(file({ id: 'c99999999999999999999', type: 'cell' }));
   assert.equal(circuit.addComponent(doc, 'lamp').id, 'c2');
 });
+
+test('typed values are read exactly, and shown to the figures asked for', () => {
+  const { parseSI, fmtSI, fmtInput } = globalThis.PPC.units;
+  for (const [text, unit, value] of [['100n', 'F', 1e-7], ['4k7', 'Ω', 4700], ['2.2 µF', 'F', 2.2e-6], ['1,000', 'Ω', 1000], ['12,345.6', 'Ω', 12345.6], ['1,5', 'V', 1.5], ['0,500', 'V', 0.5], ['1.5e3k', 'Ω', 1.5e6]]) assert.equal(parseSI(text, unit), value, text);
+  for (const text of ['', '1,2,3', '1.5,5', 'x', 'Infinity']) assert.ok(Number.isNaN(parseSI(text, 'V')), text);
+  assert.deepEqual([9.996, 99.96, 999.96, 0.09996].map((v) => fmtSI(v, 'V')), ['10.0 V', '100 V', '1.00 kV', '100 mV']);
+  assert.equal(fmtInput(12345), '12.345 k');
+});
+
+test('part markings follow the value, at the edges of their codes too', () => {
+  const { capCode, colorCode } = globalThis.PPC.artRealistic;
+  assert.deepEqual([99.7e-9, 995e-12, 100e-9, 4.7e-9, 1e-6].map(capCode), ['104', '102', '104', '472', '105']);
+  assert.ok(Math.abs(colorCode(0.155).shown - 0.16) < 1e-9, 'the nearest code below 1 Ω');
+});
