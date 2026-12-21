@@ -1,31 +1,31 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261221l';
+import './app-inspector.js?v=20261221m';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261221l';
-import * as O from './objects.js?v=20261221l';
-import { shapeArt } from './icons.js?v=20261221l';
-import { problemSummary } from './beds.js?v=20261221l';
+import * as G from './geom.js?v=20261221m';
+import * as O from './objects.js?v=20261221m';
+import { shapeArt } from './icons.js?v=20261221m';
+import { problemSummary } from './beds.js?v=20261221m';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261221l';
-import { workText } from './app-kernel.js?v=20261221l';
-import { objectsBox, refresh } from './app-document.js?v=20261221l';
-import { activeSketch } from './app-knobs.js?v=20261221l';
-import { endLive } from './app-live.js?v=20261221l';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261221l';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261221l';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261221l';
-import { cursor } from './app-gestures.js?v=20261221l';
-import { printIssues } from './app-import.js?v=20261221l';
-import { canNote, syncNotes } from './app-notes.js?v=20261221l';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261221l';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261221l';
-import { isBlank } from './app-files.js?v=20261221l';
-import { changeSketch } from './app-values.js?v=20261221l';
-import { strokeHistory } from './app-draw.js?v=20261221l';
+} from './app-state.js?v=20261221m';
+import { workText } from './app-kernel.js?v=20261221m';
+import { objectsBox, refresh } from './app-document.js?v=20261221m';
+import { activeSketch } from './app-knobs.js?v=20261221m';
+import { endLive } from './app-live.js?v=20261221m';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261221m';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261221m';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261221m';
+import { cursor } from './app-gestures.js?v=20261221m';
+import { printIssues } from './app-import.js?v=20261221m';
+import { canNote, syncNotes } from './app-notes.js?v=20261221m';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261221m';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261221m';
+import { isBlank } from './app-files.js?v=20261221m';
+import { changeSketch } from './app-values.js?v=20261221m';
+import { strokeHistory } from './app-draw.js?v=20261221m';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -138,7 +138,7 @@ const DOME_TITLE = 'Dome: curve a flat face';
 const ROUND_TITLE = 'Round edges';
 export function updateChrome() {
   const ids = selectedIds();
-  // While a Sweep's line or a Revolve outline is drawn, they take back and put back its sections.
+  // While an outline or a Sweep's line is drawn, they take back and put back its sections.
   const strokes = strokeHistory();
   $('btn-undo').disabled = !state.ready || (strokes && state.poly ? !strokes.undo : state.at <= historyFloor());
   $('btn-redo').disabled = !state.ready || (strokes ? !strokes.redo : state.at >= state.history.length - 1);
@@ -200,6 +200,8 @@ export function updateChrome() {
   if (!$('menu-more').hidden) $('menu-more').querySelectorAll('[data-source]').forEach(syncMoreTool);
   $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
   for (const id of ['btn-ruler', 'btn-angle']) $(id).disabled = !state.ready || !O.shownBodies(state.doc).length || Boolean(state.sweepBoard);
+  // The bed, the nozzle and the Snap step are the model's: not to be set before the saved one is back.
+  $('btn-settings').disabled = !state.ready;
   $('btn-note').disabled = state.tool !== 'note' && !canNote();
   $('btn-note').setAttribute('aria-pressed', String(state.tool === 'note'));
   syncNotes();

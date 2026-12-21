@@ -1,37 +1,37 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-notes.js?v=20261221l';
-import { AXIS_COLORS } from './handles.js?v=20261221l';
-import * as G from './geom.js?v=20261221l';
-import { fontStore } from './files.js?v=20261221l';
-import * as U from './units.js?v=20261221l';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261221l';
-import { icon, alignArt, picArt } from './icons.js?v=20261221l';
+import './app-notes.js?v=20261221m';
+import { AXIS_COLORS } from './handles.js?v=20261221m';
+import * as G from './geom.js?v=20261221m';
+import { fontStore } from './files.js?v=20261221m';
+import * as U from './units.js?v=20261221m';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261221m';
+import { icon, alignArt, picArt } from './icons.js?v=20261221m';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody, PART_NOT, isPart
-} from './app-state.js?v=20261221l';
-import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261221l';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261221l';
-import { updateHandles } from './app-knobs.js?v=20261221l';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261221l';
-import { endLive } from './app-live.js?v=20261221l';
+} from './app-state.js?v=20261221m';
+import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261221m';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261221m';
+import { updateHandles } from './app-knobs.js?v=20261221m';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261221m';
+import { endLive } from './app-live.js?v=20261221m';
 import {
   addMatching, alignSelection, faceToFaceTool, isLowPoly, loftHeight, loftSketches, loftSmooth, loftTwist, lowPolyButton, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim
-} from './app-commands.js?v=20261221l';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261221l';
+} from './app-commands.js?v=20261221m';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261221m';
 import {
   cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
-} from './app-import.js?v=20261221l';
-import { setTool } from './app-tools.js?v=20261221l';
+} from './app-import.js?v=20261221m';
+import { setTool } from './app-tools.js?v=20261221m';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261221l';
-import { updateChrome } from './app-chrome.js?v=20261221l';
-import { scheduleSave } from './app-files.js?v=20261221l';
-import { closeMenus } from './app-wiring.js?v=20261221l';
+} from './app-inspector.js?v=20261221m';
+import { updateChrome } from './app-chrome.js?v=20261221m';
+import { scheduleSave } from './app-files.js?v=20261221m';
+import { closeMenus } from './app-wiring.js?v=20261221m';
 
 // ---------- Inspector ----------
 
@@ -41,6 +41,13 @@ export let syncs = [];
 export const setSyncs = (value) => (syncs = value); // syncs is set from another part of the app
 export let fieldCount = 0;
 export const setFieldCount = (value) => (fieldCount = value); // fieldCount is set from another part of the app
+
+// A length as typed, in millimeters: in the unit in use, unless the other one is typed after it.
+export function typedLength(text) {
+  const number = G.typedNumber(text);
+  const [, unit] = /(mm|in|")\s*$/i.exec(text) || [];
+  return !unit ? U.typed(number) : unit.toLowerCase() === 'mm' ? number : number * 25.4;
+}
 
 // labelHtml, if given, is the label as shown (an axis letter in its color), and label the words for messages.
 export function numField({ label: text, labelHtml, unit = 'mm', get, set, min = -1e5, max = 1e5, digits = 2, title, whole, disabled }) {
@@ -56,9 +63,8 @@ export function numField({ label: text, labelHtml, unit = 'mm', get, set, min = 
   };
   input.addEventListener('change', () => {
     // A length is typed in the unit in use, and kept in millimeters.
-    const number = G.typedNumber(input.value);
     // Either end of the range may be typed as it is shown, rounded.
-    const value = G.withinShown(length ? U.typed(number) : number, min, max, length ? U.typed(10 ** -(U.isInch() ? digits + 1 : digits)) : 10 ** -digits);
+    const value = G.withinShown(length ? typedLength(input.value) : G.typedNumber(input.value), min, max, length ? U.typed(10 ** -(U.isInch() ? digits + 1 : digits)) : 10 ** -digits);
     if (!Number.isFinite(value) || value < min - 1e-9 || value > max + 1e-9) {
       // A degree sign sits against its number; a label may be one thing or several (Columns).
       const range = length ? `${U.len(min)} to ${U.length(max)}` : `${G.fmt(min)} to ${G.fmt(max)}${unit === '°' ? unit : unit ? ` ${unit}` : ''}`;
@@ -68,6 +74,8 @@ export function numField({ label: text, labelHtml, unit = 'mm', get, set, min = 
       if (document.activeElement === input) input.select();
       return undefined;
     }
+    // The value it has already (20.0 for 20) is no change, and no undo step.
+    if (Math.abs((whole ? Math.round(value) : value) - get()) < 1e-9) return undefined;
     // A setter that only keeps the value returns nothing, and the field shows it as kept on blur.
     const done = set(whole ? Math.round(value) : value);
     waiting = Boolean(done);

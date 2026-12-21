@@ -1,23 +1,23 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261221l';
-import * as G from './geom.js?v=20261221l';
-import * as O from './objects.js?v=20261221l';
-import * as U from './units.js?v=20261221l';
-import { createNumpad } from './numpad.js?v=20261221l';
+import './app-knobs.js?v=20261221m';
+import * as G from './geom.js?v=20261221m';
+import * as O from './objects.js?v=20261221m';
+import * as U from './units.js?v=20261221m';
+import { createNumpad } from './numpad.js?v=20261221m';
 import {
   $, V, body, canvas, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, translation, view, withSketch, isPart
-} from './app-state.js?v=20261221l';
-import { run, setFailText } from './app-kernel.js?v=20261221l';
-import { setDoc } from './app-document.js?v=20261221l';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261221l';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261221l';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261221l';
-import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261221l';
-import { hollowCheck } from './app-hollow.js?v=20261221l';
-import { cutGuide, fontReady } from './app-panels.js?v=20261221l';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261221l';
+} from './app-state.js?v=20261221m';
+import { run, setFailText } from './app-kernel.js?v=20261221m';
+import { setDoc } from './app-document.js?v=20261221m';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261221m';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261221m';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261221m';
+import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261221m';
+import { hollowCheck } from './app-hollow.js?v=20261221m';
+import { cutGuide, fontReady } from './app-panels.js?v=20261221m';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261221m';
 
 // ---------- Values on the canvas ----------
 
@@ -254,22 +254,28 @@ function besides(ids) {
   return { list: ids.map(body).filter((b) => b && meshOf(b)), others: O.shownBodies(state.doc).filter((b) => !gone.has(b.id) && meshOf(b)) };
 }
 
-// While objects are dragged, the gaps follow at their own pace, so that the objects follow the
-// pointer at theirs: where working them out takes long (threads by the dozen), they are worked out
-// again only after twice as long, and what is got ready of the objects is got ready one at a time.
-let slide = null; // { ids, doc, at, gaps, next, timer }
+// While objects are dragged, the gaps follow as they move. Where working them out takes longer than a
+// frame (threads beside threads), that would hold the objects back from the pointer: they are
+// then out of sight while it moves, and worked out once it rests (GAPS_REST), from the start where an
+// object has as many triangles as a thread. What is got ready of the objects is got ready one at a time.
+const GAPS_LONG = 12; // milliseconds
+const GAPS_REST = 90; // milliseconds
+const GAPS_MANY = 10000; // triangles: a spring has 20,000, a gear under 2,000
+let slide = null; // { ids, doc, at, gaps, to: where the drag has them, since: since when, slow, timer }
 function slidingGaps(ids, at) {
   if (!slide || slide.doc !== state.doc || slide.ids.join() !== ids.join()) {
     clearTimeout(slide?.timer);
-    slide = { ids: ids.slice(), doc: state.doc, at: null, gaps: [], next: 0, timer: 0 };
+    const many = O.shownBodies(state.doc).some((b) => meshOf(b) && meshOf(b).indices.length > 3 * GAPS_MANY);
+    slide = { ids: ids.slice(), doc: state.doc, at: null, gaps: [], to: null, since: 0, slow: many, timer: 0 };
   }
   const now = performance.now();
   const there = (p) => p && p.every((value, k) => value === at[k]);
-  if (!there(slide.at) && now >= slide.next) {
+  if (!there(slide.to)) Object.assign(slide, { to: at, since: now });
+  const due = slide.slow ? slide.since + GAPS_REST : now;
+  if (!there(slide.at) && now >= due) {
     const { list, others } = besides(ids);
     const gaps = G.meshGaps(list.map(meshOf), others.map(meshOf), at, { trees: 1 });
-    const took = performance.now() - now;
-    slide.next = now + took + (gaps && took > 5 ? 2 * took : 0);
+    slide.slow = performance.now() - now > GAPS_LONG;
     if (gaps) Object.assign(slide, { at, gaps });
   }
   if (!there(slide.at) && !slide.timer) {
@@ -277,9 +283,9 @@ function slidingGaps(ids, at) {
     own.timer = setTimeout(() => {
       own.timer = 0;
       if (own === slide && state.previewM) renderDists();
-    }, Math.max(0, slide.next - now) + 8);
+    }, Math.max(0, due - now) + 8);
   }
-  return slide.gaps;
+  return slide.slow && !there(slide.at) ? [] : slide.gaps;
 }
 
 // Once they are let go, the gaps are worked out once, first from the display meshes, whose round
@@ -411,6 +417,9 @@ export function moveSketch(id, offset) {
   });
 }
 
+// A value typed that a chip's has already is no change, and no undo step.
+const unlessSame = ({ value, apply }) => (typed) => (Math.abs(typed - value) > 1e-9 ? apply(typed) : undefined);
+
 export function renderDists() {
   dists = distList();
   const root = $('dists');
@@ -429,7 +438,7 @@ export function renderDists() {
           const origin = canvas.getBoundingClientRect();
           holdPad(now.name, { x: r.right - origin.left, y: r.top - origin.top });
         }
-        openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: unlessSame(now) });
       });
       return chip;
     }));
@@ -457,7 +466,7 @@ export function renderDims() {
       chip.addEventListener('click', () => {
         const now = dims[i];
         if (now && now.action) now.action();
-        else if (now) openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: now.apply });
+        else if (now) openPad({ name: now.name, value: now.value, min: now.min, max: now.max, apply: unlessSame(now) });
       });
       return chip;
     }));

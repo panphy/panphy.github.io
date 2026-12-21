@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261221l';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261221l';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261221m';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261221m';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -512,17 +512,32 @@ export function createView(canvas) {
     return own.filter((p) => cellsOf(planeOf(p), 1.5e-3, PLANE_CELL).some((cell) => cells.get(cell)?.some((q) => samePlane(p, q))));
   }
 
+  // For each box, the later ones of the list that it meets. They are gone through in the order they
+  // start along X, so that a drag among thousands of objects does not try every pair at each step.
+  function boxesMet(boxes) {
+    const met = boxes.map(() => []);
+    const order = boxes.map((_, i) => i).sort((p, q) => boxes[p][0] - boxes[q][0]);
+    order.forEach((i, at) => {
+      const end = boxes[i][3] + NEAR;
+      for (let k = at + 1; k < order.length && boxes[order[k]][0] <= end; k++) {
+        const j = order[k];
+        if (boxesMeet(boxes[i], boxes[j])) met[Math.min(i, j)].push(Math.max(i, j));
+      }
+    });
+    return met;
+  }
+
   // For each object, its level (how many steps back its shared faces go) and those faces. A face
   // goes a step behind the level of every later object whose face it shares.
   function sharedFaces(list) {
     const levels = new Array(list.length).fill(0);
     const shared = list.map(() => new Set());
     const placed = list.map(placedFaces);
+    const met = boxesMet(placed.map((one) => one.bbox));
     for (let i = list.length - 2; i >= 0; i--) {
       const own = placed[i];
-      for (let j = i + 1; j < list.length; j++) {
+      for (const j of met[i]) {
         const other = placed[j];
-        if (!boxesMeet(own.bbox, other.bbox)) continue;
         const near = (from, box) => from.flats().filter((p) => boxesMeet(p.box, box));
         for (const p of facesMet(near(own, other.bbox), near(other, own.bbox))) {
           shared[i].add(p.face);

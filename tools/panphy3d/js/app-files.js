@@ -1,28 +1,28 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261221l';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-sizes.js?v=20261221l';
-import { DETAIL } from './low-poly.js?v=20261221l';
-import * as G from './geom.js?v=20261221l';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261221l';
-import * as O from './objects.js?v=20261221l';
-import * as U from './units.js?v=20261221l';
-import { cleanBed } from './beds.js?v=20261221l';
-import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261221l';
-import { cleanSweep } from './sweep-path.js?v=20261221l';
+import './app-chrome.js?v=20261221m';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-sizes.js?v=20261221m';
+import { DETAIL } from './low-poly.js?v=20261221m';
+import * as G from './geom.js?v=20261221m';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261221m';
+import * as O from './objects.js?v=20261221m';
+import * as U from './units.js?v=20261221m';
+import { cleanBed } from './beds.js?v=20261221m';
+import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261221m';
+import { cleanSweep } from './sweep-path.js?v=20261221m';
 import {
   $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261221l';
-import { keep, loadShapes, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261221l';
-import { refresh, setDoc } from './app-document.js?v=20261221l';
-import { withShown } from './app-values.js?v=20261221l';
-import { endLive } from './app-live.js?v=20261221l';
-import { setTool } from './app-tools.js?v=20261221l';
-import { clearRulers } from './app-ruler.js?v=20261221l';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261221l';
-import { fitView, updateChrome } from './app-chrome.js?v=20261221l';
-import { closeMenus } from './app-wiring.js?v=20261221l';
+} from './app-state.js?v=20261221m';
+import { keep, loadShapes, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261221m';
+import { refresh, setDoc } from './app-document.js?v=20261221m';
+import { withShown } from './app-values.js?v=20261221m';
+import { endLive } from './app-live.js?v=20261221m';
+import { setTool } from './app-tools.js?v=20261221m';
+import { clearRulers } from './app-ruler.js?v=20261221m';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261221m';
+import { fitView, updateChrome } from './app-chrome.js?v=20261221m';
+import { closeMenus } from './app-wiring.js?v=20261221m';
 
 // ---------- Files ----------
 
@@ -327,7 +327,9 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
 
 let saveTimer = 0;
 export function scheduleSave() {
-  if (state.sweepBoard) return; // the model is as it was last saved
+  // While a sweep's board is up the model is as it was last saved; and while the app starts, the saved
+  // model is not back yet: the empty bed there is would take its place.
+  if (state.sweepBoard || !state.ready) return;
   clearTimeout(saveTimer);
   // Behind another app, or closing, the page may not be there that much later.
   saveTimer = setTimeout(save, document.visibilityState === 'hidden' ? 0 : 900);

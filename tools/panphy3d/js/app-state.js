@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261221l';
-import { createHandles } from './handles.js?v=20261221l';
-import { createKernelClient } from './kernel.js?v=20261221l';
-import { STL_LIMIT } from './kernel-sizes.js?v=20261221l';
-import * as G from './geom.js?v=20261221l';
-import * as O from './objects.js?v=20261221l';
-import * as U from './units.js?v=20261221l';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261221l';
-import { failText } from './app-kernel.js?v=20261221l';
-import { numpad } from './app-values.js?v=20261221l';
+import { createView } from './view.js?v=20261221m';
+import { createHandles } from './handles.js?v=20261221m';
+import { createKernelClient } from './kernel.js?v=20261221m';
+import { STL_LIMIT } from './kernel-sizes.js?v=20261221m';
+import * as G from './geom.js?v=20261221m';
+import * as O from './objects.js?v=20261221m';
+import * as U from './units.js?v=20261221m';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261221m';
+import { failText } from './app-kernel.js?v=20261221m';
+import { numpad } from './app-values.js?v=20261221m';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -251,7 +251,7 @@ export const state = {
   previewM: null, // the transform shown while objects are dragged
   previewIds: [], // the objects it is shown on
   busy: false, // a command has kept the kernel working for a moment
-  clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color, group?, mesh?, facets? }
+  clipboard: null, // bodies copied with Ctrl+C, as { copy, key, prim, color, group?, mesh?, facets? } (copy: see copySelection)
   copiedSketches: null, // or the drawings copied with it, as they were: one or the other
   ready: false
 };
@@ -337,9 +337,9 @@ export function staleChips(root) {
 }
 
 // The number pad for a length: it shows and takes the length in the unit in use, and gives back
-// millimeters.
+// millimeters. An inch takes the decimals of its fractions, down to 1/64 (0.015625).
 export const openPad = ({ value, min, max, apply, ...rest }) => numpad.open({
-  ...rest, unit: U.unitName(), value: U.shown(value), min: U.shown(min), max: U.shown(max), apply: (number) => apply(U.typed(number))
+  ...rest, unit: U.unitName(), ...(U.isInch() ? { decimals: 6 } : {}), value: U.shown(value), min: U.shown(min), max: U.shown(max), apply: (number) => apply(U.typed(number))
 });
 
 export function h(tag, attrs, ...children) {
