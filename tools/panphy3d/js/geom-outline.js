@@ -2,8 +2,8 @@
    freehand strokes.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261221e';
-import { fromPlane, planeShift, snapTo, vec } from './geom-base.js?v=20261221e';
+import * as U from './units.js?v=20261221f';
+import { fromPlane, planeShift, snapTo, vec } from './geom-base.js?v=20261221f';
 
 // ---------- Flat outlines ----------
 
@@ -186,7 +186,7 @@ export function lineOf(f) {
 // is the side the section's own x points to: the right of the way, or the outside of a closed line.
 // An open line begins at its first point. A closed one begins in the middle of its first straight
 // side, or of its first arc if it has no straight side, as the kernel's path does (closedEdges
-// in kernel-core.js); one curve all the way round begins at its first point.
+// in kernel-sweep.js); one curve all the way round begins at its first point.
 export function lineStart(f) {
   const { pts, runs = [], bulges = [] } = f;
   const n = pts.length;

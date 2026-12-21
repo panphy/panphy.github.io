@@ -13,6 +13,10 @@ the manual (`manual.html`); this file covers the code.
   worker's stable cache). It runs in a worker (`js/kernel.worker.js`, client `js/kernel.js`); the
   operations are in `js/kernel-core.js`, which has no CDN imports so Node tests can run it against
   the npm packages of the same versions.
+- **The kernel is in parts** (`PARTS` in `js/kernel-core.js`), each a function given `kernel`, the object
+  they share, and returning what the later parts use. A part takes what it needs from `kernel` at its
+  top, and only parts before it are there: a helper that an earlier part comes to need moves to that
+  part. What more than one part sets (`nextKey`, `swept`, `nowhere`) is read and set on `kernel` itself.
 - **Shapes are immutable.** Every kernel operation makes a new shape under a new key and returns its
   display mesh. The document (`state.doc` in `js/app-state.js`) is immutable too: undo steps through
   `state.history`, a live drag re-runs its operation from the document it started on, and shapes no
@@ -156,7 +160,20 @@ the manual (`manual.html`); this file covers the code.
 | `js/geom-align.js` | Snapping, gaps, edges that line up, Face to face |
 | `js/geom-surface.js` | Filled outlines, domes, text round a cylinder |
 | `js/geom-corners.js` | Moving corners: their plane, how faces fold, the preview |
-| `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
+| `js/kernel-core.js` | The geometry operations themselves (`ops`, `run`), over the parts below |
+| `js/kernel.worker.js`, `js/kernel.js` | The operations' worker, and the main-thread client |
+| `js/kernel-sizes.js` | Default sizes and file limits: the only kernel file the page's own code imports |
+| `js/kernel-engine.js` | What is put right in replicad (`quickLists`, `onceBooleans`, `sparePool`) |
+| `js/kernel-base.js` | Kept shapes, shared helpers, soundness, volume, boxes |
+| `js/kernel-mesh.js` | Display meshes, and the closed mesh of an export |
+| `js/kernel-corners.js` | Moving corners |
+| `js/kernel-outline.js` | Drawings as areas and wires; turned, twisted, tapered and lofted solids |
+| `js/kernel-sweep.js` | Sweeps along a line or edges |
+| `js/kernel-read.js` | Solids from STEP, STL and 3MF files |
+| `js/kernel-lowpoly.js` | Low-poly solids |
+| `js/kernel-prims.js` | Primitives, springs, threads, gears, text |
+| `js/kernel-pull.js` | Pulls, resized edges, wrapped text |
+| `js/kernel-shell.js` | Shell, and booleans that fall back to other ways |
 | `js/sweep.js` | The display mesh of a face swept about an axis, without the kernel |
 | `js/files.js` | Writes STL and 3MF, reads 3MF, download, autosave, added fonts |
 | `js/beds.js` | Printers, beds and height limits, and what keeps an object from printing |
@@ -211,7 +228,7 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
 
 ### Workarounds in the kernel
 
-- **replicad's transforms and `makeCompound` delete their inputs**, so `kernel-core.js` clones
+- **replicad's transforms and `makeCompound` delete their inputs**, so the kernel clones
   first. Kernel failures surface as WebAssembly exceptions, reported as `FAILED`.
 - **Nothing in the engine is freed unless it is deleted**, and its memory only grows. replicad
   frees its own wrappers when they are collected, but leaves the raw engine objects it makes on
@@ -220,7 +237,7 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   handed to them, the shape behind each cast. `quickLists` lists faces, edges, wires and solids
   and reads an edge's points without leaving any. `sparePool` notes the kinds replicad leaves
   (builders and plane moves by `new`, the answers of a few methods, the `Shape()` of the builders it casts from) and `run` deletes them when
-  no operation is under way; a second `delete` does nothing. In `kernel-core.js` itself: `fresh` for a shape the
+  no operation is under way; a second `delete` does nothing. In the kernel's own files: `fresh` for a shape the
   engine has just made (never `r.cast` alone), `lent` for a handle used all through a function,
   and `lineEdge`, `prismOn`, `compoundOf` and the fillet in `fillet` in place of replicad's
   `makeLine`, `basicFaceExtrusion`, `makeCompound` and `fillet`. A result that is wrapped as it
@@ -334,7 +351,7 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
 
 ### Lofts and sweeps
 
-- **Lofts** (`loftJoin`, `matched`, `inOrder`, `faceted`, `paired` in `js/kernel-core.js`) pair the
+- **Lofts** (`loftJoin`, `matched`, `inOrder`, `faceted`, `paired` in `js/kernel-outline.js`) pair the
   two outlines' corners themselves, or OpenCascade adds or splits sides where it likes. Smooth sides
   are one B-spline face (`smoothPair`, `sideSurface`, `closed`), with parameters spaced by length
   (`knotsAlong`), as even spacing beside uneven pieces leaves an end unmeshable; a corner paired with

@@ -1,5 +1,5 @@
 /* How a face with curved edges, or with holes, follows a corner that moves. Geometry alone, with no
-   kernel: kernel-core.js reads a face's outline into sides, asks planFace what to make of it, and
+   kernel: kernel-corners.js reads a face's outline into sides, asks planFace what to make of it, and
    builds that; a drag's preview (previewMesh in geom.js) draws the same plan.
 
    An edge whose end moves goes along with it, by less and less toward its other end: a straight one
@@ -14,7 +14,7 @@
    Patches are grids: { p, d }, rows of points as they are and of how far each moves, so a move
    twice as far is d twice. */
 
-import { vec } from './geom.js?v=20261221e';
+import { vec } from './geom.js?v=20261221f';
 
 const { add, sub, mul, cross, len } = vec;
 

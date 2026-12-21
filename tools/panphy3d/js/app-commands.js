@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261221e';
+import './app-live.js?v=20261221f';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261221e';
-import { DETAIL } from './low-poly.js?v=20261221e';
-import * as G from './geom.js?v=20261221e';
-import * as O from './objects.js?v=20261221e';
-import * as U from './units.js?v=20261221e';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261221e';
+import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261221f';
+import { DETAIL } from './low-poly.js?v=20261221f';
+import * as G from './geom.js?v=20261221f';
+import * as O from './objects.js?v=20261221f';
+import * as U from './units.js?v=20261221f';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261221f';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
-} from './app-state.js?v=20261221e';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261221e';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261221e';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261221e';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261221e';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261221e';
-import { endLive } from './app-live.js?v=20261221e';
-import { combined, framedAlong } from './app-hollow.js?v=20261221e';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261221e';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261221e';
-import { hover, hoverPos } from './app-gestures.js?v=20261221e';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261221e';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261221e';
+} from './app-state.js?v=20261221f';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261221f';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261221f';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261221f';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261221f';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261221f';
+import { endLive } from './app-live.js?v=20261221f';
+import { combined, framedAlong } from './app-hollow.js?v=20261221f';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261221f';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261221f';
+import { hover, hoverPos } from './app-gestures.js?v=20261221f';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261221f';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261221f';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261221e';
+} from './app-panels.js?v=20261221f';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261221e';
+} from './app-inspector.js?v=20261221f';
 
 // ---------- Commands ----------
 
@@ -560,7 +560,7 @@ export async function placeOnBed() {
   return transformEach(ids, () => matrix);
 }
 
-// Why a gear or a threaded hole cannot be made with these sizes, or nothing (as in kernel-core.js: the teeth reach
+// Why a gear or a threaded hole cannot be made with these sizes, or nothing (as in kernel-prims.js: the teeth reach
 // 1.25 modules in below the pitch line).
 const GEAR_ISSUES = {
   tapped: (p) => (!p.iso && p.wire >= p.pitch ? 'The thread must be narrower than the pitch, or the turns would touch.'
@@ -1151,7 +1151,7 @@ export function scaleBody(id, by, about = null) {
 // own directions (frame, or null) and how far it has grown since (k). m is the move since. So its Detail can change, and it can go
 // smooth again. Reshaped, it is a solid like any other, but its `facets` mark stays.
 // Where single faces of it were made low poly, p has those too: only, by their places among the
-// smooth solid's faces, to their facets themselves ({ p, t }, as lowPolyOf in kernel-core.js takes
+// smooth solid's faces, to their facets themselves ({ p, t }, as lowPolyOf in kernel-lowpoly.js takes
 // them), so that nothing done to one face ever changes another; facets, how many each has; and from,
 // the smooth solid's face that each face it has now comes from. detail is then the facets of them all,
 // and cut is true where the solid had the mark before.
@@ -1423,7 +1423,7 @@ export function setDetail(id, detail, face = null) {
   });
 }
 
-// What Shell is told of a solid with only some of its faces low poly (partShell in kernel-core.js);
+// What Shell is told of a solid with only some of its faces low poly (partShell in kernel-shell.js);
 // null for any other.
 export async function partOf(b) {
   if (!isLowPoly(b) || !b.prim.p.only) return null;
@@ -1743,7 +1743,7 @@ export function boxesApart(kind, boxes) {
 // As boxesApart, from the objects' surfaces, for an intersection or a cut, which the kernel can take
 // seconds over to refuse (a threaded rod in a nut, with a clearance). Only objects further apart than
 // their meshes can be off are taken to be apart.
-const MESH_OFF = 0.06; // the display mesh is made to within 0.05 mm (DISPLAY in kernel-core.js)
+const MESH_OFF = 0.06; // the display mesh is made to within 0.05 mm (DISPLAY in kernel-base.js)
 function meshesApart(kind, list) {
   if (kind === 'merge') return null;
   const [first, ...rest] = list.map(meshOf);

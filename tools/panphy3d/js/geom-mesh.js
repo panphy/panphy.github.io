@@ -1,8 +1,8 @@
-/* PanPhy3D geometry: reading a solid's display mesh (see kernel-core.js for its layout): its edges,
+/* PanPhy3D geometry: reading a solid's display mesh (see kernel-mesh.js for its layout): its edges,
    rounds, corners and faces, what overhangs, and the colors of its faces.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, toPlane, unit } from './geom-base.js?v=20261221e';
+import { add, cross, dot, len, mul, sub, toPlane, unit } from './geom-base.js?v=20261221f';
 
 // ---------- Reading a display mesh ----------
 
@@ -20,7 +20,7 @@ export function hasEdges(mesh) {
 export const at = (array, i) => [array[i * 3], array[i * 3 + 1], array[i * 3 + 2]];
 
 // A thread's outline, as the distance from the axis at each height z, with a crest at z = 0, for
-// making a threaded rod or hole (threadedRod in kernel-core.js) and drawing one. PanPhy3D's own
+// making a threaded rod or hole (threadedRod in kernel-prims.js) and drawing one. PanPhy3D's own
 // thread is a point-out triangle wire wide along the axis with 45° sides, as deep as half its
 // width. iso is the basic profile of ISO 68-1, a metric bolt's and nut's: 60° sides, a flat
 // crest pitch/8 wide at the diameter and a flat root pitch/4 wide, 5/16 √3 pitch deep. grow moves
