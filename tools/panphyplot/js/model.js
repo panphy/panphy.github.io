@@ -20,8 +20,9 @@
 	const SHEET_NAME_MAX_LENGTH = 20;
 	const NUMBER_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
+	// A true minus sign, as web pages and this app's own superscripts use, counts as a hyphen.
 	function parseNumber(value) {
-		const text = String(value ?? '').trim();
+		const text = String(value ?? '').trim().replace(/\u2212/g, '-');
 		if (!NUMBER_PATTERN.test(text)) return NaN;
 		const number = Number(text);
 		return Number.isFinite(number) ? number : NaN;
@@ -239,6 +240,10 @@
 		return points;
 	}
 
+	function isPercentageColumn(column) {
+		return (column.role === 'xErr' || column.role === 'yErr') && column.errorType === 'percentage';
+	}
+
 	function isCellInvalid(column, value) {
 		if (isBlank(value)) return false;
 		const number = parseNumber(value);
@@ -300,9 +305,6 @@
 		return true;
 	}
 
-	// One bar per column, in column order. Its height is the mean of the column's numbers; blank
-	// and invalid cells are left out, as mean() leaves them out of a formula. With two or more
-	// readings the uncertainty is half the spread between the largest and the smallest.
 	// A new sheet of the other kind holding this sheet's column names and cell values. Formulas
 	// become their values, and units, roles, uncertainty pairings and fits stay behind: a scatter
 	// copy reads the first column as X and the others as Y.
@@ -323,12 +325,20 @@
 		return copy;
 	}
 
+	// One bar per column, in column order. Its height is the mean of the column's numbers; blank
+	// and invalid cells are left out, as mean() leaves them out of a formula. With two or more
+	// readings the uncertainty is half the spread between the largest and the smallest.
 	function getBars(sheet) {
 		return sheet.columns.map((column) => {
 			const values = [];
+			let min = Infinity;
+			let max = -Infinity;
 			for (let row = 0; row < sheet.rowCount; row++) {
 				const number = parseNumber(column.cells[row]);
-				if (Number.isFinite(number)) values.push(number);
+				if (!Number.isFinite(number)) continue;
+				values.push(number);
+				min = Math.min(min, number);
+				max = Math.max(max, number);
 			}
 			const count = values.length;
 			return {
@@ -337,7 +347,7 @@
 				label: getColumnLabel(sheet, column),
 				count,
 				mean: count ? values.reduce((sum, value) => sum + value, 0) / count : null,
-				uncertainty: count > 1 ? (Math.max(...values) - Math.min(...values)) / 2 : null
+				uncertainty: count > 1 ? (max - min) / 2 : null
 			};
 		});
 	}
@@ -514,20 +524,81 @@
 		return count;
 	}
 
-	// Spreadsheets copy tab-separated rows; plain comma-separated text is accepted too.
-	function parsePastedText(text) {
-		const lines = String(text ?? '').replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
-		const delimiter = lines.some(line => line.includes('\t')) ? '\t' : (lines.some(line => line.includes(',')) ? ',' : null);
-		return lines.map(line => (delimiter ? line.split(delimiter) : [line]).map(cell => cell.trim()));
+	// The character that separates cells: a tab, else a semicolon, else a comma, whichever most of
+	// the first lines contain. Commas come last because they may be decimal commas (0,5;1,2).
+	function detectDelimiter(text) {
+		const sample = text.replace(/"(?:[^"]|"")*"/g, '').split('\n').filter(line => line.trim() !== '').slice(0, 20);
+		return ['\t', ';'].find(delimiter => sample.filter(line => line.includes(delimiter)).length * 2 > sample.length)
+			|| (text.includes('\t') && !text.includes(',') ? '\t' : ',');
 	}
 
+	// Rows of trimmed cells. A quote opens a quoted cell only at its start, so 5" stays as typed; a
+	// quote that is never closed is ordinary text.
+	function splitDelimited(source, delimiter, quotes = true) {
+		const rows = [];
+		let row = [];
+		let cell = '';
+		let quoted = false;
+		for (let i = 0; i < source.length; i++) {
+			const ch = source[i];
+			if (quoted) {
+				if (ch === '"' && source[i + 1] === '"') { cell += '"'; i++; }
+				else if (ch === '"') quoted = false;
+				else cell += ch;
+			} else if (quotes && ch === '"' && cell.trim() === '') {
+				quoted = true;
+				cell = '';
+			} else if (ch === delimiter) {
+				row.push(cell.trim());
+				cell = '';
+			} else if (ch === '\n') {
+				row.push(cell.trim());
+				rows.push(row);
+				row = [];
+				cell = '';
+			} else {
+				cell += ch;
+			}
+		}
+		if (quoted) return splitDelimited(source, delimiter, false);
+		if (cell !== '' || row.length) {
+			row.push(cell.trim());
+			rows.push(row);
+		}
+		return rows;
+	}
+
+	// Decimal commas (0,5) become points where the commas can mean nothing else: the cells are not
+	// separated by commas, no number has a decimal point, and some comma is not followed by exactly
+	// three digits, as in 1,250. Otherwise the cells are kept as they are, and marked invalid.
+	function convertDecimalCommas(rows, delimiter) {
+		const pattern = /^[+\-\u2212]?\d*,\d+(?:[eE][+\-\u2212]?\d+)?$/;
+		const cells = delimiter === ',' ? [] : rows.flat();
+		const commas = cells.filter(cell => pattern.test(cell));
+		if (!commas.length || commas.every(cell => /\d,\d{3}$/.test(cell))) return rows;
+		if (cells.some(cell => cell.includes('.') && Number.isFinite(parseNumber(cell)))) return rows;
+		return rows.map(row => row.map(cell => (pattern.test(cell) ? cell.replace(',', '.') : cell)));
+	}
+
+	function parseDelimited(text) {
+		const source = String(text ?? '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+		const delimiter = detectDelimiter(source);
+		return convertDecimalCommas(splitDelimited(source, delimiter), delimiter);
+	}
+
+	// Spreadsheets copy tab-separated rows; text separated by semicolons or commas is accepted too.
+	function parsePastedText(text) {
+		return parseDelimited(text);
+	}
+
+	// A cell that is a value of some kind (1,250 or 5 % too) is not a heading.
 	function looksLikeHeaderRow(cells) {
-		return cells.some(cell => !isBlank(cell) && !Number.isFinite(parseNumber(cell)));
+		return cells.some(cell => !isBlank(cell) && !Number.isFinite(parseNumber(cell)) && !/^[\d\s.,+\-\u2212±%]+$/.test(cell));
 	}
 
 	// "Length / m" or "Length (m)" splits into a name and a unit.
 	function splitHeader(text) {
-		const header = String(text || '').trim();
+		const header = String(text || '').replace(/\s+/g, ' ').trim();
 		const slash = header.match(/^(.*\S)\s+\/\s+(.+)$/);
 		if (slash) return { name: slash[1], unit: slash[2] };
 		const bracket = header.match(/^(.*\S)\s*[([]([^()[\]]+)[)\]]$/);
@@ -545,7 +616,7 @@
 			headers = rows[0];
 			rows = rows.slice(1);
 		}
-		const width = Math.max(...rows.map(row => row.length), headers ? headers.length : 0);
+		const width = rows.reduce((most, row) => Math.max(most, row.length), headers ? headers.length : 0);
 		while (sheet.columns.length < startColumn + width) {
 			insertColumn(sheet, sheet.columns.length, makeColumn());
 		}
@@ -851,16 +922,19 @@
 		if (!scope || !Number.isFinite(evaluateScope(analysis, scope))) return '';
 		let sum = 0;
 		let used = false;
-		for (const [symbol, id] of analysis.refs) {
+		// A column read by its letter and by its name (B*T) is still one quantity, so both move together.
+		for (const id of new Set(analysis.refs.values())) {
 			const errorColumn = uncertainties.get(id);
 			if (!errorColumn) continue;
-			const value = scope[symbol];
+			const symbols = [...analysis.refs.keys()].filter(symbol => analysis.refs.get(symbol) === id);
+			const value = scope[symbols[0]];
 			if (!Number.isFinite(value)) continue;
 			const error = toAbsoluteError(errorColumn.cells[row], value, errorColumn.errorType);
 			if (!(error > 0)) continue;
-			const step = Math.abs(value) * 1e-6 || 1e-6;
-			const plus = evaluateScope(analysis, { ...scope, [symbol]: value + step });
-			const minus = evaluateScope(analysis, { ...scope, [symbol]: value - step });
+			const step = Math.max(Math.abs(value), error) * 1e-6;
+			const moved = to => ({ ...scope, ...Object.fromEntries(symbols.map(symbol => [symbol, to])) });
+			const plus = evaluateScope(analysis, moved(value + step));
+			const minus = evaluateScope(analysis, moved(value - step));
 			if (!Number.isFinite(plus) || !Number.isFinite(minus)) return '';
 			sum += (((plus - minus) / (2 * step)) * error) ** 2;
 			used = true;
@@ -959,18 +1033,25 @@
 		if (!analysis.ok) return null;
 		const uncertainties = getUncertaintyColumns(sheet);
 		const terms = [];
-		for (const [symbol, id] of analysis.refs) {
+		// One term for each column, however many of its symbols the formula uses.
+		const symbolOf = new Map();
+		for (const [symbol, id] of analysis.refs) if (!symbolOf.has(id)) symbolOf.set(id, symbol);
+		const node = analysis.node.transform((child, path) => {
+			const id = child.isSymbolNode && path !== 'fn' ? analysis.refs.get(child.name) : undefined;
+			return id === undefined || symbolOf.get(id) === child.name ? child : new math.SymbolNode(symbolOf.get(id));
+		});
+		for (const [id, symbol] of symbolOf) {
 			const errorColumn = uncertainties.get(id);
 			if (!errorColumn) continue;
 			let derivative = null;
 			try {
-				derivative = math.derivative(analysis.node, symbol).toTex();
+				derivative = math.derivative(node, symbol).toTex();
 			} catch (error) {
 				derivative = null;
 			}
 			terms.push({ symbol, derivative, percentage: errorColumn.errorType === 'percentage' });
 		}
-		return { terms, missing: [...analysis.refs.keys()].filter(symbol => !uncertainties.has(analysis.refs.get(symbol))) };
+		return { terms, missing: [...symbolOf].filter(([id]) => !uncertainties.has(id)).map(([, symbol]) => symbol) };
 	}
 
 	// After a rename, a formula that used a column's old name is rewritten to its new name, or to
@@ -1010,8 +1091,11 @@
 		return changed;
 	}
 
-	// Column letters in formulas follow their columns when columns move, appear or are deleted.
-	function remapFormulaLetters(sheet, previousIds, math) {
+	// Column letters in formulas follow their columns when columns move, appear or are deleted. A name
+	// that has become a letter (F, once there is a sixth column) keeps meaning the column it named:
+	// previousSymbols is getFormulaSymbols from before the change.
+	function remapFormulaLetters(sheet, previousIds, math, previousSymbols = new Map()) {
+		const current = getFormulaSymbols(sheet);
 		sheet.columns.filter(isFormulaColumn).forEach((column) => {
 			let node;
 			try {
@@ -1023,7 +1107,13 @@
 			const result = node.transform((child, path) => {
 				if (!child.isSymbolNode || path === 'fn') return child;
 				const oldIndex = letterIndex(child.name);
-				if (oldIndex < 0 || oldIndex >= previousIds.length) return child;
+				if (oldIndex < 0 || oldIndex >= previousIds.length) {
+					const id = previousSymbols.get(child.name);
+					if (id === undefined || !current.has(child.name) || current.get(child.name) === id) return child;
+					const index = sheet.columns.findIndex(entry => entry.id === id);
+					rewritten = true;
+					return new math.SymbolNode(index < 0 ? DELETED_COLUMN_SYMBOL : columnLetter(index));
+				}
 				const newIndex = sheet.columns.findIndex(entry => entry.id === previousIds[oldIndex]);
 				const name = newIndex < 0 ? DELETED_COLUMN_SYMBOL : columnLetter(newIndex);
 				if (name === child.name) return child;
@@ -1052,50 +1142,8 @@
 
 	/* ---------- CSV ---------- */
 
-	function detectDelimiter(line) {
-		const counts = { ',': 0, ';': 0, '\t': 0 };
-		let quoted = false;
-		for (const ch of line) {
-			if (ch === '"') quoted = !quoted;
-			else if (!quoted && ch in counts) counts[ch]++;
-		}
-		const best = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
-		return counts[best] ? best : ',';
-	}
-
 	function parseCsv(text) {
-		const source = String(text ?? '').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
-		const firstLine = source.split('\n').find(line => line.trim() !== '') || '';
-		const delimiter = detectDelimiter(firstLine);
-		const rows = [];
-		let row = [];
-		let cell = '';
-		let quoted = false;
-		for (let i = 0; i < source.length; i++) {
-			const ch = source[i];
-			if (quoted) {
-				if (ch === '"' && source[i + 1] === '"') { cell += '"'; i++; }
-				else if (ch === '"') quoted = false;
-				else cell += ch;
-			} else if (ch === '"') {
-				quoted = true;
-			} else if (ch === delimiter) {
-				row.push(cell.trim());
-				cell = '';
-			} else if (ch === '\n') {
-				row.push(cell.trim());
-				rows.push(row);
-				row = [];
-				cell = '';
-			} else {
-				cell += ch;
-			}
-		}
-		if (cell !== '' || row.length) {
-			row.push(cell.trim());
-			rows.push(row);
-		}
-		return rows.filter(entry => entry.some(value => value !== ''));
+		return parseDelimited(text).filter(entry => entry.some(value => value !== ''));
 	}
 
 	function escapeCsvCell(value) {
@@ -1103,14 +1151,16 @@
 		return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 	}
 
-	// Headings read "name / unit", which import splits back into a name and a unit.
+	// Headings read "name / unit", which import splits back into a name and a unit. A percentage
+	// uncertainty is headed %, so that it is not read back as an absolute one.
 	function buildCsv(sheet) {
 		let lastRow = -1;
 		sheet.columns.forEach((column) => {
 			column.cells.forEach((value, row) => { if (!isBlank(value) && row > lastRow) lastRow = row; });
 		});
 		// A bar sheet's columns have no units of their own: the value axis carries the unit.
-		const lines = [sheet.columns.map(column => escapeCsvCell(formatAxisLabel(getColumnLabel(sheet, column), isBarSheet(sheet) ? '' : column.unit)))];
+		const lines = [sheet.columns.map(column => escapeCsvCell(formatAxisLabel(getColumnLabel(sheet, column),
+			isBarSheet(sheet) ? '' : isPercentageColumn(column) ? '%' : column.unit)))];
 		for (let row = 0; row <= lastRow; row++) {
 			lines.push(sheet.columns.map(column => escapeCsvCell(column.cells[row] ?? '')));
 		}
@@ -1147,7 +1197,7 @@
 
 	// Replaces a sheet's columns with imported ones; roles[i] gives each column's { role, errorType }.
 	function importRows(sheet, rows, options, ids) {
-		const width = Math.max(0, ...rows.map(row => row.length));
+		const width = rows.reduce((most, row) => Math.max(most, row.length), 0);
 		const headers = options.headers ? rows[0] || [] : [];
 		const data = options.headers ? rows.slice(1) : rows;
 		// A bar sheet takes each column as a bar: the whole heading is its name, and no row is spare.
@@ -1212,6 +1262,7 @@
 		getSeries,
 		findSeries,
 		getSeriesPoints,
+		isPercentageColumn,
 		isCellInvalid,
 		formatAxisLabel,
 		isSheetEmpty,
