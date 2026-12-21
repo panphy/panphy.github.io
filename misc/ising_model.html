@@ -784,7 +784,7 @@
 
     // ── Keyboard shortcut ──────────────────────────────────────────────────────
     document.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && e.target === document.body) {
+      if (e.code === 'Space' && !e.target.closest('button, a')) { // those use Space themselves
         e.preventDefault();
         toggleSim();
       }

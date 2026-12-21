@@ -526,12 +526,13 @@
     .control-section { padding: 12px; }
     .control-section + .control-section { border: 0; border-top: 1px solid var(--border); }
     .section-title { margin: 0 0 8px; font-size: .65rem; letter-spacing: .1em; text-transform: uppercase; color: var(--text-secondary); }
-    #visualizer { height: clamp(120px, 23vh, 320px); }
+    #visualizer { height: clamp(120px, 23vh, 320px); touch-action: pan-y; }
     #waveform-panel { min-height: 0; display: flex; flex-direction: column; }
     #waveform-container { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .waveform-stage { flex: 1; position: relative; min-height: 0; }
     #waveform { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; touch-action: none; }
     /* Start sits in the middle of the idle oscilloscope; once running it docks as a small pill in the corner. */
+    #waveform:focus-visible { outline-offset: -2px; }
     .scope-toggle {
       position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2;
       display: inline-flex; align-items: center; justify-content: center; gap: 10px;
@@ -562,7 +563,8 @@
     .plot-hint { margin: 0; padding: 0 16px 12px; font-size: .7rem; color: var(--text-secondary); }
     .grid-legend { margin-top: 8px; }
     .slider-control { margin-bottom: 12px; }
-    @media (max-width: 800px) {
+    /* Narrow or very low windows, a phone on its side included: the page scrolls. */
+    @media (max-width: 800px), (max-height: 560px) {
       body { height: auto; min-height: 100dvh; overflow: auto; }
       .main-content { flex: none; grid-template-rows: auto; grid-template-columns: 1fr; padding: 10px; gap: 10px; }
       .plots { gap: 10px; }
@@ -599,7 +601,7 @@
           <button id="resetZoomBtn" class="spectrum-reset is-hidden" type="button"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg><span>Reset zoom</span></button>
           <button id="fullRangeBtn" class="spectrum-reset" type="button" aria-pressed="false" title="Show every frequency up to half the sample rate instead of fitting the axis to the sound"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg><span>Full range</span></button>
         </div>
-        <canvas id="visualizer" width="800" height="200"></canvas>
+        <canvas id="visualizer" width="800" height="200" role="img" aria-label="Spectrum of the sound"></canvas>
         <div id="tooltip"></div>
       </div>
     </details>
@@ -609,7 +611,7 @@
       <div class="panel-header" title="Pause, then drag the markers to measure a time interval">Oscilloscope</div>
       <div id="waveform-container" class="panel-body">
         <div class="waveform-stage">
-          <canvas id="waveform" width="800" height="200"></canvas>
+          <canvas id="waveform" width="800" height="200" tabindex="0" aria-label="Oscilloscope. The left and right arrow keys move the first time marker; with Shift, the second."></canvas>
           <button id="toggleBtn" class="scope-toggle" type="button" title="Start / pause (Space)"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5 11 7-11 7Z"/></svg><span>Start</span></button>
         </div>
         <div class="grid-legend">
@@ -805,7 +807,17 @@
   }
   const inputDeviceSelect = document.getElementById('inputDeviceSelect');
   const INPUT_DEVICE_KEY = 'sound-analyzer-input-device';
-  let selectedDeviceId = localStorage.getItem(INPUT_DEVICE_KEY) || '';
+  // A browser can refuse to store settings; the analyzer then just forgets them.
+  function readSetting(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+  function saveSetting(key, value) {
+    try {
+      if (value === '') localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch {}
+  }
+  let selectedDeviceId = readSetting(INPUT_DEVICE_KEY) || '';
 
   function getCssVar(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -834,6 +846,12 @@
   let freqSelectStartX = 0;
   let freqSelectCurrentX = 0;
 
+  // Unless the analyzer is running, the plots are drawn again only after something changes.
+  let needsDraw = true;
+  function requestDraw() { needsDraw = true; }
+  window.addEventListener('panphy:theme-change', requestDraw);
+  document.fonts?.ready.then(requestDraw);
+
   function setupCanvasResolution() {
     canvasDpr = window.devicePixelRatio || 1;
 
@@ -848,6 +866,7 @@
     waveCanvas.width = Math.round(waveCanvasSize.width * canvasDpr);
     waveCanvas.height = Math.round(waveCanvasSize.height * canvasDpr);
     waveCtx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
+    drawFrame(); // resizing clears both canvases, so draw them again at once
   }
 
   // ------------------ Input Device Enumeration ------------------
@@ -879,7 +898,8 @@
         selectedDeviceId = preferred;
       } else {
         inputDeviceSelect.value = '';
-        selectedDeviceId = '';
+        // Before permission the browser hides every id, so keep the saved choice to ask for.
+        if (audioInputs.some((device) => device.deviceId)) selectedDeviceId = '';
       }
     } catch (err) {
       console.warn('Could not enumerate audio devices:', err);
@@ -888,11 +908,7 @@
 
   inputDeviceSelect.addEventListener('change', async () => {
     selectedDeviceId = inputDeviceSelect.value;
-    if (selectedDeviceId) {
-      localStorage.setItem(INPUT_DEVICE_KEY, selectedDeviceId);
-    } else {
-      localStorage.removeItem(INPUT_DEVICE_KEY);
-    }
+    saveSetting(INPUT_DEVICE_KEY, selectedDeviceId);
     // Force a fresh stream for the new device
     teardownAudioSession();
     microphoneStream = null;
@@ -943,27 +959,25 @@
   exportWaveformBtn.addEventListener('click', exportWaveformAsCSV);
 
   function handleGlobalSpaceShortcut(event) {
-    if (event.code !== 'Space' || event.repeat) return;
+    if (event.code !== 'Space') return;
 
     if (event.target.closest('input, select, textarea, button, a, summary, [contenteditable]')) return;
-    event.preventDefault();
-    toggleRunPause(); // Space counts as a user gesture
+    event.preventDefault(); // also while it is held down, so it never scrolls the page
+    if (!event.repeat) toggleRunPause(); // Space counts as a user gesture
   }
 
   window.addEventListener('keydown', handleGlobalSpaceShortcut, true);
 
   freqCanvas.addEventListener('mousemove', onCanvasHover);
-  freqCanvas.addEventListener('touchstart', onCanvasTouch, { passive: false });
-  freqCanvas.addEventListener('touchmove', onCanvasTouch, { passive: false });
-  freqCanvas.addEventListener('touchend', hideTooltip);
-  freqCanvas.addEventListener('touchcancel', hideTooltip);
+  freqCanvas.addEventListener('mouseleave', hideTooltip);
   freqCanvas.addEventListener('pointerdown', onFreqPointerDown);
   freqCanvas.addEventListener('pointermove', onFreqPointerMove);
   freqCanvas.addEventListener('pointerup', onFreqPointerUp);
-  freqCanvas.addEventListener('pointercancel', onFreqPointerUp);
+  freqCanvas.addEventListener('pointercancel', onFreqPointerCancel);
 
   waveCanvas.addEventListener('pointerdown', onWaveformPointerDown);
   waveCanvas.addEventListener('pointermove', onWaveformPointerMove);
+  waveCanvas.addEventListener('keydown', onWaveformKeyDown);
   window.addEventListener('pointerup', onWaveformPointerUp);
   window.addEventListener('pointercancel', onWaveformPointerUp);
   waveCanvas.addEventListener('touchstart', onWaveformTouchStart, { passive: false });
@@ -972,13 +986,13 @@
   waveCanvas.addEventListener('touchcancel', onWaveformTouchEnd);
 
   const SPECTRUM_OPEN_KEY = 'sound-analyzer-spectrum-open';
-  const savedSpectrumState = localStorage.getItem(SPECTRUM_OPEN_KEY);
+  const savedSpectrumState = readSetting(SPECTRUM_OPEN_KEY);
   if (savedSpectrumState === 'false') {
     spectrumPanel.removeAttribute('open');
   }
 
   spectrumPanel.addEventListener('toggle', () => {
-    localStorage.setItem(SPECTRUM_OPEN_KEY, spectrumPanel.open);
+    saveSetting(SPECTRUM_OPEN_KEY, spectrumPanel.open);
     requestAnimationFrame(setupCanvasResolution);
   });
 
@@ -988,21 +1002,24 @@
   yScaleSlider.addEventListener('input', () => {
     waveAmplitudeScale = parseFloat(yScaleSlider.value);
     yScaleValue.textContent = formatScale(waveAmplitudeScale);
+    requestDraw();
   });
   xScaleSlider.addEventListener('input', () => {
     waveTimeScale = parseFloat(xScaleSlider.value);
     xScaleValue.textContent = formatScale(waveTimeScale);
+    requestDraw();
   });
   resetZoomBtn.addEventListener('click', resetFrequencyZoom);
 
   function setFullRange(on) {
     showFullRange = on;
     fullRangeBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    requestDraw();
   }
-  try { setFullRange(localStorage.getItem(FULL_RANGE_KEY) === 'true'); } catch {}
+  setFullRange(readSetting(FULL_RANGE_KEY) === 'true');
   fullRangeBtn.addEventListener('click', () => {
     setFullRange(!showFullRange);
-    try { localStorage.setItem(FULL_RANGE_KEY, showFullRange); } catch {}
+    saveSetting(FULL_RANGE_KEY, showFullRange);
   });
 
   // ------------------ Audio Recovery Helpers ------------------
@@ -1096,11 +1113,21 @@
       return microphoneStream;
     }
 
+    const attempts = [applyDeviceId(MICROPHONE_CONSTRAINTS), applyDeviceId(MICROPHONE_CONSTRAINTS_FALLBACK)];
+    // The chosen microphone may be unplugged, so end with the default one.
+    if (selectedDeviceId) attempts.push(MICROPHONE_CONSTRAINTS, MICROPHONE_CONSTRAINTS_FALLBACK);
     let stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia(applyDeviceId(MICROPHONE_CONSTRAINTS));
-    } catch {
-      stream = await navigator.mediaDevices.getUserMedia(applyDeviceId(MICROPHONE_CONSTRAINTS_FALLBACK));
+    for (let i = 0; !stream; i++) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(attempts[i]);
+        if (i > 1) {
+          selectedDeviceId = '';
+          inputDeviceSelect.value = '';
+        }
+      } catch (err) {
+        // Someone who has just refused is not asked again.
+        if (i === attempts.length - 1 || err?.name === 'NotAllowedError' || err?.name === 'SecurityError') throw err;
+      }
     }
 
     // Re-enumerate to get labels now that we have permission
@@ -1166,6 +1193,7 @@
       }
 
       isRunning = true;
+      hideTooltip();
       setAudioButton(toggleBtn, 'Pause', 'pause');
       exportSpectrumBtn.disabled = true;
       exportWaveformBtn.disabled = true;
@@ -1253,6 +1281,7 @@
 
     if (dataArray) lastFreqFrame = dataArray.slice();
     if (timeDomainData) lastWaveFrame = timeDomainData.slice();
+    requestDraw();
 
     // Freeze the displayed data while keeping live capture processing. Suspending a
     // microphone AudioContext can leave Safari/iPadOS capture frozen after resume().
@@ -1261,6 +1290,7 @@
   function resetFrequencyZoom() {
     freqZoomRange = null;
     updateResetZoomButton();
+    requestDraw();
   }
 
   function updateResetZoomButton() {
@@ -1336,22 +1366,13 @@
     };
   }
 
+  // The bin whose bar is drawn at x.
   function xToBinIndex(x) {
     if (!analyzer) return 0;
     const { startIndex, endIndex } = getFrequencyZoomRange();
-    const span = Math.max(1, endIndex - startIndex);
-    const clampedX = Math.max(0, Math.min(x, freqCanvasSize.width));
-    const ratio = clampedX / freqCanvasSize.width;
-    return Math.round(startIndex + ratio * span);
-  }
-
-  function binIndexToX(index) {
-    if (!analyzer) return 0;
-    const { startIndex, endIndex } = getFrequencyZoomRange();
-    const span = Math.max(1, endIndex - startIndex);
-    const clampedIndex = Math.max(startIndex, Math.min(index, endIndex));
-    const ratio = (clampedIndex - startIndex) / span;
-    return ratio * freqCanvasSize.width;
+    const barCount = Math.max(1, endIndex - startIndex + 1);
+    const bar = Math.floor(x / freqCanvasSize.width * barCount);
+    return startIndex + Math.max(0, Math.min(bar, barCount - 1));
   }
 
   function onFreqPointerDown(event) {
@@ -1369,11 +1390,25 @@
     if (!isSelectingFreq) return;
     const rect = freqCanvas.getBoundingClientRect();
     freqSelectCurrentX = event.clientX - rect.left;
+    requestDraw();
   }
 
-  function onFreqPointerUp() {
+  // The browser has taken the touch to scroll the page: it was not a zoom.
+  function onFreqPointerCancel() {
+    isSelectingFreq = false;
+    requestDraw();
+  }
+
+  const TAP_DISTANCE = 6; // px
+  function onFreqPointerUp(event) {
     if (!isSelectingFreq) return;
     isSelectingFreq = false;
+    requestDraw();
+    // A finger cannot hover, so a tap on the paused spectrum shows the value there.
+    if (event.pointerType === 'touch' && Math.abs(freqSelectCurrentX - freqSelectStartX) < TAP_DISTANCE) {
+      onCanvasHover(event);
+      return;
+    }
     const minX = Math.min(freqSelectStartX, freqSelectCurrentX);
     const maxX = Math.max(freqSelectStartX, freqSelectCurrentX);
     const startIndex = xToBinIndex(minX);
@@ -1404,6 +1439,11 @@
   // ------------------ The Continuous Draw Loop ------------------
   function drawLoop() {
     requestAnimationFrame(drawLoop);
+    if (isRunning || needsDraw) drawFrame();
+  }
+
+  function drawFrame() {
+    needsDraw = false;
 
     const canvasBg = getCssVar('--canvas-bg');
     const waveLine = getCssVar('--wave-line');
@@ -1469,6 +1509,7 @@
       freqCtx.setLineDash([4, 4]);
       freqCtx.strokeStyle = getCssVar('--brand-accent');
       freqCtx.fillStyle = getCssVar('--brand-accent');
+      let labelsEnd = -Infinity;
       for (const multiple of multiples) {
         const x = (multiple.frequency / binWidth - startIndex + 0.5) * barWidth;
         if (x < 0 || x > freqCanvasSize.width) continue;
@@ -1477,7 +1518,13 @@
         freqCtx.moveTo(x, 16);
         freqCtx.lineTo(x, freqCanvasSize.height);
         freqCtx.stroke();
-        freqCtx.fillText(multiple.n === 1 ? 'peak' : `${multiple.n}×`, Math.min(Math.max(x, 16), freqCanvasSize.width - 16), 3);
+        // Close together, only the labels that fit side by side are written.
+        const label = multiple.n === 1 ? 'peak' : `${multiple.n}×`;
+        const labelX = Math.min(Math.max(x, 16), freqCanvasSize.width - 16);
+        const halfWidth = freqCtx.measureText(label).width / 2;
+        if (labelX - halfWidth < labelsEnd + 4) continue;
+        freqCtx.fillText(label, labelX, 3);
+        labelsEnd = labelX + halfWidth;
       }
       freqCtx.restore();
     }
@@ -1519,7 +1566,7 @@
     let x = 0;
     for (let i = 0; i < windowSize; i++) {
       const v = timeDomainData[i];
-      const y = (waveCanvasSize.height / 2) + v * (waveCanvasSize.height / 2) * displayWaveGain;
+      const y = (waveCanvasSize.height / 2) - v * (waveCanvasSize.height / 2) * displayWaveGain; // positive is up
       if (i === 0) waveCtx.moveTo(x, y);
       else waveCtx.lineTo(x, y);
       x += sliceWidth;
@@ -1719,6 +1766,17 @@
     const clamped = Math.min(Math.max(cursorX / width, 0), 1);
     if (activeMarker === 'A') markerA = clamped;
     else if (activeMarker === 'B') markerB = clamped;
+    requestDraw();
+  }
+
+  function onWaveformKeyDown(event) {
+    const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!direction || event.metaKey || event.ctrlKey || event.altKey) return;
+    event.preventDefault();
+    const move = (position) => Math.min(Math.max(position + direction * 0.005, 0), 1);
+    if (event.shiftKey) markerB = move(markerB);
+    else markerA = move(markerA);
+    requestDraw();
   }
 
   function onWaveformPointerDown(event) {
@@ -1807,7 +1865,8 @@
     for (let i = 0; i < totalSamples; i++) {
       const timeMs = (i / sampleRate) * 1000;
       const amplitude = lastWaveFrame[i];
-      csvContent += timeMs.toFixed(2) + "," + amplitude + "\n";
+      // Samples are as little as 0.01 ms apart, so fewer decimals would space them unevenly.
+      csvContent += timeMs.toFixed(5) + "," + amplitude + "\n";
     }
 
     downloadCSV(csvContent, "waveform_data.csv");
@@ -1868,7 +1927,7 @@
     return Math.round(freq / (sampleRate / fftSize));
   }
 
-  // ------------------ Hover/Touch Inspection (Paused Only) ------------------
+  // ------------------ Hover/Tap Inspection (Paused Only) ------------------
   function onCanvasHover(e) {
     if (isSelectingFreq || isRunning || !lastFreqFrame || !analyzer) {
       tooltip.style.display = 'none';
@@ -1877,19 +1936,6 @@
     const rect = freqCanvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    showTooltip(x, y);
-  }
-
-  function onCanvasTouch(e) {
-    if (isSelectingFreq || isRunning || !lastFreqFrame || !analyzer) {
-      tooltip.style.display = 'none';
-      return;
-    }
-    e.preventDefault();
-    const touch = e.touches[0];
-    const rect = freqCanvas.getBoundingClientRect();
-    const x = touch.clientX - rect.left;
-    const y = touch.clientY - rect.top;
     showTooltip(x, y);
   }
 
@@ -1908,13 +1954,14 @@
     const freq = indexToFrequency(binIndex).toFixed(1);
     const amplitude = lastFreqFrame[binIndex];
 
-    tooltip.style.display = 'block';
-    tooltip.style.left = (x + 10) + 'px';
-    tooltip.style.top = (y + 10) + 'px';
     tooltip.innerHTML = `
       <div>Freq: ${freq} Hz</div>
       <div>Amp: ${amplitude} (a.u.)</div>
     `;
+    tooltip.style.display = 'block';
+    // Beside the pointer, moved back where the panel would cut it off.
+    tooltip.style.left = Math.max(0, Math.min(x + 10, freqCanvasSize.width - tooltip.offsetWidth)) + 'px';
+    tooltip.style.top = Math.max(0, Math.min(y + 10, freqCanvasSize.height - tooltip.offsetHeight)) + 'px';
   }
 </script>
 

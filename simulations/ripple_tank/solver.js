@@ -24,7 +24,7 @@ const stepFragment = `
   uniform float uDrive;
   uniform float uSource;
   uniform vec2 uSourceCell;
-  uniform float uSourceR;
+  uniform float uSourceVar;
   uniform float uLineColumn;
   uniform float uSponge;
 
@@ -77,8 +77,11 @@ const stepFragment = `
     // back pass straight through it instead of reflecting.
     if (uSource < 0.5) {
       if (p.x == int(uLineColumn)) height.x += uDrive;
-    } else if (distance(vec2(p) + 0.5, uSourceCell) < uSourceR) {
-      height += 0.5 * uDrive;
+    } else {
+      // A smooth spot adds up to the same total wherever it falls between the cells,
+      // so the waves keep their height as the source is dragged.
+      vec2 d = vec2(p) + 0.5 - uSourceCell;
+      height += 0.5 * uDrive * 2.0 * exp(-dot(d, d) / (2.0 * uSourceVar));
     }
     // A safety limit: real waves here never come near it.
     height = clamp(height, -4.0, 4.0);
@@ -125,7 +128,7 @@ export function createSolver(renderer, size) {
     uDrive: { value: 0 },
     uSource: { value: 0 },
     uSourceCell: { value: new THREE.Vector2(size * 0.2, size * 0.5) },
-    uSourceR: { value: 2.5 },
+    uSourceVar: { value: 1.28 }, // cells²: a spot about 5 cells across
     uLineColumn: { value: 0 },
     uSponge: { value: 0.15 } // 2.4 cm of the 16 cm tank
   };

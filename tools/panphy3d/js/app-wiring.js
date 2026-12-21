@@ -1,42 +1,42 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261221k';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261221k';
-import { AXIS_COLORS } from './handles.js?v=20261221k';
-import { autosave, fontStore } from './files.js?v=20261221k';
-import { icon, shapeArt, picArt } from './icons.js?v=20261221k';
-import { createTips } from './tips.js?v=20261221k';
+import './app-context.js?v=20261221m';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261221m';
+import { AXIS_COLORS } from './handles.js?v=20261221m';
+import { autosave, fontStore } from './files.js?v=20261221m';
+import { icon, shapeArt, picArt } from './icons.js?v=20261221m';
+import { createTips } from './tips.js?v=20261221m';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, toast, view
-} from './app-state.js?v=20261221k';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261221k';
-import { objectsBox, refresh, select } from './app-document.js?v=20261221k';
-import { updateHandles } from './app-knobs.js?v=20261221k';
-import { dropGaps, numpad } from './app-values.js?v=20261221k';
+} from './app-state.js?v=20261221m';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261221m';
+import { objectsBox, refresh, select } from './app-document.js?v=20261221m';
+import { updateHandles } from './app-knobs.js?v=20261221m';
+import { dropGaps, numpad } from './app-values.js?v=20261221m';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261221k';
+} from './app-commands.js?v=20261221m';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261221k';
-import { closeBoard, setTool } from './app-tools.js?v=20261221k';
-import { revolveAll, useSection } from './app-commands.js?v=20261221k';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261221k';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261221k';
-import { noteButton } from './app-notes.js?v=20261221k';
+} from './app-import.js?v=20261221m';
+import { closeBoard, setTool } from './app-tools.js?v=20261221m';
+import { revolveAll, useSection } from './app-commands.js?v=20261221m';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261221m';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261221m';
+import { noteButton } from './app-notes.js?v=20261221m';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261221k';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261221k';
+} from './app-panels.js?v=20261221m';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261221m';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261221k';
+} from './app-chrome.js?v=20261221m';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261221k';
+} from './app-files.js?v=20261221m';
 
 // ---------- Wiring ----------
 
@@ -69,6 +69,11 @@ export function closeMenus(keep = () => false) {
 // The Align panel acts on the selection again and again, so it stays open while objects are
 // picked on the model.
 const actsOnSelection = (menu) => Boolean(menu.querySelector('.align-grid'));
+
+// A file chosen while the app is still starting waits until the model of last time is back, which
+// otherwise came after it and took its place.
+let started;
+const starting = new Promise((resolve) => { started = resolve; });
 
 function wireMenus() {
   const fill = { 'menu-loft': () => drawLoftPanel(), 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
@@ -176,21 +181,21 @@ function wireMenus() {
   $('import-input').addEventListener('change', (event) => {
     const [file] = event.target.files;
     event.target.value = '';
-    if (file) importFile(file);
+    if (file) starting.then(() => importFile(file));
   });
   $('picture-input').addEventListener('change', (event) => {
     const [file] = event.target.files;
     event.target.value = '';
-    if (file) importPicture(file);
+    if (file) starting.then(() => importPicture(file));
   });
   $('file-input').addEventListener('change', (event) => {
     const [file] = event.target.files;
     event.target.value = '';
-    if (file) openFile(file);
+    if (file) starting.then(() => openFile(file));
   });
 }
 
-// Undo and Redo: the sections of a Sweep's line or a Revolve outline being drawn, else the model.
+// Undo and Redo: the sections of an outline or a Sweep's line being drawn, else the model.
 const undoRedo = (by) => strokeStep(by) || step(by);
 
 function wireToolbar() {
@@ -352,7 +357,8 @@ function wireKeys() {
       else if (state.sweepBoard && state.sel.type === 'none') closeBoard(); // and so is the board for a sweep's section
       else if (state.upright?.kept && state.sel.type === 'none') setDrawOn(state.drawOn); // and a plane left up after drawing, back to the view before
       else select(NONE);
-    } else if (key === 'Enter' && state.poly) polyClose();
+    // Enter on a button, as the one that sweeps the line, presses it.
+    } else if (key === 'Enter' && state.poly && !(event.target instanceof HTMLButtonElement)) polyClose();
     else if (key === 'Delete' || key === 'Backspace') {
       if (state.poly) polyBack();
       else remove();
@@ -432,4 +438,5 @@ export async function start() {
   // Said, so the model is not taken for a sample: New model starts a blank one.
   if (back) toast('Your model from last time is back. New model starts a blank one.');
   else if (unread) toast('The model kept in this browser from last time could not be opened.');
+  started();
 }

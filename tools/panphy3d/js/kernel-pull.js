@@ -1,20 +1,21 @@
 /* PanPhy3D kernel: a drawing or a face pulled, edges resized, and text wrapped round a cylinder.
    Part of kernel-core.js. */
 
-import { acrossOf, add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221k';
-import { passed, tidied } from './kernel-engine.js?v=20261221k';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221k';
+import { acrossOf, add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261221m';
+import { passed, tidied } from './kernel-engine.js?v=20261221m';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221m';
 
 export function pullParts(kernel) {
   const {
-    r, shapes, get, facePrism, prismOn, fresh, tidy, textDrawing, areasOf, raised, together, weighed, isValid, firm, sewnShell, solidOfShells,
+    r, shapes, get, facePrism, prismOn, fresh, tidy, textDrawing, walled, areasOf, raised, together, weighed, isValid, firm, sewnShell, solidOfShells,
     rounded, boundsOf, exactBox, shown, forget, movedPoint, partsOf, drop, emit
   } = kernel;
 
   // A flat drawing pulled into a solid. A freehand outline becomes one smooth curve, so the solid
   // gets one side face and not a facet for every point. An outline that crosses itself, as one from
   // a file can, makes no solid.
-  function pulled(profile, plane, dist, wall, taper, twist) {
+  const pulled = (...args) => walled(() => pulledWith(...args));
+  function pulledWith(profile, plane, dist, wall, taper, twist) {
     const areas = areasOf(profile, plane, wall);
     let turn = null;
     if (twist) {

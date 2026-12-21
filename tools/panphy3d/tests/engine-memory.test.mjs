@@ -179,6 +179,7 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
     'a round frame along every edge': async (i) => { await run('sweepAllBrep', { key: box.key, section: 'round', size: 1 + (i % 4) * 0.2 }); },
     'edges that lie apart, and a path out of its plane, swept along': async (i) => { for (const edges of [[0, 1], [0, 2, 5]]) freed(await run('sweepAll', { key: box.key, edges, section: 'square', size: 1 + (i % 4) * 0.2 })); },
     'a freehand section with a wall swept along': async (i) => { await freed(await run('prim', { kind: 'sweep', p: { path: { profile: { kind: 'line', pts: [[0, 0], [50, 0]] } }, section: { profile: { kind: 'free', pts: [[0, 0], [6, 0], [6.6, 3.6], [3, 6], [-0.6, 4]] }, wall: { t: 0.5 + (i % 4) * 0.1, out: false } } }, steps: [] })); },
+    'a freehand drawing with a wall as thick as its hollows curve pulled': async (i) => { await freed(await run('extrude', { profile: { kind: 'free', pts: Array.from({ length: 24 }, (_, k) => { const a = (k / 24) * 2 * Math.PI; const d = 4 + 1.2 * Math.cos(3 * a); return [d * Math.cos(a), d * Math.sin(a)]; }) }, wall: { t: 1.2 + (i % 4) * 0.1, out: true }, plane: { o: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] }, dist: 10 })); },
     'a solid saved and opened': async () => { const [mesh] = await run('load', { breps: await run('brep', { keys: [half.key] }) }); await freed(mesh); },
     'copies saved and opened': async (i) => {
       const copy = await run('place', { key: half.key, steps: [{ r: { angle: 30 + i, axis: [0, 0, 1], center: [0, 0, 0] } }, { t: [30 + i, 0, 0] }] });

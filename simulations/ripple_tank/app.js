@@ -12,6 +12,7 @@ const RS = window.RippleShapes;
 const TANK = P.TANK_SIZE; // cm
 const HALF = TANK / 2;
 const SEGMENTS = 200;
+const FINE_WAVELENGTH = 1; // cm: shorter waves have under a dozen mesh points each, so they are drawn pixel by pixel
 const FRAME_STEP = 0.04;
 const RATES = [0.1, 0.25, 0.5, 1, 2];
 const MODES = ['interference', 'refraction', 'diffraction'];
@@ -20,7 +21,7 @@ const LINE_SOURCE_X = -5.5; // straight-wave source, just clear of the damping s
 const WALL_HEIGHT = 0.55; // how far barriers stand above the water (cm)
 const ABSORB_DEPTH = 1.2; // cm of wave-soaking strip in front of barriers, to cut reflections
 const MIN_SOLVER_WAVELENGTH = 0.8; // cm: about 13 grid cells, which the solver shows faithfully
-const POINT_SOURCE_GAIN = 1.07; // matches the Interference tab: amplitude/√2 at 1 cm, about amplitude/2 at 3 cm
+const POINT_SOURCE_GAIN = 1.07; // matches the Interference tab: about amplitude/√2 at 1 cm and amplitude/2 at 3 cm
 const REFRACTION_SOURCE_X = -HALF + 0.45;
 const MAX_INCIDENCE = 43;
 
@@ -84,7 +85,9 @@ const viewToggle = $('viewToggle');
 const hint = $('tankHint');
 
 // ---------- Scene ----------
-const vertexShader = `
+// The formula waves, for both shaders: the vertex shader lifts the surface, and the fragment
+// shader works the height out again when the mesh is too coarse for the wavelength (FINE).
+const waveFunctions = `
   uniform float uTime;
   uniform float uMode;
   uniform float uSpeed;
@@ -104,27 +107,17 @@ const vertexShader = `
   uniform float uBoundaryOffset;
   uniform float uSpeedA;
   uniform float uSpeedB;
-  uniform sampler2D uHeight;
-  uniform sampler2D uMask;
-  uniform vec2 uTexel;
-  uniform float uCell;
-  uniform float uTopView;
-
-  varying vec3 vWorldPos;
-  varying vec3 vNormal;
-  varying float vH1;
-  varying float vH2;
-  varying vec2 vUv;
 
   const float PI = 3.14159265359;
   const float HALF_SIZE = ${HALF.toFixed(1)};
   const float EDGE_WIDTH = 1.8;
 
-  // Point source: circular waves whose amplitude falls as 1/sqrt(r).
+  // Point source: circular waves whose amplitude falls as 1/sqrt(r). A positive phase is a lead:
+  // each crest leaves that much earlier.
   float sourceWave(vec2 p, vec2 src, float amp, float freq, float phase) {
     float r = distance(p, src);
     float decay = 1.0 / sqrt(1.0 + r);
-    return amp * decay * cos(2.0 * PI * freq * (r / uSpeed - uTime) + phase);
+    return amp * decay * cos(2.0 * PI * freq * (r / uSpeed - uTime) - phase);
   }
 
   // A straight wave from the left meets a straight boundary. The transmitted
@@ -174,6 +167,29 @@ const vertexShader = `
     return a + b;
   }
 
+  vec2 slope(vec2 p) {
+    const float EPS = 0.045;
+    return vec2(
+      (total(p + vec2(EPS, 0.0)) - total(p - vec2(EPS, 0.0))) / (2.0 * EPS),
+      (total(p + vec2(0.0, EPS)) - total(p - vec2(0.0, EPS))) / (2.0 * EPS)
+    );
+  }
+`;
+
+const vertexShader = `
+  ${waveFunctions}
+  uniform sampler2D uHeight;
+  uniform sampler2D uMask;
+  uniform vec2 uTexel;
+  uniform float uCell;
+  uniform float uTopView;
+
+  varying vec3 vWorldPos;
+  varying vec3 vNormal;
+  varying float vH1;
+  varying float vH2;
+  varying vec2 vUv;
+
   // Diffraction: the solver's water height, with barriers standing up out of it.
   // Fade only the drawn surface at the tank rim. Damping a plane wave's
   // height along its sides in the solver would bend the wavefronts again.
@@ -196,7 +212,7 @@ const vertexShader = `
       float sx = (surface(uv + vec2(uTexel.x, 0.0)) - surface(uv - vec2(uTexel.x, 0.0))) / (2.0 * uCell);
       float sz = -(surface(uv + vec2(0.0, uTexel.y)) - surface(uv - vec2(0.0, uTexel.y))) / (2.0 * uCell);
       bool wall = texture2D(uMask, uv).r > 0.5;
-      pos.y = here;
+      pos.y = uTopView > 0.5 ? 0.0 : here;
       vH1 = wall ? 0.0 : waterHeight(uv);
       vH2 = 0.0;
       vNormal = normalize(vec3(-sx, 1.0, -sz));
@@ -207,12 +223,9 @@ const vertexShader = `
     vec2 xz = pos.xz;
     float h1; float h2;
     heights(xz, h1, h2);
-    const float EPS = 0.045;
-    vec2 grad = vec2(
-      (total(xz + vec2(EPS, 0.0)) - total(xz - vec2(EPS, 0.0))) / (2.0 * EPS),
-      (total(xz + vec2(0.0, EPS)) - total(xz - vec2(0.0, EPS))) / (2.0 * EPS)
-    );
-    pos.y = h1 + h2;
+    vec2 grad = slope(xz);
+    // From above, a flat sheet: lifting it would shift steep waves sideways, off the lines drawn over them.
+    pos.y = uTopView > 0.5 ? 0.0 : h1 + h2;
     vH1 = h1;
     vH2 = h2;
     vNormal = normalize(vec3(-grad.x, 1.0, -grad.y));
@@ -222,6 +235,14 @@ const vertexShader = `
 `;
 
 const fragmentShader = `
+  #ifdef FINE
+  ${waveFunctions}
+  #else
+  uniform float uMode;
+  uniform float uTwoRegions;
+  uniform vec2 uBoundaryNormal;
+  uniform float uBoundaryOffset;
+  #endif
   uniform vec3 uColor1;
   uniform vec3 uColor2;
   uniform vec3 uBaseColor;
@@ -230,15 +251,11 @@ const fragmentShader = `
   uniform float uTopView;
   uniform vec3 uCrest;
   uniform vec3 uTrough;
-  uniform float uMode;
   uniform sampler2D uHeight;
   uniform sampler2D uMask;
   uniform vec3 uWall;
   uniform vec3 uWallEdge;
   uniform vec2 uTexel;
-  uniform float uTwoRegions;
-  uniform vec2 uBoundaryNormal;
-  uniform float uBoundaryOffset;
   uniform vec3 uRegionA;
   uniform vec3 uRegionB;
 
@@ -257,7 +274,17 @@ const fragmentShader = `
   }
 
   void main() {
-    float totalH = vH1 + vH2;
+    float h1 = vH1;
+    float h2 = vH2;
+    vec3 normal = vNormal;
+    #ifdef FINE
+    heights(vWorldPos.xz, h1, h2);
+    if (uTopView < 0.5) {
+      vec2 grad = slope(vWorldPos.xz);
+      normal = vec3(-grad.x, 1.0, -grad.y);
+    }
+    #endif
+    float totalH = h1 + h2;
     float wall = 0.0;
     float rim = 0.0;
     if (uMode > 1.5) {
@@ -286,7 +313,7 @@ const fragmentShader = `
       return;
     }
 
-    vec3 N = normalize(vNormal);
+    vec3 N = normalize(normal);
     vec3 L = normalize(uLightDir);
     vec3 V = normalize(cameraPosition - vWorldPos);
     float NdotL = max(dot(N, L), 0.0);
@@ -297,8 +324,8 @@ const fragmentShader = `
 
     float heightFactor = clamp(totalH * 1.5 + 0.5, 0.0, 1.0);
     vec3 color = mix(uDeepColor, uBaseColor, heightFactor);
-    color = mix(color, uColor1, clamp(vH1 * 3.5, 0.0, 1.0) * 0.5);
-    color = mix(color, uColor2, clamp(vH2 * 3.5, 0.0, 1.0) * 0.5);
+    color = mix(color, uColor1, clamp(h1 * 3.5, 0.0, 1.0) * 0.5);
+    color = mix(color, uColor2, clamp(h2 * 3.5, 0.0, 1.0) * 0.5);
     float constructive = clamp(totalH * 2.0, 0.0, 1.0);
     color += vec3(0.12) * constructive * constructive;
     color = mix(color, uWallEdge, rim * 0.85);
@@ -347,7 +374,13 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(theme().sceneBg);
 
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+} catch (error) {
+  hint.textContent = 'This browser cannot draw the tank, because WebGL is turned off or unavailable.';
+  throw error;
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
 const controls = new OrbitControls(camera, canvas);
@@ -358,6 +391,15 @@ controls.maxPolarAngle = Math.PI / 2 - 0.02;
 controls.minDistance = 5;
 controls.maxDistance = 30;
 controls.enablePan = false;
+let cameraMoved = false; // by the user, since the view was last fitted
+controls.addEventListener('start', () => { cameraMoved = true; });
+
+// While paused, the tank is drawn again only after something changes.
+let needsDraw = true;
+const requestDraw = () => { needsDraw = true; };
+controls.addEventListener('change', requestDraw);
+canvas.addEventListener('webglcontextrestored', requestDraw);
+document.fonts.ready.then(requestDraw);
 
 const S1 = new THREE.Vector2();
 const S2 = new THREE.Vector2();
@@ -393,8 +435,12 @@ const uniforms = {
 
 const geometry = new THREE.PlaneGeometry(TANK, TANK, SEGMENTS, SEGMENTS);
 geometry.rotateX(-Math.PI / 2);
-const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide });
-scene.add(new THREE.Mesh(geometry, material));
+// Two versions of one shader: working out every pixel is too slow for software drawing to do all the time.
+const [material, fineMaterial] = [{}, { FINE: 1 }].map((defines) =>
+  new THREE.ShaderMaterial({ uniforms, defines, vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide }));
+const water = new THREE.Mesh(geometry, material);
+scene.add(water);
+const drawFor = (wavelength) => { water.material = wavelength < FINE_WAVELENGTH ? fineMaterial : material; };
 
 const edgeMat = new THREE.LineBasicMaterial({ color: theme().edge, transparent: true, opacity: 0.5 });
 const tankEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(TANK + 0.1, 0.4, TANK + 0.1)), edgeMat);
@@ -444,6 +490,8 @@ function clearRipples() {
   if (solver) solver.clear();
   state.t = 0;
   solverClock = 0;
+  driveCycles = 0;
+  requestDraw();
 }
 
 // Run the water forward by simDt seconds. Every step has the same length, short
@@ -451,6 +499,7 @@ function clearRipples() {
 // steps, so leftover time waits for the next frame rather than shortening a step.
 const SOLVER_DT = (0.4 * (TANK / GRID)) / 8; // s, stable up to 8 cm/s
 let solverClock = 0;
+let driveCycles = 0; // cycles the source has made; added up step by step, so a new frequency carries on from here
 function advance(simDt) {
   if (!solver || simDt <= 0) return;
   const b = state.settings.diffraction;
@@ -461,24 +510,25 @@ function advance(simDt) {
   if (steps > 64) steps = 64; // on a very slow frame, let the tank fall behind instead of freezing
   const dt = SOLVER_DT;
   const k1 = ((b.speed * dt) / dx) ** 2;
-  const omega = 2 * Math.PI * b.frequency;
   const sourceCell = tankUv(b.point).multiplyScalar(GRID);
   const lineColumn = Math.floor((LINE_SOURCE_X / TANK + 0.5) * GRID);
   // The staggered solver adds height directly: a line drive of 2·A·v·dt/dx
   // sends waves of amplitude A in each direction.
-  // A point source's waves scale as 1/v² rather than 1/v, so its gain also grows with v;
-  // POINT_SOURCE_GAIN was measured at 4 cm/s.
+  // The height a point source sends out grows as √(f/v) for the same line drive, so its gain
+  // takes that out; POINT_SOURCE_GAIN was measured at 4 cm/s and 2 Hz.
   const lineGain = (2 * b.amplitude * b.speed * dt) / dx;
-  const gain = b.source === 'point' ? lineGain * POINT_SOURCE_GAIN * (b.speed / 4) : lineGain;
+  const gain = b.source === 'point' ? lineGain * POINT_SOURCE_GAIN * Math.sqrt(b.speed / (2 * b.frequency)) : lineGain;
   for (let i = 0; i < steps; i++) {
     state.t += dt;
+    driveCycles += b.frequency * dt;
+    const phase = 2 * Math.PI * driveCycles;
     let drive;
     if (b.waveform === 'pulse') {
       // One smooth crest, a period long: the water at the source rises and falls once.
-      drive = state.t * b.frequency <= 1 ? 0.5 * gain * (1 - Math.cos(omega * state.t)) : 0;
+      drive = driveCycles <= 1 ? 0.5 * gain * (1 - Math.cos(phase)) : 0;
     } else {
-      const rampUp = Math.min(1, state.t * b.frequency); // start gently over the first cycle
-      drive = gain * rampUp * Math.cos(omega * state.t);
+      const rampUp = Math.min(1, driveCycles); // start gently over the first cycle
+      drive = gain * rampUp * Math.cos(phase);
     }
     solver.step({ k1, k2: k1, drive, source: b.source, sourceCell, lineColumn });
   }
@@ -493,6 +543,7 @@ function syncScene() {
   const u = uniforms;
   if (state.mode === 'diffraction') {
     u.uMode.value = 2;
+    water.material = material;
     const sv = ensureSolver();
     const b = state.settings.diffraction;
     if (sv) sv.setMask(RS.buildMask(b.shapes, GRID, maskBuffer, ABSORB_DEPTH));
@@ -502,6 +553,7 @@ function syncScene() {
     const s = state.settings.interference;
     u.uMode.value = 0;
     u.uSpeed.value = s.speed;
+    drawFor(P.wavelength(s.speed, Math.max(s.s1.frequency, s.s2.frequency)));
     S1.set(-s.separation / 2, 0);
     S2.set(s.separation / 2, 0);
     u.uS1On.value = s.s1.on ? 1 : 0; u.uS1Amp.value = s.s1.amplitude; u.uS1Freq.value = s.s1.frequency;
@@ -512,6 +564,7 @@ function syncScene() {
     const r = state.settings.refraction;
     u.uMode.value = 1;
     S1.set(REFRACTION_SOURCE_X, 0);
+    drawFor(P.wavelength(Math.min(r.speed1, r.speed2), r.frequency));
     u.uRefrAmp.value = r.amplitude;
     u.uRefrFreq.value = r.frequency;
     u.uTwoRegions.value = r.twoRegions ? 1 : 0;
@@ -537,6 +590,7 @@ function applyTheme() {
   uniforms.uRegionA.value.set(c.regionA);
   uniforms.uRegionB.value.set(c.regionB);
   readCssColors();
+  requestDraw();
 }
 
 // ---------- View ----------
@@ -547,6 +601,7 @@ function setView(view, { keepCamera = false } = {}) {
   if (!keepCamera) fitCamera();
   viewToggle.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.value === view)));
   updateHint();
+  requestDraw();
 }
 
 // Place the camera so the whole tank, with a margin, fills the canvas at any shape.
@@ -557,6 +612,11 @@ function fitCamera() {
     : new THREE.Vector3(0, Math.sin(VIEW_ELEVATION), Math.cos(VIEW_ELEVATION));
   const corners = [];
   for (const x of [-HALF, HALF]) for (const z of [-HALF, HALF]) for (const y of [-0.6, 0.6]) corners.push(new THREE.Vector3(x, y, z));
+  // Drop any turn or zoom that is still coasting, which would carry the new view off.
+  controls.enableDamping = false;
+  controls.update();
+  controls.enableDamping = true;
+  cameraMoved = false;
   controls.target.set(0, 0, 0);
   let lo = 6;
   let hi = 60;
@@ -587,6 +647,7 @@ function nudgeCamera(dTheta, dPhi, zoom = 1) {
   spherical.radius = THREE.MathUtils.clamp(spherical.radius * zoom, controls.minDistance, controls.maxDistance);
   camera.position.setFromSpherical(spherical).add(controls.target);
   controls.update();
+  cameraMoved = true;
 }
 canvas.addEventListener('keydown', (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -613,7 +674,6 @@ function updateHint() {
   else hint.textContent = `${turn} · drag the boundary or its end dots`;
 }
 
-let cameraFitted = false;
 function resize() {
   const w = wrap.clientWidth;
   const h = wrap.clientHeight;
@@ -622,11 +682,12 @@ function resize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
-  if (aspectChanged && !cameraFitted) { cameraFitted = true; fitCamera(); }
+  if (aspectChanged && !cameraMoved) fitCamera();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   overlay.width = Math.round(w * dpr);
   overlay.height = Math.round(h * dpr);
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  renderFrame(); // resizing clears both canvases, so draw them again at once
 }
 
 // ---------- Overlays ----------
@@ -635,8 +696,8 @@ function readCssColors() {
   const cs = getComputedStyle(document.documentElement);
   const get = (n) => cs.getPropertyValue(n).trim();
   css = {
-    s1: get('--source1-color'), s2: get('--source2-color'),
-    r1: get('--region1-color'), r2: get('--region2-color'),
+    s1: get('--source1-on-water'), s2: get('--source2-on-water'),
+    r1: get('--region1-on-water'), r2: get('--region2-on-water'),
     nodal: get('--nodal-color'), antinodal: get('--antinodal-color'),
     ink: get('--ink'), font: get('--font-body') || 'sans-serif'
   };
@@ -1036,7 +1097,7 @@ function numberField(spec) {
     plus.disabled = v >= spec.max - 1e-9;
   };
   const set = (raw) => {
-    let v = Number(raw);
+    let v = raw === '' ? NaN : Number(raw); // cleared, or not a number: keep the value it had
     if (!Number.isFinite(v)) { show(spec.get()); return; }
     v = Math.round(v / spec.step) * spec.step;
     v = Math.min(spec.max, Math.max(spec.min, Number(v.toFixed(digits))));
@@ -1109,7 +1170,15 @@ const note = (text) => el('p', 'card-note', text);
 
 let liveFields = [];
 
+// Rebuilding replaces the control that was just used, so give the keyboard its place back.
 function buildControls() {
+  const focusable = () => Array.from(controlsEl.querySelectorAll('button, input'));
+  const at = focusable().findIndex((node) => node.matches(':focus-visible'));
+  fillControls();
+  if (at >= 0) focusable()[at]?.focus();
+}
+
+function fillControls() {
   controlsEl.replaceChildren();
   liveFields = [];
   const keep = (f) => { liveFields.push(f); return f; };
@@ -1239,6 +1308,7 @@ function buildLegend() {
 }
 
 function changed() {
+  requestDraw();
   syncScene();
   updateHint();
   liveFields.forEach((f) => f.refresh());
@@ -1268,6 +1338,7 @@ function togglePlay() {
 
 function step(dir) {
   state.playing = false;
+  requestDraw();
   if (state.mode === 'diffraction') {
     if (dir > 0) advance(FRAME_STEP); // the solver can only run forward
   } else {
@@ -1361,11 +1432,10 @@ function boundaryDragKind(point) {
 }
 
 // Turn the boundary so that the dragged end follows the pointer, pivoting on the other end.
-function rotateBoundaryTo(point) {
+// Both are settled when the drag starts: "fixed" stays put, wherever the pointer goes.
+function rotateBoundaryTo(point, fixed) {
   const r = state.settings.refraction;
-  const [a, b] = boundaryEnds(r);
-  const fixed = point.y >= 0 ? a : b;
-  const end = new THREE.Vector2(point.x, point.y >= 0 ? HALF : -HALF);
+  const end = new THREE.Vector2(point.x, -Math.sign(fixed.y) * HALF);
   const [lo, hi] = end.y < fixed.y ? [end, fixed] : [fixed, end];
   const normalAngle = Math.atan2(hi.y - lo.y, hi.x - lo.x) - Math.PI / 2;
   r.incidence = Math.round(THREE.MathUtils.radToDeg(normalAngle));
@@ -1390,7 +1460,9 @@ canvas.addEventListener('pointerdown', (event) => {
   event.stopPropagation();
   canvas.setPointerCapture(event.pointerId);
   controls.enabled = false;
-  drag = { kind, id: event.pointerId, start: tankPoint(event), offset: state.settings.refraction.offset };
+  const start = tankPoint(event);
+  drag = { kind, id: event.pointerId, start, offset: state.settings.refraction.offset };
+  if (kind === 'rotate') drag.fixed = boundaryEnds(state.settings.refraction)[start.y >= 0 ? 0 : 1];
 }, true);
 
 canvas.addEventListener('pointermove', (event) => {
@@ -1413,7 +1485,7 @@ canvas.addEventListener('pointermove', (event) => {
     const r = state.settings.refraction;
     r.offset = drag.offset + point.clone().sub(drag.start).dot(boundaryNormal(r));
   } else {
-    rotateBoundaryTo(point);
+    rotateBoundaryTo(point, drag.fixed);
   }
   changed();
 }, true);
@@ -1454,10 +1526,22 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   const t = e.target;
   const isSlider = t.matches && t.matches('input[type="range"]');
-  if (!isSlider && t.closest && t.closest('input, textarea, select, button')) return;
-  if (e.code === 'Space' && !e.repeat) { e.preventDefault(); togglePlay(); }
+  if (!isSlider && t.closest && t.closest('input, textarea, select, button, summary')) return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) togglePlay(); } // held down, it must not scroll the page
   else if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) reset();
 });
+
+// ---------- Drawing a frame ----------
+// Every frequency is a whole number of tenths of a hertz, so the formula waves repeat after 10 s.
+// Sending the shader the time within that span keeps it exact however long the tank has run.
+const REPEAT_TIME = 10;
+function renderFrame() {
+  needsDraw = false;
+  if (solver) uniforms.uHeight.value = solver.texture;
+  uniforms.uTime.value = state.t % REPEAT_TIME;
+  renderer.render(scene, camera);
+  drawOverlay();
+}
 
 // ---------- Start ----------
 window.PanPhyThemeToggle.mount(document.getElementById('theme-button'));
@@ -1474,16 +1558,12 @@ function animate(now) {
   requestAnimationFrame(animate);
   const dt = last === null ? 0 : Math.min((now - last) / 1000, 0.05);
   last = now;
-  if (state.mode === 'diffraction') {
-    if (state.playing) advance(dt * state.rate);
-    if (solver) uniforms.uHeight.value = solver.texture;
-  } else if (state.playing) {
-    state.t += dt * state.rate;
+  if (state.playing) {
+    if (state.mode === 'diffraction') advance(dt * state.rate);
+    else state.t += dt * state.rate;
   }
-  uniforms.uTime.value = state.t;
   controls.update();
-  renderer.render(scene, camera);
-  drawOverlay();
+  if (state.playing || needsDraw) renderFrame();
 }
 requestAnimationFrame(animate);
 
