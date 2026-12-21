@@ -580,6 +580,11 @@ input[type="checkbox"] {
   transform: none;
 }
 
+.icon-btn svg {
+  display: block;
+  margin: auto;
+}
+
 /* Now lines: play, slider and value in one row */
 .now-row {
   display: flex;
@@ -905,6 +910,7 @@ button {
   border-radius: 12px;
   background-color: var(--btn-bg);
   color: var(--btn-text);
+  font-family: inherit;
   font-size: 0.95rem;
   cursor: pointer;
   font-weight: 600;
@@ -915,6 +921,12 @@ button {
 button:hover {
   background-color: var(--btn-hover);
   transform: translateY(-2px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .inline-action-btn {
