@@ -1236,7 +1236,10 @@ function stepCamera(delta) {
   );
   camera.position.setFromSpherical(spherical).add(controls.target);
   camera.lookAt(controls.target);
-  if (k >= 1) cameraTween = null;
+  if (k < 1) return;
+  cameraTween = null;
+  // The viewer may have changed shape on the way.
+  if (!userMoved) resetView();
 }
 function nudgeCamera(dTheta, dPhi, zoom = 1) {
   cameraTween = null;
@@ -1250,10 +1253,24 @@ function nudgeCamera(dTheta, dPhi, zoom = 1) {
 }
 // Until the user moves the camera, keep the home view fitted to the viewer as it resizes.
 let userMoved = false;
+// Pressing on the view is not moving it: a tap on a part leaves the view the home one.
+let dragging = false;
 controls.addEventListener('start', () => {
+  dragging = true;
+  if (!cameraTween) return;
   cameraTween = null;
   userMoved = true;
 });
+controls.addEventListener('change', () => { if (dragging) userMoved = true; });
+controls.addEventListener('end', () => { dragging = false; });
+// A drag that is still coasting must not carry the view on after something else has moved it.
+function stopCoasting() {
+  const position = camera.position.clone();
+  controls.enableDamping = false;
+  controls.update();
+  controls.enableDamping = true;
+  camera.position.copy(position);
+}
 function fitDistance({ w, h }) {
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   return Math.max(h / tan, w / (tan * camera.aspect));
@@ -1263,6 +1280,7 @@ function homeView() {
   return { direction: new THREE.Vector3(...home.direction).normalize(), target: new THREE.Vector3(...home.target), distance: fitDistance(home.extent) };
 }
 function resetView(animate = false) {
+  stopCoasting();
   userMoved = false;
   const { direction, target, distance } = homeView();
   if (animate) {
@@ -1303,12 +1321,24 @@ function select(mesh) {
   if (!mesh) return;
   const key = mesh.userData.part;
   setMath(readout, describe(key));
-  const mat = Array.isArray(mesh.material) ? null : mesh.material;
+  highlight(mesh);
+}
+function highlight(mesh) {
+  const key = mesh?.userData.part;
+  const mat = Array.isArray(mesh?.material) ? null : mesh?.material;
   if (mat?.emissive && !['particle', 'efield', 'bfield', 'dee', 'pole'].includes(key)) {
     mesh.userData.savedEmissive = mat.emissive.clone();
     mesh.userData.savedIntensity = mat.emissiveIntensity;
     selected = mesh;
   }
+}
+// Rebuild the scene with the same part highlighted.
+function keepHighlight(rebuildAll) {
+  const alike = key => pickables.filter(mesh => mesh.userData.part === key);
+  const key = selected?.userData.part;
+  const nth = key ? alike(key).indexOf(selected) : -1;
+  rebuildAll();
+  if (nth >= 0) highlight(alike(key)[nth]);
 }
 function describe(key) {
   if (key === 'particle') {
@@ -1319,7 +1349,8 @@ function describe(key) {
   return PARTS[key];
 }
 let pointerStart = null;
-renderer.domElement.addEventListener('pointerdown', event => { pointerStart = [event.clientX, event.clientY]; });
+// A second finger makes it a pinch, not a tap.
+renderer.domElement.addEventListener('pointerdown', event => { pointerStart = event.isPrimary ? [event.clientX, event.clientY] : null; });
 renderer.domElement.addEventListener('pointerup', event => {
   if (!pointerStart || Math.hypot(event.clientX - pointerStart[0], event.clientY - pointerStart[1]) > 6) return;
   pointerStart = null;
@@ -1731,12 +1762,11 @@ document.querySelectorAll('.models [data-mode]').forEach(button => button.addEve
 window.addEventListener('panphy:theme-change', () => {
   palette = readPalette();
   scene.background = palette.background;
-  buildMode(false, { keepTracks: true });
+  keepHighlight(() => buildMode(false, { keepTracks: true }));
 });
-document.fonts?.ready.then(() => {
-  // Redraw the canvas labels once the fonts have loaded.
-  if (lab && !lab.tracers.length) buildMode(false);
-});
+// Text on a canvas does not wait for its font, so ask for the fonts and redraw what was drawn without them.
+Promise.all(['700 64px Figtree', '600 22px "IBM Plex Mono"'].map(font => document.fonts.load(font)))
+  .then(() => keepHighlight(() => buildMode(false, { keepTracks: true })), () => {});
 
 // ---------- Rendering ----------
 function resize() {
