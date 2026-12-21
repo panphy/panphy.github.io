@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261221g';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261221g';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261221h';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261221h';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -1243,19 +1243,34 @@ export function createView(canvas) {
 
   // The plane selected corners slide across ({ o, n, u, v } and half, how far it is shown each
   // way from o), as a faint outlined square, or null for none. Seen through what is in front of it,
-  // as it often lies in a face.
+  // as it often lies in a face. On a small object, or from far away, it is shown larger, no less
+  // than PLANE_LEAST pixels each way (cornerPlaneHalf), so that there is always room to drag it.
   const cornerPlaneRoot = new THREE.Group();
   markRoot.add(cornerPlaneRoot);
   const planeFill = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.14, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
   const planeEdge = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.32, depthTest: false, depthWrite: false });
+  // Brighter under the pointer, and while it is dragged: it can be taken hold of anywhere.
+  const PLANE_FILL = 0.14;
+  function lightCornerPlane(on) {
+    const opacity = on ? 0.26 : PLANE_FILL;
+    if (planeFill.opacity === opacity) return;
+    planeFill.opacity = opacity;
+    if (shownPlane) invalidate();
+  }
+  const PLANE_LEAST = 72;
+  let planeAt = null; // { o, half } of the one shown
+  const cornerPlaneHalf = () => (planeAt ? Math.max(planeAt.half, PLANE_LEAST * wpp(planeAt.o)) : 0);
+  beforeRender.push(() => { if (planeAt) cornerPlaneRoot.scale.setScalar(cornerPlaneHalf()); });
   let shownPlane = '';
   function setCornerPlane(plane, half = 0) {
     const key = plane ? [...plane.o, ...plane.n, half].map((v) => v.toFixed(5)).join() : '';
     if (key === shownPlane) return;
     shownPlane = key;
     clearGroup(cornerPlaneRoot);
+    planeAt = plane && { o: new THREE.Vector3(...plane.o), half };
     if (plane) {
-      const at = (a, b) => [0, 1, 2].map((i) => plane.o[i] + plane.u[i] * a * half + plane.v[i] * b * half);
+      cornerPlaneRoot.position.copy(planeAt.o);
+      const at = (a, b) => [0, 1, 2].map((i) => plane.u[i] * a + plane.v[i] * b);
       const corners = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
       const edge = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3)), planeEdge);
       const fill = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => corners[i]), 3)), planeFill);
@@ -2114,7 +2129,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, previewCorners, setSelection, setHover, setCornerHints, setCornerPlane, setSketches, setDraft, setGuides, setParallel, setFocus, setCutPlane, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
+    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, previewCorners, setSelection, setHover, setCornerHints, setCornerPlane, lightCornerPlane, cornerPlaneHalf, setSketches, setDraft, setGuides, setParallel, setFocus, setCutPlane, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, zoomAnchor, fit, setView, faceRect, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, inSight, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };
