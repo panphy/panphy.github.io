@@ -137,7 +137,7 @@ export function remeshFromPrims() {
   run(async () => {
     remeshing = false;
     if (held()) return void setTimeout(remeshFromPrims, HOLD_AGAIN);
-    // Stop starts a new kernel, which numbers its shapes from 1 again: nothing made after it, or
+    // Stop starts a new kernel, whose shapes have other numbers: nothing made after it, or
     // remapped to its keys, may stand for the old shapes. Its error ends this (run brings the
     // shapes back), as any other does for one solid, which is left as it is.
     const leftAsItIs = (error) => {
@@ -396,7 +396,7 @@ async function recoverKernel() {
     const now = new Map(keys.map((key, i) => [key, meshes[i].key]));
     payloads.clear();
     brepTexts.clear();
-    cornerLists.clear(); // the new kernel numbers its shapes from 1 again: an old list would pass for a new shape's
+    cornerLists.clear(); // the lists are of shapes that are gone
     meshes.forEach((mesh, i) => {
       keep(mesh);
       brepTexts.set(mesh.key, texts[i]);
