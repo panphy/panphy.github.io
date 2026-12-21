@@ -599,6 +599,7 @@ function connected() {
 }
 
 const isFull = (error) => error?.name === 'QuotaExceededError';
+const isTaken = (error) => error?.name === 'ConstraintError'; // add found the key there already
 
 async function transact(mode, work) {
   const attempt = async () => {
@@ -607,7 +608,7 @@ async function transact(mode, work) {
       const tx = db.transaction(STORE, mode);
       const request = work(tx.objectStore(STORE));
       tx.oncomplete = () => resolve(request.result);
-      tx.onerror = () => reject(tx.error);
+      tx.onerror = (event) => reject(event?.target?.error || tx.error);
       tx.onabort = () => reject(tx.error);
       if (mode === 'readwrite') tx.commit?.(); // now: one left open when the page goes is undone
     });
@@ -615,8 +616,8 @@ async function transact(mode, work) {
   try {
     return await attempt();
   } catch (error) {
-    // Too much for the browser's storage: the same again would only fail again.
-    if (isFull(error)) throw error;
+    // Too much for the browser's storage, or a save already followed: the same again would only fail again.
+    if (isFull(error) || isTaken(error)) throw error;
     // A tablet can drop the connection of an app that was put away: once more, over a new one.
     const db = await opened?.catch(() => null);
     db?.close();
@@ -635,36 +636,111 @@ export const fontStore = {
   }
 };
 
+// Every tab saves to the same place, so a tab may save only over the save its own model comes from:
+// the one it read, or its own last. Each save has a name of its own (`saved` in the model's record),
+// and leaves a mark saying that the save before it has been followed. A mark can be made only once, so
+// of two tabs that go on from the same save the second is refused, however close together they are.
+// Nothing is read first: a save begun as the page closes would be gone before the answer came.
+// A model saved by a version from before saves had names goes by what is in it.
+const MARK = 'after ';
+const MARKS_KEPT = 60 * 24 * 3600 * 1000; // milliseconds; a tab that slept for longer looks before it saves
+const stampAt = (time) => String(Math.max(0, time)).padStart(14, '0');
+const newName = () => `${stampAt(Date.now())} ${Math.random().toString(36).slice(2, 12)}`;
+function nameOfSave(model) {
+  if (!model) return 'none';
+  if (typeof model.saved === 'string') return model.saved;
+  let hash = 0;
+  const text = JSON.stringify(model);
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
+  return `old ${text.length} ${hash}`;
+}
+
 // Storage can be unavailable (private windows): the app then simply does not remember the model.
 // The model and its last undo steps (see history-store.js) are saved together, so that the steps
 // read back are always those of the model read back. Where the two together are more than the
 // browser will keep, the model is saved alone, without its steps, rather than not at all: a
-// reload then opened an older model. save resolves true once the model is kept, 'full' where
-// even the model alone is too much, and false where storage cannot be used.
-export const autosave = {
-  async load() {
-    try { return (await transact('readonly', (store) => store.get('model'))) || null; } catch { return null; }
-  },
-  async loadHistory() {
-    try { return (await transact('readonly', (store) => store.get('history'))) || null; } catch { return null; }
-  },
-  async save(model, history = null) {
-    const write = (steps) => transact('readwrite', (store) => {
-      store.put(model, 'model');
-      return steps ? store.put(steps, 'history') : store.delete('history');
+// reload then opened an older model.
+// One tab's hold on the saved model. tell(): called after each save, for the other tabs to hear of it.
+export function makeAutosave(tell = () => {}) {
+  let from = 'none'; // the save this tab's model comes from
+  let over = false; // the save it goes on from is one it was told to replace (takeOver)
+  let queue = Promise.resolve(); // one after another, so that each knows whether the one before was kept
+  const next = (work) => (queue = queue.then(work, work));
+  const read = (key) => transact('readonly', (store) => store.get(key));
+
+  async function write(model, history) {
+    if (from < stampAt(Date.now() - MARKS_KEPT) && nameOfSave(await read('model').catch(() => null)) !== from) return 'behind';
+    const name = newName();
+    const attempt = (steps) => transact('readwrite', (store) => {
+      // The same model can be saved again without a name, and have its mark already.
+      if (over && !/^\d/.test(from)) store.delete(MARK + from);
+      store.add(1, MARK + from);
+      store.delete(IDBKeyRange.bound(MARK, MARK + stampAt(Date.now() - MARKS_KEPT)));
+      store.put({ ...model, saved: name }, 'model');
+      return steps ? store.put({ ...steps, saved: name }, 'history') : store.delete('history');
     });
-    try {
-      await write(history);
+    const kept = () => {
+      from = name;
+      over = false;
+      tell();
       return true;
-    } catch (error) {
-      if (!isFull(error)) return false; // not remembered
+    };
+    for (const steps of history ? [history, null] : [null]) {
+      try {
+        await attempt(steps);
+        return kept();
+      } catch (error) {
+        // Tried twice over a lost connection, a save can find its own mark.
+        if (isTaken(error)) return nameOfSave(await read('model').catch(() => null)) === name ? kept() : 'behind';
+        if (!isFull(error)) return false; // not remembered
+      }
     }
-    if (!history) return 'full';
-    try {
-      await write(null);
-      return true;
-    } catch (error) {
-      return isFull(error) ? 'full' : false;
-    }
+    return 'full';
   }
-};
+
+  return {
+    // The saved model, which this tab goes on from; null where there is none.
+    load: () => next(async () => {
+      try {
+        const model = (await read('model')) || null;
+        from = nameOfSave(model);
+        over = false;
+        return model;
+      } catch { return null; }
+    }),
+    // The undo steps saved with that model; null where another tab has saved since.
+    loadHistory: () => next(async () => {
+      try {
+        const steps = await read('history');
+        return steps && (steps.saved || 'old') === (from.startsWith('old') ? 'old' : from) ? steps : null;
+      } catch { return null; }
+    }),
+    // Whether another tab has saved since: a model this one's does not come from.
+    newer: () => next(async () => {
+      try {
+        const model = await read('model');
+        return Boolean(model) && nameOfSave(model) !== from;
+      } catch { return false; }
+    }),
+    // This tab's model may take the place of the one saved, whichever that is.
+    takeOver: () => next(async () => {
+      try {
+        from = nameOfSave(await read('model'));
+        over = true;
+      } catch { /* the save says how it went */ }
+    }),
+    // Resolves true once the model is kept, 'behind' where another tab has saved since, 'full' where
+    // even the model alone is too much, and false where storage cannot be used.
+    save: (model, history = null) => next(() => write(model, history))
+  };
+}
+
+let tabs = null; // where tabs tell each other of a save
+export const autosave = makeAutosave(() => tabs?.postMessage('saved'));
+// listener() runs when another tab has saved, where the browser lets tabs talk to each other.
+export function onOtherSave(listener) {
+  try {
+    tabs = new BroadcastChannel('panphy3d-autosave');
+    tabs.onmessage = listener;
+  } catch { /* found out when the tab is next shown, or saves */ }
+}
