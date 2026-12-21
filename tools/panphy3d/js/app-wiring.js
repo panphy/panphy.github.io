@@ -1,42 +1,42 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261221g';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261221g';
-import { AXIS_COLORS } from './handles.js?v=20261221g';
-import { autosave, fontStore } from './files.js?v=20261221g';
-import { icon, shapeArt, picArt } from './icons.js?v=20261221g';
-import { createTips } from './tips.js?v=20261221g';
+import './app-context.js?v=20261221h';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261221h';
+import { AXIS_COLORS } from './handles.js?v=20261221h';
+import { autosave, fontStore } from './files.js?v=20261221h';
+import { icon, shapeArt, picArt } from './icons.js?v=20261221h';
+import { createTips } from './tips.js?v=20261221h';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, toast, view
-} from './app-state.js?v=20261221g';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261221g';
-import { objectsBox, refresh, select } from './app-document.js?v=20261221g';
-import { updateHandles } from './app-knobs.js?v=20261221g';
-import { dropGaps, numpad } from './app-values.js?v=20261221g';
+} from './app-state.js?v=20261221h';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261221h';
+import { objectsBox, refresh, select } from './app-document.js?v=20261221h';
+import { updateHandles } from './app-knobs.js?v=20261221h';
+import { dropGaps, numpad } from './app-values.js?v=20261221h';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261221g';
+} from './app-commands.js?v=20261221h';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261221g';
-import { closeBoard, setTool } from './app-tools.js?v=20261221g';
-import { revolveAll, useSection } from './app-commands.js?v=20261221g';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261221g';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261221g';
-import { noteButton } from './app-notes.js?v=20261221g';
+} from './app-import.js?v=20261221h';
+import { closeBoard, setTool } from './app-tools.js?v=20261221h';
+import { revolveAll, useSection } from './app-commands.js?v=20261221h';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261221h';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261221h';
+import { noteButton } from './app-notes.js?v=20261221h';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261221g';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261221g';
+} from './app-panels.js?v=20261221h';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261221h';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261221g';
+} from './app-chrome.js?v=20261221h';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261221g';
+} from './app-files.js?v=20261221h';
 
 // ---------- Wiring ----------
 

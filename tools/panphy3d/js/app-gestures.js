@@ -1,37 +1,37 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261221g';
+import './app-draw.js?v=20261221h';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261221g';
-import * as G from './geom.js?v=20261221g';
-import * as O from './objects.js?v=20261221g';
-import * as U from './units.js?v=20261221g';
+import { axisParam } from './handles.js?v=20261221h';
+import * as G from './geom.js?v=20261221h';
+import * as O from './objects.js?v=20261221h';
+import * as U from './units.js?v=20261221h';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, boxOf, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261221g';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261221g';
+} from './app-state.js?v=20261221h';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261221h';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261221g';
-import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261221g';
-import { cornerGesture } from './app-sizes.js?v=20261221g';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261221g';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261221g';
-import { drawTool, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261221g';
+} from './app-knobs.js?v=20261221h';
+import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261221h';
+import { cornerGesture } from './app-sizes.js?v=20261221h';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261221h';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261221h';
+import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261221h';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261221g';
+} from './app-draw.js?v=20261221h';
 import {
   rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerPillAt, rulerShown
-} from './app-ruler.js?v=20261221g';
-import { noteTarget } from './app-notes.js?v=20261221g';
-import { openContextAt } from './app-context.js?v=20261221g';
+} from './app-ruler.js?v=20261221h';
+import { noteTarget } from './app-notes.js?v=20261221h';
+import { openContextAt } from './app-context.js?v=20261221h';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261221g';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261221g';
+} from './app-panels.js?v=20261221h';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261221h';
 
 // ---------- Pointer gestures ----------
 
@@ -641,7 +641,7 @@ function planeTurnGesture(handle, start) {
   // It catches where it lies along a flat face of the object, or level with the bed, and where a
   // side of the square it is shown as runs the same way as a straight edge in sight or an axis of
   // the bed, as an object turned by its arcs does. An edge is shown ahead of an axis.
-  const catchAt = planeCatchAt(s.plane, body(s.bodyId), axis, (i, angle) => G.planeSides(turned(angle).plane)[i]);
+  const catchAt = planeCatchAt(s.plane, body(s.bodyId), axis, (i, angle) => G.planeSides({ ...turned(angle).plane, half: view.cornerPlaneHalf() })[i]);
   const show = (sel) => {
     state.sel = sel;
     showCornerMarks();
@@ -821,7 +821,7 @@ function opGesture(handle, start) {
 }
 
 // The selected corners slide across their plane (sel.plane; shownPlane), by the ball at their
-// middle or by dragging one of them, in Snap steps along the plane's own two directions; its arrow
+// middle, by dragging one of them, or by dragging the plane anywhere (onCornerPlane), in Snap steps along the plane's own two directions; its arrow
 // pushes or pulls them off it, in Snap steps. The faces that meet there are made again at each
 // step (moveCorners in kernel-core.js); a step that would fold the solid through itself is
 // refused, and the corners stay at the last one that worked. A drag goes on from the move so
@@ -837,8 +837,10 @@ function cornerDrag(live, id, { offset, text, where }) {
   live.dragging = true;
   if (id) handles.setActive(id);
   else cursor('dragging');
+  view.lightCornerPlane(!id);
   const stop = () => {
     live.dragging = false;
+    view.lightCornerPlane(false);
     if (id) handles.setActive(null);
     else cursor('');
   };
@@ -934,7 +936,10 @@ function startGesture(pos, event) {
   if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
   const selecting = state.tool === 'select';
   const rulerEnd = !state.cut ? rulerEndAt(pos, touch) : null; // with the Measurement or Angle tool
-  const handle = selecting ? handles.pick(pos.x, pos.y, touch) : null;
+  let handle = selecting ? handles.pick(pos.x, pos.y, touch) : null;
+  // The arcs that turn the moved corners' plane reach well over it for a finger: on the plane they
+  // are taken only where they are touched, as with a mouse, and beside them the plane is.
+  if (touch && handle?.id.startsWith('cplane-') && onCornerPlane(pos.x, pos.y, false)) handle = handles.pick(pos.x, pos.y, false);
   const sectionFrame = !rulerEnd && !handle && !event.shiftKey ? sectionFrameAt(pos, touch) : null;
   const pending = { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle, sectionFrame, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
   // There is no Shift by touch. A finger or a pen that rests for a moment on a knob of a rectangle
@@ -982,8 +987,8 @@ function promote(pending) {
   if (handle && handle.id === 'dome-top') return domeTopGesture();
   if (handle && handle.id.startsWith('s-')) return cornerGesture(handle);
   if (handle && handle.id.startsWith('corner-')) return cornerMoveGesture(handle, pending.start);
-  // The ball at the corners' middle, or one of them, slides them across their plane.
-  if (!handle && state.sel.type === 'corners' && !pending.shift && (pending.pivot || selectedCornerAt(pending.start.x, pending.start.y, pending.touch))) return cornerSlideGesture(pending.start);
+  // The ball at the corners' middle, one of them, or their plane itself slides them across it.
+  if (!handle && state.sel.type === 'corners' && !pending.shift && (pending.pivot || selectedCornerAt(pending.start.x, pending.start.y, pending.touch) || onCornerPlane(pending.start.x, pending.start.y, pending.touch))) return cornerSlideGesture(pending.start);
   if (handle && handle.kind === 'knob') return knobGesture(handle, Boolean(pending.even));
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start, pending.touch);
   // While a cut is set up, a drag away from its handles looks around.
@@ -1184,7 +1189,10 @@ canvas.addEventListener('pointerleave', () => {
   hoverPos = null;
   if (hoverKey) view.setHover(null);
   hoverKey = '';
-  if (!gesture) view.holdSectionFrame(false);
+  if (!gesture) {
+    view.holdSectionFrame(false);
+    view.lightCornerPlane(false);
+  }
   // Nor does the side to the next corner follow the pointer off the model, to the Revolve button.
   polyDraft(null);
 });
@@ -1234,6 +1242,7 @@ function showHover() {
   let key = '';
   let mark = null;
   let shape = '';
+  let onPlane = false; // the moved corners' plane
   const overRuler = (state.tool === 'select' || (MEASURE_TOOLS.includes(state.tool) && !state.ruler)) && !state.cut;
   const overFrame = !(overRuler && rulerEndAt(hoverPos, false)) && !(state.tool === 'select' && handles.pick(x, y, false)) && Boolean(sectionFrameAt(hoverPos, false));
   view.holdSectionFrame(overFrame);
@@ -1260,7 +1269,8 @@ function showHover() {
       if (!['none', 'locked', 'mesh'].includes(target.type)) shape = 'pointer';
       // The selected drawing can be dragged across its plane, and selected corners across theirs.
       if (target.type === 'sketch' && state.sel.type === 'sketch' && target.id === state.sel.id && liveValue() === 0) shape = 'grab';
-      if (target.type === 'corner' && selectedCornerAt(x, y, false)) shape = 'grab';
+      onPlane = target.type !== 'corner' && onCornerPlane(x, y, false);
+      if (onPlane || (target.type === 'corner' && selectedCornerAt(x, y, false))) shape = 'grab';
     }
   } else if (state.poly) {
     polyDraft(polyPoint(state.poly, hoverPos));
@@ -1285,6 +1295,7 @@ function showHover() {
     if (hit && selectedIds().includes(hit.id)) { key = `f${body(hit.id).key}:${hit.face}`; mark = { face: { payload: meshOf(body(hit.id)), index: hit.face } }; shape = 'pointer'; }
   } else shape = 'draw';
   cursor(shape);
+  view.lightCornerPlane(onPlane);
   if (key !== hoverKey) {
     hoverKey = key;
     view.setHover(mark);
