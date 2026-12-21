@@ -984,8 +984,21 @@ select {
 
 /* Keep the banner controls on one row on phones. */
 @media (max-width: 480px) {
+	/* Room for four columns of readings: every digit shows. */
+	.data-table th,
+	.data-table td {
+		padding: 8px 3px;
+	}
+
+	.data-table td input,
+	.data-table th input {
+		width: 100%;
+		padding: 4px 1px;
+	}
+
 	.banner {
 		padding: 6px 10px;
+		gap: 10px;
 	}
 
 	.banner-logo img {

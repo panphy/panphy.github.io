@@ -27,6 +27,10 @@ function fitCurve() {
 			alert(`Please enter at least ${minimumPoints} data points for a degree ${degree} polynomial fit.`);
 			return;
 		}
+		if (new Set(xValues).size < minimumPoints) {
+			alert(`A degree ${degree} polynomial needs at least ${minimumPoints} different x values.`);
+			return;
+		}
 		performPolynomialFit(xValues, yValues, degree);
 	} else if (fitMethod === 'Exponential') {
 		performExponentialFit();
@@ -55,7 +59,7 @@ function updateResults(equation, x, y, fitFunction, datasetIndex = activeSet, so
 	for (const point of finiteResiduals) scale = Math.max(scale, Math.abs(point.y));
 	const rmse = scale === 0 ? 0 : scale * Math.sqrt(finiteResiduals.reduce((sum, point) => sum + (point.y / scale) ** 2, 0) / finiteResiduals.length);
 	const stopReason = solver?.reason === 'iteration-limit' ? 'iteration limit reached' : 'no further improvement found';
-	let status = solver ? (solver.converged ? `Converged in ${solver.iterations} iterations.` : `Convergence not confirmed: ${stopReason}. Try another basic model, or use PanPhyPlot for more fitting options.`) : 'Least-squares solution calculated.';
+	let status = solver ? (solver.converged ? `Converged in ${solver.iterations} ${solver.iterations === 1 ? 'iteration' : 'iterations'}.` : `Convergence not confirmed: ${stopReason}. Try another basic model, or use PanPhyPlot for more fitting options.`) : 'Least-squares solution calculated.';
 	if (finiteResiduals.length !== x.length) status = 'Fit is undefined for some measurements. Check the model and initial parameters.';
 	const result = {
 		equation,
@@ -140,12 +144,14 @@ function performPolynomialFit(x, y, degree) {
 		const fitFunction = xi => polyEval(fit, xi);
 
 		let equation = 'y = ';
+		let first = true;
 		fit.coefficients.forEach((c, i) => {
 			const power = degree - i;
 			if (c === 0) return;
 
 			const absC = formatFitNumber(Math.abs(c));
-			const sign = c >= 0 ? (i === 0 ? '' : ' + ') : (i === 0 ? '-' : ' - ');
+			const sign = c >= 0 ? (first ? '' : ' + ') : (first ? '-' : ' - ');
+			first = false;
 
 			let term = '';
 			if (power === 0) {
@@ -158,7 +164,9 @@ function performPolynomialFit(x, y, degree) {
 
 			equation += `${sign}${term}`;
 		});
-		equation += `,\\ u = \\frac{x - ${formatFitNumber(fit.meanX)}}{${formatFitNumber(fit.stdX)}}`;
+		if (first) equation += '0';
+		const shift = fit.meanX === 0 ? 'x' : fit.meanX > 0 ? `x - ${formatFitNumber(fit.meanX)}` : `x + ${formatFitNumber(-fit.meanX)}`;
+		equation += `,\\ u = \\frac{${shift}}{${formatFitNumber(fit.stdX)}}`;
 
 		// Store the fitted curve for this dataset.
 		fittedCurves[activeSet] = { x: xFit, y: yFit, equation: equation };

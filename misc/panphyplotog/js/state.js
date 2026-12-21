@@ -18,10 +18,11 @@ const STORAGE_KEY = 'panphyplotog-intro-state-v1';
 const LEGACY_STORAGE_KEYS = ['panphyplot-state-v2','panphyplot-state-v1'];
 let saveTimeout;
 let lastSavedSerialized = null;
+let saveFailureShown = false;
 let persistenceDisabled = false;
 let changedElsewhere = false;
 function parseNumericInput(value) {
-	const text = String(value ?? '').trim();
+	const text = String(value ?? '').trim().replace(/\u2212/g, '-');
 	if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return NaN;
 	const number = Number(text);
 	return Number.isFinite(number) ? number : NaN;
@@ -200,7 +201,11 @@ function saveState() {
         if (serialized === lastSavedSerialized) return;
         localStorage.setItem(STORAGE_KEY, serialized);
         lastSavedSerialized = serialized;
-    } catch (error) { console.warn('Unable to save state:', error); }
+    } catch (error) {
+        console.warn('Unable to save state:', error);
+        if (!saveFailureShown && typeof showToast === 'function') showToast('This browser cannot save this data: its storage is full or blocked. Use Export .csv to keep it.', 8000);
+        saveFailureShown = true;
+    }
 }
 
 function loadState() {
