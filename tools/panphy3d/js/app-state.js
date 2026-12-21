@@ -251,7 +251,7 @@ export const state = {
   previewM: null, // the transform shown while objects are dragged
   previewIds: [], // the objects it is shown on
   busy: false, // a command has kept the kernel working for a moment
-  clipboard: null, // bodies copied with Ctrl+C, as { key, prim, color, group?, mesh?, facets? }
+  clipboard: null, // bodies copied with Ctrl+C, as { copy, key, prim, color, group?, mesh?, facets? } (copy: see copySelection)
   copiedSketches: null, // or the drawings copied with it, as they were: one or the other
   ready: false
 };

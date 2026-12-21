@@ -1533,6 +1533,7 @@ export function duplicate() {
 
 // Copy keeps the selected bodies' shapes alive (see collect), so they can be pasted after the
 // originals are changed or deleted. Drawings are kept as they are.
+let copyCount = 0; // each copy's number, by which paste knows it again
 export function copySelection() {
   const drawings = selectedSketches();
   if (drawings.length) {
@@ -1545,7 +1546,8 @@ export function copySelection() {
   const list = selectedIds().map(body);
   if (!list.length) return undefined;
   state.copiedSketches = null;
-  state.clipboard = list.map(({ key, prim, color, faceColors, group, mesh, facets }) => ({ key, prim, color, ...(faceColors ? { faceColors } : {}), ...(group ? { group } : {}), ...(mesh ? { mesh } : {}), ...(facets ? { facets } : {}) }));
+  copyCount++;
+  state.clipboard = list.map(({ key, prim, color, faceColors, group, mesh, facets }) => ({ copy: copyCount, key, prim, color, ...(faceColors ? { faceColors } : {}), ...(group ? { group } : {}), ...(mesh ? { mesh } : {}), ...(facets ? { facets } : {}) }));
 }
 
 // A copied drawing as it is to be pasted. While the drawing it was copied from is there, unchanged
@@ -1568,7 +1570,9 @@ function pastable(k) {
 
 export function paste() {
   const list = state.copiedSketches;
-  if (!list) return state.clipboard ? placeCopies(state.clipboard) : undefined;
+  // Stop, or a model just opened (remeshFromPrims), gives the shapes copied other keys before the paste has its turn.
+  const copied = state.clipboard;
+  if (!list) return copied ? placeCopies(() => (state.clipboard?.[0].copy === copied[0].copy ? state.clipboard : copied)) : undefined;
   // The board for a sweep's section takes only what was drawn on it.
   const board = state.sweepBoard?.plane;
   if (board && !list.every((k) => G.planeShift(board, k.plane))) return void toast('Finish the section before pasting this drawing.');
