@@ -2,7 +2,7 @@
    on to other ways. Part of kernel-core.js. */
 
 import { add, cross, dot, faceTurns, flatness, len, loopOrder, mul, sub, unit } from './geom.js?v=20261221n';
-import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, moveBehind, onTriangle } from './low-poly.js?v=20261221n';
+import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261221n';
 import { openSides, uncollapsed } from './mesh-simplify.js?v=20261221n';
 import { passed } from './kernel-engine.js?v=20261221n';
 import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261221n';
@@ -13,7 +13,7 @@ const SHELL_SEARCH_MS = 40000; // how long ways of hollowing a solid with facets
 export function shellParts(kernel) {
   const {
     r, lent, get, facePrism, prismOn, fresh, welded, meshVolume, shellsOf, facetedSize, facetedMesh, triples, patchOf, faceLowPoly, edgesRound, withFacets, joinedPatches,
-    nearestOf, facetGroups, transformed, compoundOf, knotsAlong, sideSurface, weighed, isValid, atOnce, circleThrough, CORNER_NEAR, straightEdge,
+    nearestOf, facetGroups, transformed, compoundOf, knotsAlong, sideSurface, weighed, isValid, atOnce, circleThrough, CORNER_NEAR, straightEdge, offsetWire,
     facePoints, loopWire, sewnShell, solidOfShells, boundsOf, shown, forget, partsOf, movedPoint, closedMesh, meshAt, normalBeside, roundOf, solidOf
   } = kernel;
 
@@ -40,19 +40,18 @@ export function shellParts(kernel) {
     // A dome or a dish the kernel can seldom move in, and it can take most of a minute to say so: the hollow
     // of one is worked out from its triangles, the inside in flat facets. Only the ways that sometimes make
     // one, whose walls are then smooth inside, come before it: the first six, but for a dome over more than
-    // three straight sides, where one may over five or six, and none over a box or over more.
-    const caps = facets || part ? [] : capsOf(base);
-    if (caps.length) {
-      const steep = caps.filter(({ raised, sides, straight }) => raised && straight && sides > 3);
-      const kept = !steep.length ? ways.slice(0, 6) : steep.every(({ sides }) => sides === 5 || sides === 6) ? ways.slice(4, 5) : [];
+    // three straight sides, where they make few and can take half a minute over those.
+    const caps = (facets && !part) || flat ? [] : capsOf(part ? smoothOf(part.brep).smooth : base);
+    if (caps.length && !part) {
+      const kept = caps.some(({ raised, sides, straight }) => raised && straight && sides > 3) ? [] : ways.slice(0, 6);
       ways.splice(0, ways.length, ...kept, () => meshedShell(base, face, wall, true));
     }
-    if (part) ways.splice(flat ? 1 : 0, ways.length, () => partShell(base, face, wall, part));
+    if (part) ways.splice(flat ? 1 : 0, ways.length, ...(caps.length ? [() => meshedShell(base, face, wall, true)] : []), () => partShell(base, face, wall, part));
     if (facets && (part || !flat)) ways.push(() => meshedShell(base, face, wall));
     for (const way of ways) {
       const out = way();
       if (!out) continue;
-      if (closedWalls(base, out) && !((facets || caps.length) && runsThrough(out))) return out;
+      if (closedWalls(base, out) && !((facets || caps.length) && runsThrough(out)) && !(caps.length && undrawn(out))) return out;
       out.delete();
     }
     return null;
@@ -128,7 +127,9 @@ export function shellParts(kernel) {
     const cutOut = (hollow) => {
       const out = atOnce('BRepAlgoAPI_Cut', base, [home(hollow)]);
       if (out.solids.length !== 1) throw new Error('FAILED');
-      return faceted ? openedAt(out, base, face, wall) : out;
+      if (!faceted) return out;
+      // As wide a lip as the walls are thick, or a narrow one at a facet too small for that.
+      try { return openedAt(out, base, face, wall, 1); } catch { return openedAt(out, base, face, wall, LIP); }
     };
     // With facets inside right behind those outside: on the walls of the smooth solid, or else on the
     // hollow in them, which is cut out of this solid. Where walls come out too thin, as beside an edge
@@ -498,23 +499,16 @@ export function shellParts(kernel) {
   }
 
   // Walls with no opening yet, opened at one facet of the solid they are of (base): straight in to
-  // the hollow, leaving a lip along its sides.
-  function openedAt(walls, base, face, wall) {
+  // the hollow, leaving a lip along its sides, lip of the wall wide.
+  function openedAt(walls, base, face, wall, lip) {
     const facet = base.faces[face];
     const corners = facet.edges.map((edge) => [tuple(edge.startPoint), tuple(edge.endPoint)]);
     const loop = loopOrder(corners, CORNER_NEAR);
     if (!loop || String(facet.geomType) !== 'PLANE') throw new Error('FAILED');
     const n = unit(trianglesBy(base).filter((one) => one.face === face).reduce((sum, { corners: [a, b, c] }) => add(sum, cross(sub(b, a), sub(c, a))), [0, 0, 0]));
-    const middle = mul(loop.reduce(add, [0, 0, 0]), 1 / loop.length);
-    // Each side moved in by a lip.
-    const way = dot(flatness(loop).n, n) > 0 ? loop : [...loop].reverse();
-    const inset = way.map((p, i) => {
-      const [a, b] = [way[(i + way.length - 1) % way.length], way[(i + 1) % way.length]];
-      const [u, v] = [unit(cross(n, sub(p, a))), unit(cross(n, sub(b, p)))];
-      return add(p, mul(add(u, v), (0.2 * wall) / (1 + dot(u, v))));
-    });
-    if (faceTurns(way, inset) || inset.some((p, i) => dot(cross(sub(way[(i + 1) % way.length], way[i]), sub(middle, way[i])), n) <= 0)) throw new Error('FAILED');
-    const front = r.makeFace(loopWire(inset.map((p) => add(p, mul(n, 0.5 * wall)))));
+    const inset = offsetWire(loopWire(loop.map((p) => add(p, mul(n, 0.5 * wall)))), lip * wall, false, ['intersection']);
+    if (!inset) throw new Error('FAILED');
+    const front = r.makeFace(inset);
     const before = r.measureVolume(walls);
     for (const depth of [1.15, 1.4, 1.8, 2.5, 3.5]) {
       const out = atOnce('BRepAlgoAPI_Cut', walls, [prismOn(front, mul(n, -(0.5 + depth) * wall), true)]);
@@ -524,14 +518,21 @@ export function shellParts(kernel) {
     throw new Error('FAILED');
   }
 
-  // The walls of a low-poly solid, whose corners are moved in rather than its faces (facetWalls).
+  // The walls of a low-poly solid, whose corners are moved in rather than its faces (facetWalls). Where
+  // they do not leave all of a wall along the opening, that is cut straight in to the hollow instead; and
+  // last, as at a facet too small for it, the lip there is narrower.
   function facetShell(base, face, wall) {
-    try {
-      const walls = facetWalls(uncollapsed(meshAt(base.wrapped, EXPORT[0], true)), face, wall);
-      return walls && solidOf(walls, true);
-    } catch {
-      return null;
+    const mesh = uncollapsed(meshAt(base.wrapped, EXPORT[0], true));
+    for (const go of [() => facetWalls(mesh, face, wall, false), () => {
+      const hollow = facetWalls(mesh, null, wall);
+      return hollow && openedAt(atOnce('BRepAlgoAPI_Cut', base, [solidOf(hollow, true)]), base, face, wall, 1);
+    }, () => facetWalls(mesh, face, wall)]) {
+      try {
+        const walls = go();
+        if (walls) return walls.positions ? solidOf(walls, true) : walls;
+      } catch { /* the next */ }
     }
+    return null;
   }
 
   // Walls of a solid with facets and curved faces both, whatever was made of it since: its hollow is
@@ -557,13 +558,14 @@ export function shellParts(kernel) {
         const mesh = evenMesh(whole.mesh, finer);
         if (best && mesh.indices.length > 3 * FACETS_FINE) continue;
         for (let i = 0, by = wall; i < 5 && !(best && by >= best.by); i++) {
-          const inside = facetHollow(mesh, face, by);
+          const inside = facetHollow(mesh, face, by, !smooth);
           if (!inside) break;
           const hollow = solidOf(inside, true);
           const inner = trianglesBy(hollow);
           const cap = capOf(inner, trianglesBy(base).filter((one) => one.face === face));
-          const least = thinnest(outer, inner, cap, 1.5 * by);
-          if (least < 0.975 * wall) { by += 1.05 * (wall - least); continue; }
+          // Of a smooth solid the walls are as thick at the opening as anywhere: its own triangles alone are left out.
+          const least = smooth ? thinnest(outer, inner.filter((one) => !cap.includes(one)), [], 1.5 * by) : thinnest(outer, inner, cap, 1.5 * by);
+          if (least < (smooth ? wall - 0.01 : 0.975 * wall)) { by += 1.05 * (wall - least); continue; }
           const out = atOnce('BRepAlgoAPI_Cut', base, [hollow]);
           const want = r.measureVolume(base) - r.measureVolume(hollow);
           if (out.solids.length === 1 && Math.abs(r.measureVolume(out) - want) < 1e-3 * r.measureVolume(base)) {
@@ -618,6 +620,10 @@ export function shellParts(kernel) {
     const { positions: p, indices: t } = uncollapsed(meshAt(walls.wrapped, DISPLAY));
     const F = triples(t);
     return crossesItself({ P: triples(p), F }, F.length, F.map(() => 0.02));
+  }
+  // Whether the display's mesh leaves out a face of theirs, which would be missing on screen and from the volume.
+  function undrawn(walls) {
+    return new Set(meshAt(walls.wrapped, DISPLAY, true).faceOf.filter((f) => f >= 0)).size < walls.faces.length;
   }
   // Whether walls made of a solid are sound: less than the solid, and with a mesh that closes. A side
   // missing shows at any setting, so the display's is asked first: an export's takes seconds on the

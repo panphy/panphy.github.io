@@ -241,7 +241,7 @@ test('the walls of a box are just those of a box, and walls that do not fit are 
   assert.equal(facetWalls(box, 1, 10), null);
   assert.equal(facetWalls(box, 9, 2), null); // no such face
   assert.equal(facetWalls(post(20, 50), 2, 2), null); // its side is round
-  // A lid with shallow sides: the opening is as large as the hollow under it, not cut back to a point.
+  // A lid with shallow sides: the opening is a wall in from its edge, no nearer it and not cut back to a point.
   const at = (w, z) => [[-w, -w, z], [w, -w, z], [w, w, z], [-w, w, z]];
   const [low, mid, high] = [at(20, 0), at(20, 20), at(8, 22)];
   const quad = (a, b, c, d) => side((u, v) => [0, 1, 2].map((k) => (a[k] * (1 - u) + b[k] * u) * (1 - v) + (d[k] * (1 - u) + c[k] * u) * v));
@@ -249,5 +249,5 @@ test('the walls of a box are just those of a box, and walls that do not fit are 
   const lid = facetWalls(meshOf(quad(low[3], low[2], low[1], low[0]), quad(...high), ...round(low, mid), ...round(mid, high)), 1, 2);
   assert.equal(openSides(lid), 0);
   const opening = Math.max(...Array.from({ length: lid.positions.length / 3 }, (_, i) => lid.positions.slice(i * 3, i * 3 + 3)).filter(([x, , z]) => Math.abs(z - 22) < 1e-6 && x < 8 - 1e-6).map(([x]) => x));
-  assert.ok(opening > 7.5, `${opening}`);
+  near(opening, 6, 1e-6);
 });

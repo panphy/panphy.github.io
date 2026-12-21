@@ -3553,29 +3553,36 @@ kernelTest('a smooth or twisted loft from a face adds all of the loft, and its m
   }
 });
 
-// The thinnest wall of a shell and the thickest, from the triangles of an export alone: how far points of its
-// inside are from the outside of the solid it was made of, away from the opening.
+// The thinnest wall of a shell and the thickest, from the triangles of an export alone: how far every point of
+// its inside, those at the opening too, is from the outside of the solid it was made of, but for the flat face
+// left open. A face of the shell is inside unless all of it is on the outside, or in the plane of the opening.
 async function wallsOf(shell, solid, open, wall) {
-  const [[inside], [whole]] = [await run('fine', { keys: [shell.key] }), await run('fine', { keys: [solid.key], faces: true })];
-  assert.equal(inside.open || 0, 0);
+  const [[made], [whole]] = [await run('fine', { keys: [shell.key], faces: true }), await run('fine', { keys: [solid.key], faces: true })];
+  assert.equal(made.open || 0, 0);
   const triangles = (mesh, wanted) => Array.from({ length: mesh.indices.length / 3 }, (_, i) => i).filter(wanted)
     .map((i) => [0, 1, 2].map((k) => Array.from(mesh.positions.slice(3 * mesh.indices[3 * i + k], 3 * mesh.indices[3 * i + k] + 3))));
-  const [outside, mouth] = [triangles(whole, (i) => whole.faceOf[i] !== open), triangles(whole, (i) => whole.faceOf[i] === open)];
-  const away = (p, list) => list.reduce((least, corners) => Math.min(least, G.len(G.sub(p, onTriangle(p, ...corners)))), Infinity);
-  const all = triangles(inside, () => true);
+  const outside = triangles(whole, (i) => whole.faceOf[i] !== open);
+  const [[a, b, c]] = triangles(whole, (i) => whole.faceOf[i] === open);
+  const n = G.unit(G.cross(G.sub(b, a), G.sub(c, a)));
+  const away = (p) => outside.reduce((least, corners) => Math.min(least, G.len(G.sub(p, onTriangle(p, ...corners)))), Infinity);
   let [thin, thick] = [Infinity, 0];
-  for (let i = 0; i < all.length; i += Math.max(1, Math.floor(all.length / 500))) {
-    const middle = G.mul(G.add(G.add(all[i][0], all[i][1]), all[i][2]), 1 / 3);
-    const d = away(middle, outside);
-    if (d < 0.3 * wall || away(middle, mouth) < 1.3 * wall) continue; // the outside itself, or the rim
-    [thin, thick] = [Math.min(thin, d), Math.max(thick, d)];
+  for (const face of new Set(made.faceOf)) {
+    const all = triangles(made, (i) => made.faceOf[i] === face);
+    const corners = [...new Map(all.flat().map((p) => [p.map((v) => v.toFixed(4)).join(), p])).values()];
+    if (corners.every((p) => Math.abs(G.dot(n, G.sub(p, a))) < 1e-3)) continue;
+    if (corners.filter((_, i) => i % Math.ceil(corners.length / 20) === 0).every((p) => away(p) < Math.min(0.06, 0.3 * wall))) continue;
+    const between = all.filter((_, i) => i % Math.ceil(all.length / 20) === 0).flatMap(([p, q, s]) => [[p, q], [q, s], [s, p]].map(([u, v]) => G.mul(G.add(u, v), 0.5)));
+    for (const p of [...corners.filter((_, i) => i % Math.ceil(corners.length / 200) === 0), ...between]) {
+      const d = away(p);
+      [thin, thick] = [Math.min(thin, d), Math.max(thick, d)];
+    }
   }
   return [thin, thick];
 }
 
 kernelTest('a box with a dome or a dish is hollowed, open below or at a side, its outside kept and its walls as thick as asked', async () => {
   const slope = (mesh, f) => mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2];
-  for (const [size, height, walls] of [[{ w: 30, d: 24, h: 14 }, 5, [0.6, 5]], [{ w: 30, d: 24, h: 14 }, -4, [1]], [{ w: 50, d: 14, h: 12 }, 5, [1]]]) {
+  for (const [size, height, walls] of [[{ w: 30, d: 24, h: 14 }, 5, [0.6, 3, 5]], [{ w: 30, d: 24, h: 14 }, -4, [1]], [{ w: 50, d: 14, h: 12 }, 5, [1]]]) {
     const box = await run('prim', { kind: 'box', p: size, steps: [] });
     const domed = await run('dome', { key: box.key, face: topOf(box), n: [0, 0, 1], height });
     const flat = Array.from(domed.facePlanar, (_, f) => f).filter((f) => domed.facePlanar[f]);
@@ -3586,7 +3593,7 @@ kernelTest('a box with a dome or a dish is hollowed, open below or at a side, it
         assert.ok(performance.now() - began < 15000); // it took most of a minute to be refused
         const [shell] = await run('load', { breps: [brep] });
         const [thin, thick] = await wallsOf(shell, domed, face, wall);
-        assert.ok(thin > 0.95 * wall - 0.03 && thick < wall + 1.2, `${thin} to ${thick} for ${wall}`);
+        assert.ok(thin > wall - 0.03 && thick < 1.7 * wall + 0.5, `${thin} to ${thick} for ${wall}`);
         for (let k = 0; k < 6; k++) close(shell.bbox[k] + 100, domed.bbox[k] + 100, 1e-6);
         // The dome is still the four smooth faces it was.
         assert.ok(Array.from(shell.facePlanar).filter((one) => !one).length >= 4);
@@ -3607,5 +3614,28 @@ kernelTest('a box with a dome or a dish is hollowed, open below or at a side, it
     if (round.facePlanar[face] === 0 && Math.abs(slope(round, face)) < 0.01) continue; // its side
     const [shell] = await run('load', { breps: [await run('hollowBrep', { key: round.key, face, wall: 2 })] });
     assert.equal(shell.facePlanar.length, 5);
+  }
+});
+
+kernelTest('a low-poly solid is hollowed with walls as thick as asked at the opening too, beside facets nearly level with it', async () => {
+  const slope = (mesh, f, k) => mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + k];
+  const box = await run('prim', { kind: 'box', p: { w: 30, d: 26, h: 20 }, steps: [] });
+  const round = await run('fillet', { key: box.key, edges: [2], radius: 5, most: true });
+  const small = await run('prim', { kind: 'box', p: { w: 30, d: 24, h: 14 }, steps: [] });
+  const domed = await run('dome', { key: small.key, face: topOf(small), n: [0, 0, 1], height: 6 });
+  for (const solid of [round, domed]) {
+    const [brep] = await run('brep', { keys: [solid.key] });
+    const curved = Array.from(solid.facePlanar, (_, f) => f).filter((f) => !solid.facePlanar[f]);
+    // All of it low poly, all its curved faces, and one of them.
+    for (const only of [null, curved, curved.slice(0, 1)]) {
+      const low = await run('prim', { kind: 'lowpoly', p: only ? { brep, only: Object.fromEntries(only.map((f) => [f, null])) } : { brep, detail: 60 } });
+      const how = only ? { facets: true, part: { brep, only: { ...low.patches }, k: 1, steps: [], from: low.from } } : { facets: true };
+      const side = Array.from(low.facePlanar, (_, f) => f).find((f) => low.facePlanar[f] && slope(low, f, 1) > 0.999);
+      const began = performance.now();
+      const [shell] = await run('load', { breps: [await run('hollowBrep', { key: low.key, face: side, wall: 2, ...how })] });
+      assert.ok(performance.now() - began < 15000); // one low-poly side of a dome took most of a minute
+      const [thin, thick] = await wallsOf(shell, low, side, 2);
+      assert.ok(thin > 1.97 && thick < 3.9, `${thin} to ${thick}`);
+    }
   }
 });
