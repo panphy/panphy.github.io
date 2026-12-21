@@ -23,6 +23,11 @@
   const MIN_DT = 1e-6;
   // A step this many times longer than a part needs visibly damps oscillations.
   const COARSE_STEP = 10;
+  // How far a capacitor's p.d. or an inductor's current may curve away from a straight line in
+  // one step, as a share of the largest p.d. (or of that current's peak), for the automatic step
+  // to stay as it is: about 1/70 of a time constant, or 1/100 of an AC period. Finer beside
+  // logic, whose inputs switch at the end of the step that crosses a threshold.
+  const CURVE = 2e-4, CURVE_AC = 6e-3, CURVE_LOGIC = 1e-5;
   const registry = PPC.registry || (typeof require === 'function' ? require('./registry.js') : null);
   const circuit = PPC.circuit || (typeof require === 'function' ? require('./circuit.js') : null);
   const units = PPC.units || (typeof require === 'function' ? require('./units.js') : null);
@@ -148,21 +153,24 @@
 
     // Time step suggestion and AC frequencies (per electrical network).
     let dtSuggest = 0.005;
+    // The step once every RC and RL decay is over (see adaptStep).
+    let dtSettled = 0.005;
     // The shortest step any oscillation needs (LC circuits and AC supplies), before the 1 µs
     // floor, and the parts that need it. A too-coarse step damps an oscillation, but only
     // speeds up an RC or RL decay that is over within a microsecond anyway.
     let dtNeed = Infinity;
     let dtNeedComps = [];
-    const need = (dt, owners, oscillation) => {
+    const need = (dt, owners, kind) => {
       dtSuggest = Math.min(dtSuggest, dt);
-      if (oscillation && dt < dtNeed) { dtNeed = dt; dtNeedComps = [...new Set(owners.filter(Boolean))]; }
+      if (kind !== 'decay') dtSettled = Math.min(dtSettled, dt);
+      if (kind === 'oscillation' && dt < dtNeed) { dtNeed = dt; dtNeedComps = [...new Set(owners.filter(Boolean))]; }
     };
     let acMin = Infinity;
     for (const net of networks) net.acMin = Infinity;
     for (const c of doc.components) {
       const def = registry.get(c.type);
       const step = def.timeStep && def.timeStep(c);
-      if (step > 0) need(step, [c.id], true);
+      if (step > 0) need(step, [c.id], 'oscillation');
       const freq = def.acFrequency && def.acFrequency(c);
       if (!(freq > 0)) continue;
       acMin = Math.min(acMin, freq);
@@ -199,7 +207,7 @@
         if (!Number.isFinite(r)) continue;
         if ((q.nodes || [q.a, q.b]).some((t) => ends.has(zFind(t.n)))) rMin = Math.min(rMin, r);
       }
-      if (Number.isFinite(rMin)) need((p.c * rMin) / 100, [p.owner]);
+      if (Number.isFinite(rMin)) need((p.c * rMin) / 100, [p.owner], 'decay');
     }
     // An inductor's time constant is L / R, with R the resistance it sees between its ends:
     // every resistance in the circuit (a lamp at its rated value), with ideal sources, meters and
@@ -209,15 +217,16 @@
       if (p.k !== 'L') continue;
       const net = networks[networkOf[p.a.n]];
       const resistance = resistanceBetween(net, p.a.n, p.b.n, zFind, resistanceOf);
-      if (resistance > 0 && Number.isFinite(resistance)) need(p.l / resistance / 100, [p.owner]);
-      for (const q of net.prims) if (q.k === 'C') need(Math.sqrt(p.l * q.c) / 100, [p.owner, q.owner], true);
+      if (resistance > 0 && Number.isFinite(resistance)) need(p.l / resistance / 100, [p.owner], 'decay');
+      for (const q of net.prims) if (q.k === 'C') need(Math.sqrt(p.l * q.c) / 100, [p.owner, q.owner], 'oscillation');
     }
     // Parts with a stored state of their own (a lamp's filament temperature, a motor's speed).
     const dynamicComps = doc.components.filter((c) => registry.get(c.type).dynamic);
     for (const c of dynamicComps) need(registry.get(c.type).dynamic.dt(c), [c.id]);
     dtSuggest = Math.min(0.01, Math.max(MIN_DT, dtSuggest));
+    dtSettled = Math.min(0.01, Math.max(MIN_DT, dtSettled));
 
-    return { doc, nodes, galvanicOf, prims, networks, networkOf, netOf, nets, logicComps, dtSuggest, dtNeed, dtNeedComps, acMin, notes, hasCaps: prims.some((p) => p.k === 'C'), hasInductors: prims.some((p) => p.k === 'L' || p.k === 'T'), hasDynamic: dynamicComps.length > 0 };
+    return { doc, nodes, galvanicOf, prims, networks, networkOf, netOf, nets, logicComps, dtSuggest, dtSettled, dtNeed, dtNeedComps, acMin, notes, hasCaps: prims.some((p) => p.k === 'C'), hasInductors: prims.some((p) => p.k === 'L' || p.k === 'T'), hasDynamic: dynamicComps.length > 0 };
   }
 
   // Resistance between nodes a and b of a network through its resistances alone (Infinity
@@ -880,6 +889,10 @@
       restart: true,
       result: null,
       lastStepDt: null,
+      evenSteps: 0, // steps in a row of the present length
+      curve: NaN,
+      smoothSteps: 0,
+      indPeak: {}, // the largest current each inductor has carried since the last edit
       traces: { t: [], series: {}, every: 1, count: 0 },
       scopes: {},
       meterWin: {},
@@ -907,6 +920,7 @@
         sim.scopes = {};
         sim.meterWin = {};
         sim.restart = true;
+        sim.indPeak = {};
         sim.editTime = sim.t;
       } else {
         for (const id of Object.keys(sim.scopes)) if (!ids.has(id)) delete sim.scopes[id];
@@ -1004,18 +1018,29 @@
       const method = sim.restart || sim.lastStepDt !== dt ? 'be' : 'bdf2';
       const t = sim.t + dt;
       const { result, ctx, solved } = run(t, dt, method);
+      // The sharpest curve in any stored p.d. or current over the last three equal steps, against
+      // what the automatic step allows (NaN until there are three).
+      let vMax = 0, curve = method === 'bdf2' && sim.evenSteps > 1 ? 0 : NaN;
+      if (sim.compiled.dtSettled > sim.compiled.dtSuggest) for (const v of result.nodeV) if (Math.abs(v) > vMax) vMax = Math.abs(v);
       for (const net of sim.compiled.networks) {
         const r = solved.results[net.index];
         if (!r.ok) continue;
+        const allowed = net.hasLogic ? CURVE_LOGIC : Number.isFinite(net.acMin) ? CURVE_AC : CURVE;
+        const bend = (now, h1, h2, scale) => { if (h2 !== undefined && scale > 1e-9) curve = Math.max(curve, Math.abs(now - 2 * h1 + h2) / scale / allowed); };
         for (const info of r.indInfo) {
           const h = sim.indHist[info.p.owner];
           const currents = r.primI.get(info.p);
+          if (h && info.p.k === 'L') {
+            sim.indPeak[info.p.owner] = Math.max(sim.indPeak[info.p.owner] || 0, Math.abs(currents[0]));
+            bend(currents[0], h.i1, h.i2, sim.indPeak[info.p.owner]);
+          }
           sim.indHist[info.p.owner] = { i1: currents[0], i2: h ? h.i1 : undefined,
             j1: currents[2] || 0, j2: h ? h.j1 : undefined };
         }
         for (const info of r.capInfo) {
           const h = sim.capHist[info.p.owner];
           const v = r.V[info.p.a.n] - r.V[info.p.b.n];
+          if (h) bend(v, h.v1, h.v2, vMax);
           sim.capHist[info.p.owner] = { v1: v, v2: h ? h.v1 : undefined };
         }
       }
@@ -1042,6 +1067,8 @@
       sim.inputs = ctx.inputs;
       saveWarm(solved);
       sim.t = t;
+      sim.evenSteps = method === 'bdf2' ? sim.evenSteps + 1 : 0;
+      sim.curve = curve;
       sim.restart = false;
       sim.lastStepDt = dt;
       sim.result = result;
@@ -1053,20 +1080,32 @@
     // Run steps for a slice of real time, within a time budget (ms).
     sim.advance = function (realSeconds, budgetMs = 12, now = () => Date.now(), onStep) {
       if (!sim.running || !sim.compiled) return 0;
-      const target = Math.min(realSeconds, 0.1) * sim.doc.settings.speed;
-      const n = Math.floor((sim.carry + target) / sim.dt);
-      sim.carry = (sim.carry + target) - n * sim.dt;
+      sim.carry += Math.min(realSeconds, 0.1) * sim.doc.settings.speed;
       const start = now();
       let done = 0;
-      for (; done < n; done++) {
+      sim.behind = false;
+      while (sim.carry >= sim.dt * (1 - 1e-9)) {
+        if (done && now() - start > budgetMs) { sim.behind = true; sim.carry = 0; break; }
+        sim.carry -= sim.dt;
         const result = sim.step();
+        done++;
         if (onStep) onStep(result);
-        if (now() - start > budgetMs) { done++; break; }
+        adaptStep();
       }
-      sim.behind = done < n;
-      if (sim.behind) sim.carry = 0;
       return done;
     };
+
+    // The automatic step starts short enough for the fastest RC and RL decays after every edit.
+    // Once those are over it doubles for as long as the stored p.d.s and currents stay smooth, so
+    // a small capacitor does not hold a slow circuit back from real time, and it shortens again
+    // when something switches (a diode, a transistor, a gate).
+    function adaptStep() {
+      const c = sim.compiled;
+      if (sim.doc.settings.dt !== 'auto' || !(c.dtSettled > c.dtSuggest)) return;
+      sim.smoothSteps = sim.curve < 0.2 ? sim.smoothSteps + 1 : 0;
+      if (sim.curve > 1 && sim.dt > c.dtSuggest) { sim.dt = Math.max(c.dtSuggest, sim.dt / (sim.curve > 16 ? 16 : 2)); sim.smoothSteps = 0; }
+      else if (sim.smoothSteps >= 6 && sim.dt < c.dtSettled) { sim.dt = Math.min(c.dtSettled, 2 * sim.dt); sim.smoothSteps = 0; }
+    }
     sim.carry = 0;
 
     sim.setRunning = function (on) {
