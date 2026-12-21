@@ -1520,3 +1520,29 @@ test('display settings missing from a file match a new circuit; saved ones are k
   old.settings = { showLabels: false };
   assert.equal(circuit.importDoc(old).doc.settings.showValues, false, 'older files used one switch for labels and values');
 });
+
+test('files with impossible types or ids are read without them', () => {
+  const file = (over) => JSON.stringify({ format: 'panphy-circuits', version: 1, components: [{ id: 'c1', type: 'resistor', props: {} }, over], wires: [] });
+  for (const over of [{ id: 'c2', type: 'constructor' }, { id: 'c2', type: '__proto__' }, { id: 'constructor', type: 'cell' }, { id: 'c1', type: 'cell' }, null, 5]) {
+    const { doc, warnings } = circuit.importDoc(file(over));
+    assert.equal(doc.components.length, 1, JSON.stringify(over));
+    assert.equal(warnings.length, 1);
+  }
+  // An id with a number too long to count from.
+  const { doc } = circuit.importDoc(file({ id: 'c99999999999999999999', type: 'cell' }));
+  assert.equal(circuit.addComponent(doc, 'lamp').id, 'c2');
+});
+
+test('typed values are read exactly, and shown to the figures asked for', () => {
+  const { parseSI, fmtSI, fmtInput } = globalThis.PPC.units;
+  for (const [text, unit, value] of [['100n', 'F', 1e-7], ['4k7', 'Ω', 4700], ['2.2 µF', 'F', 2.2e-6], ['1,000', 'Ω', 1000], ['12,345.6', 'Ω', 12345.6], ['1,5', 'V', 1.5], ['0,500', 'V', 0.5], ['1.5e3k', 'Ω', 1.5e6]]) assert.equal(parseSI(text, unit), value, text);
+  for (const text of ['', '1,2,3', '1.5,5', 'x', 'Infinity']) assert.ok(Number.isNaN(parseSI(text, 'V')), text);
+  assert.deepEqual([9.996, 99.96, 999.96, 0.09996].map((v) => fmtSI(v, 'V')), ['10.0 V', '100 V', '1.00 kV', '100 mV']);
+  assert.equal(fmtInput(12345), '12.345 k');
+});
+
+test('part markings follow the value, at the edges of their codes too', () => {
+  const { capCode, colorCode } = globalThis.PPC.artRealistic;
+  assert.deepEqual([99.7e-9, 995e-12, 100e-9, 4.7e-9, 1e-6].map(capCode), ['104', '102', '104', '472', '105']);
+  assert.ok(Math.abs(colorCode(0.155).shown - 0.16) < 1e-9, 'the nearest code below 1 Ω');
+});

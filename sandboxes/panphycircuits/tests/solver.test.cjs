@@ -968,3 +968,58 @@ test('a lamp glows like a tungsten filament: light ∝ V^3.4, and it goes dark w
   while (c.sim.t < t0 + 0.3) c.sim.step();
   assert.ok(glow(c) < 0.07, `still ${glow(c)} after 0.3 s`);
 });
+
+test('a cell with internal resistance shorted by a wire carries E / r', () => {
+  const c = build({ comps: { B: ['cell', { r: 0.5 }] }, wires: [['B.p', 'B.n']] });
+  assert.ok(c.sim.result.ok);
+  close(c.read('B').i('n'), 3, 1e-9, 'current through the cell');
+  close(c.read('B').v('p', 'n'), 0, 1e-12, 'terminal p.d.');
+});
+
+test('a circuit still being wired up solves: one lead of a winding, a floating transistor, a tiny internal resistance', () => {
+  // The first wire to a lamp from a transformer's secondary, with the primary already supplied.
+  const T = build({ comps: { S: ['acsupply'], T: ['transformer'], L: ['lamp'] }, wires: [['S.p', 'T.p1'], ['S.n', 'T.p2'], ['T.s1', 'L.a']] });
+  assert.deepEqual(T.sim.result.errors, []);
+  // A transistor joined by its collector alone, and by its base alone to a stiff supply.
+  for (const [comps, wires] of [
+    [{ V: ['rail_5v'], A: ['ammeter'], Q: ['npn'] }, [['V.t', 'A.p'], ['A.n', 'Q.c']]],
+    [{ V: ['dcsupply', { r: 0.001 }], Q: ['pnp'] }, [['V.p', 'Q.b']]],
+    [{ G: ['gate_not'], Q: ['npn'] }, [['G.q', 'Q.c']]],
+    [{ V: ['battery', { r: 0.001 }], C: ['ecap', { C: 0.01 }], D: ['diode'] }, [['V.p', 'C.p'], ['C.n', 'D.k'], ['D.a', 'V.n']]]
+  ]) {
+    const c = build({ comps, wires });
+    assert.deepEqual(c.sim.result.errors, [], Object.keys(comps).join());
+    for (let i = 0; i < 20; i++) assert.deepEqual(c.sim.step().errors, [], Object.keys(comps).join());
+  }
+});
+
+test('a small capacitor does not hold a slow circuit back: the automatic step grows once its decay is over', () => {
+  // The default resistor, capacitor and AC supply: RC = 10 µs beside a period of 1 s.
+  const c = build({ comps: { S: ['acsupply'], R: ['resistor'], C: ['capacitor'] }, wires: [['S.p', 'R.a'], ['R.b', 'C.p'], ['C.n', 'S.n']] });
+  assert.equal(c.sim.dt, solver.MIN_DT);
+  c.sim.setRunning(true);
+  let steps = 0, worst = 0;
+  while (c.sim.t < 1) steps += c.sim.advance(1 / 60, 1e9, () => 0, (r) => { worst = Math.max(worst, Math.abs(c.read('C').v('p', 'n') - 5 * Math.sin(2 * Math.PI * r.t))); });
+  assert.ok(steps < 2000, `${steps} steps for one second`);
+  assert.ok(worst < 1e-3, `${worst} V off the supply`);
+  // An edit starts again from the short step.
+  c.sim.setDoc(c.doc);
+  assert.equal(c.sim.dt, solver.MIN_DT);
+});
+
+test('the growing step keeps a two-stage RC and a transistor multivibrator on time', () => {
+  const rc = build({ comps: { S: ['battery', { emf: 6 }], R: ['resistor', { R: 1e4 }], C: ['ecap', { C: 1e-4 }], r: ['resistor', { R: 1e4 }], c: ['capacitor', { C: 1e-9 }] },
+    wires: [['S.p', 'R.a'], ['R.b', 'C.p'], ['C.n', 'S.n'], ['C.p', 'r.a'], ['r.b', 'c.p'], ['c.n', 'S.n']] });
+  rc.sim.setRunning(true);
+  while (rc.sim.t < 2) rc.sim.advance(1 / 60, 1e9, () => 0, (r) => close(rc.read('C').v('p', 'n'), 6 * (1 - Math.exp(-r.t)), 2e-3, `t = ${r.t}`));
+  // An astable multivibrator switches by itself, with no edit to shorten the step again: T = 2 ln 2 · RC.
+  const m = build({ comps: { S: ['battery', { emf: 6 }], R1: ['resistor', { R: 1000 }], R2: ['resistor', { R: 1100 }], B1: ['resistor', { R: 47e3 }], B2: ['resistor', { R: 47e3 }], C1: ['ecap', { C: 1e-5 }], C2: ['ecap', { C: 1e-5 }], Q1: ['npn'], Q2: ['npn'] },
+    wires: ['S.p R1.a', 'S.p R2.a', 'S.p B1.a', 'S.p B2.a', 'R1.b Q1.c', 'R2.b Q2.c', 'B1.b Q1.b', 'B2.b Q2.b', 'C1.p Q1.c', 'C1.n Q2.b', 'C2.p Q2.c', 'C2.n Q1.b', 'Q1.e S.n', 'Q2.e S.n'].map((w) => w.split(' ')) });
+  m.sim.setRunning(true);
+  const rises = [];
+  let was = 0;
+  while (m.sim.t < 6) m.sim.advance(1 / 60, 1e9, () => 0, (r) => { const v = m.read('Q1').v('c', 'e'); if (was < 2 && v >= 2) rises.push(r.t); was = v; });
+  assert.ok(rises.length > 5, `${rises.length} cycles`);
+  const period = (rises.at(-1) - rises[1]) / (rises.length - 2);
+  assert.ok(period > 0.6 && period < 0.7, `period ${period} s`);
+});

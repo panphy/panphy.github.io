@@ -86,7 +86,7 @@ test('mechanics Ctrl/Command C and V route to scene copy/paste and leave text fi
     let listener, copies = 0, pastes = 0, prevented = 0;
     vm.runInNewContext(source.slice(start, end), {
       document: { addEventListener: (_, fn) => { listener = fn; }, querySelector: () => null },
-      app: { copySelection: () => copies++, pasteSelection: () => pastes++ }
+      app: { selection: { type: 'body', id: 'b1' }, copySelection: () => copies++, pasteSelection: () => pastes++ }
     });
     const event = { [modifier]: true, target: { tagName: 'CANVAS' }, preventDefault() { prevented++; } };
     listener({ ...event, key: 'c' }); listener({ ...event, key: 'V' });

@@ -38,8 +38,9 @@ Classic scripts on the global `PPM`, no build step. SI units, y upward, with the
   offline requirements in `index.html`. Then bump `BUILD_ID`.
 - **`linearSlop`:** leave it alone. A smaller value would make small balls roll truer (they are about 2% slow at
   2 cm radius), but perfectly elastic bounces would then lose height.
-- **Energy:** `keepLineSpeeds` corrects ideal rods and ropes only. Swings on pulleys, hinges and solid
-  connectors slowly lose energy.
+- **Energy:** each step leaves joined parts moving slightly against their joint, and Planck deletes that
+  speed. `keepLineSpeeds` (ideal rods and ropes), `keepSwingSpeeds` (hinges, glue, solid rods) and
+  `keepPulleySpeeds` give it back. Solid ropes, gears and running motors still lose energy slowly.
 - **Joined connectors** are pairs only. The point where they join is worked out, never simulated, so it has no
   mass and two joined springs have no damping.
 - **A ball** is a disk by default (I = ½mr²), so it rolls at ⅔ g sin θ, not a sphere's 5/7.
