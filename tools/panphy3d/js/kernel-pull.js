@@ -571,6 +571,9 @@ export function pullParts(kernel) {
     const straight = sidesParallelTo(base, n);
     const leans = base.faces.some((one, f) => f !== face && !straight.has(f) && String(one.geomType) !== 'PLANE' && one.edges.some((edge) => rim.some((own) => own.isSame(edge))));
     if (dist < 0 && leans) ways.push(ways.shift());
+    // Pulled out beside one, the piece is sewn on where it can be: the kernel took six seconds to work out
+    // how it meets the creased side of a smooth loft, though they share no more than an outline.
+    if (dist > 0 && leans) ways.unshift(() => sewnOn(key, base, face, n, tool, 0));
     const until = performance.now() + 3000;
     for (const [k, way] of ways.entries()) {
       if (k > 1 && performance.now() > until) break;
