@@ -33,14 +33,15 @@ const drawnIn = (p) => (p ? [p.profile, p.a && p.a.profile, p.b && p.b.profile] 
 const PARTS = [baseParts, meshParts, cornerParts, outlineParts, sweepParts, readParts, lowPolyParts, primParts, pullParts, shellParts];
 
 // font: the TTF used for text, as a URL or an ArrayBuffer. It is loaded the first time text is made.
-export function createKernel(r, { font } = {}) {
+// firstKey: the number of the first shape kept.
+export function createKernel(r, { font, firstKey = 1 } = {}) {
   quickLists(r);
   onceBooleans(r);
   // What the parts share: what each gives the others, and here what more than one of them sets.
   const kernel = {
     r,
     font,
-    nextKey: 1, // of the next shape kept
+    nextKey: firstKey, // of the next shape kept
     // The sweep the solid being made is one of (see sweep.js), where it is: its curved faces are
     // then drawn from that, and not triangulated by the kernel. In the coordinates the solid is
     // made in, so every move of it from then on must be a new location, never a copy.

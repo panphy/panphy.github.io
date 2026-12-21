@@ -11,10 +11,13 @@ const WASM_URL = 'https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/dist
 // pinned version.
 const WASM_BYTES = 22942327;
 
+// The number of the first shape this worker keeps, from its name (see started in js/kernel.js).
+const FIRST_KEY = Number(self.name.split('-').pop()) || 1;
+
 // The first worker (named so by js/kernel.js) is sent the engine already compiled: the page
 // fetched it as it opened, while the app's modules were loading (panphy3d.html).
 // { engine: null } says that failed.
-const fromPage = self.name === 'panphy3d-engine';
+const fromPage = self.name.startsWith('panphy3d-engine');
 let given;
 const sent = new Promise((resolve) => { given = resolve; });
 
@@ -59,7 +62,7 @@ const loaded = opencascade({
 });
 const kernel = Promise.race([loaded, broken]).then((oc) => {
   replicad.setOC(oc);
-  return createKernel(replicad, { font: new URL('../fonts/figtree-800-latin.ttf', import.meta.url).href });
+  return createKernel(replicad, { font: new URL('../fonts/figtree-800-latin.ttf', import.meta.url).href, firstKey: FIRST_KEY });
 });
 
 self.onmessage = async ({ data }) => {
