@@ -28,6 +28,7 @@ const SLIT_X = 0.065;
 const SLIT_HALF = 0.0015;
 const LIGHT_SPEED = 2.998e8;
 const SCREEN_X = 0.12;
+const SCREEN_HALF = 0.06;
 // A particle this close to a plate has hit it: the same limit ends the track and sets the prediction.
 const PLATE_HIT_MARGIN = 0.0012;
 const DEE_RADIUS = 0.5;
@@ -44,9 +45,9 @@ const SPEED_SPREAD = [0.3, 1.7];
 const HISTOGRAM_BINS = 14;
 
 const HOME = {
-  efield: { extent: { w: 11, h: 6.5 }, target: [2, 0, 0], direction: [0.35, 0.3, 1.25] },
+  efield: { extent: { w: 12, h: 7.4 }, target: [2.4, 0, 0], direction: [0.35, 0.3, 1.25] },
   bfield: { extent: { w: 7.5, h: 7.5 }, target: [0, 0, B_SOURCE_Z], direction: [0.3, 0.22, 1.2] },
-  selector: { extent: { w: 8.6, h: 4 }, target: [1, 0, 0], direction: [0.4, 0.35, 1.25] },
+  selector: { extent: { w: 10, h: 4.4 }, target: [1.2, 0, 0], direction: [0.4, 0.35, 1.25] },
   cyclotron: { extent: { w: 6.6, h: 7.0 }, target: [0, -0.6, 0.8], direction: [0.25, 0.85, 1.0] }
 };
 
@@ -59,6 +60,8 @@ const fullscreenButton = $('fullscreen');
 let fallbackFullscreen = false;
 function updateFullscreen() {
   const expanded = document.fullscreenElement === workspace || fallbackFullscreen;
+  // The banner's button puts the whole page in fullscreen, which changes nothing here.
+  if (expanded === workspace.classList.contains('is-fullscreen')) return;
   workspace.classList.toggle('is-fullscreen', expanded);
   document.body.classList.toggle('viewer-expanded', expanded);
   fullscreenButton.classList.toggle('is-fullscreen', expanded);
@@ -250,6 +253,10 @@ function particleData(mode = state.mode) {
 function particleColor(key) {
   return palette[PARTICLES[key].color];
 }
+// The velocity selector's particles, from slow (0) to fast (1).
+function speedColor(fraction) {
+  return palette.south.clone().lerp(palette.current, fraction);
+}
 function stepperSpec(key) {
   const spec = STEPPERS[key];
   return spec.from ? { ...spec, ...particleData()[spec.from], label: spec.from === 'speed' ? particleData().speed.label : spec.label } : spec;
@@ -330,17 +337,34 @@ function fields(position, time) {
 function gapVoltage(time) {
   return state.values.gap * 1000 * Math.cos(2 * Math.PI * state.values.frequency * 1e6 * time);
 }
-// Boris push: a stable, energy-conserving step for the Lorentz force F = q(E + v × B).
+// The plates' edges and the screen. A step that would pass one stops there first, so the field acts for exactly
+// the time spent between the plates and the particle lands exactly on the screen.
+const E_FIELD_EDGES = [-PLATE_LENGTH / 2, PLATE_LENGTH / 2, SCREEN_X];
 function push(p, dt) {
+  if (state.mode === 'efield') {
+    const edge = E_FIELD_EDGES.find(x => p.pos.x < x && p.pos.x + p.vel.x * dt > x);
+    if (edge !== undefined) {
+      const first = (edge - p.pos.x) / p.vel.x;
+      borisStep(p, first);
+      p.pos.x = edge;
+      if (edge === SCREEN_X) return;
+      dt -= first;
+    }
+  }
+  borisStep(p, dt);
+}
+// Boris step: stable and energy-conserving for the Lorentz force F = q(E + v × B), with the fields taken half-way.
+function borisStep(p, dt) {
   const qm = p.q / p.m;
-  fields(p.pos, p.t);
+  p.pos.addScaledVector(p.vel, dt / 2);
+  fields(p.pos, p.t + dt / 2);
   vMinus.copy(p.vel).addScaledVector(E, qm * dt / 2);
   tVec.copy(B).multiplyScalar(qm * dt / 2);
   sVec.copy(tVec).multiplyScalar(2 / (1 + tVec.lengthSq()));
   vPrime.copy(vMinus).add(new THREE.Vector3().crossVectors(vMinus, tVec));
   vMinus.add(new THREE.Vector3().crossVectors(vPrime, sVec));
   p.vel.copy(vMinus).addScaledVector(E, qm * dt / 2);
-  p.pos.addScaledVector(p.vel, dt);
+  p.pos.addScaledVector(p.vel, dt / 2);
   p.t += dt;
 }
 function cyclotronFrequency(key = state.particle.cyclotron) {
@@ -349,6 +373,7 @@ function cyclotronFrequency(key = state.particle.cyclotron) {
 }
 
 // A particle with its glowing marker, a trail line and time-lapse dots.
+const MAX_DOTS = 400;
 function makeTracer({ key, pos, vel, color, realPerDisplay, maxStep, trailSize = 6000, dots = true, dotInterval = 0.12 }) {
   const data = PARTICLES[key];
   const scale = SCALE[state.mode];
@@ -363,7 +388,7 @@ function makeTracer({ key, pos, vel, color, realPerDisplay, maxStep, trailSize =
   line.userData.part = 'track';
   let dotMesh = null;
   if (dots) {
-    dotMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: color }), 400);
+    dotMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: color }), MAX_DOTS);
     dotMesh.count = 0;
     dotMesh.frustumCulled = false;
     dotMesh.raycast = () => {};
@@ -374,7 +399,7 @@ function makeTracer({ key, pos, vel, color, realPerDisplay, maxStep, trailSize =
   lab.tracks.add(group);
   const tracer = {
     key, data, q: data.q, m: data.m, pos: pos.clone(), vel: vel.clone(), t: 0, displayTime: 0, alive: true,
-    realPerDisplay, maxStep, scale, mesh, line, positions, count: 0, trailSize, dotMesh, dotClock: 0, dotInterval,
+    realPerDisplay, maxStep, scale, mesh, line, positions, count: 0, trailSize, dotMesh, dotClock: 0, dotsPlaced: 0, dotInterval,
     group, last: new THREE.Vector3(Infinity, 0, 0), history: [], speed0: vel.length(), outcome: null
   };
   record(tracer, true);
@@ -385,7 +410,13 @@ const scenePoint = new THREE.Vector3();
 function record(tracer, force = false) {
   scenePoint.copy(tracer.pos).multiplyScalar(tracer.scale);
   tracer.mesh.position.copy(scenePoint);
-  if (tracer.count < tracer.trailSize && (force || scenePoint.distanceToSquared(tracer.last) > 0.0009)) {
+  if (force || scenePoint.distanceToSquared(tracer.last) > 0.0009) {
+    // A full trail drops its older half, which an orbit has long since drawn over.
+    if (tracer.count === tracer.trailSize) {
+      const kept = Math.floor(tracer.trailSize / 2);
+      tracer.positions.copyWithin(0, (tracer.count - kept) * 3);
+      tracer.count = kept;
+    }
     tracer.positions.set([scenePoint.x, scenePoint.y, scenePoint.z], tracer.count * 3);
     tracer.count += 1;
     tracer.line.geometry.setDrawRange(0, tracer.count);
@@ -407,11 +438,13 @@ function advance(tracer, displayDelta) {
     if (i % 4 === 0 || !tracer.alive) record(tracer);
     if (tracer.dotMesh) {
       tracer.dotClock += displayDelta / steps;
-      if (tracer.dotClock >= tracer.dotInterval && tracer.dotMesh.count < 400) {
+      if (tracer.dotClock >= tracer.dotInterval) {
         tracer.dotClock -= tracer.dotInterval;
         dotMatrix.makeTranslation(tracer.pos.x * tracer.scale, tracer.pos.y * tracer.scale, tracer.pos.z * tracer.scale);
-        tracer.dotMesh.setMatrixAt(tracer.dotMesh.count, dotMatrix);
-        tracer.dotMesh.count += 1;
+        // Once all the dots are used, each new one replaces the oldest.
+        tracer.dotMesh.setMatrixAt(tracer.dotsPlaced % MAX_DOTS, dotMatrix);
+        tracer.dotsPlaced += 1;
+        tracer.dotMesh.count = Math.min(tracer.dotsPlaced, MAX_DOTS);
         tracer.dotMesh.instanceMatrix.needsUpdate = true;
       }
     }
@@ -423,7 +456,7 @@ function advance(tracer, displayDelta) {
 function finish(tracer, outcome) {
   tracer.alive = false;
   tracer.outcome = outcome;
-  tracer.mesh.visible = outcome === 'orbiting';
+  tracer.mesh.visible = false;
   onFinish(tracer, outcome);
 }
 function checkBounds(tracer) {
@@ -433,13 +466,10 @@ function checkBounds(tracer) {
     if (Math.abs(x) <= PLATE_LENGTH / 2 && Math.abs(y) >= d / 2 - PLATE_HIT_MARGIN) {
       finish(tracer, y > 0 ? 'top' : 'bottom');
     } else if (x >= SCREEN_X) {
-      finish(tracer, 'screen');
-    } else if (Math.abs(y) > 0.08 || x < -0.12) {
-      finish(tracer, 'lost');
+      finish(tracer, Math.abs(y) <= SCREEN_HALF ? 'screen' : 'missed');
     }
   } else if (state.mode === 'bfield') {
     if (!insideBRegion(tracer.pos)) finish(tracer, 'left');
-    else if (tracer.displayTime > 45) finish(tracer, 'orbiting');
   } else if (state.mode === 'selector') {
     if (Math.abs(x) <= PLATE_LENGTH / 2 && Math.abs(y) >= SELECTOR_GAP / 2 - 0.0008) finish(tracer, 'plate');
     else if (x >= SLIT_X && tracer.slit !== true) {
@@ -631,7 +661,7 @@ function buildEField() {
   const length = PLATE_LENGTH * 100;
   lab.plates = plates(group, halfGap, length, { swap: state.swap });
   source(group, new THREE.Vector3(-8, 0, 0));
-  const screen = part(new THREE.Mesh(new THREE.BoxGeometry(0.12, 12, 4), material(palette.alpha, { transparent: true, opacity: palette.dark ? 0.25 : 0.2, roughness: 0.9, depthWrite: false })), 'screen');
+  const screen = part(new THREE.Mesh(new THREE.BoxGeometry(0.12, SCREEN_HALF * 200, 4), material(palette.alpha, { transparent: true, opacity: palette.dark ? 0.25 : 0.2, roughness: 0.9, depthWrite: false })), 'screen');
   screen.position.x = SCREEN_X * 100 + 0.06;
   group.add(screen);
   const marks = new THREE.Group();
@@ -852,10 +882,14 @@ function fireTracer(mode = state.mode) {
     const speed = reference * (SPEED_SPREAD[0] + (SPEED_SPREAD[1] - SPEED_SPREAD[0]) * fraction);
     const bin = Math.min(HISTOGRAM_BINS - 1, Math.floor(fraction * HISTOGRAM_BINS));
     lab.emitted[bin] += 1;
-    const tint = palette.south.clone().lerp(palette.current, fraction);
-    if (lab.tracers.length >= 28) removeTracer(lab.tracers[0]);
-    const tracer = makeTracer({ key, pos: new THREE.Vector3(-0.08, 0, 0), vel: new THREE.Vector3(speed, 0, 0), color: tint, realPerDisplay: DISPLAY_DISTANCE.selector / reference, maxStep: 0.0003 / speed, trailSize: 900, dots: false });
+    // Only finished tracks make room for new ones: a slow particle takes longer than this to reach the slit.
+    if (lab.tracers.length >= 28) {
+      const finished = lab.tracers.find(t => !t.alive);
+      if (finished) removeTracer(finished);
+    }
+    const tracer = makeTracer({ key, pos: new THREE.Vector3(-0.08, 0, 0), vel: new THREE.Vector3(speed, 0, 0), color: speedColor(fraction), realPerDisplay: DISPLAY_DISTANCE.selector / reference, maxStep: 0.0003 / speed, trailSize: 900, dots: false });
     tracer.bin = bin;
+    tracer.fraction = fraction;
     tracer.mesh.scale.setScalar(0.7);
     return tracer;
   }
@@ -888,6 +922,8 @@ function removeTracer(tracer) {
   pickables = pickables.filter(mesh => mesh !== tracer.mesh);
 }
 function cyclotronStep(tracer) {
+  // Past the edge of the dees there is no gap to cross.
+  if (Math.hypot(tracer.pos.x, tracer.pos.z) > DEE_RADIUS) return;
   const side = Math.sign(tracer.pos.x);
   if (side !== 0 && tracer.lastSide !== 0 && side !== tracer.lastSide) lab.crossings += 1;
   if (side !== 0) tracer.lastSide = side;
@@ -899,14 +935,16 @@ function onFinish(tracer, outcome) {
     if (outcome === 'screen') {
       const y = tracer.pos.y * 100;
       addSpot(tracer);
-      setMath(readout, `${tracer.data.name.toUpperCase()} · Landed ${Math.abs(y).toFixed(2)} cm ${y >= 0 ? 'above' : 'below'} the center of the screen. ${tracer.q < 0 ? 'Negative charges are pulled towards the positive plate.' : 'Positive charges are pushed towards the negative plate.'}`);
+      setMath(readout, `${tracer.data.name.toUpperCase()} · ${state.values.voltage === 0 ? 'Landed at the center of the screen: with no field there is no force.' : `Landed ${Math.abs(y).toFixed(2)} cm ${y > 0 ? 'above' : 'below'} the center of the screen. ${tracer.q < 0 ? 'Negative charges are pulled towards the positive plate.' : 'Positive charges are pushed towards the negative plate.'}`}`);
+    } else if (outcome === 'missed') {
+      setMath(readout, `${tracer.data.name.toUpperCase()} · Missed the screen, passing its ${tracer.pos.y > 0 ? 'top' : 'bottom'} edge: the deflection was too big. Try a lower voltage, plates further apart or a faster particle.`);
     } else if (outcome === 'top' || outcome === 'bottom') {
       const plusOnTop = !state.swap;
       const hitPlus = (outcome === 'top') === plusOnTop;
       setMath(readout, `${tracer.data.name.toUpperCase()} · Hit the ${hitPlus ? 'positive' : 'negative'} plate: the deflection was too big. Try a lower voltage, plates further apart or a faster particle.`);
     }
   } else if (state.mode === 'bfield' && outcome === 'left') {
-    setMath(readout, `${tracer.data.name.toUpperCase()} · Left the field region. ${state.values.angle < 90 ? 'Its velocity along the field carried it away in a helix.' : 'Its circle was too big to fit inside the field.'}`);
+    setMath(readout, `${tracer.data.name.toUpperCase()} · Left the field region. ${state.values.angle === 0 ? 'It moved along the field, so there was no force and its path was straight.' : state.values.angle < 90 ? 'Its velocity along the field carried it away in a helix.' : 'Its circle was too big to fit inside the field.'}`);
   } else if (state.mode === 'selector') {
     if (outcome === 'passed') {
       lab.passed[tracer.bin] += 1;
@@ -927,6 +965,7 @@ function addSpot(tracer) {
   spot.add(glow(particleColor(tracer.key), 1.2));
   spot.raycast = () => {};
   tracer.group.add(spot);
+  tracer.spot = spot;
 }
 
 // ---------- Force arrow on the newest particle ----------
@@ -951,7 +990,8 @@ function updateArrows() {
 const sci = (value, digits = 2) => {
   if (!Number.isFinite(value)) return '—';
   if (value === 0) return '0';
-  const exponent = Math.floor(Math.log10(Math.abs(value)));
+  // The exponent of the rounded value, so that 9.96 × 10⁵ reads 1.0 × 10⁶.
+  const exponent = Number(value.toExponential(digits - 1).split('e')[1]);
   if (exponent >= -2 && exponent < 4) return value.toFixed(Math.max(0, digits - 1 - exponent)).replace('-', '−');
   const mantissa = value / 10 ** exponent;
   const superscript = String(exponent).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
@@ -962,8 +1002,8 @@ function row(label, value) {
 }
 onMathReady(() => updateEquation());
 document.addEventListener('sim-tab', () => { updateEquation(); drawGraph(); });
+let shownEquation = '';
 function updateEquation() {
-  const box = $('equation');
   if (!lab) return;
   const data = particleData();
   const q = Math.abs(data.q);
@@ -985,7 +1025,7 @@ function updateEquation() {
       + row(mathHtml(String.raw`Acceleration \(a\)`, 'Acceleration a'), `${sci(accel)} m/s²`)
       + row('Time between plates', `${sci(time)} s`)
       + row(mathHtml(String.raw`Deflection at the end of the plates, \(\dfrac{1}{2}at^2\)`, 'Deflection at the end of the plates, ½at²'), clears ? `<b>${(deflection * 100).toFixed(2)} cm</b>` : `<b>hits the plate</b>`)
-      + (clears ? row('Position on the screen', `${(onScreen * 100).toFixed(2)} cm from the center`) : '');
+      + (clears ? row('Position on the screen', onScreen <= SCREEN_HALF ? `${(onScreen * 100).toFixed(2)} cm from the center` : 'misses the screen') : '');
   } else if (state.mode === 'bfield') {
     const field = v.field / 1000;
     const speed = v.speed * data.speed.unit;
@@ -1032,7 +1072,10 @@ function updateEquation() {
       + `<div class="status ${tuned ? 'good' : 'warn'}">${tuned ? '✓ Tuned: in step with the particle.' : 'Not tuned: the particle will drift out of step.'}</div>`
       + (edgeSpeed / LIGHT_SPEED > 0.14 ? `<div class="status warn">At this speed a real particle’s orbit time grows by more than 1%, so a real cyclotron would fall out of step. This model leaves relativity out.</div>` : '');
   }
-  box.innerHTML = html;
+  // Rewritten only when it changes, so the text can be selected.
+  if (html === shownEquation) return;
+  shownEquation = html;
+  $('equation').innerHTML = html;
 }
 
 // ---------- Graphs ----------
@@ -1193,7 +1236,10 @@ function stepCamera(delta) {
   );
   camera.position.setFromSpherical(spherical).add(controls.target);
   camera.lookAt(controls.target);
-  if (k >= 1) cameraTween = null;
+  if (k < 1) return;
+  cameraTween = null;
+  // The viewer may have changed shape on the way.
+  if (!userMoved) resetView();
 }
 function nudgeCamera(dTheta, dPhi, zoom = 1) {
   cameraTween = null;
@@ -1207,10 +1253,24 @@ function nudgeCamera(dTheta, dPhi, zoom = 1) {
 }
 // Until the user moves the camera, keep the home view fitted to the viewer as it resizes.
 let userMoved = false;
+// Pressing on the view is not moving it: a tap on a part leaves the view the home one.
+let dragging = false;
 controls.addEventListener('start', () => {
+  dragging = true;
+  if (!cameraTween) return;
   cameraTween = null;
   userMoved = true;
 });
+controls.addEventListener('change', () => { if (dragging) userMoved = true; });
+controls.addEventListener('end', () => { dragging = false; });
+// A drag that is still coasting must not carry the view on after something else has moved it.
+function stopCoasting() {
+  const position = camera.position.clone();
+  controls.enableDamping = false;
+  controls.update();
+  controls.enableDamping = true;
+  camera.position.copy(position);
+}
 function fitDistance({ w, h }) {
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   return Math.max(h / tan, w / (tan * camera.aspect));
@@ -1220,6 +1280,7 @@ function homeView() {
   return { direction: new THREE.Vector3(...home.direction).normalize(), target: new THREE.Vector3(...home.target), distance: fitDistance(home.extent) };
 }
 function resetView(animate = false) {
+  stopCoasting();
   userMoved = false;
   const { direction, target, distance } = homeView();
   if (animate) {
@@ -1260,12 +1321,24 @@ function select(mesh) {
   if (!mesh) return;
   const key = mesh.userData.part;
   setMath(readout, describe(key));
-  const mat = Array.isArray(mesh.material) ? null : mesh.material;
+  highlight(mesh);
+}
+function highlight(mesh) {
+  const key = mesh?.userData.part;
+  const mat = Array.isArray(mesh?.material) ? null : mesh?.material;
   if (mat?.emissive && !['particle', 'efield', 'bfield', 'dee', 'pole'].includes(key)) {
     mesh.userData.savedEmissive = mat.emissive.clone();
     mesh.userData.savedIntensity = mat.emissiveIntensity;
     selected = mesh;
   }
+}
+// Rebuild the scene with the same part highlighted.
+function keepHighlight(rebuildAll) {
+  const alike = key => pickables.filter(mesh => mesh.userData.part === key);
+  const key = selected?.userData.part;
+  const nth = key ? alike(key).indexOf(selected) : -1;
+  rebuildAll();
+  if (nth >= 0) highlight(alike(key)[nth]);
 }
 function describe(key) {
   if (key === 'particle') {
@@ -1276,7 +1349,8 @@ function describe(key) {
   return PARTS[key];
 }
 let pointerStart = null;
-renderer.domElement.addEventListener('pointerdown', event => { pointerStart = [event.clientX, event.clientY]; });
+// A second finger makes it a pinch, not a tap.
+renderer.domElement.addEventListener('pointerdown', event => { pointerStart = event.isPrimary ? [event.clientX, event.clientY] : null; });
 renderer.domElement.addEventListener('pointerup', event => {
   if (!pointerStart || Math.hypot(event.clientX - pointerStart[0], event.clientY - pointerStart[1]) > 6) return;
   pointerStart = null;
@@ -1359,15 +1433,25 @@ function resetScene() {
 }
 $('reset').addEventListener('click', resetScene);
 
+// The sliders move in whole steps; a typed value is kept to this many more decimal places than are usually shown.
+const EXTRA_DECIMALS = 2;
+// A setting's value as text: its usual decimal places, or more if a finer value was typed.
+function valueText(key) {
+  const spec = stepperSpec(key);
+  const value = state.values[key];
+  let decimals = spec.decimals;
+  while (decimals < spec.decimals + EXTRA_DECIMALS && Math.abs(value - Number(value.toFixed(decimals))) > 1e-9) decimals += 1;
+  return value.toFixed(decimals);
+}
 function setValue(key, value, { user = false } = {}) {
   const spec = stepperSpec(key);
-  const stepped = Math.round((value - spec.min) / spec.step) * spec.step + spec.min;
-  const clamped = THREE.MathUtils.clamp(Number.isFinite(stepped) ? stepped : spec.value, spec.min, spec.max);
   const previous = state.values[key];
-  state.values[key] = Number((key === 'frequency' && !user ? THREE.MathUtils.clamp(value, spec.min, spec.max) : clamped).toFixed(4));
+  // An empty or unreadable entry leaves the value as it was.
+  if (Number.isFinite(value)) state.values[key] = Number(THREE.MathUtils.clamp(value, spec.min, spec.max).toFixed(spec.decimals + EXTRA_DECIMALS));
   const input = $(`input-${key}`);
   if (input) {
-    input.value = state.values[key].toFixed(spec.decimals);
+    const tuned = key === 'frequency' && state.autotune && !user;
+    input.value = tuned ? state.values[key].toFixed(spec.decimals) : valueText(key);
     $(`slider-${key}`).value = state.values[key];
   }
   onValueChange(key, user, previous !== state.values[key]);
@@ -1375,7 +1459,7 @@ function setValue(key, value, { user = false } = {}) {
 function onValueChange(key, user, changed) {
   if (!lab) return;
   if (key === 'separation' && lab.kind === 'efield' && changed) rebuild();
-  if (key === 'frequency' && user && state.autotune) {
+  if (key === 'frequency' && user && changed && state.autotune) {
     state.autotune = false;
     const button = document.querySelector('[data-toggle=autotune]');
     button?.setAttribute('aria-pressed', 'false');
@@ -1437,7 +1521,7 @@ function buildControls() {
     settings.appendChild(field);
     setMath($(`label-${key}`), spec.label);
     $(`slider-${key}`).addEventListener('input', event => setValue(key, Number(event.target.value), { user: true }));
-    $(`input-${key}`).addEventListener('change', event => setValue(key, Number(event.target.value), { user: true }));
+    $(`input-${key}`).addEventListener('change', event => setValue(key, event.target.value.trim() === '' ? NaN : Number(event.target.value), { user: true }));
     if (state.values[key] === undefined) state.values[key] = spec.value;
     setValue(key, state.values[key]);
   }
@@ -1551,7 +1635,7 @@ function toggle(key, button) {
 // Rebuild the apparatus. The magnetic field tab keeps its tracks until Clear tracks or Reset; elsewhere
 // the old tracks no longer match the new settings, so they are cleared.
 function rebuild() {
-  buildMode(false, { keepTracks: true });
+  buildMode(false, { keepTracks: state.mode === 'bfield' });
 }
 
 viewer.addEventListener('keydown', event => {
@@ -1568,7 +1652,8 @@ viewer.addEventListener('keydown', event => {
     Home: () => resetView(true),
     0: () => resetView(true)
   };
-  if (!actions[event.key]) return;
+  // With a modifier the key is the browser's own shortcut, such as zooming the page.
+  if (!actions[event.key] || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   actions[event.key]();
 });
@@ -1593,7 +1678,7 @@ const GRAPH_LABELS = {
   cyclotron: 'Graph of kinetic energy against time, with the maximum energy'
 };
 function buildMode(animate, { keepTracks = false } = {}) {
-  const kept = keepTracks && state.mode === 'bfield' && lab?.kind === 'bfield' ? { tracks: lab.tracks, tracers: lab.tracers } : null;
+  const kept = keepTracks && lab?.kind === state.mode ? lab : null;
   kept?.tracks.removeFromParent();
   clearStage();
   if (state.mode === 'efield') buildEField();
@@ -1612,18 +1697,25 @@ function buildMode(animate, { keepTracks = false } = {}) {
   updateEquation();
   drawGraph();
 }
-// Put kept tracks into the new apparatus, recolored for the current theme.
-function restoreTracks({ tracks, tracers }) {
+// Put kept tracks, counts and graphs into the new apparatus, recolored for the current theme.
+const KEPT_KEYS = ['tracks', 'tracers', 'time', 'spawnClock', 'emitted', 'passed', 'flash', 'energy', 'crossings'];
+function restoreTracks(kept) {
   lab.tracks.removeFromParent();
-  lab.tracks = tracks;
-  lab.tracers = tracers;
-  lab.group.add(tracks);
-  for (const tracer of tracers) {
-    const color = particleColor(tracer.key);
+  for (const key of KEPT_KEYS) lab[key] = kept[key];
+  lab.group.add(lab.tracks);
+  if (lab.scope) {
+    for (const key of ['clock', 'column', 'value']) lab.scope[key] = kept.scope[key];
+    lab.scope.samples.set(kept.scope.samples);
+    drawScope(lab.scope);
+  }
+  for (const tracer of lab.tracers) {
+    const color = tracer.fraction === undefined ? particleColor(tracer.key) : speedColor(tracer.fraction);
     tracer.mesh.material.color.copy(color);
     tracer.mesh.material.emissive.copy(color);
-    const halo = tracer.mesh.children[0]?.material;
-    if (halo) {
+    tracer.spot?.material.color.copy(color);
+    for (const marker of [tracer.mesh, tracer.spot]) {
+      const halo = marker?.children[0]?.material;
+      if (!halo) continue;
       halo.color.copy(color);
       halo.opacity = palette.dark ? 0.7 : 0.4;
       halo.blending = palette.dark ? THREE.AdditiveBlending : THREE.NormalBlending;
@@ -1634,9 +1726,15 @@ function restoreTracks({ tracks, tracers }) {
     pickables.push(tracer.mesh);
   }
 }
+// Two experiments have a speed setting, each for its own particle, so each keeps its own value.
+const savedSpeeds = {};
 function selectMode(mode, animate = true) {
   const previous = state.mode;
   state.mode = mode;
+  if (previous !== mode) {
+    savedSpeeds[previous] = state.values.speed;
+    state.values.speed = savedSpeeds[mode];
+  }
   state.beam = false;
   const data = MODES[mode];
   document.body.dataset.mode = mode;
@@ -1664,13 +1762,11 @@ document.querySelectorAll('.models [data-mode]').forEach(button => button.addEve
 window.addEventListener('panphy:theme-change', () => {
   palette = readPalette();
   scene.background = palette.background;
-  state.beam = false;
-  buildMode(false, { keepTracks: true });
+  keepHighlight(() => buildMode(false, { keepTracks: true }));
 });
-document.fonts?.ready.then(() => {
-  // Redraw the canvas labels once the fonts have loaded.
-  if (lab && !lab.tracers.length) buildMode(false);
-});
+// Text on a canvas does not wait for its font, so ask for the fonts and redraw what was drawn without them.
+Promise.all(['700 64px Figtree', '600 22px "IBM Plex Mono"'].map(font => document.fonts.load(font)))
+  .then(() => keepHighlight(() => buildMode(false, { keepTracks: true })), () => {});
 
 // ---------- Rendering ----------
 function resize() {
@@ -1692,6 +1788,7 @@ renderer.domElement.addEventListener('webglcontextlost', event => {
   $('load-status').hidden = false;
   $('load-status').textContent = 'The 3D view was interrupted. Reload this page to restore it.';
 });
+renderer.domElement.addEventListener('webglcontextrestored', () => { $('load-status').hidden = true; });
 
 function stepLab(delta) {
   if (!lab) return;
@@ -1727,7 +1824,6 @@ function stepLab(delta) {
     lab.flash = Math.max(0, (lab.flash || 0) - delta * 2);
     lab.detector.material.emissiveIntensity = 0.15 + lab.flash * 0.8;
   }
-  updateArrows();
 }
 
 setPlaying(state.playing);
@@ -1743,6 +1839,8 @@ function frame(time) {
   if (!state.visible || document.hidden) return;
   turnBField(delta);
   if (state.playing) stepLab(delta);
+  // Also while paused, when the field can still be changed.
+  updateArrows();
   if (fadeIn) {
     fadeIn.t += delta;
     const k = Math.min(1, fadeIn.t / TRANSITION_TIME);

@@ -27,11 +27,12 @@ export function isCurrencyLike(value) {
   // Digit followed by whitespace then a currency-context word.
   // Uses a whitelist so single-letter SI unit symbols (N, A, W, m, s, …)
   // are not caught — those are physics quantities, not prices.
-  const currencyContextWords = /^\d+(?:[.,]\d+)?\s+(?:per|a|an|each|month|months|day|days|year|years|week|weeks|hour|hours|unit|units|piece|pieces)\b/i;
+  const currencyContextWords = /^\d+(?:[.,]\d+)?\s+(?:per|an?(?=\s+[a-z]{2})|each|month|months|day|days|year|years|week|weeks|hour|hours|unit|units|piece|pieces)\b/i;
   if (currencyContextWords.test(trimmed)) {
     return true;
   }
 
-  // Digit followed by / or - then a letter (e.g. $5/month, $5-month)
-  return /^\d+(?:[.,]\d+)?\s*[\/-]\s*[A-Za-z]/.test(trimmed);
+  // Digit followed by / or - then a period or item ($5/month, $5-month).
+  // Any other letter is algebra: $1-x$, $1/T$, $2/x + 1$.
+  return /^\d+(?:[.,]\d+)?\s*[\/-]\s*(?:month|mo|day|year|yr|week|wk|hour|hr|night|unit|piece|item|person|head|ticket)s?\b/i.test(trimmed);
 }

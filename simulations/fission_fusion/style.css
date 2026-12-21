@@ -87,8 +87,11 @@ body[data-mode=energy] .deck #motion { visibility: hidden; }
 /* Beside a graph the message has only the lines its longest text needs. */
 @media (min-width: 1200px) {
   body[data-mode=chain] .particle-readout, body[data-mode=fusion] .particle-readout { height: calc(4 * 1.45em); }
-  body[data-mode=chain] .graph-stats { height: calc(3 * 1.4em); }
   body[data-mode=fusion] .graph-stats { height: calc(2 * 1.4em); }
+}
+/* A phone held sideways: the binding-energy graph needs more height than a 3D view. */
+@media (max-width: 899px) and (max-height: 500px) {
+  body[data-mode=energy] #viewer { height: 420px; }
 }
 @media (max-width: 760px) {
   body[data-mode=chain] #viewer, body[data-mode=fusion] #viewer { height: 640px; }

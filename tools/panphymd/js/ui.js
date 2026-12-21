@@ -31,6 +31,38 @@ function isTopMostModalOverlay(overlay) {
   return overlays.length > 0 && overlays[overlays.length - 1] === overlay;
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex="0"]';
+
+/** Name a dialog for assistive technology and keep Tab inside it. */
+function setUpDialog(overlay, content, titleEl) {
+  content.setAttribute('role', 'dialog');
+  content.setAttribute('aria-modal', 'true');
+  content.setAttribute('aria-label', titleEl.textContent);
+  overlay.addEventListener('keydown', event => {
+    if (event.key !== 'Tab') return;
+    const items = [...content.querySelectorAll(FOCUSABLE)].filter(item => item.getClientRects().length);
+    if (!items.length) return;
+    const [first, last] = [items[0], items[items.length - 1]];
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  });
+}
+
+/** Remove a closed dialog; focus returns unless something has taken it since. */
+function removeDialog(overlay, previouslyFocused) {
+  const active = document.activeElement;
+  const ownsFocus = !active || active === document.body || overlay.contains(active);
+  if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+  if (ownsFocus && previouslyFocused) previouslyFocused.focus();
+}
+
+// Enter that confirms a word in an input method is not a submit.
+function isComposing(event) {
+  return event.isComposing || event.keyCode === 229;
+}
+
 export function isTouchInteractionMode() {
   if (typeof window === 'undefined') return false;
   const hasFinePointer = typeof window.matchMedia === 'function'
@@ -163,6 +195,7 @@ export function showFilenameModal(defaultFilename, title = 'Enter file name') {
     input.className = 'modal-input';
     input.value = defaultFilename;
     input.placeholder = defaultFilename;
+    input.setAttribute('aria-label', 'File name');
 
     const buttons = document.createElement('div');
     buttons.className = 'modal-buttons';
@@ -182,6 +215,7 @@ export function showFilenameModal(defaultFilename, title = 'Enter file name') {
     content.appendChild(input);
     content.appendChild(buttons);
     overlay.appendChild(content);
+    setUpDialog(overlay, content, titleEl);
 
     document.body.appendChild(overlay);
 
@@ -207,12 +241,7 @@ export function showFilenameModal(defaultFilename, title = 'Enter file name') {
       document.removeEventListener('keydown', onKeyDown);
       overlay.classList.remove('visible');
       setTimeout(() => {
-        if (overlay.parentNode) {
-          document.body.removeChild(overlay);
-        }
-        if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-          previouslyFocused.focus();
-        }
+        removeDialog(overlay, previouslyFocused);
       }, 200);
       resolve(result);
     };
@@ -240,6 +269,7 @@ export function showFilenameModal(defaultFilename, title = 'Enter file name') {
     });
 
     input.addEventListener('keydown', (e) => {
+      if (isComposing(e)) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         closeModal(resolveFilename(input.value));
@@ -619,6 +649,7 @@ export function showImageModal() {
     content.appendChild(errorEl);
     content.appendChild(buttons);
     overlay.appendChild(content);
+    setUpDialog(overlay, content, titleEl);
 
     document.body.appendChild(overlay);
 
@@ -638,12 +669,7 @@ export function showImageModal() {
       document.removeEventListener('keydown', onKeyDown);
       overlay.classList.remove('visible');
       setTimeout(() => {
-        if (overlay.parentNode) {
-          document.body.removeChild(overlay);
-        }
-        if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-          previouslyFocused.focus();
-        }
+        removeDialog(overlay, previouslyFocused);
       }, 200);
       resolve(result);
     };
@@ -716,7 +742,7 @@ export function showImageModal() {
     };
 
     const onKeyDown = (event) => {
-      if (!isTopMostModalOverlay(overlay)) return;
+      if (!isTopMostModalOverlay(overlay) || isComposing(event)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -841,6 +867,7 @@ export function showConfirmationModal(
     }
     content.appendChild(buttons);
     overlay.appendChild(content);
+    setUpDialog(overlay, content, titleEl);
 
     document.body.appendChild(overlay);
 
@@ -867,12 +894,7 @@ export function showConfirmationModal(
       }
       overlay.classList.remove('visible');
       setTimeout(() => {
-        if (overlay.parentNode) {
-          document.body.removeChild(overlay);
-        }
-        if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-          previouslyFocused.focus();
-        }
+        removeDialog(overlay, previouslyFocused);
       }, 200);
       resolve(confirmed);
     };
@@ -898,8 +920,9 @@ export function showConfirmationModal(
  * Show or hide the unsaved-changes dot indicator.
  * @param {HTMLElement|null} indicator - The dot element
  * @param {boolean} dirty
+ * @param {boolean} [autosaved] - False when the draft could not be stored
  */
-export function updateDirtyIndicator(indicator, dirty) {
+export function updateDirtyIndicator(indicator, dirty, autosaved = true) {
   if (!indicator) return;
   indicator.classList.toggle('visible', dirty);
   indicator.title = dirty ? 'Unsaved changes' : '';
@@ -907,7 +930,8 @@ export function updateDirtyIndicator(indicator, dirty) {
   // The status bar repeats the dot in words.
   const saveStatus = document.getElementById('saveStatus');
   if (!saveStatus) return;
-  saveStatus.textContent = dirty ? 'Unsaved changes' : '';
+  const message = autosaved ? 'Unsaved changes' : 'Autosave failed. Save the file.';
+  saveStatus.textContent = dirty ? message : '';
   saveStatus.classList.toggle('is-dirty', dirty);
 }
 
@@ -1204,6 +1228,7 @@ export function showHistoryModal(snapshots) {
     content.appendChild(buttons);
 
     overlay.appendChild(content);
+    setUpDialog(overlay, content, titleEl);
     document.body.classList.add('history-modal-open');
     document.body.appendChild(overlay);
 
@@ -1214,12 +1239,7 @@ export function showHistoryModal(snapshots) {
       overlay.classList.remove('visible');
       document.body.classList.remove('history-modal-open');
       setTimeout(() => {
-        if (overlay.parentNode) {
-          document.body.removeChild(overlay);
-        }
-        if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-          previouslyFocused.focus();
-        }
+        removeDialog(overlay, previouslyFocused);
       }, 200);
       resolve(result);
     };

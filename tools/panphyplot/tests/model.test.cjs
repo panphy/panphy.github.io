@@ -205,7 +205,32 @@ test('mean of repeats and half the spread', () => {
 
 test('CSV parsing handles quotes, semicolons and a byte-order mark', () => {
 	assert.deepEqual(model.parseCsv('﻿"L / m","note, with comma"\r\n0.2,"say ""hi"""\n\n'), [['L / m', 'note, with comma'], ['0.2', 'say "hi"']]);
-	assert.deepEqual(model.parseCsv('a;b\n1,5;2'), [['a', 'b'], ['1,5', '2']]);
+	assert.deepEqual(model.parseCsv('a;b\n1,5;2'), [['a', 'b'], ['1.5', '2']]);
+	// Decimal commas can outnumber the semicolons on a line without headings.
+	assert.deepEqual(model.parseCsv('0,5;1,25;2,5\n1,0;2,5;3'), [['0.5', '1.25', '2.5'], ['1.0', '2.5', '3']]);
+	// A quote inside a cell, or one never closed, is ordinary text.
+	assert.deepEqual(model.parseCsv('d 5" pipe,x\n1,2'), [['d 5" pipe', 'x'], ['1', '2']]);
+	assert.deepEqual(model.parseCsv('"a,b\n1,2'), [['"a', 'b'], ['1', '2']]);
+});
+
+test('pasted text keeps quoted cells whole and turns only certain decimal commas into points', () => {
+	assert.deepEqual(model.parsePastedText('"L, long / m"\tT\r\n0,5\t1,25\r\n\t2\r\n'), [['L, long / m', 'T'], ['0.5', '1.25'], ['', '2']]);
+	assert.deepEqual(model.parsePastedText('x / m,"y, z / s"\n1,2'), [['x / m', 'y, z / s'], ['1', '2']]);
+	assert.deepEqual(model.parsePastedText('t;x\n0,5;1'), [['t', 'x'], ['0.5', '1']]);
+	// 1,250 may be a thousand, and points beside commas make the commas separators of thousands.
+	assert.deepEqual(model.parsePastedText('1,250\t2\n2,500\t3'), [['1,250', '2'], ['2,500', '3']]);
+	assert.deepEqual(model.parsePastedText('1,25\t2.5'), [['1,25', '2.5']]);
+	const sheet = model.createState().sheets[0];
+	assert.equal(model.applyPaste(sheet, 0, 0, model.parsePastedText('0,5\t1,250\n1,5\t2,500'), () => null).headers, false);
+	assert.deepEqual(sheet.columns[0].cells.slice(0, 2), ['0.5', '1.5']);
+	assert.equal(model.parseNumber('\u22121.5e\u22123'), -0.0015);
+});
+
+test('a percentage uncertainty is still a percentage after a CSV round trip', () => {
+	const sheet = namedSheet([['X', ['1'], { name: 'L', unit: 'm' }], ['Y', ['2'], { name: 'T', unit: 's' }], ['yErr', ['5'], { name: '\u0394T', errorType: 'percentage' }]]);
+	const rows = model.parseCsv(model.buildCsv(sheet));
+	assert.deepEqual(rows[0], ['L / m', 'T / s', '\u0394T / %']);
+	assert.deepEqual(model.guessImportRoles(rows[0])[2], { role: 'yErr', errorType: 'percentage' });
 });
 
 test('CSV export round-trips names, units and every column', () => {
@@ -601,4 +626,40 @@ test('styles survive saving, and a copy as the other kind drops them', () => {
 	const bar = model.copySheetAs(sheet, ids, 'bar', 'Copy');
 	assert.equal(bar.columns.some(model.hasStyle), false);
 	assert.equal(bar.variedBars, false);
+});
+
+test('a column read by its letter and its name in one formula is one quantity in the uncertainty', () => {
+	const sheet = namedSheet([['X', ['1'], { name: 'L' }], ['Y', ['3'], { name: 'T' }], ['yErr', ['0.1'], {}], ['Y', [''], { name: 'W', formula: 'B*T' }], ['yErr', [''], {}]]);
+	sheet.columns[4].propagateFrom = sheet.columns[3].id;
+	model.recomputeFormulas(sheet, math);
+	assert.equal(sheet.columns[3].cells[0], '9');
+	assert.equal(sheet.columns[4].cells[0], '0.6');
+	const working = model.describePropagation(sheet, sheet.columns[3], math);
+	assert.equal(working.terms.length, 1);
+});
+
+test('a name that becomes a column letter keeps meaning the column it named', () => {
+	const sheet = namedSheet([['X', ['1'], { name: 'a' }], ['Y', ['10'], { name: 'F' }], ['Y', [''], { name: 'G', formula: 'F*2' }]]);
+	const ids = model.createIdSource({ nextId: 50 });
+	for (let i = 0; i < 3; i++) {
+		const before = sheet.columns.map(column => column.id), symbols = model.getFormulaSymbols(sheet);
+		model.insertColumn(sheet, sheet.columns.length, model.createColumn(ids.next('c'), {}, sheet.rowCount));
+		model.remapFormulaLetters(sheet, before, math, symbols);
+	}
+	model.recomputeFormulas(sheet, math);
+	assert.equal(sheet.columns.length, 6);
+	assert.equal(sheet.columns[2].cells[0], '20');
+});
+
+test('a percent sign in a LaTeX label is a symbol, not a TeX comment', () => {
+	assert.equal(model.formatAxisLabel('\\eta', '%', true), '\\eta\\ /\\ \\mathrm{\\%}');
+	assert.equal(model.formatAxisLabel('\\eta', '\\%', true), '\\eta\\ /\\ \\mathrm{\\%}');
+	assert.equal(model.formatAxisLabel('efficiency', '%'), 'efficiency / %');
+});
+
+test('pasted bar names keep their brackets', () => {
+	const sheet = model.createState().sheets[0];
+	model.setChartType(sheet, 'bar');
+	model.applyPaste(sheet, 0, 0, model.parsePastedText('Class 9 (A)\tClass 9 (B)\n12\t15'), () => null);
+	assert.deepEqual(sheet.columns.map(column => column.name), ['Class 9 (A)', 'Class 9 (B)']);
 });

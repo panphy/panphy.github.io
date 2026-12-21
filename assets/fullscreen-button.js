@@ -60,13 +60,14 @@
 
   function requestFullscreen(el) {
     if (el.requestFullscreen) return el.requestFullscreen();
-    if (el.webkitRequestFullscreen) return el.webkitRequestFullscreen();
+    // Safari's older prefixed calls return nothing, not a promise.
+    if (el.webkitRequestFullscreen) return Promise.resolve(el.webkitRequestFullscreen());
     return Promise.resolve();
   }
 
   function exitFullscreen() {
     if (document.exitFullscreen) return document.exitFullscreen();
-    if (document.webkitExitFullscreen) return document.webkitExitFullscreen();
+    if (document.webkitExitFullscreen) return Promise.resolve(document.webkitExitFullscreen());
     return Promise.resolve();
   }
 

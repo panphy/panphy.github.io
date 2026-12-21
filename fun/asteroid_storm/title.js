@@ -3,7 +3,7 @@
 // Drawn in code like the rest of the game's art, and gently animated. The 3D ship is the game's
 // own sprite turned into voxels: each pixel becomes a column of cubes (a rounded fuselage, thin
 // wings, a raised canopy), drawn into a small pixel buffer with a depth test and shaded per face.
-import { PAL, SHIP_W, SHIP_H, drawText, textWidth } from './art.js?v=20261220-select';
+import { PAL, SHIP_W, SHIP_H, drawText, textWidth } from './art.js?v=20261221-load';
 
 const TITLE = 'ASTEROID STORM';
 const SCALE = 2; // the 5 x 7 font at twice size: 10 x 14 px letters
@@ -26,7 +26,7 @@ function buildLettering() {
   const plain = document.createElement('canvas');
   plain.width = w;
   plain.height = h;
-  const pctx = plain.getContext('2d');
+  const pctx = plain.getContext('2d', { willReadFrequently: true }); // read back below, so not on the GPU
   drawText(pctx, TITLE, 2, 2, { scale: SCALE, color: '#ffffff', shadow: null });
   const src = pctx.getImageData(0, 0, w, h).data;
   const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && src[(y * w + x) * 4 + 3] > 0;

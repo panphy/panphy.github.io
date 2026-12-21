@@ -349,12 +349,23 @@ function buildBarTableView(sheet) {
 }
 
 // An uncertainty to two significant figures and its value to the same decimal place; without one,
-// four significant figures.
+// four significant figures. A pair that would need many zeros shares a power of ten (9.11e-31 ± 0.02e-31).
 function roundCalculated(value, uncertainty) {
 	if (!Number.isFinite(value)) return { value: '', delta: '' };
-	if (uncertainty > 0) {
-		const decimals = Math.min(Math.max(0, 1 - Math.floor(Math.log10(uncertainty))), 12);
-		return { value: value.toFixed(decimals), delta: uncertainty.toFixed(decimals) };
+	if (uncertainty > 0 && Number.isFinite(uncertainty)) {
+		const rounded = Number(uncertainty.toPrecision(2));
+		const place = Math.floor(Math.log10(rounded)) - 1;
+		const exponent = Math.floor(Math.log10(Math.max(Math.abs(value), rounded)));
+		if (place < -8 || place > 5) {
+			const decimals = Math.max(0, exponent - place);
+			const show = number => `${(number / 10 ** exponent).toFixed(decimals)}e${exponent}`;
+			return { value: show(value), delta: show(rounded) };
+		}
+		if (place > 0) {
+			const unit = 10 ** place;
+			return { value: String(Math.round(value / unit) * unit), delta: String(rounded) };
+		}
+		return { value: value.toFixed(-place), delta: rounded.toFixed(-place) };
 	}
 	return { value: String(Number(value.toPrecision(4))), delta: '' };
 }
@@ -385,17 +396,22 @@ function escapeLatexText(text) {
 	return String(text).replace(/([&%$#_{}])/g, '\\$1');
 }
 
+// 2.5e-7 as TeX; in a formula the e would read as a symbol.
+function latexNumber(text) {
+	return String(text).replace(/^([+-]?[\d.]+)[eE]([+-]?\d+)$/, (match, mantissa, exponent) => `${mantissa} \\times 10^{${Number(exponent)}}`);
+}
+
 function tableAsLatex(view) {
 	const header = view.columns.map((entry) => {
 		const name = latexMode && !entry.label ? `$${entry.name}$` : escapeLatexText(entry.name);
 		const unit = String(entry.unit || '').trim();
-		return unit ? `${name} / $\\mathrm{${unit.replace(/\s+/g, '\\,')}}$` : name;
+		return unit ? `${name} / $\\mathrm{${unit.replace(/\s+/g, '\\,').replace(/\\?%/g, '\\%')}}$` : name;
 	});
 	const body = view.rows.map(row => row.map((cell) => {
 		if (!cell.value) return '';
 		if (cell.text) return escapeLatexText(cell.value);
-		const delta = cell.delta.endsWith('%') ? `${cell.delta.slice(0, -1)}\\%` : cell.delta;
-		return cell.delta ? `$${cell.value} \\pm ${delta}$` : `$${cell.value}$`;
+		const delta = cell.delta.endsWith('%') ? `${latexNumber(cell.delta.slice(0, -1))}\\%` : latexNumber(cell.delta);
+		return cell.delta ? `$${latexNumber(cell.value)} \\pm ${delta}$` : `$${latexNumber(cell.value)}$`;
 	}).join(' & '));
 	return [
 		`\\begin{tabular}{${view.columns.map(() => 'c').join('')}}`,
@@ -408,9 +424,13 @@ function tableAsLatex(view) {
 	].join('\n');
 }
 
+// Browsers refuse a canvas beyond these; a long table is drawn at a lower resolution to fit.
+const TABLE_PNG_MAX_SIDE = 16384;
+const TABLE_PNG_MAX_PIXELS = 67108864;
+
 // Draws the table on a canvas: plain text, black on white, so it pastes cleanly anywhere.
+// Resolves to null when the table is too long to be drawn at even its normal size.
 function tableAsPng(view) {
-	const scale = Math.max(2, Math.ceil(window.devicePixelRatio || 1));
 	const canvas = document.createElement('canvas');
 	const context = canvas.getContext('2d');
 	const headerFont = '600 15px Figtree, Arial, sans-serif';
@@ -418,12 +438,15 @@ function tableAsPng(view) {
 	const padX = 14;
 	const rowHeight = 30;
 	const lines = [view.columns.map(plainHeader), ...view.rows.map(row => row.map(plainCell))];
-	const widths = view.columns.map((_, index) => Math.max(...lines.map((line, r) => {
+	const widths = view.columns.map((_, index) => lines.reduce((most, line, r) => {
 		context.font = r === 0 ? headerFont : bodyFont;
-		return context.measureText(line[index] || '').width;
-	})) + padX * 2);
+		return Math.max(most, context.measureText(line[index] || '').width);
+	}, 0) + padX * 2);
 	const width = Math.ceil(widths.reduce((sum, value) => sum + value, 0)) + 2;
 	const height = rowHeight * lines.length + 2;
+	const scale = Math.min(Math.max(2, Math.ceil(window.devicePixelRatio || 1)),
+		TABLE_PNG_MAX_SIDE / Math.max(width, height), Math.sqrt(TABLE_PNG_MAX_PIXELS / (width * height)));
+	if (scale < 1) return Promise.resolve(null);
 	canvas.width = width * scale;
 	canvas.height = height * scale;
 	context.scale(scale, scale);
@@ -493,15 +516,21 @@ async function copyTable(kind) {
 	let copied = false;
 	if (kind === 'image') {
 		// The PNG is produced inside the tap's promise so Safari allows the write.
+		let tooLong = false;
 		if (canWriteClipboardItems()) {
 			try {
-				await navigator.clipboard.write([new ClipboardItem({ 'image/png': tableAsPng(view) })]);
+				const png = tableAsPng(view).then((blob) => {
+					tooLong = !blob;
+					if (!blob) throw new Error('The table is too long for an image.');
+					return blob;
+				});
+				await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
 				copied = true;
 			} catch (error) {
 				copied = false;
 			}
 		}
-		showToast(copied ? 'Table copied as an image.' : 'Image copy is not available in this browser. Try Copy for Spreadsheet.');
+		showToast(copied ? 'Table copied as an image.' : tooLong ? 'This table is too long for an image. Try Copy for Spreadsheet.' : 'Image copy is not available in this browser. Try Copy for Spreadsheet.');
 		return;
 	}
 	const text = kind === 'markdown' ? tableAsMarkdown(view) : kind === 'latex' ? tableAsLatex(view) : tableAsText(view);

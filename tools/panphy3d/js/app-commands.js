@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261221k';
+import './app-live.js?v=20261221m';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261221k';
-import { DETAIL } from './low-poly.js?v=20261221k';
-import * as G from './geom.js?v=20261221k';
-import * as O from './objects.js?v=20261221k';
-import * as U from './units.js?v=20261221k';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261221k';
+import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261221m';
+import { DETAIL } from './low-poly.js?v=20261221m';
+import * as G from './geom.js?v=20261221m';
+import * as O from './objects.js?v=20261221m';
+import * as U from './units.js?v=20261221m';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261221m';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
-} from './app-state.js?v=20261221k';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261221k';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261221k';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261221k';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261221k';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261221k';
-import { endLive } from './app-live.js?v=20261221k';
-import { combined, framedAlong } from './app-hollow.js?v=20261221k';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261221k';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261221k';
-import { hover, hoverPos } from './app-gestures.js?v=20261221k';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261221k';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261221k';
+} from './app-state.js?v=20261221m';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261221m';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261221m';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261221m';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261221m';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261221m';
+import { endLive } from './app-live.js?v=20261221m';
+import { combined, framedAlong } from './app-hollow.js?v=20261221m';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261221m';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261221m';
+import { hover, hoverPos } from './app-gestures.js?v=20261221m';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261221m';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261221m';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261221k';
+} from './app-panels.js?v=20261221m';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261221k';
+} from './app-inspector.js?v=20261221m';
 
 // ---------- Commands ----------
 
@@ -55,16 +55,26 @@ function primHalf(kind, p) {
 export function landingSpot(hw = 10, hd = 10, near = null, grid = true, level = false) {
   const bed = state.doc.bed;
   const boxes = state.doc.bodies.map((b) => meshOf(b).bbox);
-  const clear = (x, y) => boxes.every((box) => x + hw + LANDING_GAP <= box[0] || x - hw - LANDING_GAP >= box[3]
-    || y + hd + LANDING_GAP <= box[1] || y - hd - LANDING_GAP >= box[4]);
+  const free = (box, x, y) => x + hw + LANDING_GAP <= box[0] || x - hw - LANDING_GAP >= box[3]
+    || y + hd + LANDING_GAP <= box[1] || y - hd - LANDING_GAP >= box[4];
+  // What is in the way at one spot is mostly in the way at the next, so it is asked first: with
+  // thousands of objects on the bed the search for a place took seconds.
+  let inWay = null;
+  const clear = (x, y) => {
+    if (inWay && !free(inWay, x, y)) return false;
+    inWay = boxes.find((box) => !free(box, x, y)) || null;
+    return !inWay;
+  };
   const fits = (x, y) => Math.abs(x) + hw <= bed.w / 2 + 1e-6 && Math.abs(y) + hd <= bed.d / 2 + 1e-6;
   if (near && clear(near[0], near[1]) && fits(near[0], near[1])) return near;
   const onBed = (value, half) => Math.max(-half, Math.min(half, G.snapTo(value, 5)));
   const cx = near && !grid ? near[0] : onBed(near ? near[0] : view.cam.target.x, bed.w / 2);
   const cy = near && !grid ? near[1] : onBed(near ? near[1] : view.cam.target.y, bed.d / 2);
   // Rings of grid points spread out from the start; the nearest clear point of the first ring
-  // that has one wins. A spot off the bed is kept only in case nothing on it is clear.
+  // that has one wins. A spot off the bed is kept only in case nothing on it is clear, and once the
+  // rings are past the bed (onBedTo) and further out than it, the nearest there is has been found.
   let off = null;
+  const onBedTo = 2 * hw <= bed.w + 1e-6 && 2 * hd <= bed.d + 1e-6 ? Math.max(Math.abs(cx) + bed.w / 2 - hw, Math.abs(cy) + bed.d / 2 - hd) / 5 + 1 : 0;
   const rings = Math.ceil((bed.w + bed.d + 2 * (hw + hd)) / 5);
   for (let ring = 0; ring <= rings; ring++) {
     let best = null;
@@ -81,6 +91,7 @@ export function landingSpot(hw = 10, hd = 10, near = null, grid = true, level = 
       }
     }
     if (best) return [best.x, best.y];
+    if (off && ring > Math.max(off.d, onBedTo)) break;
   }
   if (near && clear(near[0], near[1])) return near;
   return off ? [off.x, off.y] : [cx, cy];
@@ -1533,6 +1544,7 @@ export function duplicate() {
 
 // Copy keeps the selected bodies' shapes alive (see collect), so they can be pasted after the
 // originals are changed or deleted. Drawings are kept as they are.
+let copyCount = 0; // each copy's number, by which paste knows it again
 export function copySelection() {
   const drawings = selectedSketches();
   if (drawings.length) {
@@ -1545,7 +1557,8 @@ export function copySelection() {
   const list = selectedIds().map(body);
   if (!list.length) return undefined;
   state.copiedSketches = null;
-  state.clipboard = list.map(({ key, prim, color, faceColors, group, mesh, facets }) => ({ key, prim, color, ...(faceColors ? { faceColors } : {}), ...(group ? { group } : {}), ...(mesh ? { mesh } : {}), ...(facets ? { facets } : {}) }));
+  copyCount++;
+  state.clipboard = list.map(({ key, prim, color, faceColors, group, mesh, facets }) => ({ copy: copyCount, key, prim, color, ...(faceColors ? { faceColors } : {}), ...(group ? { group } : {}), ...(mesh ? { mesh } : {}), ...(facets ? { facets } : {}) }));
 }
 
 // A copied drawing as it is to be pasted. While the drawing it was copied from is there, unchanged
@@ -1568,7 +1581,9 @@ function pastable(k) {
 
 export function paste() {
   const list = state.copiedSketches;
-  if (!list) return state.clipboard ? placeCopies(state.clipboard) : undefined;
+  // Stop, or a model just opened (remeshFromPrims), gives the shapes copied other keys before the paste has its turn.
+  const copied = state.clipboard;
+  if (!list) return copied ? placeCopies(() => (state.clipboard?.[0].copy === copied[0].copy ? state.clipboard : copied)) : undefined;
   // The board for a sweep's section takes only what was drawn on it.
   const board = state.sweepBoard?.plane;
   if (board && !list.every((k) => G.planeShift(board, k.plane))) return void toast('Finish the section before pasting this drawing.');

@@ -65,14 +65,122 @@ const PLAY_ICON = 'M8 5.5v13l10.5-6.5z';
 
 const PAUSE_ICON = 'M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z';
 
+// A video that has played to its end stands past its last frame, and still shows it.
+function frameIndexAt(playbackTime) {
+	return Math.min(Math.floor(playbackTime * state.playbackFrameRate + 1e-4), lastFrameIndex());
+}
+
 function currentFrameIndex() {
-	return Math.floor(hiddenVideo.currentTime * state.playbackFrameRate + 1e-4);
+	return frameIndexAt(hiddenVideo.currentTime);
+}
+
+// Where to seek for a frame: the middle of its slot. A file's own times are rounded (to the
+// millisecond in WebM), so a seek to where a frame should start can land on the one before.
+function frameMiddle(index) {
+	return (index + 0.5) / state.playbackFrameRate;
+}
+
+// The playback time of a frame: its place at the video's frame rate or, where the picture on show has
+// a different time of its own (phones film at an uneven rate), that time. Smaller differences are
+// the file's rounding.
+const FRAME_TIME_ROUNDING = 0.0015;
+
+function frameTime(index) {
+	const slot = index / state.playbackFrameRate;
+	const shown = state.presentedTime;
+	if (!Number.isFinite(shown) || Math.abs(shown - slot) <= FRAME_TIME_ROUNDING || shown > frameMiddle(index) + FRAME_TIME_ROUNDING) return slot;
+	return shown;
+}
+
+// Times closer together than this belong to the same picture.
+function samePictureGap() {
+	return Math.min(0.002, 0.4 / state.playbackFrameRate);
+}
+
+// The time of the picture shown last, kept through a seek.
+let lastShownTime = null;
+
+// Keeps the time of the picture on show, for every browser that gives it.
+function watchPresentedFrames() {
+	if (typeof hiddenVideo.requestVideoFrameCallback !== 'function') return;
+	let settledTimer = null;
+	const redraw = () => {
+		if (!hiddenVideo.paused || !state.videoReady || state.fpsDetectionPending || state.skippingFrame || state.trackRun) return;
+		drawFrame();
+		updateTimeDisplay(hiddenVideo.currentTime);
+	};
+	const watch = (_now, metadata) => {
+		state.presentedTime = lastShownTime = metadata.mediaTime;
+		if (state.videoReady && !state.fpsDetectionPending) {
+			const slot = Math.round(metadata.mediaTime * state.playbackFrameRate) / state.playbackFrameRate;
+			if (Math.abs(metadata.mediaTime - slot) > FRAME_TIME_ROUNDING) state.unevenFrames = true;
+		}
+		if (!state.startingFrame && metadata.mediaTime <= FRAME_TIME_ROUNDING) keepStartingFrame();
+		redraw();
+		// Safari can still hand out the picture before for a moment after this.
+		clearTimeout(settledTimer);
+		if (hiddenVideo.paused) {
+			requestAnimationFrame(() => requestAnimationFrame(redraw));
+			settledTimer = setTimeout(redraw, 250);
+		}
+		hiddenVideo.requestVideoFrameCallback(watch);
+	};
+	hiddenVideo.requestVideoFrameCallback(watch);
+	hiddenVideo.addEventListener('seeking', () => { state.presentedTime = null; });
+}
+
+// Copies the first frame for drawFrame. Safari has nothing to draw until a frame has been shown, and
+// leaves the copy empty; watchPresentedFrames then takes it.
+function keepStartingFrame() {
+	const canvas = document.createElement('canvas');
+	canvas.width = frameCanvas.width;
+	canvas.height = frameCanvas.height;
+	const context = canvas.getContext('2d');
+	context.drawImage(hiddenVideo, 0, 0, canvas.width, canvas.height);
+	const drawn = context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] > 0;
+	state.startingFrame = drawn ? canvas : null;
+}
+
+// Seeks to a frame and resolves once its picture is on show: to true, or to false when no new
+// picture came, as at the ends of the video or where two frames share one. A frame callback can
+// still be about the picture before the seek, so only a new time counts.
+function showFrame(index) {
+	return new Promise((resolve) => {
+		const before = lastShownTime;
+		const hasCallback = typeof hiddenVideo.requestVideoFrameCallback === 'function';
+		let callbackId = null;
+		let settled = false;
+		let timer = null;
+		const settle = (changed) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			hiddenVideo.removeEventListener('seeked', onSeeked);
+			if (callbackId !== null && typeof hiddenVideo.cancelVideoFrameCallback === 'function') hiddenVideo.cancelVideoFrameCallback(callbackId);
+			resolve(changed);
+		};
+		const onFrame = (_now, metadata) => {
+			callbackId = null;
+			if (metadata.mediaTime !== before) settle(true);
+			else if (!settled) callbackId = hiddenVideo.requestVideoFrameCallback(onFrame);
+		};
+		const onSeeked = () => {
+			clearTimeout(timer);
+			if (hasCallback) timer = setTimeout(() => settle(false), 120);
+			else requestAnimationFrame(() => settle(true));
+		};
+		timer = setTimeout(() => settle(false), 1500);
+		if (hasCallback) callbackId = hiddenVideo.requestVideoFrameCallback(onFrame);
+		hiddenVideo.addEventListener('seeked', onSeeked, { once: true });
+		hiddenVideo.currentTime = frameMiddle(index);
+	});
 }
 
 function updateTimeDisplay(playbackTime) {
-	timeDisplay.textContent = `${getAnalysisTime(playbackTime).toFixed(3)} s`;
 	const total = Math.max(1, Math.round(getSeekableEnd() * state.playbackFrameRate));
-	const frame = Math.min(total, Math.floor(playbackTime * state.playbackFrameRate + 1e-4) + 1);
+	const index = Math.min(total - 1, frameIndexAt(playbackTime));
+	const frame = index + 1;
+	timeDisplay.textContent = `${getAnalysisTime(frameTime(index)).toFixed(3)} s`;
 	frameDisplay.textContent = state.videoReady ? `frame ${frame} / ${total}` : 'frame 0';
 	highlightCurrentRow();
 }
@@ -99,6 +207,25 @@ function isSafariBrowser() {
 	return /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Edg/.test(ua);
 }
 
+const COMMON_FRAME_RATES = [10, 12, 15, 23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 90, 100, 119.88, 120, 239.76, 240, 480];
+
+// The frame rate behind the times of frames seen while the video played, or null. The screen can
+// miss frames of a fast clip; gaps of two or three frames then stand among single ones, and count
+// as that many. Uneven gaps of any other kind are averaged.
+function estimateFrameRate(times) {
+	const gaps = times.slice(1).map((time, i) => time - times[i]).filter(gap => gap > 0 && gap < 1);
+	if (!gaps.length) return null;
+	const total = gaps.reduce((sum, gap) => sum + gap, 0);
+	const shortest = Math.min(...gaps);
+	const single = gaps.filter(gap => gap < 1.2 * shortest);
+	const interval = single.reduce((sum, gap) => sum + gap, 0) / single.length;
+	const counts = gaps.map(gap => Math.round(gap / interval));
+	const missed = gaps.every((gap, i) => Math.abs(gap / interval - counts[i]) < 0.15);
+	const fps = (missed ? counts.reduce((sum, count) => sum + count, 0) : gaps.length) / total;
+	const nearest = COMMON_FRAME_RATES.reduce((best, rate) => Math.abs(fps - rate) < Math.abs(fps - best) ? rate : best);
+	return Math.abs(fps - nearest) < 0.004 * nearest ? nearest : Number(fps.toPrecision(6));
+}
+
 function detectFrameRate() {
 	state.cancelFpsDetection();
 	if (typeof hiddenVideo.requestVideoFrameCallback !== 'function') {
@@ -118,7 +245,6 @@ function detectFrameRate() {
 	let lastMediaTime = null;
 	let callbackId = null;
 	let timeoutId = null;
-	let sampleTimeoutId = null;
 	let active = true;
 	const originalPlaybackRate = hiddenVideo.playbackRate;
 	hiddenVideo.playbackRate = 0.25;
@@ -127,7 +253,6 @@ function detectFrameRate() {
 		active = false;
 		hiddenVideo.playbackRate = originalPlaybackRate;
 		state.fpsDetectionPending = false;
-		clearTimeout(sampleTimeoutId);
 		if (callbackId !== null && typeof hiddenVideo.cancelVideoFrameCallback === 'function') {
 			hiddenVideo.cancelVideoFrameCallback(callbackId);
 		}
@@ -148,31 +273,14 @@ function detectFrameRate() {
 			return;
 		}
 
-		// Calculate average frame duration
-		const durations = [];
-		for (let i = 1; i < frameTimes.length; i++) {
-			const dt = frameTimes[i] - frameTimes[i - 1];
-			if (dt > 0 && dt < 1) {  // Filter out invalid durations
-				durations.push(dt);
-			}
-		}
-
-		if (durations.length === 0) {
+		const fps = estimateFrameRate(frameTimes);
+		if (fps === null) {
 			console.log('No valid frame durations, using fallback FPS');
 			applyDetectedFps(30);
 			return;
 		}
-
-		const avgDuration = durations.reduce((a, b) => a + b, 0) / durations.length;
-		const fps = 1 / avgDuration;
-
-		// Round to common frame rates for cleaner display
-		const commonRates = [15, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 120, 240];
-		const nearest = commonRates.reduce((best, rate) => Math.abs(fps - rate) < Math.abs(fps - best) ? rate : best);
-		const roundedFps = Math.abs(fps - nearest) < 1 ? nearest : fps;
-
-		console.log(`Detected FPS: ${fps.toFixed(2)}, rounded to: ${roundedFps}`);
-		applyDetectedFps(roundedFps);
+		console.log(`Detected FPS: ${fps}`);
+		applyDetectedFps(fps);
 	};
 
 	const onFrame = (now, metadata) => {
@@ -203,15 +311,9 @@ function detectFrameRate() {
 	callbackId = hiddenVideo.requestVideoFrameCallback(onFrame);
 
 	// Play video to get frames
-	hiddenVideo.play().then(() => {
-		if (!active) return;
-		// Wait for enough samples, then stop
-		sampleTimeoutId = setTimeout(() => {
-			if (state.fpsDetectionPending && frameTimes.length >= 3) {
-				calculateFps();
-			}
-		}, 500);
-	}).catch(() => {
+	// All the samples are worth the second they take: a few frames of an unevenly timed video
+	// misjudge its rate, and tracking then skips or repeats frames.
+	hiddenVideo.play().catch(() => {
 		if (!active) return;
 		// Autoplay blocked, use fallback
 		cleanup();
@@ -233,6 +335,7 @@ function applyDetectedFps(fps) {
 	detectedFpsDisplay.textContent = `${fps} fps`;
 	updateFpsButtonText();
 	slider.step = getSliderStep();
+	updateSliderDomain();
 
 	// Keep tracking disabled until the decoded starting frame is ready.
 	state.fpsDetectionPending = true;
@@ -280,17 +383,19 @@ function updateFpsButtonText() {
 }
 
 function getSliderStep() {
-	return Math.max(1 / state.playbackFrameRate / 2, 0.001).toString();
+	return Math.max(1 / state.playbackFrameRate, 0.001).toString();
+}
+
+// The slider runs from the first frame to the last, one step a frame.
+function syncSlider() {
+	slider.value = (hiddenVideo.paused ? currentFrameIndex() / state.playbackFrameRate : hiddenVideo.currentTime).toString();
 }
 
 function updateSliderDomain() {
 	const end = getSeekableEnd();
 	if (end > 0) {
-		const currentMax = parseFloat(slider.max) || 0;
-		if (end > currentMax - 1e-3) {
-			slider.max = end.toString();
-			slider.disabled = !state.videoReady || state.fpsDetectionPending;
-		}
+		slider.max = (lastFrameIndex() / state.playbackFrameRate).toString();
+		slider.disabled = !state.videoReady || state.fpsDetectionPending;
 	}
 }
 
@@ -306,9 +411,20 @@ function disableControls(disabled) {
 }
 
 function pauseVideo() {
-	if (!hiddenVideo.paused) hiddenVideo.pause();
+	const wasPlaying = !hiddenVideo.paused;
+	if (wasPlaying) hiddenVideo.pause();
 	state.isPlaying = false;
 	setPlayIcon(false);
+	if (wasPlaying) settleOnFrame();
+}
+
+// A pause falls anywhere within a frame, and the picture on show can be a frame ahead of the
+// clock. Standing on that picture's own frame makes a mark put on it get the right time.
+function settleOnFrame() {
+	if (!state.videoReady || state.fpsDetectionPending) return;
+	const index = Number.isFinite(state.presentedTime)
+		? Math.min(Math.round(state.presentedTime * state.playbackFrameRate), lastFrameIndex()) : currentFrameIndex();
+	hiddenVideo.currentTime = frameMiddle(index);
 }
 
 function setPlayIcon(playing) {
@@ -368,9 +484,8 @@ function scrubToSlider() {
 	const end = getSeekableEnd();
 	let t = parseFloat(slider.value);
 	if (!Number.isFinite(t)) return;
-	t = Math.round(t * state.playbackFrameRate) / state.playbackFrameRate;
-	if (end > 0) t = Math.min(t, lastFrameIndex() / state.playbackFrameRate);
-	t = Math.max(0, t) + 0.00001;
+	const index = Math.max(0, Math.round(t * state.playbackFrameRate));
+	t = frameMiddle(end > 0 ? Math.min(index, lastFrameIndex()) : index);
 	hiddenVideo.currentTime = t;
 	updateTimeDisplay(t);
 }
@@ -379,7 +494,7 @@ function scrubToSlider() {
 function seekToPlaybackTime(playbackTime) {
 	if (!state.videoReady || state.fpsDetectionPending || state.skippingFrame) return;
 	pauseVideo();
-	hiddenVideo.currentTime = playbackTime + 0.00001;
+	hiddenVideo.currentTime = playbackTime + frameMiddle(0);
 }
 
 /* Play/Pause */
@@ -398,63 +513,43 @@ async function togglePlay() {
 	}
 }
 
-function stepOneFrame(direction = 1) {
-	if (!state.videoReady || state.fpsDetectionPending || hiddenVideo.seeking || state.skippingFrame) return;
+// Steps asked for while another is under way, taken together once it is done.
+let pendingSteps = 0;
+
+// settling: the video was paused a moment ago and is still seeking to the frame to step from.
+async function stepOneFrame(direction = 1, settling = false) {
+	if (state.skippingFrame) pendingSteps += direction;
+	if (!state.videoReady || state.fpsDetectionPending || (hiddenVideo.seeking && !settling) || state.skippingFrame) return;
 	state.skippingFrame = true;
+	pendingSteps = 0;
 
 	// Always pause first
 	if (!hiddenVideo.paused) pauseVideo();
 
-	const finish = () => {
-		state.skippingFrame = false;
-		updateSliderDomain();
-		slider.value = hiddenVideo.currentTime.toString();
-		updateTimeDisplay(hiddenVideo.currentTime);
-		drawFrame();
-		drawOverlay();
-	};
-
-	let fallbackTimer;
-	let finished = false;
-	let frameCallbackId = null;
-	const clean = () => {
-		if (finished) return;
-		finished = true;
-		hiddenVideo.removeEventListener('seeked', onSeeked);
-		if (frameCallbackId !== null && typeof hiddenVideo.cancelVideoFrameCallback === "function") {
-			hiddenVideo.cancelVideoFrameCallback(frameCallbackId);
-		}
-		clearTimeout(fallbackTimer);
-		finish();
-	};
-	const onSeeked = () => clean();
-
-	// Time-based seek for deterministic frame stepping
-	const dt = 1 / state.playbackFrameRate;
 	const end = getSeekableEnd();
-	const candidate = (currentFrameIndex() + direction) * dt;
-	let target = candidate;
-	if (end > 0) {
-		target = Math.max(0, Math.min(candidate, lastFrameIndex() * dt));
-	} else if (!Number.isFinite(candidate)) {
-		clean();
-		return;
+	let target = currentFrameIndex() + direction;
+	if (end > 0) target = Math.max(0, Math.min(target, lastFrameIndex()));
+	// Where frames are unevenly spaced, a step can land on the same picture: go on to the next.
+	for (let extra = 3; Number.isFinite(target); extra--) {
+		const changed = await showFrame(target);
+		if (!state.skippingFrame) return; // Another video was opened.
+		const next = target + Math.sign(direction);
+		if (changed || !state.unevenFrames || extra === 0 || next < 0 || next > lastFrameIndex()) break;
+		target = next;
 	}
 
-	fallbackTimer = setTimeout(clean, 500);
-	hiddenVideo.addEventListener('seeked', onSeeked, { once: true });
-	if (typeof hiddenVideo.requestVideoFrameCallback === "function") {
-		frameCallbackId = hiddenVideo.requestVideoFrameCallback(() => clean());
-	}
-
-	try {
-		hiddenVideo.currentTime = target + 0.00001;
-	} catch {
-		clean();
-	}
+	state.skippingFrame = false;
+	updateSliderDomain();
+	syncSlider();
+	updateTimeDisplay(hiddenVideo.currentTime);
+	drawFrame();
+	drawOverlay();
+	if (pendingSteps) stepOneFrame(pendingSteps, true);
 }
 
 function initializeVideo() {
+	watchPresentedFrames();
+
 	specialRecordingCheckbox.addEventListener('change', () => {
 		userCaptureFrameRateInput.setCustomValidity('');
 		captureRateSection.style.display = specialRecordingCheckbox.checked ? 'flex' : 'none';
@@ -559,16 +654,21 @@ function initializeVideo() {
 		}
 	});
 
-	hiddenVideo.addEventListener('pause', () => setPlayIcon(false));
+	hiddenVideo.addEventListener('pause', () => {
+		setPlayIcon(false);
+		// Paused by the system, such as a headphone button, rather than by pauseVideo.
+		if (state.isPlaying && !hiddenVideo.ended) {
+			state.isPlaying = false;
+			settleOnFrame();
+		}
+	});
 
 	hiddenVideo.addEventListener('loadeddata', () => {
 		state.videoReady = true;
 		frameCanvas.width = hiddenVideo.videoWidth || 1280;
 		frameCanvas.height = hiddenVideo.videoHeight || 720;
-		state.startingFrame = document.createElement('canvas');
-		state.startingFrame.width = frameCanvas.width;
-		state.startingFrame.height = frameCanvas.height;
-		state.startingFrame.getContext('2d').drawImage(hiddenVideo, 0, 0);
+		lastShownTime = null;
+		keepStartingFrame();
 		emptyVideo.hidden = true;
 		videoWrapper.hidden = false;
 		fitVideoStage();
@@ -586,7 +686,7 @@ function initializeVideo() {
 	hiddenVideo.addEventListener('timeupdate', () => {
 		if (!state.skippingFrame) {
 			updateSliderDomain();
-			slider.value = hiddenVideo.currentTime.toString();
+			syncSlider();
 			updateTimeDisplay(hiddenVideo.currentTime);
 			drawFrame();
 		}
@@ -595,7 +695,7 @@ function initializeVideo() {
 	hiddenVideo.addEventListener('seeked', () => {
 		if (!state.skippingFrame) {
 			updateSliderDomain();
-			slider.value = hiddenVideo.currentTime.toString();
+			syncSlider();
 			updateTimeDisplay(hiddenVideo.currentTime);
 			drawFrame();
 			drawOverlay();
@@ -647,6 +747,8 @@ function initializeVideo() {
 		renderPointRows();
 		updateFpsButtonText();
 		slider.step = getSliderStep();
+		updateSliderDomain();
+		syncSlider();
 		updateTimeDisplay(hiddenVideo.currentTime);
 
 		// Re-plot (times are recalculated automatically from playbackTime)
@@ -670,6 +772,11 @@ function initializeVideo() {
 
 export {
 	currentFrameIndex,
+	frameMiddle,
+	frameTime,
+	samePictureGap,
+	showFrame,
+	syncSlider,
 	updateTimeDisplay,
 	lastFrameIndex,
 	isSafariBrowser,

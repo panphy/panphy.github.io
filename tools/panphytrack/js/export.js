@@ -31,14 +31,16 @@ function getPanPhyPlotUrl() {
 	const positions = getPositionData();
 	const { smoothed } = getVelocityData();
 	const value = number => Number(number.toPrecision(6));
+	// Six figures alone would round the time between frames late in a long recording.
+	const time = number => Number(number.toFixed(number > 0 ? Math.max(6, 5 - Math.floor(Math.log10(number))) : 6));
 	const unit = state.scaleUnit === 'pixels' ? 'px' : state.scaleUnit;
 	const payload = {
 		name: 'PanPhyTrack',
 		columns: [
-			{ name: 't', unit: 's', role: 'X', cells: positions.map(p => value(p.time)) },
+			{ name: 't', unit: 's', role: 'X', cells: positions.map(p => time(p.time)) },
 			{ name: 'x', unit, role: 'Y', cells: positions.map(p => value(p.x)) },
 			{ name: 'y', unit, role: 'Y', cells: positions.map(p => value(p.y)) },
-			{ name: 't', unit: 's', role: 'X', cells: smoothed.map(p => value(p.time)) },
+			{ name: 't', unit: 's', role: 'X', cells: smoothed.map(p => time(p.time)) },
 			{ name: 'vx', unit: `${unit}/s`, role: 'Y', hidden: true, cells: smoothed.map(p => value(p.x)) },
 			{ name: 'vy', unit: `${unit}/s`, role: 'Y', hidden: true, cells: smoothed.map(p => value(p.y)) },
 			{ name: 'v', unit: `${unit}/s`, role: 'Y', hidden: true, cells: smoothed.map(p => value(p.speed)) }

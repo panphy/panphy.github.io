@@ -25,6 +25,10 @@ export const N = N_CELLS * N_CELLS * N_CELLS * 4;
 const LJ_CUTOFF = 2.5;
 const LJ_SHIFT = 4 * (Math.pow(LJ_CUTOFF, -12) - Math.pow(LJ_CUTOFF, -6));
 const MIN_R2 = 0.36;
+// The forces read a list of the pairs closer than the cutoff plus this margin,
+// which stays complete until a particle has moved half the margin. Finding the
+// pairs afresh every step was most of the cost of a step.
+const PAIR_MARGIN = 0.4;
 const LATTICE_CONST = Math.sqrt(2) * Math.pow(2, 1 / 6);
 
 export const BOX_WIDTH = 18;
@@ -93,7 +97,11 @@ export function createSim() {
     cellNext: new Int32Array(N),
     cellDims: [1, 1, 1],
     volumeStamp: new Int32Array(VOLUME_NX * VOLUME_NY * VOLUME_NX),
-    volumeGeneration: 0
+    volumeGeneration: 0,
+    // pairs near enough to matter, and where the particles were when they were found
+    pairs: new Int32Array(N * 128),
+    pairCount: 0,
+    pairOrigin: new Float64Array(N * 3).fill(Infinity)
   };
   for (let i = 0; i < SNAPSHOT_COUNT; i++) sim.snapshots.push(new Float64Array(N * 3));
   resetSim(sim);
@@ -271,13 +279,51 @@ function forEachPair(sim, cutoff, visit) {
   }
 }
 
+// Brings the pair list up to date if any particle has moved too far for it.
+function updatePairs(sim) {
+  const pos = sim.pos;
+  const origin = sim.pairOrigin;
+  const limit = (PAIR_MARGIN / 2) ** 2;
+  let moved = false;
+  for (let i = 0; i < N && !moved; i++) {
+    const b = i * 3;
+    const dx = pos[b] - origin[b];
+    const dy = pos[b + 1] - origin[b + 1];
+    const dz = pos[b + 2] - origin[b + 2];
+    moved = !(dx * dx + dy * dy + dz * dz < limit);
+  }
+  if (!moved) return;
+  origin.set(pos);
+  let count = 0;
+  forEachPair(sim, LJ_CUTOFF + PAIR_MARGIN, (i, j) => {
+    if (count + 2 > sim.pairs.length) {
+      const larger = new Int32Array(sim.pairs.length * 2);
+      larger.set(sim.pairs);
+      sim.pairs = larger;
+    }
+    sim.pairs[count++] = i;
+    sim.pairs[count++] = j;
+  });
+  sim.pairCount = count / 2;
+}
+
 function computeForces(sim) {
   const force = sim.force;
   const pos = sim.pos;
   force.fill(0);
   let potential = 0;
 
-  forEachPair(sim, LJ_CUTOFF, (i, j, dx, dy, dz, r2) => {
+  updatePairs(sim);
+  const pairs = sim.pairs;
+  const cutSq = LJ_CUTOFF * LJ_CUTOFF;
+  for (let k = 0, end = sim.pairCount * 2; k < end; k += 2) {
+    const i = pairs[k];
+    const j = pairs[k + 1];
+    const dx = pos[j * 3] - pos[i * 3];
+    const dy = pos[j * 3 + 1] - pos[i * 3 + 1];
+    const dz = pos[j * 3 + 2] - pos[i * 3 + 2];
+    let r2 = dx * dx + dy * dy + dz * dz;
+    if (r2 >= cutSq) continue;
     if (r2 < MIN_R2) r2 = MIN_R2;
     const inv2 = 1 / r2;
     const inv6 = inv2 * inv2 * inv2;
@@ -293,7 +339,7 @@ function computeForces(sim) {
     force[i * 3] -= fx;
     force[i * 3 + 1] -= fy;
     force[i * 3 + 2] -= fz;
-  });
+  }
 
   // Gravity, soft side walls and floor, and the piston lid.
   const wallLo = -HALF_WIDTH + WALL_CONTACT;

@@ -33,6 +33,22 @@ export function createEmbeddedImageModel(namespace) {
   return { collapse, expand };
 }
 
+// Beyond this length the browser's own editing command takes seconds.
+const MAX_UNDOABLE_INSERT = 200000;
+
+/**
+ * Replace a range as if it were typed, so Undo still works: setting the value
+ * or calling setRangeText empties the undo history. Fires one input event.
+ */
+export function replaceInputRange(input, start, end, text) {
+  input.focus({ preventScroll: true });
+  input.setSelectionRange(start, end);
+  if (text.length <= MAX_UNDOABLE_INSERT
+    && document.execCommand(text ? 'insertText' : 'delete', false, text)) return;
+  input.setRangeText(text, start, end, 'end');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 export function createEmbeddedImageEditor(input, notice, toggle, onViewChange) {
   const model = createEmbeddedImageModel(crypto.randomUUID().slice(0, 8));
   let collapsed = true;
@@ -78,12 +94,18 @@ export function createEmbeddedImageEditor(input, notice, toggle, onViewChange) {
       if (expanded === selection || !event.clipboardData) return;
       event.preventDefault();
       event.clipboardData.setData('text/plain', expanded);
-      if (eventType === 'cut') {
-        input.setRangeText('', input.selectionStart, input.selectionEnd, 'start');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      }
+      if (eventType === 'cut') replaceInputRange(input, input.selectionStart, input.selectionEnd, '');
     });
   }
+
+  // Fold pasted image data before it arrives, so the paste can be undone.
+  input.addEventListener('paste', event => {
+    const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
+    const folded = collapsed ? model.collapse(text).value : text;
+    if (folded === text) return;
+    event.preventDefault();
+    replaceInputRange(input, input.selectionStart, input.selectionEnd, folded);
+  });
 
   return {
     get value() { return model.expand(input.value); },
@@ -91,6 +113,9 @@ export function createEmbeddedImageEditor(input, notice, toggle, onViewChange) {
       input.value = collapsed ? model.collapse(content).value : content;
       refreshNotice();
     },
+    // The text with every image folded, whatever the editor shows, and back.
+    get foldedValue() { return model.collapse(input.value).value; },
+    expand: text => model.expand(text),
     compactInput,
     displayText(text) { return collapsed ? model.collapse(text).value : text; }
   };

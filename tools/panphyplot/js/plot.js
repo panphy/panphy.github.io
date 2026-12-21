@@ -409,8 +409,8 @@
 		const values = traces.flatMap(trace => (Array.isArray(trace[key]) ? trace[key] : [])).filter(Number.isFinite);
 		if (!values.length) return;
 		const span = range[1] - range[0];
-		const min = Math.min(...values);
-		const max = Math.max(...values);
+		const min = values.reduce((least, value) => Math.min(least, value), Infinity);
+		const max = values.reduce((most, value) => Math.max(most, value), -Infinity);
 		if (min - range[0] < 0.01 * span) range[0] = min - 0.04 * span;
 		if (range[1] - max < 0.01 * span) range[1] = max + 0.04 * span;
 	}
@@ -736,7 +736,7 @@
 
 	function processLabel(label) {
 		if (!label) return '';
-		return latexMode ? `$${label}$` : label;
+		return latexMode ? `$${label.replace(/\\?%/g, '\\%')}$` : label;
 	}
 
 	function formatLabelForLatex(label) {
@@ -747,7 +747,8 @@
 			else if (ch === '}' && depth > 0) depth--;
 			out += ch === ' ' && depth === 0 ? '\\space ' : ch;
 		}
-		return out;
+		// Outside a command, % would hide the rest of the label as a comment.
+		return out.replace(/\\?%/g, '\\%');
 	}
 
 	// Typesetting runs one element at a time, after MathJax has started.

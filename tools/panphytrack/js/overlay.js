@@ -363,20 +363,27 @@ function finalizeOriginSelection(canvasX, canvasY) {
 }
 
 /* Drawing */
+// Setting a canvas's size discards it, which is slow for a 4K video, so only when it has changed.
 function resizeOverlay() {
+	if (overlayCanvas.width === frameCanvas.width && overlayCanvas.height === frameCanvas.height) return;
 	overlayCanvas.width = frameCanvas.width;
 	overlayCanvas.height = frameCanvas.height;
+}
+
+// The picture to draw or track. Some browsers retain the sampling frame's pixels after seeking to
+// the start, so the first decoded frame stands in there, up to the middle of that frame, where
+// frame steps land (unless the video itself says that another picture is on show).
+function frameSource() {
+	const first = hiddenVideo.currentTime < 0.00002
+		|| (hiddenVideo.currentTime < 0.6 / state.playbackFrameRate && !(state.presentedTime > 0.0015));
+	return state.startingFrame && first ? state.startingFrame : hiddenVideo;
 }
 
 function drawFrame() {
 	updateStageDelete();
 	if (!state.videoReady || hiddenVideo.readyState < 2) return;
 	ctx.clearRect(0, 0, frameCanvas.width, frameCanvas.height);
-	// Some browsers retain the sampling frame's pixels after seeking to zero.
-	// Use the first decoded frame there, including the tiny frame-step seek offset.
-	const source = state.startingFrame && hiddenVideo.currentTime < 0.00002
-		? state.startingFrame : hiddenVideo;
-	ctx.drawImage(source, 0, 0, frameCanvas.width, frameCanvas.height);
+	ctx.drawImage(frameSource(), 0, 0, frameCanvas.width, frameCanvas.height);
 
 	// Only draw data points if crosses are visible
 	if (state.crossesVisible) {
@@ -860,6 +867,7 @@ export {
 	hidePickMode,
 	cancelPickMode,
 	resizeOverlay,
+	frameSource,
 	drawFrame,
 	drawOverlay,
 	toggleCrossesVisibility,

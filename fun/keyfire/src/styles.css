@@ -943,6 +943,16 @@ body:is(:not(.is-running), .is-paused) .game-bar:has(#phaseValue:not(:empty)) ~ 
   transform: translateY(26px);
 }
 
+/* Paused in a boss fight, the boss's health bar takes the logo's place on a narrow window; on a phone on its
+   side, the keyboard notice does. */
+@media (max-width: 1100px) {
+  body.is-paused:has(.boss-hp-bar:not([hidden])) .game-title { visibility: hidden; }
+}
+
+@media (max-height: 470px) {
+  body.needs-keyboard .game-title { visibility: hidden; }
+}
+
 body.is-running:not(.is-paused) .hud-grid {
   top: calc(max(14px, env(safe-area-inset-top)));
 }

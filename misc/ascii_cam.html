@@ -606,6 +606,7 @@
 			<div id="ascii"></div>
 		</div>
 	</div>
+	<p id="cameraError" class="pause-hint" role="alert" hidden></p>
 	<p class="pause-hint">Press <kbd>Space</kbd> to pause/resume (or tap the image)</p>
 
 	<video id="video" autoplay playsinline></video>
@@ -633,6 +634,11 @@
 		const charRamp = "@$B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/|()1{}[]?-_+~<>i!lI;:,\"^`'. ";
 		const MIN_CELL = 2; // smallest block (highest detail)
 		const MAX_CELL = 20; // largest block  (lowest detail)
+		// Preferences, or nothing where storage is blocked.
+		const store = {
+			get(key) { try { return localStorage.getItem(key); } catch (err) { return null; } },
+			set(key, value) { try { localStorage.setItem(key, value); } catch (err) { /* not kept */ } }
+		};
 		const LS_KEYS = {
 			mirror: 'asciiCam-mirror',
 			color: 'asciiCam-color',
@@ -649,6 +655,7 @@
 		const TARGET_FPS = 15; // Throttle to 15 FPS to reduce memory pressure
 		const FRAME_INTERVAL = 1000 / TARGET_FPS;
 		let spanPool = []; // Reusable span elements
+		let shown = []; // The character and color each one shows, so only those that change are touched
 
 		/* Map slider value (2–20) so that 20→2, 2→20 */
 		function getCellSize() {
@@ -696,8 +703,17 @@
 			}
 		}
 
+		const cameraError = document.getElementById('cameraError');
+		function showCameraError(err) {
+			cameraError.textContent = err && err.name === 'NotAllowedError'
+				? 'Camera access is blocked. Allow it in the browser’s settings for this site, then reload the page.'
+				: 'The camera could not start. Check that one is connected and not in use, then reload the page.';
+			cameraError.hidden = false;
+		}
+
 		/* Start webcam, optionally by deviceId */
 		async function startCamera(deviceId) {
+			cameraError.hidden = true;
 			try {
 				stopCurrentStream();
 				// Prefer exact deviceId if provided, else default to facingMode:user (front camera on phones)
@@ -743,7 +759,10 @@
 						}
 					} catch (e) {
 						console.error('Fallback camera error:', e);
+						showCameraError(e);
 					}
+				} else {
+					showCameraError(err);
 				}
 			}
 		}
@@ -798,33 +817,33 @@
 
 		/* Remember mirror preference */
 		(function initMirrorPref() {
-			const saved = localStorage.getItem(LS_KEYS.mirror);
+			const saved = store.get(LS_KEYS.mirror);
 			if (saved !== null) mirrorToggle.checked = saved === '1';
 			mirrorToggle.addEventListener('change', () => {
-				localStorage.setItem(LS_KEYS.mirror, mirrorToggle.checked ? '1' : '0');
+				store.set(LS_KEYS.mirror, mirrorToggle.checked ? '1' : '0');
 			});
 		})();
 
 		/* Apply color mode to existing characters, including a paused frame. */
 		(function initColorPref() {
-			const saved = localStorage.getItem(LS_KEYS.color);
+			const saved = store.get(LS_KEYS.color);
 			if (saved !== null) colorToggle.checked = saved === '1';
 			function updateColorMode() {
 				asciiDiv.classList.toggle('monochrome', !colorToggle.checked);
 			}
 			updateColorMode();
 			colorToggle.addEventListener('change', () => {
-				localStorage.setItem(LS_KEYS.color, colorToggle.checked ? '1' : '0');
+				store.set(LS_KEYS.color, colorToggle.checked ? '1' : '0');
 				updateColorMode();
 			});
 		})();
 
 		function saveCameraPref(id) {
-			if (id) localStorage.setItem(LS_KEYS.camera, id);
+			if (id) store.set(LS_KEYS.camera, id);
 		}
 
 		function loadCameraPref() {
-			return localStorage.getItem(LS_KEYS.camera) || null;
+			return store.get(LS_KEYS.camera) || null;
 		}
 
 		/* Quantize (r,g,b) into 6×6×6 color cube */
@@ -900,6 +919,7 @@
 				// Clear and rebuild the span pool
 				asciiDiv.innerHTML = '';
 				spanPool = [];
+				shown = new Int32Array(totalCells).fill(-1);
 				const fragment = document.createDocumentFragment();
 				for (let y = 0; y < h; y++) {
 					for (let x = 0; x < w; x++) {
@@ -921,12 +941,16 @@
 						g = data[i + 1],
 						b = data[i + 2],
 						brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255,
-						char = charRamp.charAt(Math.floor((charRamp.length - 1) * (1 - brightness))),
-						{ r: rq, g: gq, b: bq } = quantizeTo8bit(r, g, b);
-
+						ramp = Math.floor((charRamp.length - 1) * (1 - brightness)),
+						{ r: rq, g: gq, b: bq } = quantizeTo8bit(r, g, b),
+						color = rq << 16 | gq << 8 | bq,
+						before = shown[idx];
+					const now = ramp << 24 | color;
+					if (now === before) continue;
+					shown[idx] = now;
 					const span = spanPool[idx];
-					span.textContent = char;
-					span.style.color = `rgb(${rq},${gq},${bq})`;
+					if (before < 0 || before >> 24 !== ramp) span.textContent = charRamp.charAt(ramp);
+					if (before < 0 || (before & 0xffffff) !== color) span.style.color = `rgb(${rq},${gq},${bq})`;
 				}
 			}
 		}
@@ -954,7 +978,7 @@
 
 		// Spacebar to pause/resume
 		document.addEventListener('keydown', (e) => {
-			if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+			if (e.code === 'Space' && !e.target.closest('input, select, button, a')) {
 				e.preventDefault();
 				togglePause();
 			}
@@ -974,7 +998,7 @@
 			a.href = URL.createObjectURL(blob);
 			a.download = 'ascii_capture.txt';
 			a.click();
-			URL.revokeObjectURL(a.href);
+			setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 		});
 
 		// Switch camera when user changes selection

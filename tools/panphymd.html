@@ -71,7 +71,10 @@
         inlineMath: [['\\(', '\\)']],
         displayMath: [['\\[', '\\]']],
         processEscapes: false,
-        packages: ['base', 'ams', 'array'],
+        // Only packages that draw symbols: nothing that adds links, styles or
+        // classes (html, unicode, require, autoload) to a document.
+        packages: ['base', 'ams', 'newcommand', 'configmacros', 'boldsymbol', 'cancel', 'color', 'gensymb', 'mhchem', 'upgreek', 'braket'],
+        macros: { bm: ['\\boldsymbol{#1}', 1] },
       },
       options: {
         ignoreHtmlClass: 'mathjax-ignore',

@@ -15,14 +15,27 @@ import {
 	selectMarksButton,
 	undoPointButton
 } from './dom.js';
-import { currentFrameIndex, pauseVideo, seekToPlaybackTime, stepOneFrame } from './video.js';
-import { getAnalysisTime, unitLabel } from './analysis.js';
+import { currentFrameIndex, frameTime, pauseVideo, samePictureGap, seekToPlaybackTime, stepOneFrame } from './video.js';
+import { getMarkTime, unitLabel } from './analysis.js';
 import { startAutoTrack, stopAutoTrack } from './tracking.js';
 
 function rememberPoints() {
 	state.redoHistory = [];
 	state.undoHistory.push(state.frameData.map(p => ({ ...p })));
 	if (state.undoHistory.length > 100) state.undoHistory.shift();
+}
+
+// Puts a mark on a frame, in place of one already there. Where the video repeats a picture, its
+// frames share one time and so one mark.
+function addMark(frameIndex, x, y) {
+	const playbackTime = frameIndex / state.playbackFrameRate;
+	const time = frameTime(frameIndex);
+	const point = { x, y, playbackTime };
+	if (time !== playbackTime) point.frameTime = time;
+	state.frameData = state.frameData.filter(p => Math.round(p.playbackTime * state.playbackFrameRate) !== frameIndex
+		&& Math.abs((p.frameTime ?? p.playbackTime) - time) >= samePictureGap());
+	state.frameData.push(point);
+	state.frameData.sort((a, b) => a.playbackTime - b.playbackTime);
 }
 
 function refreshPoints() {
@@ -99,7 +112,7 @@ function selectMark(point) {
 	// The graph shows which point belongs to the mark.
 	refreshGraphSelection();
 	setMessage(point
-		? `Selected mark: ${getAnalysisTime(point.playbackTime).toFixed(4)} s`
+		? `Selected mark: ${getMarkTime(point).toFixed(4)} s`
 		: 'Nothing here');
 }
 
@@ -131,6 +144,11 @@ function renderPointRows() {
 	if (!state.frameData.some(point => point.playbackTime === state.selectedMarkTime)) state.selectedMarkTime = null;
 	const rows = document.getElementById('pointRows');
 	rows.replaceChildren();
+	// Out of sight, the table waits until it is opened: hundreds of rows for each new mark are slow.
+	if (pointEditor.hidden) {
+		updateStatusBar();
+		return;
+	}
 	const unit = unitLabel();
 	document.getElementById('pointXHead').textContent = `x (${unit})`;
 	document.getElementById('pointYHead').textContent = `y (${unit})`;
@@ -143,7 +161,7 @@ function renderPointRows() {
 		const timeButton = document.createElement('button');
 		timeButton.type = 'button';
 		timeButton.className = 'point-time';
-		timeButton.textContent = getAnalysisTime(point.playbackTime).toFixed(4);
+		timeButton.textContent = getMarkTime(point).toFixed(4);
 		timeButton.title = 'Show this frame';
 		timeButton.addEventListener('click', () => selectMark(point));
 		time.append(timeButton);
@@ -200,6 +218,7 @@ function initializePoints() {
 			const canvasX = (event.clientX - rect.left) * scaleX;
 			const canvasY = (event.clientY - rect.top) * scaleY;
 			const cartesianY = canvasYToCartesianY(canvasY);
+			const wasPlaying = !hiddenVideo.paused;
 
 			if (state.selectMarksMode) {
 				const reach = (event.pointerType === 'touch' ? 24 : 12) * getVisualScale();
@@ -213,25 +232,23 @@ function initializePoints() {
 			}
 
 			if (state.autoTrackOn) {
-				startAutoTrack(canvasX, canvasY);
+				startAutoTrack(canvasX, canvasY, wasPlaying);
 				return;
 			}
 
 			frameRateHintButton.hidden = true;
 			// Store playbackTime so analysis time can be recalculated if FPS changes
 			rememberPoints();
-			const frameIndex = currentFrameIndex();
-			const point = { x: canvasX, y: cartesianY, playbackTime: frameIndex / state.playbackFrameRate };
-			state.frameData = state.frameData.filter(p => Math.round(p.playbackTime * state.playbackFrameRate) !== frameIndex);
-			state.frameData.push(point);
-			state.frameData.sort((a, b) => a.playbackTime - b.playbackTime);
+			// A click on a playing video marks the picture that was on show.
+			if (wasPlaying) pauseVideo();
+			addMark(currentFrameIndex(), canvasX, cartesianY);
 			renderPointRows();
 			markUnsavedChanges();
 
 			// Update the specific plot user is viewing
 			replotCurrentView();
 
-			stepOneFrame(state.frameStep);
+			stepOneFrame(state.frameStep, wasPlaying);
 		}
 	});
 
@@ -245,6 +262,7 @@ function initializePoints() {
 }
 
 export {
+	addMark,
 	rememberPoints,
 	undoPoint,
 	redoPoint,

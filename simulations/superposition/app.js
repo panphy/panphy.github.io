@@ -35,15 +35,15 @@
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
+  const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const state = {
     mode: 'pulses',
     t: 0,
-    // Start paused for people who have asked their device for less motion.
-    playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    // An experiment starts paused for people who have asked their device for less motion.
+    playing: !REDUCED_MOTION,
     rate: 1,
     show: { ...DEFAULT_SHOW },
-    settings: clone(DEFAULTS),
-    scrubbing: false
+    settings: clone(DEFAULTS)
   };
 
   // ---------- DOM ----------
@@ -195,7 +195,7 @@
       ctx.stroke();
     }
 
-    if (pulseLike) drawDirectionArrows(xPx, yPx);
+    if (pulseLike) drawDirectionArrows(r, xPx, yPx);
     ctx.restore();
 
     if (state.mode === 'reflection') drawEnd(r, xPx, yPx, y1[n] + y2[n]);
@@ -274,7 +274,7 @@
   }
 
   // Arrows over each pulse show which way it travels.
-  function drawDirectionArrows(xPx, yPx) {
+  function drawDirectionArrows(r, xPx, yPx) {
     const s = current();
     const t = state.t;
     const list = [];
@@ -291,7 +291,7 @@
     for (const a of list) {
       if (!a.show || a.x < 0.05 || a.x > L - 0.05 || a.h === 0) continue;
       const above = a.h >= 0;
-      const py = yPx(a.h + (above ? 1.6 : -1.6));
+      const py = Math.min(r.y + r.h - 8, Math.max(r.y + 8, yPx(a.h + (above ? 1.6 : -1.6)))); // inside the plot, however tall the pulse
       const cx = xPx(a.x);
       const half = 11;
       ctx.strokeStyle = a.color;
@@ -449,7 +449,7 @@
     const end = duration();
     scrubber.hidden = !finite;
     if (finite) {
-      scrubber.max = end.toFixed(2);
+      scrubber.max = (Math.ceil(end * 100) / 100).toFixed(2); // rounded up, so the slider's end is the end
       scrubber.value = state.t.toFixed(2);
       scrubber.style.setProperty('--pct', `${Math.min(100, (state.t / end) * 100)}%`);
     }
@@ -474,7 +474,7 @@
   // ---------- Time ----------
   let lastFrame = null;
   function tick(now) {
-    if (state.playing && !state.scrubbing) {
+    if (state.playing) {
       if (lastFrame !== null) {
         const dt = Math.min(0.1, (now - lastFrame) / 1000) * state.rate;
         state.t += dt;
@@ -500,6 +500,13 @@
   function togglePlay() {
     if (!state.playing && hasTimeline() && state.t >= duration() - 1e-6) state.t = 0;
     state.playing = !state.playing;
+    refresh();
+  }
+
+  // A new or reset experiment, from the beginning.
+  function startOver() {
+    state.t = 0;
+    state.playing = !REDUCED_MOTION;
     refresh();
   }
 
@@ -610,7 +617,7 @@
       plus.disabled = v >= spec.max - 1e-9;
     };
     const set = (raw) => {
-      let v = Number(raw);
+      let v = raw === '' ? NaN : Number(raw); // cleared, or not a number: keep the value it had
       if (!Number.isFinite(v)) { show(current()[spec.key]); return; }
       v = Math.round(v / spec.step) * spec.step;
       v = Math.min(spec.max, Math.max(spec.min, Number(v.toFixed(digits))));
@@ -669,7 +676,15 @@
     return el('p', 'card-note', text);
   }
 
+  // Rebuilding replaces the control that was just used, so give the keyboard its place back.
   function buildControls() {
+    const focusable = () => Array.from(controls.querySelectorAll('button, input'));
+    const at = focusable().findIndex((node) => node.matches(':focus-visible'));
+    fillControls();
+    if (at >= 0) focusable()[at]?.focus();
+  }
+
+  function fillControls() {
     controls.replaceChildren();
     const s = current();
     const amp = (key, group) => ({ key, group, label: 'Amplitude', unit: 'cm', min: 0.5, max: 5, step: 0.5 });
@@ -804,7 +819,7 @@
     buildLegend();
     buildControls();
     resizeCanvas();
-    restart();
+    startOver();
   }
 
   tabs.forEach((tab, i) => {
@@ -831,11 +846,9 @@
   stepFwdBtn.addEventListener('click', () => step(1));
 
   scrubber.addEventListener('input', () => {
-    state.scrubbing = true;
     state.playing = false;
     setTime(Number(scrubber.value));
   });
-  scrubber.addEventListener('change', () => { state.scrubbing = false; });
 
   rateGroup.append(segmented(
     RATES.map((r) => ({ value: r, label: `${r}×`, aria: `Play at ${r} times speed` })),
@@ -854,7 +867,7 @@
     buildLegend();
     buildControls();
     resizeCanvas();
-    restart();
+    startOver();
   });
 
   // ---------- Probe dragging ----------
@@ -867,9 +880,9 @@
     refresh();
   }
 
-  let dragging = false;
+  let dragging = null; // the pointer that is moving the probe
   canvas.addEventListener('pointerdown', (e) => {
-    if (!state.show.probe) return;
+    if (!state.show.probe || dragging !== null) return;
     if (e.pointerType === 'touch') {
       const rect = canvas.getBoundingClientRect();
       const r = plotRect();
@@ -877,12 +890,12 @@
       if (Math.abs(e.clientX - rect.left - probePx) > 28) return;
       e.preventDefault();
     }
-    dragging = true;
+    dragging = e.pointerId;
     canvas.setPointerCapture(e.pointerId);
     probeFromEvent(e);
   });
-  canvas.addEventListener('pointermove', (e) => { if (dragging) probeFromEvent(e); });
-  ['pointerup', 'pointercancel'].forEach((ev) => canvas.addEventListener(ev, () => { dragging = false; }));
+  canvas.addEventListener('pointermove', (e) => { if (dragging === e.pointerId) probeFromEvent(e); });
+  ['pointerup', 'pointercancel'].forEach((ev) => canvas.addEventListener(ev, (e) => { if (dragging === e.pointerId) dragging = null; }));
 
   canvas.addEventListener('keydown', (e) => {
     if (!state.show.probe || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
@@ -902,12 +915,12 @@
     if (btn && e.detail > 0) btn.blur();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || e.repeat) return;
+    if (e.code !== 'Space') return;
     const target = e.target;
     const isSlider = target.matches && target.matches('input[type="range"]');
-    if (!isSlider && target.closest && target.closest('input, textarea, select, button')) return;
-    e.preventDefault();
-    togglePlay();
+    if (!isSlider && target.closest && target.closest('input, textarea, select, button, summary')) return;
+    e.preventDefault(); // also while it is held down, so it never scrolls the page
+    if (!e.repeat) togglePlay();
   });
 
   // ---------- Start ----------
