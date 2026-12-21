@@ -1,6 +1,6 @@
 // Trophies: one-off badges for milestones, kept on this device (localStorage). Each has pixel
 // art drawn in code, the milestone that earns it and a short space-physics fact.
-import { PAL, CAPSULES } from './art.js?v=20261220-select';
+import { PAL, CAPSULES } from './art.js?v=20261221-load';
 
 const STORE_KEY = 'dodgeTrophiesV1'; // { id: ISO date earned }
 const SEEN_KEY = 'dodgeTrophiesSeenV1'; // ids the player has looked at since earning
@@ -327,7 +327,8 @@ function plateCanvas(rim, fill, emblem, inkFor) {
   const c = document.createElement('canvas');
   c.width = PLATE;
   c.height = PLATE;
-  const g = c.getContext('2d');
+  // Kept off the GPU: reading 32 badges back from it held up the page's loading for seconds on a slow one.
+  const g = c.getContext('2d', { willReadFrequently: true });
   const inside = (x, y, inset) => {
     const a = x - inset;
     const b = y - inset;

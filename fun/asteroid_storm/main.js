@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261220-select';
-import { createAudio } from './audio.js?v=20261220-select';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261220-select';
-import { createTrophies, trophyArt } from './trophies.js?v=20261220-select';
-import { mountTitle } from './title.js?v=20261220-select';
-import { createJoystick } from './joystick.js?v=20261220-select';
-import { createPilot } from './pilot.js?v=20261220-select';
-import { createFilm } from './ending.js?v=20261220-select';
+} from './art.js?v=20261221-load';
+import { createAudio } from './audio.js?v=20261221-load';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261221-load';
+import { createTrophies, trophyArt } from './trophies.js?v=20261221-load';
+import { mountTitle } from './title.js?v=20261221-load';
+import { createJoystick } from './joystick.js?v=20261221-load';
+import { createPilot } from './pilot.js?v=20261221-load';
+import { createFilm } from './ending.js?v=20261221-load';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -212,8 +212,8 @@ const board = createLeaderboard({
 document.body.style.backgroundImage = `url('${buildPageTile()}')`;
 
 /* -----------------------------------------------------------
- * Art, built in code. Later stages' rocks and nebulae are
- * drawn in idle moments so loading stays quick.
+ * Art, built in code. The other rocks and nebulae are drawn
+ * in idle moments so loading stays quick.
  * ----------------------------------------------------------- */
 const ship = buildShip();
 // The mini ship's afterimage: the ship's silhouette in the mini pill's color.
@@ -243,13 +243,12 @@ function nebulaFor(i) {
   return nebulae[i];
 }
 rockSet(0);
-rockSet(1);
 mountTitle(document.getElementById('titleArt'), { ship, rocks: rockSets[0] });
 nebulaFor(0);
 
 const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 60));
 const pendingArt = [
-  () => rockSet(2), () => nebulaFor(1), () => rockSet(3), () => nebulaFor(2),
+  () => rockSet(1), () => rockSet(2), () => nebulaFor(1), () => rockSet(3), () => nebulaFor(2),
   () => rockSet(4), () => nebulaFor(3), () => nebulaFor(4),
 ];
 (function buildLater() {
@@ -1065,47 +1064,53 @@ function flareGap(f, x, y) {
 // the flame tongues reaching past it are for show.
 const FLARE_FRAMES = 4;
 function drawFlareArt(f) {
-  const make = () => {
+  const layer = (paint) => {
     const c = document.createElement('canvas');
     c.width = W;
     c.height = H;
     const g = c.getContext('2d');
-    return { c, g, img: g.createImageData(W, H) };
+    const img = g.createImageData(W, H);
+    paint((i, rgb) => { img.data[i] = rgb[0]; img.data[i + 1] = rgb[1]; img.data[i + 2] = rgb[2]; img.data[i + 3] = 255; });
+    g.putImageData(img, 0, 0);
+    return c;
   };
-  const warn = make();
-  const frames = Array.from({ length: FLARE_FRAMES }, make);
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const [rose, white, gold, amber, hull, ember] = [PAL.rose, PAL.white, PAL.gold, PAL.amber, PAL.hull, PAL.hullDark].map(rgb);
-  const put = (img, i, c) => { img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255; };
-  // Each frame's flame height along the loop: a few waves with their own phases.
-  const waves = frames.map(() => [0.31, 0.83, 1.9].map((k) => ({ k, p: rng() * Math.PI * 2 })));
+  // The pixels the flames can reach: each one's distance from the centre line and along the loop.
   const reach = f.half * 1.6;
+  const band = [];
   for (let y = 0; y < H; y += 1) {
     for (let x = 0; x < W; x += 1) {
       const dx = x + 0.5 - f.cx;
       const dy = y + 0.5 - f.cy;
       const d = Math.hypot(dx, dy) - f.r;
-      const a = Math.abs(d);
-      if (a > reach) continue;
-      const i = (y * W + x) * 4;
-      const along = Math.atan2(dy, dx) * f.r;
-      // Dashes every 3 px along the arc, on both edges of the warned band.
-      if (Math.abs(a - f.half) < 0.6 && Math.floor(along / 3) % 2 === 0) put(warn.img, i, rose);
-      frames.forEach((fr, n) => {
-        const w = waves[n];
-        const noise = 0.5 + 0.28 * Math.sin(along * w[0].k + w[0].p) + 0.14 * Math.sin(along * w[1].k + w[1].p) + 0.08 * Math.sin(along * w[2].k + w[2].p);
-        // Tongues lick further outwards than inwards.
-        const half = f.half * (d > 0 ? 0.7 + 0.9 * noise : 0.75 + 0.45 * noise);
-        const t = a / half;
-        if (t > 1) return;
-        // Ragged, flickering tips.
-        if (t > 0.8 && ((x * 7 + y * 13 + n * 5) % 4) / 4 > (1 - t) * 5) return;
-        put(fr.img, i, t < 0.18 ? white : t < 0.42 ? gold : t < 0.68 ? amber : t < 0.88 ? hull : ember);
-      });
+      if (Math.abs(d) <= reach) band.push([(y * W + x) * 4, d, Math.atan2(dy, dx) * f.r, x * 7 + y * 13]);
     }
   }
-  for (const layer of [warn, ...frames]) layer.g.putImageData(layer.img, 0, 0);
-  return { warnArt: warn.c, beamFrames: frames.map((fr) => fr.c) };
+  // Dashes every 3 px along the arc, on both edges of the warned band.
+  const warnArt = layer((put) => {
+    for (const [i, d, along] of band) if (Math.abs(Math.abs(d) - f.half) < 0.6 && Math.floor(along / 3) % 2 === 0) put(i, rose);
+  });
+  const paintFrame = (n) => layer((put) => {
+    // Each frame's flame height along the loop: a few waves with their own phases.
+    const w = [0.31, 0.83, 1.9].map((k) => ({ k, p: rng() * Math.PI * 2 }));
+    for (const [i, d, along, grain] of band) {
+      const noise = 0.5 + 0.28 * Math.sin(along * w[0].k + w[0].p) + 0.14 * Math.sin(along * w[1].k + w[1].p) + 0.08 * Math.sin(along * w[2].k + w[2].p);
+      // Tongues lick further outwards than inwards.
+      const half = f.half * (d > 0 ? 0.7 + 0.9 * noise : 0.75 + 0.45 * noise);
+      const t = Math.abs(d) / half;
+      if (t > 1) continue;
+      // Ragged, flickering tips.
+      if (t > 0.8 && ((grain + n * 5) % 4) / 4 > (1 - t) * 5) continue;
+      put(i, t < 0.18 ? white : t < 0.42 ? gold : t < 0.68 ? amber : t < 0.88 ? hull : ember);
+    }
+  });
+  // The blaze is a second away, so its frames are painted one per display frame (drawFlareWarnings).
+  return { warnArt, beamFrames: [], paintFrame };
+}
+
+function paintNextBeam(f) {
+  if (f.beamFrames.length < FLARE_FRAMES) f.beamFrames.push(f.paintFrame(f.beamFrames.length));
 }
 
 function updateFlares(dt) {
@@ -1153,6 +1158,7 @@ function updateFlares(dt) {
 function drawFlareWarnings() {
   for (const f of state.flares) {
     if (f.fired) continue;
+    paintNextBeam(f);
     // The dashes blink faster as the blaze gets close.
     const rate = 4 + 12 * (f.t / FLARE_WARN);
     if (Math.floor(f.t * rate) % 2) continue;
@@ -1168,6 +1174,7 @@ function drawFlareWarnings() {
 function drawFlareBeams() {
   for (const f of state.flares) {
     if (!f.fired) continue;
+    while (f.beamFrames.length < FLARE_FRAMES) paintNextBeam(f);
     const left = FLARE_WARN + FLARE_FIRE - f.t;
     ctx.globalAlpha = Math.min(1, left / 0.15);
     ctx.drawImage(f.beamFrames[Math.floor(state.clock * 18) % FLARE_FRAMES], 0, 0);
@@ -2705,6 +2712,12 @@ function toggleGolden() {
 
 document.addEventListener('keydown', (e) => {
   if (modal.open || e.target instanceof HTMLInputElement) return;
+  // A key held down acts once: its repeats would flicker the pause or skip the launch and the film.
+  if (e.repeat) {
+    if (e.code.startsWith('Arrow') && state.mode === 'playing') e.preventDefault();
+    if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) e.preventDefault();
+    return;
+  }
   if (!e.ctrlKey && !e.metaKey && !e.altKey) {
     traceKey(e.key);
     traceSequence(e.key);
@@ -2860,6 +2873,7 @@ if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
  * ----------------------------------------------------------- */
 let pendingScore = null;
 let submitting = false;
+let dialogRun = 0; // goes up when a dialog is done with, so a late reply cannot close the next one
 
 function openModal(score) {
   pendingScore = score;
@@ -2876,6 +2890,7 @@ function openModal(score) {
 function forgetPending() {
   pendingScore = null;
   submitting = false;
+  dialogRun += 1;
 }
 
 function closeModal() {
@@ -2883,10 +2898,13 @@ function closeModal() {
   forgetPending();
 }
 
-initialsInput.addEventListener('input', () => {
+initialsInput.addEventListener('input', (e) => {
+  if (e.isComposing) return; // changing the text under an input method repeats its letters
   initialsInput.value = initialsInput.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 3);
   initialsError.textContent = '';
 });
+
+initialsInput.addEventListener('compositionend', () => initialsInput.dispatchEvent(new Event('input')));
 
 modalForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -2898,15 +2916,18 @@ modalForm.addEventListener('submit', async (e) => {
     return;
   }
   submitting = true;
+  const run = dialogRun;
   submitButton.disabled = true;
   submitButton.textContent = 'Sending…';
   try {
     await board.submit(initials, pendingScore);
+    if (run !== dialogRun) return;
     audio.sfx('blip');
     closeModal();
     canvas.focus({ preventScroll: true });
   } catch (error) {
     console.warn(error);
+    if (run !== dialogRun) return;
     initialsError.textContent = 'Could not send the score. Try again.';
     submitting = false;
     submitButton.disabled = false;
