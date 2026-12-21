@@ -13,6 +13,8 @@ const CUSTOM_FIT_HELP_URL = '/tools/panphyplot/math_ref.html';
 const debouncedPlot = debounce(() => plotGraph(), 150);
 
 function showToast(message, duration = 3000) {
+	// One message at a time: an earlier one would show at both ends behind a shorter new one.
+	document.querySelectorAll('.toast-notification').forEach(previous => previous.remove());
 	const toast = document.createElement('div');
 	toast.className = 'toast-notification';
 	toast.textContent = message;
@@ -30,7 +32,8 @@ function showToast(message, duration = 3000) {
 	requestAnimationFrame(() => toast.classList.add('toast-visible'));
 	setTimeout(() => {
 		toast.classList.remove('toast-visible');
-		toast.addEventListener('transitionend', () => toast.remove());
+		// A timer, as there is no transition to wait for with reduced motion or in a hidden tab.
+		setTimeout(() => toast.remove(), 400);
 	}, duration);
 }
 
@@ -372,10 +375,11 @@ function renderStatus() {
 		if (sheet.columns.some(column => !PlotModel.isBlank(column.cells[row]))) rows++;
 	}
 	const saved = document.createElement('span');
-	saved.className = persistenceDisabled || changedElsewhere ? 'is-practice' : 'is-saved';
+	saved.className = persistenceDisabled || changedElsewhere || saveFailed ? 'is-practice' : 'is-saved';
 	saved.textContent = persistenceDisabled ? '● Practice data, not saved'
 		: changedElsewhere ? '● Not saving: changed in another tab'
-			: '● Saved in this browser';
+			: saveFailed ? '● Not saved: use File → Save project'
+				: '● Saved in this browser';
 	const range = typeof getSelectedRange === 'function' ? getSelectedRange() : null;
 	const selected = range ? ` · ${range.r1 - range.r0 + 1} × ${range.c1 - range.c0 + 1} cells selected` : '';
 	status.replaceChildren(
@@ -421,6 +425,7 @@ function loadSampleData() {
 		...TOUR_REPEATS.map((cells, index) => PlotModel.createColumn(ids.next('c'), { name: `T${index + 1}`, unit: 's', role: 'Y', cells }, PlotModel.DEFAULT_ROWS))
 	];
 	PlotModel.setRowCount(sheet, PlotModel.DEFAULT_ROWS);
+	sheet.graphView = {};
 	sheet.hiddenSeries = [];
 	sheet.fitSeries = null;
 	pruneOrphanFits();
@@ -448,6 +453,7 @@ function loadBarSampleData(active) {
 	sheet.categoryTitle = 'Ball';
 	sheet.errorBars = true;
 	sheet.title = { text: '', automatic: true };
+	sheet.graphView = {};
 	sheet.hiddenSeries = [];
 	sheet.fitSeries = null;
 	pruneOrphanFits();
@@ -489,9 +495,11 @@ function importLinkedData() {
 		sheet = PlotModel.createSheet(ids, name);
 		plotState.sheets.push(sheet);
 	} else {
+		PlotModel.resetSheet(sheet, ids);
+		PlotModel.setChartType(sheet, 'scatter');
 		sheet.name = name;
 	}
-	const rowCount = Math.max(PlotModel.DEFAULT_ROWS, ...columns.map(column => column.cells.length + 1));
+	const rowCount = columns.reduce((most, column) => Math.max(most, column.cells.length + 1), PlotModel.DEFAULT_ROWS);
 	sheet.columns = columns.map(column => PlotModel.createColumn(ids.next('c'), {
 		name: cleanLinkedText(column.name),
 		unit: cleanLinkedText(column.unit),
@@ -536,9 +544,21 @@ function displayCellValue(column, value) {
 // Structural edits shift column letters, so formulas are rewritten to keep pointing at the same columns.
 function changeColumns(sheet, edit) {
 	const previousIds = sheet.columns.map(column => column.id);
+	const previousSymbols = PlotModel.getFormulaSymbols(sheet);
 	const result = edit();
-	if (typeof math !== 'undefined') PlotModel.remapFormulaLetters(sheet, previousIds, math);
+	if (typeof math !== 'undefined') PlotModel.remapFormulaLetters(sheet, previousIds, math, previousSymbols);
 	return result;
+}
+
+// Renames made by an edit (a pasted heading row, the formula dialog) carry into the formulas that
+// use the old names, as typing in the name box does.
+function renameColumns(sheet, edit) {
+	return changeColumns(sheet, () => {
+		const previousSymbols = PlotModel.getFormulaSymbols(sheet);
+		const result = edit();
+		if (typeof math !== 'undefined') PlotModel.remapFormulaNames(sheet, previousSymbols, math);
+		return result;
+	});
 }
 
 function renderFormulaLine(th, column, sheet = getActiveSheet()) {
@@ -1164,12 +1184,14 @@ function handleCellPointerDown(event) {
 	const up = () => {
 		document.removeEventListener('pointermove', move);
 		document.removeEventListener('pointerup', up);
+		document.removeEventListener('pointercancel', up);
 		document.body.classList.remove('neo-is-selecting');
 		// Keep the starting cell's value selected, so typing replaces it and copy takes the range.
 		if (getSelectedRange()) input.select();
 	};
 	document.addEventListener('pointermove', move);
 	document.addEventListener('pointerup', up);
+	document.addEventListener('pointercancel', up);
 }
 
 function handleCellCopy(event, cut = false) {
@@ -1276,7 +1298,7 @@ function handleCellPaste(event) {
 	// A block lands at the top-left of the selection, or at this cell.
 	const row = range ? range.r0 : Number(input.dataset.row);
 	const columnIndex = range ? range.c0 : sheet.columns.findIndex(column => column.id === input.dataset.columnId);
-	const result = PlotModel.applyPaste(sheet, row, columnIndex, PlotModel.parsePastedText(text), () => createNewColumn());
+	const result = renameColumns(sheet, () => PlotModel.applyPaste(sheet, row, columnIndex, PlotModel.parsePastedText(text), () => createNewColumn()));
 	renderTable();
 	afterDataChange({ structure: true });
 	showToast(result.headers
@@ -1294,7 +1316,7 @@ function addRow() {
 
 function addColumn() {
 	const sheet = getActiveSheet();
-	PlotModel.insertColumn(sheet, sheet.columns.length, createNewColumn());
+	changeColumns(sheet, () => PlotModel.insertColumn(sheet, sheet.columns.length, createNewColumn()));
 	renderTable();
 	afterDataChange({ structure: true });
 	const wrap = document.getElementById('neo-table-wrap');
@@ -1770,6 +1792,9 @@ function clearColumn(sheet, column) {
 }
 
 function removeFormula(column) {
+	// Its ±Δ column would lose its values with the formula, so it keeps them in the same way.
+	const delta = PlotModel.isFormulaColumn(column) ? getPropagatedColumn(column) : null;
+	if (delta) delta.propagateFrom = '';
 	column.formula = '';
 	column.propagateFrom = '';
 	column.formulaError = '';
@@ -1838,21 +1863,29 @@ function startSheetRename(index, tab, label) {
 	input.value = plotState.sheets[index].name || getSheetDisplayName(index);
 	input.setAttribute('aria-label', 'Sheet name');
 	let done = false;
-	const finish = (save) => {
+	const sheet = plotState.sheets[index];
+	const finish = (save, keepFocus = true) => {
 		if (done) return;
 		done = true;
-		if (save) plotState.sheets[index].name = input.value.trim().slice(0, PlotModel.SHEET_NAME_MAX_LENGTH);
-		renderSheetTabs();
-		renderFitSeriesSelect();
+		if (save) sheet.name = input.value.trim().slice(0, PlotModel.SHEET_NAME_MAX_LENGTH);
 		scheduleSaveState();
-		const activeLabel = document.querySelector('#sheet-tabs .dataset-tab.active .tab-label');
-		if (activeLabel) activeLabel.focus();
+		renderStatus();
+		if (keepFocus) {
+			renderSheetTabs();
+			document.querySelector('#sheet-tabs .dataset-tab.active .tab-label')?.focus();
+			return;
+		}
+		// The field lost the focus to a click elsewhere. Only this tab changes and the focus stays
+		// where it went, so that the click still lands on the tab or cell it was aimed at.
+		label.textContent = getSheetDisplayName(index);
+		tab.querySelector('.tab-close')?.setAttribute('aria-label', `Remove ${getSheetDisplayName(index)}`);
+		if (input.isConnected) input.replaceWith(label);
 	};
 	input.addEventListener('keydown', (event) => {
 		if (event.key === 'Enter') finish(true);
 		else if (event.key === 'Escape') finish(false);
 	});
-	input.addEventListener('blur', () => finish(true));
+	input.addEventListener('blur', () => finish(true, false));
 	tab.replaceChild(input, label);
 	input.focus();
 	input.select();
@@ -1921,7 +1954,7 @@ function renderTitleDisplay() {
 	}
 	if (renderedTitle === text) return;
 	renderedTitle = text;
-	typesetLabel(display, `\\(${text}\\)`);
+	typesetLabel(display, `\\(${text.replace(/\\?%/g, '\\%')}\\)`);
 }
 
 function editTitle() {
@@ -2421,6 +2454,8 @@ function openPlotAll() {
 	popupOpener = document.activeElement;
 	document.getElementById('popup-background').style.display = 'block';
 	document.getElementById('popup-container').style.display = 'block';
+	// The page behind waits: Tab stays in the window, as in a dialog.
+	document.querySelector('.neo-app').inert = true;
 	forceReplot();
 	plotAllSheets();
 	document.getElementById('popup-close').focus();
@@ -2429,6 +2464,7 @@ function openPlotAll() {
 function closePopup() {
 	document.getElementById('popup-background').style.display = 'none';
 	document.getElementById('popup-container').style.display = 'none';
+	document.querySelector('.neo-app').inert = false;
 	if (popupOpener && popupOpener.isConnected) popupOpener.focus();
 	popupOpener = null;
 }
@@ -2509,9 +2545,6 @@ function initializeInterface() {
 			plotAllSheets();
 		}, 200));
 	});
-	const help = document.getElementById('custom-fit-formula-help');
-	if (help) help.addEventListener('click', () => window.open(CUSTOM_FIT_HELP_URL, '_blank', 'noopener,noreferrer'));
-
 	document.addEventListener('pointerdown', (event) => {
 		const menu = document.getElementById('neo-menu');
 		if (menu && !menu.hidden && !menu.contains(event.target) && !(menuOpener && menuOpener.contains(event.target))) closeMenu();
@@ -2529,6 +2562,11 @@ function initializeInterface() {
 		}
 	});
 	document.getElementById('neo-menu').addEventListener('keydown', (event) => {
+		// Tab leaves a menu: it closes, and the focus goes on from the button that opened it.
+		if (event.key === 'Tab' && !event.currentTarget.classList.contains('neo-style-pop')) {
+			closeMenu();
+			return;
+		}
 		// In the colors and shapes popover the choices lie in rows, so Left and Right move too.
 		const sideways = event.currentTarget.classList.contains('neo-style-pop') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight');
 		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && !sideways) return;

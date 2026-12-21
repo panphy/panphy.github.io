@@ -11,6 +11,7 @@ let currentExportedMarkdown = '';
 let filenamePromptType = null;
 function getDatasetDisplayName() { return 'Current data'; }
 function showToast(message, duration = 3000) {
+	document.querySelectorAll('.toast-notification').forEach(previous => previous.remove());
 	const toast = document.createElement('div');
 	toast.className = 'toast-notification';
 	toast.textContent = message;
@@ -19,7 +20,8 @@ function showToast(message, duration = 3000) {
 	requestAnimationFrame(() => toast.classList.add('toast-visible'));
 	setTimeout(() => {
 		toast.classList.remove('toast-visible');
-		toast.addEventListener('transitionend', () => toast.remove());
+		// A timer, as there is no transition to wait for with reduced motion or in a hidden tab.
+		setTimeout(() => toast.remove(), 400);
 	}, duration);
 }
 
@@ -300,12 +302,21 @@ function isDatasetEmpty(index = activeSet) {
 		['xValue', 'yValue', 'xErrorValue', 'yErrorValue'].some(key => String(row[key] ?? '').trim()));
 }
 
+// Storage can be blocked, as in some private windows; the question is then asked every time.
+function skipsClearPrompt() {
+	try {
+		return localStorage.getItem(CLEAR_DATA_SKIP_KEY) === 'true';
+	} catch (error) {
+		return false;
+	}
+}
+
 function confirmClearRows() {
 	if (isDatasetEmpty(activeSet)) {
 		clearRows();
 		return;
 	}
-	if (localStorage.getItem(CLEAR_DATA_SKIP_KEY) === 'true') {
+	if (skipsClearPrompt()) {
 		clearRows();
 		return;
 	}
@@ -324,7 +335,11 @@ function closeClearDataPrompt() {
 
 function confirmClearDataPrompt() {
 	if (document.getElementById('clear-data-dont-ask').checked) {
-		localStorage.setItem(CLEAR_DATA_SKIP_KEY, 'true');
+		try {
+			localStorage.setItem(CLEAR_DATA_SKIP_KEY, 'true');
+		} catch (error) {
+			console.warn('Unable to save this choice:', error);
+		}
 	}
 	closeClearDataPrompt();
 	clearRows();
@@ -972,29 +987,6 @@ function updateData(options = {}) {
 	scheduleSaveState();
 }
 
-function formatDataForExport(valueStr, errorStr, errorEnabled, errorType, val, rowVal, rowErr) {
-		if (!errorEnabled) {
-			return valueStr;
-		}
-
-		if (isNaN(rowErr)) return valueStr;
-
-		if (errorType === 'absolute') {
-			const dp = countDecimalPlaces(errorStr);
-			return formatFixedPrecision(val, dp);
-		} else if (errorType === 'percentage') {
-			const perc = parseNumericInput(errorStr);
-			const sigFigs = getSigFigsFromPercentage(perc);
-			if (sigFigs === null) {
-				return valueStr; // invalid percentage, return unformatted
-			}
-			const sfVal = toSigFigs(val, sigFigs);
-			return sfVal;
-		} else {
-			return valueStr;
-		}
-	}
-
 function formatFixedPrecision(value, decimalPlaces) {
 		if (!Number.isFinite(value)) return '';
 		if (decimalPlaces <= 100) return value.toFixed(decimalPlaces);
@@ -1045,17 +1037,14 @@ function formatScientificNotation(num, sigFigs) {
 
 function formatDataValue(dataVal, uncertaintyVal, uncertaintyType, useSciNotation) {
 		if (uncertaintyType === 'absolute') {
-			if (Math.abs(uncertaintyVal) >= 1) {
-				const order = Math.floor(Math.log10(Math.abs(uncertaintyVal)));
-				const factor = Math.pow(10, order);
-				const roundedValue = Math.floor(dataVal / factor) * factor;
-				return roundedValue.toFixed(0);
-			} else {
-				const dp = countDecimalPlaces(uncertaintyVal.toString());
-				// Simply return the data value formatted with 'dp' decimal places,
-				// preserving all trailing zeros.
-				return formatFixedPrecision(dataVal, dp);
-			}
+			// The value takes the last place of its uncertainty as typed: 12.7 ± 1.5, 13 ± 1, 1300 ± 100.
+			const uncertainty = Math.abs(parseNumericInput(uncertaintyVal));
+			if (!(uncertainty > 0)) return dataVal.toString();
+			const dp = countDecimalPlaces(uncertaintyVal.toString());
+			if (dp > 0) return formatFixedPrecision(dataVal, dp);
+			let place = 1;
+			while (uncertainty % (place * 10) === 0) place *= 10;
+			return (Math.round(dataVal / place) * place).toFixed(0);
 		} else if (uncertaintyType === 'percentage') {
 			const perc = parseNumericInput(uncertaintyVal);
 			const sigFigs = getSigFigsFromPercentage(perc);
@@ -1173,7 +1162,7 @@ function exportPlainText() {
 						const sigFormatted = toSigFigs(xVal, xSigFigs);
 						xFormatted = sigFormatted;
 					} else if (xErrorEnabledThisRow && xErrorType === 'absolute') {
-						const formattedData = formatDataValue(xVal, xErrVal, 'absolute', false);
+						const formattedData = formatDataValue(xVal, xErrStr, 'absolute', false);
 						xFormatted = formattedData;
 					} else {
 						xFormatted = xValStr;
@@ -1191,7 +1180,7 @@ function exportPlainText() {
 						const sigFormatted = toSigFigs(yVal, ySigFigs);
 						yFormatted = sigFormatted;
 					} else if (yErrorEnabledThisRow && yErrorType === 'absolute') {
-						const formattedData = formatDataValue(yVal, yErrVal, 'absolute', false);
+						const formattedData = formatDataValue(yVal, yErrStr, 'absolute', false);
 						yFormatted = formattedData;
 					} else {
 						yFormatted = yValStr;
@@ -1374,9 +1363,6 @@ async function exportCSV(filename = 'data') {
 				const yValStr = dataRows[i].querySelector('.y-input')?.value.trim() || '';
 				if (xValStr === '' && yValStr === '') continue;
 
-				let xVal = parseNumericInput(xValStr);
-				let yVal = parseNumericInput(yValStr);
-
 				const xErrInput = dataRows[i].querySelector('.x-error-input');
 				const yErrInput = dataRows[i].querySelector('.y-error-input');
 
@@ -1390,24 +1376,9 @@ async function exportCSV(filename = 'data') {
 				const xErrorEnabledThisRow = xErrorEnabled && xErrStr !== '' && isValidUncertaintyForType(xErrVal, xErrorType);
 				const yErrorEnabledThisRow = yErrorEnabled && yErrStr !== '' && isValidUncertaintyForType(yErrVal, yErrorType);
 
-				let rowData = [];
-
-				let xFormatted = xValStr;
-				if (!isNaN(xVal)) {
-					xFormatted = formatDataForExport(
-						xValStr, xErrStr, xErrorEnabledThisRow, xErrorType, xVal, xVal, xErrVal
-					);
-				}
-
-				let yFormatted = yValStr;
-				if (!isNaN(yVal)) {
-					yFormatted = formatDataForExport(
-						yValStr, yErrStr, yErrorEnabledThisRow, yErrorType, yVal, yVal, yErrVal
-					);
-				}
-
-				rowData.push(xFormatted);
-				rowData.push(yFormatted);
+				// Readings leave as they were typed, so that importing the file gives the same data;
+				// only View Table rounds them to their uncertainties.
+				const rowData = [xValStr, yValStr];
 
 				if (xErrorEnabled) {
 					rowData.push(xErrorEnabledThisRow ? xErrStr : '');

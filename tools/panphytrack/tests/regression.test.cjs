@@ -24,7 +24,7 @@ function context(values) {
 test('FPS selects closest standard rate and cancels callbacks', () => {
     for (const rate of [24, 25, 29.97, 30, 59.94, 60, 120, 240]) {
         let callback, detected;
-        const c = context({ hiddenVideo: { playbackRate: 1, requestVideoFrameCallback: fn => (callback = fn, 1), cancelVideoFrameCallback() {}, currentTime: 0, play: () => ({ then: () => ({ catch() {} }) }), pause() {} },
+        const c = context({ hiddenVideo: { playbackRate: 1, requestVideoFrameCallback: fn => (callback = fn, 1), cancelVideoFrameCallback() {}, currentTime: 0, play: () => ({ catch() {} }), pause() {} },
             console: {log() {}}, cancelFpsDetection() {}, disableControls() {}, detectedFpsDisplay: {}, fpsLabel: {}, fpsDetectionPending: false, isPlaying: false,
             setTimeout: () => 1, clearTimeout() {}, applyDetectedFps: fps => detected = fps });
         load(c, 'video');
@@ -538,4 +538,85 @@ test('Auto is the initial tracking mode and resetting a video restores it from M
         assert.deepEqual([c.manualModeButton, c.autoTrackToggle, c.selectMarksButton]
             .map(button => button.attributes['aria-pressed']), ['false', 'true', 'false']);
     }
+});
+
+test('the frame rate survives frames the screen missed, rounded times and uneven filming', () => {
+    const c = context({hiddenVideo: {}});
+    load(c, 'video');
+    const rate = times => c.estimateFrameRate(times);
+    assert.equal(rate([0, 1, 2, 4, 5, 6, 9, 10, 11].map(i => i / 240)), 240);
+    assert.equal(rate([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => Math.round(1000 * i / 30) / 1000)), 30);
+    assert.equal(rate([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => i * 1001 / 24000)), 23.976);
+    assert.equal(rate([0, .031, .066, .099, .135, .166].map(t => t + 2)), 30.1205); // not forced to 30
+    assert.equal(rate([1]), null);
+});
+
+function videoContext(values = {}) {
+    const c = context({hiddenVideo: {currentTime: 0, paused: true, duration: 3, seekable: {length: 1, end: () => 3}, pause() { this.paused = true; }, ...values.video},
+        playbackFrameRate: 30, captureFrameRate: 30, presentedTime: null, videoReady: true, fpsDetectionPending: false, isPlaying: true,
+        playPauseIcon: {setAttribute() {}}, playPauseButton: {setAttribute() {}}, frameData: [], ...values});
+    load(c, 'video');
+    return c;
+}
+
+test('a video played to its end stands on its last frame, and frames are sought by their middle', () => {
+    const c = videoContext();
+    c.hiddenVideo.currentTime = 3;
+    assert.equal(c.currentFrameIndex(), 89);
+    for (const index of [0, 1, 40, 89]) {
+        c.hiddenVideo.currentTime = c.frameMiddle(index);
+        assert.equal(c.currentFrameIndex(), index);
+        // WebM rounds a frame's time to the millisecond; the middle is past it either way.
+        assert.ok(c.frameMiddle(index) > Math.round(1000 * index / 30) / 1000);
+    }
+});
+
+test('pausing settles on the picture that is on show, not the one the clock has reached', () => {
+    const c = videoContext({presentedTime: 10 / 30, video: {paused: false, currentTime: 9.8 / 30}});
+    c.pauseVideo();
+    assert.equal(c.currentFrameIndex(), 10);
+    c.hiddenVideo.currentTime = 1;
+    c.pauseVideo(); // Already paused: the frame stays.
+    assert.equal(c.hiddenVideo.currentTime, 1);
+});
+
+test('a mark takes its picture\'s own time when the video is unevenly timed', () => {
+    const c = videoContext();
+    load(c, 'analysis'); load(c, 'points');
+    c.presentedTime = 0.0671; // 0.4 ms from its slot: the file's rounding.
+    c.addMark(2, 1, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(c.frameData)), [{x: 1, y: 1, playbackTime: 2 / 30}]);
+    c.presentedTime = 0.0915;
+    c.addMark(3, 2, 2);
+    assert.equal(c.getMarkTime(c.frameData[1]), 0.0915);
+    // The same picture again in the next slot replaces its mark.
+    c.addMark(4, 3, 3);
+    assert.deepEqual(Array.from(c.frameData, p => p.x), [1, 3]);
+    // A time from before the seek, later than the frame, is not used.
+    c.presentedTime = 2;
+    c.addMark(10, 4, 4);
+    assert.equal(c.getMarkTime(c.frameData[2]), 10 / 30);
+    c.captureFrameRate = 240;
+    assert.equal(c.getMarkTime(c.frameData[1]), 0.0915 / 8);
+});
+
+test('a seek resolves on its own picture, not on a late callback about the one before', async () => {
+    const callbacks = [], listeners = {};
+    const c = videoContext({video: {requestVideoFrameCallback: fn => callbacks.push(fn), cancelVideoFrameCallback() {},
+        addEventListener: (type, fn) => listeners[type] = fn, removeEventListener() {}}, setTimeout: () => 1, clearTimeout() {}, requestAnimationFrame() {},
+        drawFrame() {}, startingFrame: {}, skippingFrame: true});
+    c.watchPresentedFrames();
+    callbacks.shift()(0, {mediaTime: 4 / 30});
+    let result = null;
+    const seek = c.showFrame(5).then(changed => result = changed);
+    assert.equal(c.currentFrameIndex(), 5);
+    listeners.seeking();
+    const present = time => callbacks.splice(0).forEach(fn => fn(0, {mediaTime: time}));
+    present(4 / 30);
+    await null;
+    assert.equal(result, null);
+    present(5 / 30);
+    await seek;
+    assert.equal(result, true);
+    assert.equal(c.presentedTime, 5 / 30);
 });

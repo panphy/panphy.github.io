@@ -13,11 +13,16 @@ function getAnalysisTime(playbackTime) {
 	return playbackTime * state.playbackFrameRate / state.captureFrameRate;
 }
 
+// When a mark's picture was filmed: its own time where the video's frames are unevenly spaced.
+function getMarkTime(point) {
+	return getAnalysisTime(point.frameTime ?? point.playbackTime);
+}
+
 function getVelocityData() {
 	const raw = [];
 	for (let i = 1; i < state.frameData.length; i++) {
 		const a = state.frameData[i - 1], b = state.frameData[i];
-		const t1 = getAnalysisTime(a.playbackTime), t2 = getAnalysisTime(b.playbackTime);
+		const t1 = getMarkTime(a), t2 = getMarkTime(b);
 		if (t2 <= t1) continue;
 		raw.push({ time: (t1 + t2) / 2, x: (b.x - a.x) * state.scaleFactor / (t2 - t1), y: (b.y - a.y) * state.scaleFactor / (t2 - t1), first: i - 1, last: i });
 	}
@@ -33,7 +38,7 @@ function getVelocityData() {
 
 // Positions measured from the origin, in the scale's unit; shared by the CSV and PanPhyPlot exports.
 function getPositionData() {
-	return state.frameData.map(p => ({ time: getAnalysisTime(p.playbackTime), x: (p.x - (state.originSet ? state.originPoint.x : 0)) * state.scaleFactor, y: (p.y - (state.originSet ? state.originPoint.y : 0)) * state.scaleFactor }));
+	return state.frameData.map(p => ({ time: getMarkTime(p), x: (p.x - (state.originSet ? state.originPoint.x : 0)) * state.scaleFactor, y: (p.y - (state.originSet ? state.originPoint.y : 0)) * state.scaleFactor }));
 }
 
-export { unitLabel, isCalibrated, getAnalysisTime, getVelocityData, getPositionData };
+export { unitLabel, isCalibrated, getAnalysisTime, getMarkTime, getVelocityData, getPositionData };

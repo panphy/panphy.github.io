@@ -16,7 +16,7 @@ function harness() {
 	context.window = context;
 	vm.createContext(context);
 	for (const file of ['vendor/math.min.js', 'fit-core.js']) vm.runInContext(fs.readFileSync(path.join(js, file), 'utf8'), context);
-	const source = fs.readFileSync(path.join(js, 'fitting.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'window.testFit = { getCustomFitDataStats, getCustomFitGuessByName, buildCustomFitInitialCandidates, solveLinearCustomFit, finalizeParametricFit, performLinearFit, performPowerFit }; })();');
+	const source = fs.readFileSync(path.join(js, 'fitting.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'window.testFit = { getCustomFitDataStats, getCustomFitGuessByName, buildCustomFitInitialCandidates, solveLinearCustomFit, finalizeParametricFit, performLinearFit, performPowerFit, scanCustomFitMagnitudes, buildCustomFitEquationLatex }; })();');
 	vm.runInContext(source, context);
 	return { context, core: context.PanPhyFitCore, api: context.testFit, elements, setData: points => { data = points; } };
 }
@@ -305,4 +305,43 @@ test('a power law whose amplitude or exponent is not pinned down says so instead
 	assert.match(result.status, /not pinned down/);
 	const clean = points(12, 1, 5, x => 3 * Math.pow(x, 1.5) + 2);
 	assert.doesNotMatch(r.fit('performPowerFit', clean).status, /not pinned down/);
+});
+
+test('a custom fit in SI units starts near its solution when parameter names say nothing about size', () => {
+	const math = h.context.math, expression = math.parse('q*x/(r+x)'), compiled = expression.compile(), names = ['q', 'r'];
+	for (const [xs, ys] of [[1, 1], [1e-9, 1], [1e12, 1e14], [1e-3, 1e-6]]) {
+		const data = points(15, 0.5 * xs, 20 * xs, x => 7 * ys * x / (2.5 * xs + x)); h.setData(data);
+		const stats = h.api.getCustomFitDataStats();
+		const automatic = names.map(name => h.api.getCustomFitGuessByName(name, stats, expression));
+		const unknown = names.map(name => !Number.isFinite(h.api.getCustomFitGuessByName(name, stats, expression, NaN)));
+		assert.deepEqual([...unknown], [true, true]);
+		const model = (p, x) => core.evaluateCustomExpression(compiled, names, p, x);
+		const starts = h.api.buildCustomFitInitialCandidates(automatic, automatic, [], h.api.scanCustomFitMagnitudes(data, automatic, unknown, model));
+		const fit = core.solveCustomMultiStart(data, starts, core.buildCustomResidualFn(compiled, names), null, { scales: [0, 0] });
+		assert.ok(fit.converged); near(fit.params[0] / ys, 7, 1e-5); near(fit.params[1] / xs, 2.5, 1e-5);
+	}
+});
+
+test('a parameter that changes nothing is not reported as a solution', () => {
+	const compiled = h.context.math.parse('q*x/(r+x)').compile();
+	const data = points(15, 5e11, 2e13, x => 7e14 * x / (2.5e12 + x));
+	const fit = core.solveCustomMultiStart(data, [[100, 1]], core.buildCustomResidualFn(compiled, ['q', 'r']), null, { scales: [1, 1] });
+	assert.equal(fit.converged, false);
+});
+
+test('numbers typed in a custom formula are not rounded with the fitted ones', () => {
+	const stats = require('../js/stats.js');
+	const shown = (formula, names, values, places) => stats.roundEquationDecimals(h.api.buildCustomFitEquationLatex(h.context.math.parse(formula), names, values), places);
+	assert.match(shown('0.5*g*x^2+h', ['g', 'h'], [9.81, -0.3], 0), /\{\}0\.5\\cdot10\\cdot\{ x\}\^\{\{\}2\} - 3/);
+	assert.match(shown('A/x^2.5', ['A'], [2.5e6], 2), /2\.50\\times 10\^\{6\}/);
+	assert.match(shown('A/x^2.5', ['A'], [2.5e6], 2), /\{\}2\.5/);
+	assert.match(shown('A^x', ['A'], [-2], 1), /\\left\(-2\.0\\right\)/);
+});
+
+test('large uneven data (a gap, a shifted and a repeated time) still finds its frequency', () => {
+	const data = Array.from({ length: 800 }, (_, i) => ({ x: i * 0.01 + (i > 300 ? 0.7 : 0) + (i === 5 ? 0.007 : 0), y: 0 }));
+	for (const p of data) p.y = 3 * Math.sin(41 * p.x - 0.4) + 5;
+	data.push({ ...data[10] });
+	const fit = core.solveSinusoidal(data, core.estimateSinusoidal(data));
+	assert.ok(fit.converged); near(fit.params.k, 41); near(Math.abs(fit.params.A), 3);
 });

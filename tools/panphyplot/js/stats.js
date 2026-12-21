@@ -148,7 +148,7 @@
 	// Rewrites every fitted number in an equation's TeX to the given decimal places. Whole-number
 	// powers and subscripts (x^{2}, 10^{-5}, a_{1}) are structure, not fitted values, and stay, as
 	// does a number marked with an empty group, such as the {}2 of 2σ² (TeX ignores the {}).
-	const EQUATION_NUMBER = /(\{\})?(\^\{?|_\{?)?(\d+(?:\.\d+)?)(?:\s*(?:\\times|\\cdot)\s*10\^\{(-?\d+)\}|e([+-]?\d+))?/g;
+	const EQUATION_NUMBER = /(\{\})?(\^\{?|_\{?)?(\d+(?:\.\d+)?)(?:\s*(?:\\times|\\cdot)\s*10\^\{([+-]?\d+)\}|e([+-]?\d+))?/g;
 
 	function roundEquationDecimals(latex, decimals) {
 		return String(latex || '').replace(EQUATION_NUMBER, (match, marker, prefix, digits, texExponent, eExponent) => {

@@ -32,7 +32,8 @@ function applyThemeToChart() {
 	state.positionChart.options.scales.x.title.color = theme.textColor;
 	state.positionChart.options.scales.y.title.color = theme.textColor;
 	state.positionChart.options.plugins.legend.labels.color = theme.textColor;
-	state.positionChart.update();
+	// While tracking, points are added too often to animate.
+	state.positionChart.update(state.trackRun ? 'none' : undefined);
 }
 
 function initializeTheme() {

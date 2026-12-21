@@ -21,6 +21,8 @@ let persistenceDisabled = false;
 // Set when another tab saves this workspace: this tab stops saving until the person chooses a version.
 let changedElsewhere = false;
 let lastSavedSerialized = null;
+// Set while this browser refuses the save: its storage is full, or blocked in a private window.
+let saveFailed = false;
 
 function debounce(func, wait) {
 	let timeout;
@@ -146,9 +148,19 @@ function saveState() {
 		if (serialized === lastSavedSerialized) return;
 		localStorage.setItem(STORAGE_KEY, serialized);
 		lastSavedSerialized = serialized;
+		setSaveFailed(false);
 	} catch (error) {
 		console.warn('Unable to save state:', error);
+		setSaveFailed(true);
 	}
+}
+
+// The status bar shows whether work is being saved; the first failure is also announced.
+function setSaveFailed(failed) {
+	if (saveFailed === failed) return;
+	saveFailed = failed;
+	if (typeof renderStatus === 'function') renderStatus();
+	if (failed && typeof showToast === 'function') showToast('This browser cannot save this work: its storage is full or blocked. Use File → Save project to keep it.', 8000);
 }
 
 function scheduleSaveState(delay = 500) {
