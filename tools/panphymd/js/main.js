@@ -1088,7 +1088,9 @@ function scopeDocumentStyles(container) {
   container.querySelectorAll('style').forEach(style => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(style.textContent);
-    const rules = [...sheet.cssRules].map(rule => rule.cssText).join('\n');
+    // Read back, an escaped "</style>" in a string is no longer escaped, and would end the
+    // style element in exported HTML: keep every "</" apart ("<\/" is the same text in CSS).
+    const rules = [...sheet.cssRules].map(rule => rule.cssText).join('\n').replace(/<\//g, '<\\/');
     style.textContent = `@scope (#renderedOutput, .md-paged-doc, .md-exported-doc) {\n${rules}\n}`;
   });
 }
