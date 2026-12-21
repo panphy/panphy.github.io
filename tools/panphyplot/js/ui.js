@@ -2454,6 +2454,8 @@ function openPlotAll() {
 	popupOpener = document.activeElement;
 	document.getElementById('popup-background').style.display = 'block';
 	document.getElementById('popup-container').style.display = 'block';
+	// The page behind waits: Tab stays in the window, as in a dialog.
+	document.querySelector('.neo-app').inert = true;
 	forceReplot();
 	plotAllSheets();
 	document.getElementById('popup-close').focus();
@@ -2462,6 +2464,7 @@ function openPlotAll() {
 function closePopup() {
 	document.getElementById('popup-background').style.display = 'none';
 	document.getElementById('popup-container').style.display = 'none';
+	document.querySelector('.neo-app').inert = false;
 	if (popupOpener && popupOpener.isConnected) popupOpener.focus();
 	popupOpener = null;
 }
