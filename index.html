@@ -514,6 +514,9 @@
             transition: color 0.2s ease, background-color 0.2s ease;
         }
 
+        /* A touch target of about 48px, taller than the link looks. */
+        nav a { position: relative; }
+        nav a::after { content: ''; position: absolute; inset: -6px 0; }
         nav a:hover { color: var(--text-main); background: color-mix(in srgb, var(--text-main) 6%, transparent); }
         .theme-toggle { display: flex; }
 
@@ -1951,7 +1954,6 @@
             var canvas = document.getElementById('spacetime-canvas');
             if (!canvas) return;
             var ctx = canvas.getContext('2d');
-            var dpr = window.devicePixelRatio || 1;
             var w, h, cols, rows;
             var spacing = 40;
             var time = 0;
@@ -2027,6 +2029,8 @@
             }, { passive: true });
 
             function resize() {
+                // Read each time: the window may have moved to a screen of another resolution.
+                var dpr = window.devicePixelRatio || 1;
                 w = window.innerWidth;
                 h = window.innerHeight;
                 canvas.width = w * dpr;
@@ -2139,7 +2143,8 @@
             function loop(now) {
                 if (!running) return;
 
-                if (now - lastFrameTime < frameInterval) {
+                // Frames arrive a little early or late, so allow some slack or every third one is skipped.
+                if (now - lastFrameTime < frameInterval - 3) {
                     requestAnimationFrame(loop);
                     return;
                 }
@@ -2160,6 +2165,8 @@
 
             resize();
             window.addEventListener('resize', resize);
+            // The grid's colors come from the theme, and an idle grid is not redrawn otherwise.
+            window.addEventListener('panphy:theme-change', draw);
             window.addEventListener('pageshow', function () {
                 requestAnimationFrame(resize);
             });

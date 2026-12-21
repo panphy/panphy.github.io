@@ -751,12 +751,29 @@
   }
 
   function refresh(redrawTopics = true) {
+    const restoreFocus = keepFocus();
     if (redrawTopics) { renderTopics(); renderMethods(); }
     renderChosen();
     renderControls();
     renderPicker();
     renderSummary();
     savePrefs();
+    restoreFocus();
+  }
+
+  // Drawing a list again removes the control in use, and the keyboard would start from the top of
+  // the page. Give the focus to the control in the same place in the new list, or the last one.
+  function keepFocus() {
+    const active = document.activeElement;
+    const list = [els.units, els.methods, els.chosen, els.picker].find((node) => node.contains(active));
+    if (!list) return () => {};
+    const controls = () => [...list.querySelectorAll("button, input")];
+    const index = controls().indexOf(active);
+    return () => {
+      if (active.isConnected) return;
+      const now = controls();
+      now[Math.min(index, now.length - 1)]?.focus({ preventScroll: true });
+    };
   }
 
   function shuffle(items) {
@@ -1225,7 +1242,7 @@
       (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     } else {
       const request = root.requestFullscreen || root.webkitRequestFullscreen;
-      if (request) request.call(root);
+      request?.call(root)?.catch?.(() => {}); // refused by the browser
     }
   }
 

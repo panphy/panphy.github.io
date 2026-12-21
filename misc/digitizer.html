@@ -648,6 +648,7 @@
   let actionHistory = [],
     redoHistory = [];
   let pendingRestoreState = null;
+  let savedImageSrc = "";
   const image = new Image();
   const canvas = document.getElementById('canvas');
   const ctx = canvas.getContext('2d');
@@ -693,13 +694,10 @@
     // The portion of the main canvas we want to draw
     // Our magnifier is 220x220, so the region size in the main canvas is 220 / magnification
     const regionSize = magnifierCanvas.width / magnification;
-    let sx = x - regionSize / 2;
-    let sy = y - regionSize / 2;
+    const sx = x - regionSize / 2;
+    const sy = y - regionSize / 2;
 
-    // Clamp so we don't sample outside the image
-    sx = Math.max(0, Math.min(sx, canvas.width - regionSize));
-    sy = Math.max(0, Math.min(sy, canvas.height - regionSize));
-
+    // Past the image's edge the magnifier stays blank, so its crosshair is always on the pointer.
     // Clear the sidebar magnifier canvas
     mCtx.clearRect(0, 0, magnifierCanvas.width, magnifierCanvas.height);
 
@@ -733,7 +731,7 @@
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
-    const x = Math.round((pointer.clientX - rect.left) * scaleX) + 0.5;
+    const x = (pointer.clientX - rect.left) * scaleX;
     const y = (pointer.clientY - rect.top) * scaleY;
     return { x, y };
   }
@@ -743,6 +741,9 @@
       if (calibrationX[1].x === calibrationX[0].x) {
         slopeX = interceptX = null;
         alert("Calibration points for the X axis must have different x positions.");
+      } else if (calibrationX[1].data === calibrationX[0].data) {
+        slopeX = interceptX = null;
+        alert("Calibration points for the X axis must have different values.");
       } else if (xAxisType === "linear") {
         slopeX = (calibrationX[1].data - calibrationX[0].data) /
           (calibrationX[1].x - calibrationX[0].x);
@@ -760,6 +761,9 @@
       if (calibrationY[1].y === calibrationY[0].y) {
         slopeY = interceptY = null;
         alert("Calibration points for the Y axis must have different y positions.");
+      } else if (calibrationY[1].data === calibrationY[0].data) {
+        slopeY = interceptY = null;
+        alert("Calibration points for the Y axis must have different values.");
       } else if (yAxisType === "linear") {
         slopeY = (calibrationY[1].data - calibrationY[0].data) /
           (calibrationY[1].y - calibrationY[0].y);
@@ -774,6 +778,12 @@
     }
   }
 
+  // Four decimals, or scientific notation where they would hide the value.
+  function formatValue(value) {
+    const size = Math.abs(value);
+    return size > 0 && (size < 0.01 || size >= 1e6) ? value.toExponential(4) : value.toFixed(4);
+  }
+
   function updateDataTable() {
     dataTableBody.innerHTML = "";
     digitizedPoints.forEach((pt, index) => {
@@ -782,8 +792,8 @@
       const cellX = document.createElement("td");
       const cellY = document.createElement("td");
       cellIndex.textContent = index + 1;
-      cellX.textContent = pt.dataX.toFixed(4);
-      cellY.textContent = pt.dataY.toFixed(4);
+      cellX.textContent = formatValue(pt.dataX);
+      cellY.textContent = formatValue(pt.dataY);
       row.appendChild(cellIndex);
       row.appendChild(cellX);
       row.appendChild(cellY);
@@ -843,22 +853,29 @@
 
   function saveState() {
     if (!image.src) {
-      localStorage.removeItem(STORAGE_KEY);
+      clearSavedState();
       return;
     }
     const state = {
-      imageSrc: image.src,
+      imageSrc: savedImageSrc || image.src,
       digitizedPoints,
       calibrationX,
       calibrationY,
       xAxisType,
       yAxisType
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+      // Storage full or blocked: carry on without a copy, and leave no older graph to come back instead.
+      clearSavedState();
+    }
   }
 
   function clearSavedState() {
-    localStorage.removeItem(STORAGE_KEY);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (error) { /* storage blocked */ }
   }
 
   function applyImageToCanvas() {
@@ -873,10 +890,19 @@
     canvas.width = Math.round(newWidth);
     canvas.height = Math.round(newHeight);
     canvas.style.display = "block";
+    // A large photo would overflow the browser's storage: save it at the size it is shown and measured at.
+    savedImageSrc = "";
+    if (canvas.width < image.width) {
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      savedImageSrc = canvas.toDataURL("image/png");
+    }
   }
 
   function loadSavedState() {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    let saved = null;
+    try {
+      saved = localStorage.getItem(STORAGE_KEY);
+    } catch (error) { /* storage blocked */ }
     if (!saved) {
       return false;
     }
@@ -1024,6 +1050,11 @@
   function startCalibration() {
     calibrationX = [];
     calibrationY = [];
+    // Undo must not reach back into the calibration being replaced.
+    actionHistory = actionHistory.filter(action => action.type === "digitized");
+    redoHistory = [];
+    updateUndoRedoButtons();
+    btnDigitize.disabled = true;
     slopeX = interceptX = null;
     slopeY = interceptY = null;
     calibrationPhase = "";
@@ -1164,15 +1195,13 @@
       actionHistory.push({ type: "digitized", point: { pixelX: x, pixelY: y, dataX: dataX, dataY: dataY } });
       redoHistory = [];
       updateUndoRedoButtons();
-      updateStatus("Digitized point (" + dataX.toFixed(4) + ", " + dataY.toFixed(4) + "). Total: " + digitizedPoints.length);
+      updateStatus("Digitized point (" + formatValue(dataX) + ", " + formatValue(dataY) + "). Total: " + digitizedPoints.length);
       updateDataTable();
       redrawCanvas();
-      saveState();
     }
   }
 
   let lastEvent = null;
-  let touchStartHandled = false;
   canvas.addEventListener('click', function (e) {
     lastEvent = e;
     const coords = getCanvasCoordinates(e);
@@ -1180,19 +1209,13 @@
   });
   canvas.addEventListener('touchstart', function (e) {
     e.preventDefault();
-    const touch = e.changedTouches[0];
-    lastEvent = touch;
-    const coords = getCanvasCoordinates(touch);
-    touchStartHandled = true;
-    handleCanvasInteraction(coords.x, coords.y);
-    updateMagnifier(touch);
+    // A finger covers the spot, so aim with the magnifier: the point is taken where the finger lifts.
+    lastEvent = e.touches[0];
+    updateMagnifier(e.touches[0]);
   }, { passive: false });
   canvas.addEventListener('touchend', function (e) {
     e.preventDefault();
-    if (touchStartHandled) {
-      touchStartHandled = false;
-      return;
-    }
+    if (e.touches.length) return;
     const touch = e.changedTouches[0];
     lastEvent = touch;
     const coords = getCanvasCoordinates(touch);
@@ -1235,6 +1258,23 @@
     }
   }
 
+  // After a calibration point is undone or redone, go on with the next one that is missing.
+  function resumeCalibration() {
+    const done = calibrationX.length === 2 && calibrationY.length === 2;
+    btnDigitize.disabled = !done;
+    if (done) {
+      mode = "digitize";
+      calibrationPhase = "";
+      updateStatus("Digitize Mode: Click points on the graph to record data.");
+      return;
+    }
+    mode = "calibrateAxes";
+    const axis = calibrationX.length < 2 ? "x" : "y";
+    const count = (axis === "x" ? calibrationX : calibrationY).length;
+    calibrationPhase = axis + (count + 1);
+    updateStatus("Calibration: Click " + (count ? "second" : "first") + " point for " + axis + " axis (" + axis + (count ? "₂" : "₁") + ").");
+  }
+
   function undoAction() {
     if (activeCalibration) {
       activeCalibration = null;
@@ -1260,7 +1300,9 @@
     }
     redrawCanvas();
     updateUndoRedoButtons();
-    updateStatus("Undid action: " + lastAction.type);
+    if (lastAction.type === "digitized") updateStatus("Undid the last point. Total: " + digitizedPoints.length);
+    else resumeCalibration();
+    saveState();
   }
 
   function redoAction() {
@@ -1281,7 +1323,9 @@
     }
     redrawCanvas();
     updateUndoRedoButtons();
-    updateStatus("Redid action: " + action.type);
+    if (action.type === "digitized") updateStatus("Redid the point. Total: " + digitizedPoints.length);
+    else resumeCalibration();
+    saveState();
   }
 
   function exportCSV() {
@@ -1297,6 +1341,7 @@
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   function resetAllState(keepImage = false) {
@@ -1323,7 +1368,9 @@
       btnReset.disabled = true;
       btnRemoveGraph.disabled = true;
       exportButton.disabled = true;
-      image.src = "";
+      image.onload = image.onerror = null;
+      image.removeAttribute("src");
+      savedImageSrc = "";
       clearSavedState();
     } else {
       btnDigitize.disabled = true;
