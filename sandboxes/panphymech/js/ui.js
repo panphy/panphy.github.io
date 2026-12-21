@@ -117,7 +117,17 @@
     const out = a >= 100 ? v.toFixed(Math.max(0, d - 2)) : a >= 10 ? v.toFixed(Math.max(0, d - 1)) : v.toFixed(d);
     return out.replace(/^-/, '−');
   };
-  const fmtField = (v) => (Number.isFinite(v) ? String(Number(v.toPrecision(5))) : '');
+  const fmtField = (v) => (Number.isFinite(v) ? String(Number(v.toPrecision(6))) : '');
+
+  // A typed number, with its unit or not. Commas group thousands ("1,500"); any other single
+  // comma is a decimal one ("1,5"). Null if there is none, so an emptied field changes nothing.
+  function parseTyped(raw, unit = '') {
+    let s = String(raw).trim().replace('−', '-');
+    if (unit && s.endsWith(unit)) s = s.slice(0, -unit.length).trim();
+    s = /^[+-]?[1-9]\d{0,2}(,\d{3})+(?!\d)/.test(s) ? s.replace(/,/g, '') : s.replace(/^([+-]?\d*),(\d+)$/, '$1.$2');
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s)) return null;
+    return Number.isFinite(Number(s)) ? Number(s) : null;
+  }
 
   function createUI(app) {
     const $ = (id) => document.getElementById(id);
@@ -510,14 +520,14 @@
       const slider = wrap.querySelector('.slider');
       const show = () => {
         const v = opt.get();
-        if (document.activeElement !== input) input.value = fmtField(opt.display ? opt.display(v) : v);
+        if (document.activeElement !== input) { input.value = fmtField(opt.display ? opt.display(v) : v); input.removeAttribute('aria-invalid'); }
         if (slider) slider.value = String(toSlider(Math.min(Math.max(v, sl[0]), sl[1])));
         input.disabled = !!(opt.disabled && opt.disabled());
         if (slider) slider.disabled = input.disabled;
       };
       const commit = (raw, key) => {
-        let v = Number(String(raw).replace('−', '-').replace(',', '.'));
-        if (!Number.isFinite(v)) { input.setAttribute('aria-invalid', 'true'); return; }
+        let v = parseTyped(raw, opt.unit);
+        if (v === null) { if (String(raw).trim()) input.setAttribute('aria-invalid', 'true'); return; }
         if (opt.parse) v = opt.parse(v);
         v = Math.min(Math.max(v, opt.min), opt.max);
         if (opt.integer) v = Math.round(v);
@@ -525,7 +535,7 @@
         opt.set(v, key);
       };
       input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { commit(input.value, id + ':typed'); input.blur(); }
+        if (e.key === 'Enter') input.blur(); // leaving the field commits it if it was changed
         if (e.key === 'Escape') { input.removeAttribute('aria-invalid'); input.blur(); show(); }
         e.stopPropagation();
       });
@@ -1235,7 +1245,8 @@
     ui.renderInspector = function renderInspector() {
       const body = $('inspector-body');
       const active = document.activeElement;
-      if (active && body.contains(active) && active.matches('input:not([type="radio"])')) {
+      const toggle = active && body.contains(active) && active.matches('input[type="checkbox"]') ? active.closest('.toggle').textContent : null;
+      if (active && body.contains(active) && active.matches('input:not([type="radio"], [type="checkbox"])')) {
         // Keep a field the user is typing in; refresh the others.
         ui.refreshFields();
         return;
@@ -1249,6 +1260,9 @@
       else if (sel && sel.type === 'link' && S.linkById(app.scene, sel.id)) cards = linkInspector(S.linkById(app.scene, sel.id));
       else cards = worldInspector();
       cards.forEach((c2) => body.appendChild(c2));
+      // A switch can add or remove other settings; keep the focus on it.
+      const same = toggle && [...body.querySelectorAll('.toggle')].find((el) => el.textContent === toggle);
+      if (same) same.querySelector('input').focus({ preventScroll: true });
       ui.updateReadings();
       quickFields.forEach((f) => f());
     };
@@ -1467,5 +1481,5 @@
     return ui;
   }
 
-  PPM.ui = { createUI };
+  PPM.ui = { createUI, parseTyped };
 })(typeof window !== 'undefined' ? window : globalThis);

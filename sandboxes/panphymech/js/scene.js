@@ -24,7 +24,7 @@
   const HEX_COLOR = /^#[0-9a-f]{6}$/i;
   function colorOf(b) {
     const c = b && b.color;
-    if (COLORS[c]) return COLORS[c];
+    if (own(COLORS, c)) return COLORS[c];
     if (!HEX_COLOR.test(c)) return COLORS.blue;
     const dark = [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.7).toString(16).padStart(2, '0')).join('');
     return { fill: c.toLowerCase(), stroke: '#' + dark };
@@ -60,7 +60,7 @@
     mass: [0.001, 10000], friction: [0, 2], restitution: [0, 1], drag: [0, 50], linearDrag: [0, 1000],
     k: [0.1, 100000], rest: [0, 50], damping: [0, 1000], length: [0.01, 50],
     speed: [-100, 100], torque: [0, 100000], wheel: [0.02, 1], teeth: [6, 120],
-    gravity: [0, 100], viscosity: [0, 1], coord: [-1000, 1000], velocity: [-500, 500], omega: [-200, 200]
+    gravity: [0, 100], viscosity: [0, 1], coord: [-1000, 1000], angle: [-1e4, 1e4], velocity: [-500, 500], omega: [-200, 200]
   };
 
   const PULLEY_RADIUS = 0.15; // m: a new pulley's wheel
@@ -77,6 +77,7 @@
   const MESH_TOLERANCE = 0.01; // m: meshing axles are this close to the sum of the radii
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const own = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
   const num = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 
   function createScene() {
@@ -1217,14 +1218,15 @@
     const ids = new Set();
     let skipped = 0;
     let maxNum = 0;
-    const track = (id) => { const n = parseInt(String(id).slice(1), 10); if (n > maxNum) maxNum = n; };
+    // A number too long to count on from exactly is left alone.
+    const track = (id) => { const n = parseInt(String(id).slice(1), 10); if (n > maxNum && n < 1e9) maxNum = n; };
     data.bodies.forEach((src) => {
       if (!src || typeof src.id !== 'string' || ids.has(src.id) || !['ball', 'box', 'plank', 'wedge', 'polygon', 'custom'].includes(src.kind)) { skipped++; return; }
       const paths = src.kind === 'custom' ? parsePaths(src.paths) : null;
       if (src.kind === 'custom' && !paths) { skipped++; return; }
       const b = {
         id: src.id, kind: src.kind, name: String(src.name || 'Object').slice(0, 40),
-        x: clamp(num(src.x, 0), ...LIMITS.coord), y: clamp(num(src.y, 0), ...LIMITS.coord), angle: num(src.angle, 0),
+        x: clamp(num(src.x, 0), ...LIMITS.coord), y: clamp(num(src.y, 0), ...LIMITS.coord), angle: clamp(num(src.angle, 0), ...LIMITS.angle),
         mass: clamp(num(src.mass, 1), ...LIMITS.mass), friction: clamp(num(src.friction, 0.4), ...LIMITS.friction),
         staticFriction: clamp(num(src.staticFriction, num(src.friction, 0.4)), ...LIMITS.friction),
         restitution: clamp(num(src.restitution, 0.2), ...LIMITS.restitution), drag: clamp(num(src.drag, 0), ...LIMITS.drag),
@@ -1232,12 +1234,12 @@
         linearDragSource: src.linearDragSource === 'stokes' ? 'stokes' : 'coefficient',
         linearDrag: clamp(num(src.linearDrag, 1), ...LIMITS.linearDrag), viscosity: clamp(num(src.viscosity, 0), ...LIMITS.viscosity),
         fixed: !!src.fixed, lockRotation: !!src.lockRotation, flip: !!src.flip,
-        color: COLORS[src.color] ? src.color : HEX_COLOR.test(src.color) ? src.color.toLowerCase() : 'blue',
+        color: own(COLORS, src.color) ? src.color : HEX_COLOR.test(src.color) ? src.color.toLowerCase() : 'blue',
         vx: clamp(num(src.vx, 0), ...LIMITS.velocity), vy: clamp(num(src.vy, 0), ...LIMITS.velocity), omega: clamp(num(src.omega, 0), ...LIMITS.omega)
       };
       if (b.kind === 'ball') {
         b.r = clamp(num(src.r, 0.25), ...LIMITS.r);
-        b.inertia = BALL_INERTIA[src.inertia] ? src.inertia : 'disk';
+        b.inertia = own(BALL_INERTIA, src.inertia) ? src.inertia : 'disk';
         if (Array.isArray(src.rings)) b.rings = src.rings.slice(0, MAX_RINGS).map((n) => Math.round(clamp(num(n, 0), 0, LIMITS.teeth[1])));
       }
       else if (b.kind === 'polygon') { b.r = clamp(num(src.r, 0.3), ...LIMITS.r); b.sides = Math.round(clamp(num(src.sides, 6), ...LIMITS.sides)); }
@@ -1287,9 +1289,9 @@
     tidyLinks(scene);
     skipped += count - scene.links.length;
     if (data.camera && Number.isFinite(data.camera.scale)) {
-      scene.camera = { cx: num(data.camera.cx, 0), cy: num(data.camera.cy, 2), scale: clamp(data.camera.scale, 0.01, 2000) };
+      scene.camera = { cx: clamp(num(data.camera.cx, 0), -1e5, 1e5), cy: clamp(num(data.camera.cy, 2), -1e5, 1e5), scale: clamp(data.camera.scale, 0.01, 2000) };
     }
-    scene.nextId = Math.max(num(data.nextId, 1), maxNum + 1);
+    scene.nextId = Math.max(Math.floor(clamp(num(data.nextId, 1), 1, 1e9)), maxNum + 1);
     return { scene, skipped };
   }
 

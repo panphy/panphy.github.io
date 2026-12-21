@@ -155,7 +155,7 @@
   app.canRedo = () => redoStack.length > 0;
 
   // Fields that can change while time runs, without starting again from t = 0.
-  const PARAM_KEYS = { body: ['mass', 'friction', 'staticFriction', 'restitution', 'inertia', 'drag', 'dragModel', 'linearDragSource', 'linearDrag', 'viscosity', 'color', 'name'], link: ['k', 'rest', 'damping', 'speed', 'dir', 'torque', 'motor', 'name', 'length'], world: ['gravity', 'floorFriction', 'floorStaticFriction', 'floorRestitution', 'gpeZero', 'viscosity', 'dragModel', 'linearDragSource', 'linearDrag', 'drag', 'accuracy'] };
+  const PARAM_KEYS = { body: ['mass', 'friction', 'staticFriction', 'restitution', 'inertia', 'drag', 'dragModel', 'linearDragSource', 'linearDrag', 'viscosity', 'color', 'name', 'show'], link: ['k', 'rest', 'damping', 'speed', 'dir', 'torque', 'motor', 'name', 'length'], world: ['gravity', 'floorFriction', 'floorStaticFriction', 'floorRestitution', 'gpeZero', 'viscosity', 'dragModel', 'linearDragSource', 'linearDrag', 'drag', 'accuracy'] };
   function setupSignature(data) {
     const strip = (o, keys) => { const c = { ...o }; keys.forEach((k) => delete c[k]); return c; };
     // A solid rod or rope is rebuilt from bodies, so its length and mass belong to the setup.
@@ -194,13 +194,17 @@
     }
     afterChange();
   }
+  // A command that changes the scene first ends whatever is being dragged.
+  function endDrag() { if (app.editor && app.editor.endDrag) app.editor.endDrag(); }
   app.undo = function undo() {
+    endDrag();
     if (!undoStack.length) return;
     redoStack.push(snapshot());
     restore(undoStack.pop());
     lastUndoKey = null;
   };
   app.redo = function redo() {
+    endDrag();
     if (!redoStack.length) return;
     undoStack.push(snapshot());
     restore(redoStack.pop());
@@ -244,6 +248,7 @@
 
   // A change to the setup: objects, connectors, sizes, positions or starting velocities.
   app.edit = function edit(fn, opts = {}) {
+    endDrag();
     pushUndo(opts.coalesce);
     if (!opts.fresh) commitLiveIfNeeded();
     fn();
@@ -328,6 +333,7 @@
   };
 
   app.deleteSelection = function deleteSelection() {
+    endDrag();
     const sel = app.selection;
     if (!sel) return;
     const ids = app.selectedBodies();
@@ -647,6 +653,7 @@
   // ---------- Running ----------
 
   app.togglePlay = function togglePlay() {
+    endDrag();
     if (!app.sim) rebuild();
     app.running = !app.running;
     lastFrame = performance.now();
@@ -659,6 +666,7 @@
   };
 
   app.stepOnce = function stepOnce() {
+    endDrag();
     if (app.running || !app.sim) return;
     app.sim.advance(STEP_SECONDS, (s) => app.recorder.sample(s));
     app.ui.syncToolbar();
@@ -669,6 +677,7 @@
   };
 
   app.reset = function reset() {
+    endDrag();
     app.running = false;
     rebuild();
     tidyReferences();
@@ -915,12 +924,14 @@
   document.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
-    if (document.querySelector('dialog[open]')) return;
+    // A focused graph or handle has already used the key.
+    if (document.querySelector('dialog[open]') || e.defaultPrevented) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key;
     if (mod && (k === 'z' || k === 'Z')) { e.preventDefault(); if (e.shiftKey) app.redo(); else app.undo(); return; }
     if (mod && (k === 'y' || k === 'Y')) { e.preventDefault(); app.redo(); return; }
-    if (mod && k.toLowerCase() === 'c') { e.preventDefault(); app.copySelection(); return; }
+    // With nothing selected, Copy is left to the browser (for text on the page).
+    if (mod && k.toLowerCase() === 'c') { if (app.selection) { e.preventDefault(); app.copySelection(); } return; }
     if (mod && k.toLowerCase() === 'v') { e.preventDefault(); app.pasteSelection(); return; }
     // Ctrl+A selects the whole build only from the canvas; elsewhere it selects page text.
     if (mod && k.toLowerCase() === 'a' && document.activeElement === app.canvas) { e.preventDefault(); app.selectAll(); return; }

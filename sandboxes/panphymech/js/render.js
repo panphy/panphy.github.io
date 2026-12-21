@@ -670,12 +670,16 @@
         ctx.globalAlpha = 0.8;
         ctx.fillStyle = col.stroke;
         const every = Math.max(1, Math.round(0.1 / rec.interval));
+        let lastDot = null;
+        ctx.beginPath();
         for (let i = 0; i < n; i += every) {
           const q = r.toScreen({ x: xs[i], y: ys[i] });
-          ctx.beginPath();
+          if (lastDot && Math.abs(q.x - lastDot.x) < 0.5 && Math.abs(q.y - lastDot.y) < 0.5) continue; // at rest
+          lastDot = q;
+          ctx.moveTo(q.x + 2, q.y);
           ctx.arc(q.x, q.y, 2, 0, Math.PI * 2);
-          ctx.fill();
         }
+        ctx.fill();
         ctx.globalAlpha = 1;
       });
     }
