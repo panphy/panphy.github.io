@@ -1574,8 +1574,15 @@
 			let currentStroke = null;
 			let undoStack = [];
 			const MAX_UNDO = 50;
+			let eraseRemembered = false;
+			// Call before a change to the drawings, so Undo can bring them back as they were.
+			function rememberDrawings() {
+				undoStack.push(objects.slice());
+				if (undoStack.length > MAX_UNDO) undoStack.shift();
+			}
 
 			// Recording composite
+			// Fixed in size while recording; the view may change shape meanwhile.
 			const composite = document.createElement('canvas');
 			const compositeCtx = composite.getContext('2d');
 			let recording = false,
@@ -1591,6 +1598,10 @@
 			let brightness = loadNum('brightness', 100);
 			let contrast = loadNum('contrast', 100);
 			const Z = () => (zoomLevel || 1);
+
+			/* The view's size in CSS pixels, and canvas pixels to each. Drawings are kept in the
+			   coordinates of the view at 1x, unmirrored; viewTransform puts them on screen. */
+			let viewW = 0, viewH = 0, viewRes = 1;
 
 			/* Initialize color inputs from saved values */
 			pointerColorInput.value = pointerColor;
@@ -1731,13 +1742,6 @@
 			fullscreenBtn.addEventListener('click', toggleFullscreen);
 			headerFullscreenBtn.addEventListener('click', toggleFullscreen);
 
-			document.addEventListener('keydown', (e) => {
-				if (e.key === 'Escape' && pseudoFullscreenActive) {
-					setPseudoFullscreen(false);
-					updateFullscreenUI();
-				}
-			});
-
 			['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(eventName => {
 				document.addEventListener(eventName, updateFullscreenUI);
 			});
@@ -1777,16 +1781,20 @@
 			}
 
 			/* ===== Utils ===== */
+			let toastTimer = 0;
 			function showToast(msg, ms = 1800) {
 				toast.textContent = msg;
 				toast.classList.add('show');
-				setTimeout(() => toast.classList.remove('show'), ms);
+				clearTimeout(toastTimer);
+				toastTimer = setTimeout(() => toast.classList.remove('show'), ms);
 			}
 
 			/* Filename popup */
 			let pendingFileSave = null;
+			let filenameOpener = null;
 
 			function showFilenamePopup(title, defaultName, ext, onSave) {
+				if (!filenameOverlay.classList.contains('show')) filenameOpener = document.activeElement;
 				filenameTitle.textContent = title;
 				filenameInput.value = defaultName;
 				filenameExt.textContent = ext;
@@ -1799,6 +1807,19 @@
 			function hideFilenamePopup() {
 				filenameOverlay.classList.remove('show');
 				pendingFileSave = null;
+				filenameOpener?.focus?.({ preventScroll: true });
+				filenameOpener = null;
+			}
+
+			function downloadBlob(blob, filename) {
+				const url = URL.createObjectURL(blob);
+				const a = document.createElement('a');
+				a.href = url;
+				a.download = filename;
+				document.body.appendChild(a);
+				a.click();
+				a.remove();
+				setTimeout(() => URL.revokeObjectURL(url), 60000); // Safari may still be reading it
 			}
 
 			function doFileSave() {
@@ -1811,18 +1832,28 @@
 
 			filenameCancel.addEventListener('click', hideFilenamePopup);
 			filenameSave.addEventListener('click', doFileSave);
-			filenameInput.addEventListener('keydown', e => {
+			filenameDialog.addEventListener('keydown', e => {
 				if (e.key === 'Escape') {
 					e.preventDefault();
 					hideFilenamePopup();
+				} else if (e.key === 'Tab') {
+					// Keep the focus in the dialog.
+					const edge = e.shiftKey ? filenameInput : filenameSave;
+					if (document.activeElement === edge) {
+						e.preventDefault();
+						(e.shiftKey ? filenameSave : filenameInput).focus();
+					}
 				}
+			});
+			filenameInput.addEventListener('keydown', e => {
 				if (e.key === 'Enter') {
 					e.preventDefault();
 					doFileSave();
 				}
 			});
 			filenameOverlay.addEventListener('click', e => {
-				if (e.target === filenameOverlay) hideFilenamePopup();
+				// A stray tap must not throw a recording away; Cancel does.
+				if (e.target === filenameOverlay && filenameTitle.textContent !== 'Save Recording') hideFilenamePopup();
 			});
 
 			/* ===== Camera state: the start screen explains anything but a running camera ===== */
@@ -1870,15 +1901,70 @@
 				btn.style.setProperty('--swatch', color);
 			}
 
-			function resizeCanvases() {
-				const r = view.getBoundingClientRect();
-				[freezeCanvas, drawCanvas, laserCanvas, composite].forEach(c => {
-					c.width = Math.floor(r.width);
-					c.height = Math.floor(r.height);
+			/* Where a picture of this size lies in the view at 1x. */
+			function pictureRect(sw, sh) {
+				const k = fitMode === 'cover' ? Math.max(viewW / sw, viewH / sh) : Math.min(viewW / sw, viewH / sh);
+				return { x: (viewW - sw * k) / 2, y: (viewH - sh * k) / 2, w: sw * k, h: sh * k };
+			}
+
+			function pictureSource() {
+				if (isPaused && hasFrozen) return { image: frozen, w: frozen.width, h: frozen.height };
+				return { image: video, w: video.videoWidth, h: video.videoHeight };
+			}
+
+			/* Drawings mark places in the picture, so they move and scale with it when the view or the fit changes. */
+			let drawnOn = null;
+			function followPicture() {
+				if (!viewW || !viewH) return;
+				const { w, h } = pictureSource();
+				const now = { w: w || 16, h: h || 9 };
+				now.rect = pictureRect(now.w, now.h);
+				const before = drawnOn;
+				drawnOn = now;
+				if (!before || before.w !== now.w || before.h !== now.h) return;
+				const k = now.rect.w / before.rect.w;
+				const move = p => {
+					p.x = now.rect.x + (p.x - before.rect.x) * k;
+					p.y = now.rect.y + (p.y - before.rect.y) * k;
+				};
+				if (Math.abs(k - 1) < 1e-9 && now.rect.x === before.rect.x && now.rect.y === before.rect.y) return;
+				new Set([...objects, ...undoStack.flat()]).forEach(obj => {
+					if (obj.type === 'text') { move(obj); obj.baseFontPx *= k; }
+					else { obj.points.forEach(move); obj.size *= k; }
 				});
+				if (pendingTextXY) move(pendingTextXY);
+				tail.length = 0;
+			}
+
+			/* From the view at 1x to a canvas with `res` pixels to each CSS pixel, zoomed and mirrored as on screen. */
+			function viewTransform(ctx, res, left = 0, top = 0) {
+				const s = Z(), m = isMirrored ? -s : s;
+				ctx.setTransform(res * m, 0, 0, res * s, left + res * viewW / 2 * (1 - m), top + res * viewH / 2 * (1 - s));
+			}
+
+			function clearCanvas(canvas, ctx) {
+				ctx.setTransform(1, 0, 0, 1, 0, 0);
+				ctx.clearRect(0, 0, canvas.width, canvas.height);
+			}
+
+			function redrawView() {
 				applyTransforms();
 				if (isPaused && hasFrozen) drawFreezeFromFrozen();
 				renderAnnotations();
+			}
+
+			function resizeCanvases() {
+				const r = view.getBoundingClientRect();
+				viewW = r.width;
+				viewH = r.height;
+				viewRes = Math.min(2, window.devicePixelRatio || 1);
+				[freezeCanvas, drawCanvas, laserCanvas].forEach(c => {
+					const w = Math.round(viewW * viewRes), h = Math.round(viewH * viewRes);
+					if (c.width !== w) c.width = w;
+					if (c.height !== h) c.height = h;
+				});
+				followPicture();
+				redrawView();
 			}
 
 			/* UI sync */
@@ -1894,7 +1980,7 @@
 			}
 
 			function updateUndoState() {
-				undoBtn.disabled = objects.length === 0;
+				undoBtn.disabled = undoStack.length === 0;
 				clearBtn.disabled = objects.length === 0;
 			}
 
@@ -1915,52 +2001,32 @@
 			}
 
 			/* Freeze handling */
+			// The whole camera frame at its own size; fit, zoom and mirror are applied as it is drawn.
 			function captureFrozenFromVideo() {
-				const w = freezeCanvas.width,
-					h = freezeCanvas.height;
-				if (!video.videoWidth || w === 0 || h === 0) return;
-				frozen.width = w;
-				frozen.height = h;
-				const vw = video.videoWidth,
-					vh = video.videoHeight;
-				const cr = w / h,
-					vr = vw / vh;
-				let dw, dh, dx, dy;
-				if (fitMode === 'cover') {
-					if (vr > cr) { dh = h; dw = h * vr; }
-					else { dw = w; dh = w / vr; }
-				} else {
-					if (vr > cr) { dw = w; dh = w / vr; }
-					else { dh = h; dw = h * vr; }
-				}
-				dx = (w - dw) / 2;
-				dy = (h - dh) / 2;
-				frozenCtx.save();
-				if (isMirrored) {
-					frozenCtx.translate(w, 0);
-					frozenCtx.scale(-1, 1);
-					dx = w - dx - dw;
-				}
-				frozenCtx.clearRect(0, 0, w, h);
-				frozenCtx.drawImage(video, dx, dy, dw, dh);
-				frozenCtx.restore();
+				if (!video.videoWidth || !video.videoHeight) return false;
+				frozen.width = video.videoWidth;
+				frozen.height = video.videoHeight;
+				frozenCtx.drawImage(video, 0, 0);
 				hasFrozen = true;
+				return true;
 			}
 
 			function drawFreezeFromFrozen() {
 				if (!hasFrozen) return;
-				const w = freezeCanvas.width,
-					h = freezeCanvas.height;
-				ctxFreeze.clearRect(0, 0, w, h);
-				ctxFreeze.drawImage(frozen, 0, 0, frozen.width, frozen.height, 0, 0, w, h);
+				clearCanvas(freezeCanvas, ctxFreeze);
+				viewTransform(ctxFreeze, viewRes);
+				const at = pictureRect(frozen.width, frozen.height);
+				ctxFreeze.imageSmoothingQuality = 'high';
+				ctxFreeze.drawImage(frozen, at.x, at.y, at.w, at.h);
 				freezeCanvas.classList.remove('hidden');
 			}
 
 			async function setPaused(state) {
 				if (state === isPaused) return;
 				if (state) {
+					// Not while the camera is still starting: it would run on behind the frozen picture.
+					if (switching || !captureFrozenFromVideo()) return;
 					isPaused = true;
-					captureFrozenFromVideo();
 					drawFreezeFromFrozen();
 					if (stream) { stream.getTracks().forEach(t => t.stop()); }
 					updateStatusUI();
@@ -1985,7 +2051,7 @@
 				const toolActive = annotationOn || eraserOn || textModeOn;
 				laserActive = !toolActive;
 				if (!laserActive) {
-					ctxLaser.clearRect(0, 0, laserCanvas.width, laserCanvas.height);
+					clearCanvas(laserCanvas, ctxLaser);
 					tail.length = 0;
 				}
 				updateCursor();
@@ -2010,6 +2076,7 @@
 					const attempts = [constraint || {}, { facingMode: facingPref }, {}];
 					let lastError = null;
 					for (let i = 0; i < attempts.length; i++) {
+						if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } // one that would not play
 						try {
 							const constraints = { audio: false, video: Object.assign({}, base, attempts[i]) };
 							stream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -2128,8 +2195,10 @@
 				const val = cameraSelect.value || '';
 				if (val.indexOf('facing:') === 0) {
 					facingPref = val.split(':')[1] || facingPref;
+					lastDeviceId = '';
 					saveStr('lastDeviceId', '');
 				} else {
+					lastDeviceId = val;
 					saveStr('lastDeviceId', val);
 					const opt = [].slice.call(cameraSelect.options).find(o => o.value === val);
 					if (opt && opt.dataset && opt.dataset.facing) facingPref = opt.dataset.facing;
@@ -2154,26 +2223,24 @@
 			});
 
 			/* ===== Coordinate helpers (zoom-aware positions) ===== */
-			function canvasToCtxXY(clientX, clientY, canvas) {
-				const rect = canvas.getBoundingClientRect();
-				const baseW = canvas.width,
-					baseH = canvas.height;
+			function clientToView(clientX, clientY) {
+				const rect = view.getBoundingClientRect();
 				const s = Z();
-				let x = (clientX - rect.left - rect.width / 2) / s + baseW / 2;
-				const y = (clientY - rect.top - rect.height / 2) / s + baseH / 2;
-				if (isMirrored) x = baseW - x;
+				const x = (clientX - rect.left - viewW / 2) / (isMirrored ? -s : s) + viewW / 2;
+				const y = (clientY - rect.top - viewH / 2) / s + viewH / 2;
 				if (!isFinite(x) || !isFinite(y)) return { x: 0, y: 0 };
 				return { x, y };
 			}
 
-			function normPressure(p) {
-				const v = isFinite(p) ? p : 1;
+			// Only a pen measures pressure: a mouse always reports 0.5, and a finger 0 or 1 depending on the browser.
+			function strokePressure(p) {
+				const v = p.pen && isFinite(p.pressure) ? p.pressure : 0.5;
 				return Math.max(0.3, Math.min(1, v));
 			}
 
 			function getPrimaryPoint(e) {
 				if (window.PointerEvent && e instanceof PointerEvent) {
-					return { x: e.clientX, y: e.clientY, id: e.pointerId, pressure: e.pressure };
+					return { x: e.clientX, y: e.clientY, id: e.pointerId, pressure: e.pressure, pen: e.pointerType === 'pen' };
 				}
 				if (e.touches && e.touches[0]) {
 					const t = e.touches[0];
@@ -2192,8 +2259,6 @@
 
 			/* ===== Smooth line drawing with quadratic curves ===== */
 			function drawSmoothLine(ctx, points, color, size, scale) {
-				if (points.length < 2) return;
-
 				ctx.save();
 				ctx.strokeStyle = color;
 				ctx.lineWidth = Math.max(1, size / scale);
@@ -2203,7 +2268,10 @@
 
 				ctx.moveTo(points[0].x, points[0].y);
 
-				if (points.length === 2) {
+				if (points.length === 1) {
+					// A tap leaves a dot.
+					ctx.arc(points[0].x, points[0].y, 0.01, 0, Math.PI * 2);
+				} else if (points.length === 2) {
 					ctx.lineTo(points[1].x, points[1].y);
 				} else {
 					// Use quadratic curves for smoother lines
@@ -2224,9 +2292,8 @@
 
 			/* ===== Rendering annotations ===== */
 			function renderAnnotations() {
-				const w = drawCanvas.width,
-					h = drawCanvas.height;
-				ctxDraw.clearRect(0, 0, w, h);
+				clearCanvas(drawCanvas, ctxDraw);
+				viewTransform(ctxDraw, viewRes);
 				const s = Z();
 
 				for (let i = 0; i < objects.length; i++) {
@@ -2243,16 +2310,23 @@
 						ctxDraw.lineWidth = Math.max(2, effFontPx * 0.12);
 						ctxDraw.strokeStyle = 'rgba(0,0,0,0.55)';
 						const lines = obj.text.split(/\r?\n/);
+						ctxDraw.translate(obj.x, obj.y);
+						if (isMirrored) ctxDraw.scale(-1, 1); // the picture is mirrored, not the writing
 						lines.forEach((ln, li) => {
-							const yy = obj.y + li * m.lh;
-							ctxDraw.strokeText(ln, obj.x, yy);
-							ctxDraw.fillText(ln, obj.x, yy);
+							ctxDraw.strokeText(ln, 0, li * m.lh);
+							ctxDraw.fillText(ln, 0, li * m.lh);
 						});
 						ctxDraw.restore();
 						obj._lastMeasured = { w: m.width, h: m.height, lh: m.lh, effFontPx };
 					}
 				}
 				updateUndoState();
+			}
+
+			let annotationFrame = 0;
+			function renderAnnotationsSoon() {
+				if (annotationFrame) return;
+				annotationFrame = requestAnimationFrame(() => { annotationFrame = 0; renderAnnotations(); });
 			}
 
 			function measureTextBlock(text, fontPx) {
@@ -2293,12 +2367,14 @@
 						const m = obj._lastMeasured && obj._lastMeasured.effFontPx === effFontPx ?
 							{ width: obj._lastMeasured.w, height: obj._lastMeasured.h } :
 							measureTextBlock(obj.text, effFontPx);
-						if (px >= obj.x && px <= obj.x + m.width && py >= obj.y && py <= obj.y + m.height) return i;
+						const left = isMirrored ? obj.x - m.width : obj.x;
+						if (px >= left && px <= left + m.width && py >= obj.y && py <= obj.y + m.height) return i;
 					} else if (obj.type === 'stroke') {
 						const pts = obj.points;
 						const strokeTol = tol + (obj.size / s) / 2;
-						for (let j = 1; j < pts.length; j++) {
-							const dist = pointToSegmentDistance(px, py, pts[j - 1].x, pts[j - 1].y, pts[j].x, pts[j].y);
+						for (let j = 0; j < pts.length; j++) {
+							const from = pts[Math.max(0, j - 1)];
+							const dist = pointToSegmentDistance(px, py, from.x, from.y, pts[j].x, pts[j].y);
 							if (dist <= strokeTol) return i;
 						}
 					}
@@ -2306,19 +2382,29 @@
 				return -1;
 			}
 
+			// Everything rubbed out in one stroke of the eraser comes back with one Undo.
+			function eraseObject(idx) {
+				if (!eraseRemembered) rememberDrawings();
+				eraseRemembered = true;
+				objects.splice(idx, 1);
+				renderAnnotations();
+			}
+
 			function startDraw(e) {
-				if (overlayVisible) return;
+				// One finger or the main mouse button draws; a palm or second finger must not take over.
+				if (overlayVisible || pointerIdActive !== null || e.button > 0) return;
 				const p = getPrimaryPoint(e);
 				if (!p) return;
-				const pt = canvasToCtxXY(p.x, p.y, drawCanvas);
-				const { x, y } = pt;
+				const { x, y } = clientToView(p.x, p.y);
 				pointerIdActive = p.id;
+				eraseRemembered = false;
+				try { view.setPointerCapture(p.id); } catch (err) { /* synthetic pointer */ }
+				if (laserActive) addTailPoint(x, y);
 
 				if (eraserOn) {
 					const idx = hitTestObject(x, y, Math.max(12, annotSize * 1.5));
 					if (idx >= 0) {
-						objects.splice(idx, 1);
-						renderAnnotations();
+						eraseObject(idx);
 					}
 					return;
 				}
@@ -2326,9 +2412,10 @@
 					currentStroke = {
 						type: 'stroke',
 						color: annotColor,
-						size: Math.max(1, annotSize * normPressure(p.pressure)),
+						size: Math.max(1, annotSize * strokePressure(p)),
 						points: [{ x, y }]
 					};
+					rememberDrawings();
 					objects.push(currentStroke);
 					renderAnnotations();
 				}
@@ -2340,32 +2427,33 @@
 				if (!p) return;
 
 				if (laserActive) {
-					const ptL = canvasToCtxXY(p.x, p.y, laserCanvas);
+					const ptL = clientToView(p.x, p.y);
 					addTailPoint(ptL.x, ptL.y);
 				}
 				if (eraserOn && p.id === pointerIdActive) {
-					const ptE = canvasToCtxXY(p.x, p.y, drawCanvas);
+					const ptE = clientToView(p.x, p.y);
 					const idx = hitTestObject(ptE.x, ptE.y, Math.max(12, annotSize * 1.5));
 					if (idx >= 0) {
-						objects.splice(idx, 1);
-						renderAnnotations();
+						eraseObject(idx);
 					}
 					return;
 				}
 				if (annotationOn && !textModeOn && p.id === pointerIdActive && currentStroke) {
-					const ptA = canvasToCtxXY(p.x, p.y, drawCanvas);
+					const ptA = clientToView(p.x, p.y);
 					// Only add point if it's far enough from the last one (reduces jaggedness)
 					const last = currentStroke.points[currentStroke.points.length - 1];
 					const dist = Math.hypot(ptA.x - last.x, ptA.y - last.y);
 					if (dist > 2) {
 						currentStroke.points.push({ x: ptA.x, y: ptA.y });
-						currentStroke.size = Math.max(1, annotSize * normPressure(p.pressure));
-						renderAnnotations();
+						// The line is as thick as its hardest press: lifting the pen must not thin it.
+						currentStroke.size = Math.max(currentStroke.size, annotSize * strokePressure(p));
+						renderAnnotationsSoon();
 					}
 				}
 			}
 
-			function endDraw() {
+			function endDraw(e) {
+				if (e.pointerId !== pointerIdActive) return;
 				pointerIdActive = null;
 				currentStroke = null;
 			}
@@ -2374,12 +2462,17 @@
 			function addTailPoint(x, y) {
 				tail.push({ x, y, life: 1 });
 				if (tail.length > 180) tail.shift();
+				if (!laserFrame) laserFrame = requestAnimationFrame(now => { laserTime = now - 1000 / 60; renderLaser(now); });
 			}
 
-			function renderLaser() {
-				const w = laserCanvas.width,
-					h = laserCanvas.height;
-				ctxLaser.clearRect(0, 0, w, h);
+			// Runs only while there is a trail to fade, at the same pace on any screen.
+			let laserFrame = 0;
+			let laserTime = 0;
+			function renderLaser(now) {
+				const fade = Math.pow(0.94, (now - laserTime) * 60 / 1000);
+				laserTime = now;
+				clearCanvas(laserCanvas, ctxLaser);
+				viewTransform(ctxLaser, viewRes);
 				if (laserActive && tail.length > 0) {
 					const rgb = hexToRgb(pointerColor);
 					const r = rgb.r,
@@ -2389,7 +2482,7 @@
 
 					for (let i = 0; i < tail.length; i++) {
 						const t = tail[i];
-						t.life *= 0.94;
+						t.life *= fade;
 						if (t.life < 0.02) continue;
 						const a = t.life;
 						const radius = (pointerSize / s) * (0.8 + 1.0 * a);
@@ -2421,7 +2514,7 @@
 				for (let j = tail.length - 1; j >= 0; j--) {
 					if (tail[j].life < 0.02) tail.splice(j, 1);
 				}
-				requestAnimationFrame(renderLaser);
+				laserFrame = tail.length ? requestAnimationFrame(renderLaser) : 0;
 			}
 
 			function hexToRgb(hex) {
@@ -2464,9 +2557,10 @@
 			}
 
 			function placeTextObject(text, x, y) {
-				if (!text) return;
+				if (!text.trim()) return;
 				const baseFontPx = Math.round(12 + annotSize * 1.8);
 				const obj = { type: 'text', x, y, text: String(text), color: annotColor, baseFontPx };
+				rememberDrawings();
 				objects.push(obj);
 				renderAnnotations();
 			}
@@ -2534,8 +2628,8 @@
 			textBtn.addEventListener('click', () => toggleTextMode(true));
 
 			function undoLast() {
-				if (!objects.length) return;
-				objects.pop();
+				if (!undoStack.length) return;
+				objects = undoStack.pop();
 				renderAnnotations();
 				showToast('Undone');
 			}
@@ -2543,7 +2637,8 @@
 
 			clearBtn.addEventListener('click', () => {
 				if (!objects.length) return;
-				objects.length = 0;
+				rememberDrawings();
+				objects = [];
 				renderAnnotations();
 				showToast('Cleared all');
 			});
@@ -2593,15 +2688,10 @@
 			}
 
 			/* Zoom + mirror + fit */
+			// The canvases are drawn zoomed and mirrored (viewTransform), so lines stay sharp at any zoom.
 			function applyTransforms() {
-				const s = Z();
-				const mirror = isMirrored ? 'scaleX(-1) ' : '';
-				[drawCanvas, laserCanvas, freezeCanvas].forEach(el => {
-					el.style.transformOrigin = 'center center';
-					el.style.transform = mirror + 'scale(' + s + ')';
-				});
 				video.style.transformOrigin = 'center center';
-				video.style.transform = mirror + 'scale(' + s + ')';
+				video.style.transform = (isMirrored ? 'scaleX(-1) ' : '') + 'scale(' + Z() + ')';
 				applyFitMode();
 			}
 
@@ -2758,8 +2848,7 @@
 				isMirrored = !isMirrored;
 				saveStr('isMirrored', String(isMirrored));
 				updateMirrorButton();
-				applyTransforms();
-				if (isPaused && hasFrozen) drawFreezeFromFrozen();
+				redrawView();
 				showToast(isMirrored ? 'Mirrored' : 'Unmirrored');
 			});
 
@@ -2773,11 +2862,8 @@
 				fitMode = mode;
 				saveStr('fitMode', fitMode);
 				updateFitButton();
-				applyFitMode();
-				if (isPaused) {
-					captureFrozenFromVideo();
-					drawFreezeFromFrozen();
-				}
+				followPicture();
+				redrawView();
 				showToast(fitMode === 'cover' ? 'Filling the screen' : 'Showing the whole picture');
 			}
 			fitContainBtn.addEventListener('click', () => setFitMode('contain'));
@@ -2839,8 +2925,8 @@
 				setPicture(DEFAULTS.brightness, DEFAULTS.contrast);
 				updateFitButton();
 				updateMirrorButton();
-				applyTransforms();
-				if (isPaused && hasFrozen) drawFreezeFromFrozen();
+				followPicture();
+				redrawView();
 
 				showToast('Settings reset to defaults');
 			}
@@ -2862,8 +2948,7 @@
 				zoomVal.setAttribute('aria-label', 'Zoom ' + formatZoom(zoomLevel) + '. Reset zoom (0)');
 				zoomOutBtn.disabled = zoomLevel <= ZOOM_MIN;
 				zoomInBtn.disabled = zoomLevel >= ZOOM_MAX;
-				applyTransforms();
-				renderAnnotations();
+				redrawView();
 			}
 
 			/* The buttons step to the next quarter, so 1.3× goes to 1.5× or 1.25×. */
@@ -2883,6 +2968,7 @@
 			}
 
 			document.addEventListener('keydown', async e => {
+				if (e.defaultPrevented) return; // a box in front has already used the key
 				if (e.key === 'Escape') {
 					if (overlayVisible) {
 						e.preventDefault();
@@ -2891,6 +2977,9 @@
 						e.preventDefault();
 						setSettingsOpen(false);
 						settingsBtn.focus();
+					} else if (pseudoFullscreenActive) {
+						setPseudoFullscreen(false);
+						updateFullscreenUI();
 					}
 					return;
 				}
@@ -2905,6 +2994,10 @@
 				if (e.metaKey || e.ctrlKey || e.altKey) return;
 
 				const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+				if (e.repeat && !['+', '=', '-', '_'].includes(key)) { // a held key acts once, but keeps zooming
+					if (key === ' ') e.preventDefault();
+					return;
+				}
 				switch (key) {
 					case ' ':
 						// Space always freezes, even when a toolbar button has focus (Enter presses buttons).
@@ -2958,8 +3051,8 @@
 			target.addEventListener('pointerdown', e => {
 				if (isStageControlTarget(e)) return;
 				if (annotationOn && textModeOn && !overlayVisible) {
-					const pt = canvasToCtxXY(e.clientX, e.clientY, drawCanvas);
-					pendingTextXY = { x: pt.x, y: pt.y };
+					e.preventDefault(); // or the press takes the focus back from the text box
+					pendingTextXY = clientToView(e.clientX, e.clientY);
 					showTextOverlayAt(e.clientX, e.clientY);
 					return;
 				}
@@ -2971,8 +3064,7 @@
 			});
 			target.addEventListener('pointerup', endDraw);
 			target.addEventListener('pointercancel', endDraw);
-			target.addEventListener('pointerout', endDraw);
-			target.addEventListener('pointerleave', endDraw);
+			target.addEventListener('lostpointercapture', endDraw);
 
 			/* Text overlay actions */
 			textAdd.addEventListener('click', () => {
@@ -2992,60 +3084,84 @@
 				}
 			});
 
-			/* Snapshot */
+			/* The view as it is on screen, drawn to fit a canvas: picture, drawings and laser. */
+			function composeView(ctx) {
+				const { width: w, height: h } = ctx.canvas;
+				const res = Math.min(w / viewW, h / viewH);
+				const left = (w - viewW * res) / 2, top = (h - viewH * res) / 2;
+				ctx.setTransform(1, 0, 0, 1, 0, 0);
+				ctx.clearRect(0, 0, w, h);
+				ctx.save();
+				ctx.beginPath();
+				ctx.rect(left, top, viewW * res, viewH * res);
+				ctx.clip();
+				const src = pictureSource();
+				if (src.w && src.h) {
+					viewTransform(ctx, res, left, top);
+					const at = pictureRect(src.w, src.h);
+					ctx.imageSmoothingQuality = 'high';
+					ctx.filter = pictureFilter();
+					ctx.drawImage(CAN_FILTER ? src.image : adjustedPicture(src), at.x, at.y, at.w, at.h);
+					ctx.filter = 'none';
+					ctx.setTransform(1, 0, 0, 1, 0, 0);
+				}
+				[drawCanvas, laserCanvas].forEach(c => ctx.drawImage(c, left, top, viewW * res, viewH * res));
+				ctx.restore();
+			}
+
+			/* Safari's canvas has no filter, so brightness and contrast are worked out there by blending:
+			   the same sums as the CSS filter, in the same order. */
+			const CAN_FILTER = 'filter' in CanvasRenderingContext2D.prototype;
+			const adjusted = document.createElement('canvas');
+			const adjustedCtx = adjusted.getContext('2d');
+			function adjustedPicture({ image, w, h }) {
+				if (pictureFilter() === 'none') return image;
+				if (adjusted.width !== w || adjusted.height !== h) { adjusted.width = w; adjusted.height = h; }
+				const c = adjustedCtx;
+				const paint = (color, alpha, mode) => {
+					c.globalCompositeOperation = mode;
+					c.globalAlpha = alpha;
+					c.fillStyle = color;
+					c.fillRect(0, 0, w, h);
+				};
+				const multiply = k => {
+					if (k < 1) paint('#000', 1 - k, 'source-over');
+					else if (k > 1) {
+						c.globalCompositeOperation = 'lighter';
+						c.globalAlpha = k - 1;
+						c.drawImage(adjusted, 0, 0);
+					}
+				};
+				c.globalCompositeOperation = 'copy';
+				c.globalAlpha = 1;
+				c.drawImage(image, 0, 0, w, h);
+				multiply(brightness / 100);
+				const k = contrast / 100;
+				if (k < 1) paint('#808080', 1 - k, 'source-over');
+				else if (k > 1) {
+					// Take the gray that contrast sends to black off every color, then stretch what is left.
+					const gray = Math.round(127.5 * (k - 1) / k);
+					paint('#fff', 1, 'difference');
+					paint('rgb(' + gray + ',' + gray + ',' + gray + ')', 1, 'lighter');
+					paint('#fff', 1, 'difference');
+					multiply(k);
+				}
+				return adjusted;
+			}
+
+			/* Snapshot: what is on the screen, at the camera's own detail where the screen shows less. */
 			screenshotBtn.addEventListener('click', () => {
-				const w = freezeCanvas.width,
-					h = freezeCanvas.height;
-				if (w === 0 || h === 0) {
+				const src = pictureSource();
+				if (!viewW || !viewH || !src.w) {
 					showToast('Snapshot failed: canvas not ready');
 					return;
 				}
+				const detail = src.w / (pictureRect(src.w, src.h).w * Z());
+				const res = Math.min(Math.max(viewRes, detail), 4096 / Math.max(viewW, viewH));
 				const out = document.createElement('canvas');
-				out.width = w;
-				out.height = h;
-				const octx = out.getContext('2d');
-
-				octx.filter = pictureFilter();
-				if (isPaused && hasFrozen) {
-					octx.drawImage(frozen, 0, 0, frozen.width, frozen.height, 0, 0, w, h);
-				} else {
-					const vw = video.videoWidth,
-						vh = video.videoHeight;
-					if (vw && vh) {
-						const cr = w / h,
-							vr = vw / vh;
-						let dw, dh, dx, dy;
-						if (fitMode === 'cover') {
-							if (vr > cr) { dh = h; dw = h * vr; }
-							else { dw = w; dh = w / vr; }
-						} else {
-							if (vr > cr) { dw = w; dh = w / vr; }
-							else { dh = h; dw = h * vr; }
-						}
-						dx = (w - dw) / 2;
-						dy = (h - dh) / 2;
-						octx.save();
-						if (isMirrored) {
-							octx.translate(w, 0);
-							octx.scale(-1, 1);
-							dx = w - dx - dw;
-						}
-						octx.drawImage(video, dx, dy, dw, dh);
-						octx.restore();
-					}
-				}
-				octx.filter = 'none';
-				if (isMirrored) {
-					octx.save();
-					octx.translate(w, 0);
-					octx.scale(-1, 1);
-					octx.drawImage(drawCanvas, 0, 0);
-					octx.drawImage(laserCanvas, 0, 0);
-					octx.restore();
-				} else {
-					octx.drawImage(drawCanvas, 0, 0);
-					octx.drawImage(laserCanvas, 0, 0);
-				}
+				out.width = Math.round(viewW * res);
+				out.height = Math.round(viewH * res);
+				composeView(out.getContext('2d'));
 				out.toBlob(blob => {
 					if (!blob) {
 						showToast('Snapshot failed');
@@ -3053,14 +3169,7 @@
 					}
 					const defaultName = 'snapshot_' + new Date().toISOString().replace(/[:.]/g, '-');
 					showFilenamePopup('Save Snapshot', defaultName, '.png', (filename) => {
-						const url = URL.createObjectURL(blob);
-						const a = document.createElement('a');
-						a.href = url;
-						a.download = filename + '.png';
-						document.body.appendChild(a);
-						a.click();
-						a.remove();
-						URL.revokeObjectURL(url);
+						downloadBlob(blob, filename + '.png');
 						showToast('Snapshot saved');
 					});
 				});
@@ -3068,50 +3177,7 @@
 
 			/* Recording */
 			function drawCompositeFrame() {
-				const w = composite.width,
-					h = composite.height;
-				compositeCtx.clearRect(0, 0, w, h);
-				compositeCtx.filter = pictureFilter();
-				if (isPaused && hasFrozen) {
-					compositeCtx.drawImage(frozen, 0, 0, frozen.width, frozen.height, 0, 0, w, h);
-				} else {
-					const vw = video.videoWidth,
-						vh = video.videoHeight;
-					if (vw && vh) {
-						const cr = w / h,
-							vr = vw / vh;
-						let dw, dh, dx, dy;
-						if (fitMode === 'cover') {
-							if (vr > cr) { dh = h; dw = h * vr; }
-							else { dw = w; dh = w / vr; }
-						} else {
-							if (vr > cr) { dw = w; dh = w / vr; }
-							else { dh = h; dw = h * vr; }
-						}
-						dx = (w - dw) / 2;
-						dy = (h - dh) / 2;
-						compositeCtx.save();
-						if (isMirrored) {
-							compositeCtx.translate(w, 0);
-							compositeCtx.scale(-1, 1);
-							dx = w - dx - dw;
-						}
-						compositeCtx.drawImage(video, dx, dy, dw, dh);
-						compositeCtx.restore();
-					}
-				}
-				compositeCtx.filter = 'none';
-				if (isMirrored) {
-					compositeCtx.save();
-					compositeCtx.translate(w, 0);
-					compositeCtx.scale(-1, 1);
-					compositeCtx.drawImage(drawCanvas, 0, 0);
-					compositeCtx.drawImage(laserCanvas, 0, 0);
-					compositeCtx.restore();
-				} else {
-					compositeCtx.drawImage(drawCanvas, 0, 0);
-					compositeCtx.drawImage(laserCanvas, 0, 0);
-				}
+				composeView(compositeCtx);
 				if (recording) requestAnimationFrame(drawCompositeFrame);
 			}
 
@@ -3125,8 +3191,10 @@
 
 			recordBtn.addEventListener('click', () => {
 				if (!recording) {
-					composite.width = freezeCanvas.width;
-					composite.height = freezeCanvas.height;
+					// At most about 1080p, so that a slow computer keeps up; video sizes must be even.
+					const res = Math.min(viewRes, Math.max(1, 1920 / Math.max(viewW, viewH)));
+					composite.width = Math.round(viewW * res / 2) * 2;
+					composite.height = Math.round(viewH * res / 2) * 2;
 					const mime = getSupportedMime();
 					const s = composite.captureStream(30);
 					try {
@@ -3140,17 +3208,12 @@
 						if (e.data && e.data.size > 0) recChunks.push(e.data);
 					};
 					mediaRecorder.onstop = () => {
-						const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || 'video/webm' });
+						const type = mediaRecorder.mimeType || 'video/webm';
+						const ext = /mp4/.test(type) ? '.mp4' : '.webm'; // Safari records mp4
+						const blob = new Blob(recChunks, { type });
 						const defaultName = 'recording_' + new Date().toISOString().replace(/[:.]/g, '-');
-						showFilenamePopup('Save Recording', defaultName, '.webm', (filename) => {
-							const url = URL.createObjectURL(blob);
-							const a = document.createElement('a');
-							a.href = url;
-							a.download = filename + '.webm';
-							document.body.appendChild(a);
-							a.click();
-							a.remove();
-							URL.revokeObjectURL(url);
+						showFilenamePopup('Save Recording', defaultName, ext, (filename) => {
+							downloadBlob(blob, filename + ext);
 							showToast('Recording saved');
 						});
 					};
@@ -3183,7 +3246,9 @@
 			const ro = new ResizeObserver(() => resizeCanvases());
 			ro.observe(view);
 			window.addEventListener('orientationchange', () => setTimeout(resizeCanvases, 200));
-			requestAnimationFrame(renderLaser);
+			// A new camera, or a phone turned round, sends a picture of another shape.
+			video.addEventListener('resize', followPicture);
+			navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (!switching) enumerate(); });
 
 			/* Start straight away when the camera is already allowed or has been used here
 			   before, so a returning teacher goes straight to the picture; on a first visit

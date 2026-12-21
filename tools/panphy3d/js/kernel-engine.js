@@ -172,8 +172,9 @@ export const isWhole = (r, shape) => {
 export const tidiedResult = (r, builder) => tidied(r, castOnce(r, builder.Shape()));
 // The same of a shape, which is given up: it comes back itself, or is deleted for the tidied one.
 // How booleans are made, changed while an operation is made again (run): join, whether faces and edges
-// that run on into one another are joined; near, whether what misses by BOOL_FUZZ meets.
-export const BOOLS = { join: true, near: true };
+// that run on into one another are joined; near, whether what misses by BOOL_FUZZ meets. walls: whether
+// the kernel's own outline of a drawing's wall is used where it can be (wallLoops).
+export const BOOLS = { join: true, near: true, walls: true };
 export const how = { ...BOOLS };
 export const passed = new WeakSet(); // shapes tidied gave back that pass the kernel's check, which takes a while on many faces
 export function tidied(r, plain) {

@@ -7,6 +7,11 @@
   --region2-color: #ea580c;
   --nodal-color: #fb7185;
   --antinodal-color: #fbbf24;
+  /* Labels, dots and lines over the water, which is dark in both themes. */
+  --source1-on-water: #2dd4bf;
+  --source2-on-water: #a78bfa;
+  --region1-on-water: #2dd4bf;
+  --region2-on-water: #fb923c;
   --control-h: 32px;
 }
 

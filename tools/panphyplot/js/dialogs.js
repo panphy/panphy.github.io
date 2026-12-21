@@ -30,7 +30,9 @@ let formulaTarget = null;
 // One chip per column, showing its letter and name; a tap types its symbol into the formula.
 // The column being edited, and its ±Δ column, are left out because a formula cannot read itself.
 function renderFormulaChips(sheet) {
-	const names = [...PlotModel.getFormulaSymbols(sheet).entries()];
+	// A new column takes the next letter, so a name that is that letter (F) no longer means its column.
+	const columns = formulaTarget ? sheet.columns : [...sheet.columns, PlotModel.createColumn('', {}, 0)];
+	const names = [...PlotModel.getFormulaSymbols({ ...sheet, columns }).entries()];
 	const excluded = new Set();
 	if (formulaTarget) {
 		excluded.add(formulaTarget.id);
@@ -149,7 +151,10 @@ function previewFormula() {
 	const role = formulaTarget ? formulaTarget.role : 'Y';
 	const probe = PlotModel.createColumn('__probe__', { formula: text, role }, sheet.rowCount);
 	const index = formulaTarget ? sheet.columns.indexOf(formulaTarget) : draft.columns.length;
+	const previousIds = draft.columns.map(column => column.id);
+	const previousSymbols = PlotModel.getFormulaSymbols(draft);
 	draft.columns.splice(index, formulaTarget ? 1 : 0, probe);
+	if (!formulaTarget) PlotModel.remapFormulaLetters(draft, previousIds, math, previousSymbols);
 	const propagate = document.getElementById('formula-propagate').checked;
 	let delta = null;
 	if (propagate) {
@@ -212,13 +217,17 @@ function applyFormula() {
 	const unit = document.getElementById('formula-unit').value.trim();
 	let column = formulaTarget;
 	if (!column) {
-		column = createNewColumn();
-		PlotModel.insertColumn(sheet, sheet.columns.length, column);
+		column = createNewColumn({ formula });
+		changeColumns(sheet, () => PlotModel.insertColumn(sheet, sheet.columns.length, column));
 	}
-	column.formula = formula;
-	column.name = (name || formula).slice(0, PlotModel.NAME_MAX_LENGTH);
-	column.unit = unit;
 	const delta = getPropagatedColumn(column, sheet);
+	const oldName = column.name;
+	if (formulaTarget) column.formula = formula;
+	renameColumns(sheet, () => {
+		column.name = (name || formula).slice(0, PlotModel.NAME_MAX_LENGTH);
+		if (delta && delta.name === `Δ${oldName}`) delta.name = `Δ${column.name}`.slice(0, PlotModel.NAME_MAX_LENGTH);
+	});
+	column.unit = unit;
 	const propagate = document.getElementById('formula-propagate').checked;
 	if (propagate && !delta) {
 		changeColumns(sheet, () => PlotModel.insertColumn(sheet, sheet.columns.indexOf(column) + 1, createNewColumn({
@@ -447,7 +456,7 @@ function openCsvDialog() {
 	const { rows } = csvImport;
 	// From a bar sheet the file is imported as bars: every column is a bar, so there are no roles to choose.
 	csvImport.bar = PlotModel.isBarSheet(getActiveSheet());
-	const width = Math.max(...rows.map(row => row.length));
+	const width = rows.reduce((most, row) => Math.max(most, row.length), 0);
 	const firstRowIsText = rows.length > 1 && rows[0].some(cell => cell !== '' && !Number.isFinite(PlotModel.parseNumber(cell)));
 	document.getElementById('csv-headers').checked = firstRowIsText;
 	const target = document.getElementById('csv-target');

@@ -1,16 +1,16 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261221k';
-import * as G from './geom.js?v=20261221k';
-import * as U from './units.js?v=20261221k';
+import './app-tools.js?v=20261221n';
+import * as G from './geom.js?v=20261221n';
+import * as U from './units.js?v=20261221n';
 import {
   DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261221k';
-import { setLabel } from './app-knobs.js?v=20261221k';
-import { addSketch, sweepLine } from './app-commands.js?v=20261221k';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261221k';
-import { orbitGesture } from './app-gestures.js?v=20261221k';
-import { updateChrome } from './app-chrome.js?v=20261221k';
+} from './app-state.js?v=20261221n';
+import { setLabel } from './app-knobs.js?v=20261221n';
+import { addSketch, sweepLine } from './app-commands.js?v=20261221n';
+import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261221n';
+import { orbitGesture } from './app-gestures.js?v=20261221n';
+import { updateChrome } from './app-chrome.js?v=20261221n';
 
 // ---------- Drawing flat shapes ----------
 
@@ -666,19 +666,18 @@ export function polyBack() {
   updateChrome();
 }
 
-// While a Sweep's line or an outline beside the Revolve axis is being drawn, Undo is Clear last and
-// Redo puts back the sections it took, one at a time; once the line or outline is made, they work on
-// the model again.
+// While an outline or a Sweep's line is being drawn, Undo is Clear last and Redo puts back the
+// sections it took, one at a time; once the outline or line is made, they work on the model again.
+// (Polygon and Freehand too: there Undo took back the step before them, with the outline still up.)
 let redo = null; // { poly, kept: copies of the outline before each section went, tool, doc }
 const polyCopy = (poly) => ({ pts: poly.pts.map((p) => p.slice()), runs: poly.runs.map((run) => run.slice()), bulges: poly.bulges.slice(), marks: poly.marks.slice() });
-const strokeMode = (poly) => Boolean(poly && (poly.line || poly.revolve));
 const forgetRedo = () => void (redo = null);
 // An outline put away (another shape tile, another plane, a shape finished) cannot come back.
 export const dropStrokes = forgetRedo;
 // With the first section taken back the outline is gone, but can still come back until anything else is done.
-const redoable = () => Boolean(redo && redo.kept.length && strokeMode(redo.poly)
+const redoable = () => Boolean(redo && redo.kept.length
   && (state.poly ? state.poly === redo.poly : state.tool === redo.tool && state.doc === redo.doc));
-export const strokeHistory = () => (strokeMode(state.poly) || redoable() ? { undo: strokeMode(state.poly) && state.poly.pts.length > 0, redo: redoable() } : null);
+export const strokeHistory = () => (state.poly || redoable() ? { undo: Boolean(state.poly?.pts.length), redo: redoable() } : null);
 // Undo (by -1) or Redo (by 1) of a section; false where the model's history is meant.
 export function strokeStep(by) {
   const strokes = strokeHistory();

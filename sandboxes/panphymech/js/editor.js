@@ -1263,6 +1263,20 @@
       app.requestDraw();
     }
 
+    // End the gesture in progress where it is, before a command (Undo, Delete, Play) changes the
+    // scene under it. A half-moved connector goes back, since it attaches only when dropped.
+    ed.endDrag = function endDrag() {
+      clearHold();
+      const g = gesture;
+      if (!g) return;
+      if (g.kind === 'grab') app.sim.release();
+      const changed = g.moved && g.orig;
+      const keep = ['move', 'rotate', 'resize'].includes(g.kind);
+      if (changed && !keep) restoreOrig();
+      gesture = null;
+      if (changed) { if (keep) app.endGesture(); else app.cancelGesture(); }
+    };
+
     function onPointerCancel(e) {
       pointers.delete(e.pointerId);
       if (pinch && pointers.size < 2) pinch = null;

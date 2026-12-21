@@ -246,8 +246,8 @@
       syncQuickSettings();
       const key = selectionKey();
       const body = $('inspector-body');
-      const focused = document.activeElement && body.contains(document.activeElement) ? document.activeElement.id : null;
       if (!force && key === lastInspectorKey && body.dataset.rev === String(app.rev)) { ui.updateReadings(); return; }
+      const restore = keepPlace(body, key === lastInspectorKey);
       lastInspectorKey = key;
       body.dataset.rev = String(app.rev);
       const nc = app.selection.comps.size, nw = app.selection.wires.size;
@@ -255,10 +255,30 @@
       else if (nc === 0 && nw === 1) body.innerHTML = wireInspector(circuit.getWire(app.doc, [...app.selection.wires][0]));
       else if (nc + nw > 1) body.innerHTML = multiInspector(nc, nw);
       else body.innerHTML = circuitInspector();
-      if (focused) { const el = document.getElementById(focused); if (el) el.focus(); }
+      restore();
       ui.updateReadings();
       ui.updateStatus();
     };
+
+    // Rebuilding the inspector must not lose the reader's place: the focused control with its text
+    // selection (Tab selects a field, so typing replaces it), a value still being typed, and any
+    // notes that are open. Returns the function that puts them back.
+    function keepPlace(body, same) {
+      const el = body.contains(document.activeElement) ? document.activeElement : null;
+      const attr = el && ['id', 'data-slider', 'data-act', 'data-color', 'data-setting', 'data-pin', 'data-sim-run', 'data-sim-reset'].find((a) => el.getAttribute(a) !== null && el.getAttribute(a) !== undefined);
+      const sel = attr ? `[${attr}="${el.getAttribute(attr)}"]` : el && el.tagName === 'SUMMARY' ? 'summary' : '';
+      const text = el && el.matches('input[type="text"]') ? { value: el.value, typed: el.value !== el.defaultValue, start: el.selectionStart, end: el.selectionEnd } : null;
+      const open = same ? [...body.querySelectorAll('details')].map((d) => d.open) : [];
+      return () => {
+        body.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
+        const now = same && sel && body.querySelector(sel);
+        if (!now) return;
+        now.focus({ preventScroll: true });
+        if (!text) return;
+        if (text.typed) now.value = text.value;
+        now.setSelectionRange(text.typed ? text.start : text.start === text.end ? now.value.length : 0, text.typed ? text.end : now.value.length);
+      };
+    }
 
     const card = (label, inner, cls = '') => `<section class="icard${cls ? ' ' + cls : ''}">${label ? `<h3 class="icard-label">${esc(label)}</h3>` : ''}${inner}</section>`;
     const actButton = (act, ic, label, danger, title, disabled = false) => `<button type="button" class="mini-tool${danger ? ' danger' : ''}" data-act="${act}"${disabled ? ' disabled' : ''}${title ? ` title="${title}" aria-label="${title}"` : ''}>${icon(ic)}<span>${label}</span></button>`;
@@ -316,10 +336,10 @@
       const toggle = (key, label) => `<label class="toggle"><span>${label}</span><input type="checkbox" data-setting="${key}" ${s[key] ? 'checked' : ''}><span class="toggle-track" aria-hidden="true"></span></label>`;
       return `<p class="insp-hint">Select a component or wire to edit it and see its readings.</p>` +
         card('Simulation', `<div class="sim-controls" role="group" aria-label="Simulation controls"><div class="sim-summary"><span class="status-dot" aria-hidden="true"></span><span class="sim-state">Live</span></div><button type="button" class="sim-run" data-sim-run aria-pressed="false"></button></div><div class="row"><label for="s-speed">Speed</label><select id="s-speed" data-setting="speed">${[0.01, 0.1, 0.25, 1, 4, 10].map((v) => opt(v, s.speed, v === 1 ? 'Real time (1×)' : `${v}×`)).join('')}</select></div>` +
-          `<div class="row"><label for="s-dt">Time step</label><select id="s-dt" data-setting="dt">${opt('auto', s.dt, `Auto (${units.fmtSI(app.sim.dt, 's', 2)})`)}${[1e-5, 1e-4, 1e-3, 1e-2].map((v) => opt(v, s.dt, units.fmtSI(v, 's', 1))).join('')}</select></div>` +
+          `<div class="row"><label for="s-dt">Time step</label><select id="s-dt" data-setting="dt">${opt('auto', s.dt, `Auto (${units.fmtSI(app.sim.compiled.dtSuggest, 's', 2)})`)}${[1e-5, 1e-4, 1e-3, 1e-2].map((v) => opt(v, s.dt, units.fmtSI(v, 's', 1))).join('')}</select></div>` +
           `<button type="button" class="btn-secondary" data-sim-reset>Reset time and stored energy</button>`, 'simulation-card') +
         `<details class="icard model-note"><summary>About the simulation</summary><p>The circuit runs live, including capacitors, inductors, AC supplies, the oscilloscope and graphs. Use a switch in your circuit to trigger an effect. <strong>Pause</strong> freezes time, traces, current and component animations, and sound; <strong>Resume</strong> continues from there. Edits still update readings for the frozen state. Switching views never changes the simulation.</p>` +
-          `<p>The automatic time step is about 1/100 of the shortest RC time constant (and of an AC period). Results do not depend on your device's frame rate.</p>` +
+          `<p>The automatic time step is about 1/100 of the shortest RC time constant (and of an AC period) after each change, and lengthens once the quickest changes are over. Results do not depend on your device's frame rate.</p>` +
           `<p>Animated current shows conventional current as yellow dashes moving from + to − through the external circuit. Their speed only hints at the size of the current; real charge carriers drift far more slowly. Fast AC animation replays sampled wire currents at one cycle per second for visibility, preserving rectified flow. Meters, scope traces and sound keep the actual frequency. Low-frequency AC and mixed-frequency networks stay live.</p>` +
           `<p>Editing the circuit while it runs keeps time and stored charge. <strong>Reset time and stored energy</strong> returns capacitors and inductors to their initial values and sets t = 0. Saved files and autosave keep the circuit, not the live state: opening one starts at t = 0.</p></details>`;
     }
@@ -342,7 +362,7 @@
       else closeDisplay();
     });
     document.addEventListener('click', (e) => { if (!displayMenu.hidden && !displayMenu.contains(e.target) && !displayBtn.contains(e.target)) closeDisplay(); });
-    displayMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDisplay(); displayBtn.focus(); } });
+    displayMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeDisplay(); displayBtn.focus(); } });
     displayMenu.addEventListener('change', (e) => {
       const t = e.target;
       if (!t.dataset.setting) return;
@@ -567,8 +587,7 @@
     function fmtReading(x) {
       if (x.unit === 'K') return Number.isFinite(x.value) ? `${Math.round(x.value / 10) * 10} K` : '—';
       if (x.unit === 'rpm') return Number.isFinite(x.value) ? `${Math.round(x.value)} rpm` : '—';
-      let v = x.value;
-      if (Number.isFinite(v) && Math.abs(v) < (x.unit === 'A' ? 1e-10 : x.unit === 'W' ? 1e-12 : 1e-7)) v = 0;
+      const v = units.quiet(x.value, x.unit);
       return Number.isNaN(v) ? '—' : units.fmtSI(v, x.unit, x.sig || 3);
     }
     function whyUndefined(c, res) {
@@ -839,9 +858,20 @@
       if (!$('problems-pop').hidden) renderProblems();
     };
 
+    let problemsShape = '';
     function renderProblems() {
       const probs = app.problems();
-      $('problems-pop').innerHTML = `<div class="pop-head"><strong>Problems and notes</strong><button type="button" class="icon-btn" data-close aria-label="Close">${icon('close')}</button></div>` +
+      const pop = $('problems-pop');
+      // While time runs only the numbers in the messages change: update the text where it is, so
+      // that a press or the keyboard focus on a message is not lost.
+      const shape = probs.map((p) => p.level + (p.comps || []).join()).join('|');
+      const items = pop.querySelectorAll('[data-prob]');
+      if (shape === problemsShape && items.length === probs.length && pop.firstChild) {
+        items.forEach((b, i) => { if (b.textContent !== probs[i].msg) b.textContent = probs[i].msg; });
+        return;
+      }
+      problemsShape = shape;
+      pop.innerHTML = `<div class="pop-head"><strong>Problems and notes</strong><button type="button" class="icon-btn" data-close aria-label="Close">${icon('close')}</button></div>` +
         (probs.length ? `<ul>${probs.map((p, i) => `<li class="prob prob-${p.level}"><button type="button" data-prob="${i}">${esc(p.msg)}</button></li>`).join('')}</ul>` : '<p>No problems found.</p>');
     }
     $('btn-problems').addEventListener('click', () => {

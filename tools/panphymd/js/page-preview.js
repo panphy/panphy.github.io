@@ -180,8 +180,8 @@ export function initPagePreview({ source, whenRendered, onToggle }) {
       setPagesReady(true);
       fitPages();
     } catch (error) {
+      if (id !== layoutId) return; // stopped part-way by a newer layout
       console.error('Page preview failed:', error);
-      if (id !== layoutId) return;
       destroyPreviewer();
       overlay.classList.add('is-fallback');
       status.textContent = 'Page preview is unavailable offline. Print still works, without the preview.';

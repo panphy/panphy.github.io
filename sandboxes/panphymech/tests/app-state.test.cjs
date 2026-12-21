@@ -93,3 +93,42 @@ test('PNG export encodes the clean export canvas instead of the editor canvas', 
   app.exportPng();
   assert.equal(encoded, true);
 });
+
+test('undoing a Show chip mid-run keeps the run going, whether it set, changed or reset the object’s own display', () => {
+  const app = createApp(), scene = app.scene;
+  const ball = S.makeBody(scene, 'ball', 0, 3); scene.bodies.push(ball);
+  start(app);
+  const sim = app.sim, time = sim.t, samples = app.recorder.t.length;
+  app.editParam(() => S.setShow(ball, 'forces', true, app.display), null);
+  app.editParam(() => S.setShow(ball, 'trails', false, app.display), null);
+  app.editParam(() => { delete ball.show; }, null);
+  for (const [action, expected] of [['undo', { forces: true, trails: false }], ['undo', { forces: true }], ['undo', undefined], ['redo', { forces: true }]]) {
+    app[action]();
+    assert.equal(JSON.stringify(scene.bodies[0].show), JSON.stringify(expected));
+    assert.equal(app.sim, sim);
+    assert.equal(sim.t, time);
+    assert.equal(app.running, true);
+    assert.equal(app.recorder.t.length, samples);
+  }
+});
+
+test('typed numbers: thousands and decimal commas, a unit, and nothing at all', () => {
+  const ui = fs.readFileSync(require.resolve('../js/ui.js'), 'utf8');
+  const start = ui.indexOf('  function parseTyped('), end = ui.indexOf('\n  }\n', start) + 4;
+  const parseTyped = vm.runInNewContext(`(${ui.slice(start, end).trim()})`);
+  for (const [text, unit, value] of [['1,500', 'kg', 1500], ['1,5', 'm', 1.5], ['2.5 kg', 'kg', 2.5], ['−3', 'm/s', -3], ['1e3', 'N/m', 1000], ['45°', '°', 45], ['.5', '', 0.5], ['', 'kg', null], ['  ', 'kg', null], ['x', '', null], ['1,2,3', '', null]]) assert.equal(parseTyped(text, unit), value, JSON.stringify(text));
+});
+
+test('a file with impossible numbers and names opens with usable ones', () => {
+  const scene = S.createScene();
+  scene.bodies.push(S.makeBody(scene, 'ball', 0, 1));
+  const data = JSON.parse(S.serialize(scene));
+  Object.assign(data.bodies[0], { color: 'constructor', inertia: 'toString', angle: 1e300, id: 'b99999999999999999999' });
+  Object.assign(data, { nextId: 1e308, camera: { cx: 1e300, cy: 0, scale: 80 } });
+  const back = S.parse(data).scene;
+  assert.equal(back.bodies[0].color, 'blue');
+  assert.equal(back.bodies[0].inertia, 'disk');
+  assert.ok(Math.abs(back.camera.cx) <= 1e5 && Math.abs(back.bodies[0].angle) <= 1e4);
+  const ids = [0, 1, 2].map(() => S.newId(back, 'b'));
+  assert.equal(new Set(ids).size, 3, ids.join());
+});

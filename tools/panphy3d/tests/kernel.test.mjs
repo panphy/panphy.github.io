@@ -2382,6 +2382,51 @@ kernelTest('a freehand or ellipse section with a wall sweeps at any size, along 
   assert.ok(await made(polyPath([[0, 0], [60, 0], [60, 40], [0, 40]]), { name: 'lobes', profile: { kind: 'free', pts: lobes }, t: 1 }, false) > 0);
 });
 
+kernelTest('a wall as thick as the hollows of a drawing curve, or thicker, closes them to a corner', async () => {
+  const freehand = (n, at) => ({ kind: 'free', pts: Array.from({ length: n }, (_, i) => at((i / n) * 2 * Math.PI)) });
+  const polar = (n, d) => freehand(n, (a) => [d(a) * Math.cos(a), d(a) * Math.sin(a)]);
+  const pull = (profile, t, out, more) => run('extrude', { profile, wall: { t, out }, plane: FLAT, dist: 50, ...more });
+  const along = (profile, t, out, path = linePath([[0, 0], [50, 0]])) => sweep({ path, section: { profile, wall: { t, out } } });
+  // The areas of these walls were added up on a grid, by each square's distance from the outline.
+  const lobes = polar(48, (a) => 4 + 1.2 * Math.cos(3 * a)); // its hollows have a radius of 0.98 mm
+  for (const [t, area] of [[0.4, 12.385], [0.9, 29.28], [1, 32.842], [1.1, 36.475], [1.5, 51.618], [2, 71.938], [5, 226.12]]) {
+    const wall = await pull(lobes, t, true);
+    close(wall.volume, 50 * area, 5e-3);
+    // Two ends, the inside, and round the outside a smooth side to each lobe: no slivers.
+    if (t >= 1) assert.equal(wall.faceGroups.length / 2, 6);
+    close((await along(lobes, t, true)).volume, 50 * area, 5e-3);
+  }
+  // Inward, thicker than the lobes curve at their tips: two or five corners, and a neck that closes
+  // up leaves a hole either side of it.
+  const five = polar(64, (a) => 10 + 3 * Math.cos(5 * a));
+  const neck = polar(48, (a) => 6 + 4.5 * Math.cos(2 * a));
+  for (const [profile, t, area] of [[five, 2, 167.66], [neck, 2, 95.988], [neck, 3, 125.92]]) {
+    close((await pull(profile, t, false)).volume, 50 * area, 5e-3);
+    close((await along(profile, t, false)).volume, 50 * area, 5e-3);
+  }
+  await assert.rejects(pull(lobes, 3, false), /NO_WALL/); // nothing is left inside
+  // The kernel moves this one in past its middle and hands it back inside out.
+  await assert.rejects(pull(polar(12, (a) => 6 + Math.cos(4 * a)), 5.25, false), /NO_WALL/);
+  // And here it leaves a sliver of a side that cannot be drawn, though the solid is a good one.
+  const drawnOne = [[9.782, 0], [9.284, 1.325], [8.209, 2.483], [6.879, 3.476], [5.068, 4.1], [2.895, 4.042], [1.03, 3.517], [-0.32, 3.306], [-1.907, 3.837], [-4.358, 4.546], [-7.044, 4.496], [-8.73, 3.458], [-9.084, 1.991], [-8.825, 0.621], [-8.462, -0.596], [-7.69, -1.686], [-6.264, -2.481], [-4.691, -2.994], [-3.49, -3.64], [-2.317, -4.661], [-0.537, -5.548], [1.616, -5.519], [3.251, -4.539], [4.196, -3.394], [5.315, -2.686], [7.17, -2.17], [9.03, -1.29]];
+  close((await pull({ kind: 'free', pts: drawnOne }, 3.647, true)).volume, 50 * 214.39, 5e-3);
+  // A gap that closes at its mouth leaves a hole, whichever way round the drawing goes.
+  const cee = freehand(60, (a) => { const [turn, d] = [Math.PI * (1 + 0.88 * Math.sin(a + 0.3)), 10 - 3 * Math.cos(a + 0.3)]; return [d * Math.cos(turn), d * Math.sin(turn)]; });
+  for (const profile of [cee, { ...cee, pts: [...cee.pts].reverse() }]) close((await pull(profile, 5, true)).volume, 50 * 628.37, 5e-3);
+  // Straight sides with a curved notch: its own corners are rounded, as they are at other sizes.
+  const notch = Array.from({ length: 15 }, (_, i) => [14 - (8 * i) / 14, 10 - 5 * Math.sin((Math.PI * i) / 14) ** 2]);
+  const notched = { kind: 'free', pts: [[0, 0], [20, 0], [20, 10], ...notch, [0, 10]], runs: [[3, 17]] };
+  for (const [t, area] of [[0.4, 26.609], [0.8, 54.226], [1.5, 104.835], [3, 221.35]]) close((await pull(notched, t, true)).volume, 50 * area, 5e-3);
+  // The other tools that take a drawing with a wall.
+  const wall = { t: 1.3, out: true };
+  close((await pull(lobes, 1.3, true, { dist: 10, twist: 45 })).volume, 10 * 43.95, 1e-2);
+  const beside = { ...lobes, pts: lobes.pts.map(([x, y]) => [x + 20, y]) };
+  close((await spin({ profile: beside, wall })).volume, 2 * Math.PI * 20 * 43.95, 1e-2);
+  // Round square corners. The path runs through the middle of the section's box, 0.83 mm further out
+  // than its middle by area, so the way round is 8 times that shorter.
+  close((await along(lobes, 1.3, true, polyPath([[0, 0], [60, 0], [60, 40], [0, 40]]))).volume, (200 - 8 * 0.83) * 43.95, 1e-2);
+});
+
 kernelTest('a frame of many pieces is merged whole, every bar in it', async () => {
   // A 16-sided prism: two rims and sixteen uprights, with a ball at each of its 32 corners for a
   // round section, far more pieces than are merged one after another.

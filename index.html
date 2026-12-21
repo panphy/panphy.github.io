@@ -514,6 +514,9 @@
             transition: color 0.2s ease, background-color 0.2s ease;
         }
 
+        /* A touch target of about 48px, taller than the link looks. */
+        nav a { position: relative; }
+        nav a::after { content: ''; position: absolute; inset: -6px 0; }
         nav a:hover { color: var(--text-main); background: color-mix(in srgb, var(--text-main) 6%, transparent); }
         .theme-toggle { display: flex; }
 
@@ -1951,7 +1954,6 @@
             var canvas = document.getElementById('spacetime-canvas');
             if (!canvas) return;
             var ctx = canvas.getContext('2d');
-            var dpr = window.devicePixelRatio || 1;
             var w, h, cols, rows;
             var spacing = 40;
             var time = 0;
@@ -2027,6 +2029,8 @@
             }, { passive: true });
 
             function resize() {
+                // Read each time: the window may have moved to a screen of another resolution.
+                var dpr = window.devicePixelRatio || 1;
                 w = window.innerWidth;
                 h = window.innerHeight;
                 canvas.width = w * dpr;
@@ -2139,7 +2143,8 @@
             function loop(now) {
                 if (!running) return;
 
-                if (now - lastFrameTime < frameInterval) {
+                // Frames arrive a little early or late, so allow some slack or every third one is skipped.
+                if (now - lastFrameTime < frameInterval - 3) {
                     requestAnimationFrame(loop);
                     return;
                 }
@@ -2160,6 +2165,8 @@
 
             resize();
             window.addEventListener('resize', resize);
+            // The grid's colors come from the theme, and an idle grid is not redrawn otherwise.
+            window.addEventListener('panphy:theme-change', draw);
             window.addEventListener('pageshow', function () {
                 requestAnimationFrame(resize);
             });
@@ -2289,71 +2296,72 @@
                 '/assets/manual-search.js',
                 '/assets/three-textures.js',
                 '/tools/panphy3d.html',
-                '/tools/panphy3d/css/app.css?v=20261221k',
-                '/tools/panphy3d/js/app.js?v=20261221k',
-                '/tools/panphy3d/js/app-chrome.js?v=20261221k',
-                '/tools/panphy3d/js/app-commands.js?v=20261221k',
-                '/tools/panphy3d/js/app-document.js?v=20261221k',
-                '/tools/panphy3d/js/app-draw.js?v=20261221k',
-                '/tools/panphy3d/js/app-files.js?v=20261221k',
-                '/tools/panphy3d/js/app-context.js?v=20261221k',
-                '/tools/panphy3d/js/context-rows.js?v=20261221k',
-                '/tools/panphy3d/js/app-gestures.js?v=20261221k',
-                '/tools/panphy3d/js/app-hollow.js?v=20261221k',
-                '/tools/panphy3d/js/app-import.js?v=20261221k',
-                '/tools/panphy3d/js/app-inspector.js?v=20261221k',
-                '/tools/panphy3d/js/app-kernel.js?v=20261221k',
-                '/tools/panphy3d/js/app-knobs.js?v=20261221k',
-                '/tools/panphy3d/js/app-live.js?v=20261221k',
-                '/tools/panphy3d/js/app-notes.js?v=20261221k',
-                '/tools/panphy3d/js/app-panels.js?v=20261221k',
-                '/tools/panphy3d/js/app-ruler.js?v=20261221k',
-                '/tools/panphy3d/js/app-sizes.js?v=20261221k',
-                '/tools/panphy3d/js/app-state.js?v=20261221k',
-                '/tools/panphy3d/js/app-tools.js?v=20261221k',
-                '/tools/panphy3d/js/app-values.js?v=20261221k',
-                '/tools/panphy3d/js/app-wiring.js?v=20261221k',
-                '/tools/panphy3d/js/beds.js?v=20261221k',
-                '/tools/panphy3d/js/corners.js?v=20261221k',
-                '/tools/panphy3d/js/files.js?v=20261221k',
-                '/tools/panphy3d/js/frame.js?v=20261221k',
-                '/tools/panphy3d/js/geom.js?v=20261221k',
-                '/tools/panphy3d/js/geom-align.js?v=20261221k',
-                '/tools/panphy3d/js/geom-base.js?v=20261221k',
-                '/tools/panphy3d/js/geom-corners.js?v=20261221k',
-                '/tools/panphy3d/js/geom-mesh.js?v=20261221k',
-                '/tools/panphy3d/js/geom-outline.js?v=20261221k',
-                '/tools/panphy3d/js/geom-surface.js?v=20261221k',
-                '/tools/panphy3d/js/handles.js?v=20261221k',
-                '/tools/panphy3d/js/history-store.js?v=20261221k',
-                '/tools/panphy3d/js/icons.js?v=20261221k',
-                '/tools/panphy3d/js/kernel.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-base.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-core.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-corners.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-engine.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-lowpoly.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-mesh.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-outline.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-prims.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-pull.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-read.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-shell.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-sizes.js?v=20261221k',
-                '/tools/panphy3d/js/kernel-sweep.js?v=20261221k',
-                '/tools/panphy3d/js/kernel.worker.js?v=20261221k',
-                '/tools/panphy3d/js/live.js?v=20261221k',
-                '/tools/panphy3d/js/low-poly.js?v=20261221k',
-                '/tools/panphy3d/js/mesh-simplify.js?v=20261221k',
-                '/tools/panphy3d/js/numpad.js?v=20261221k',
-                '/tools/panphy3d/js/objects.js?v=20261221k',
-                '/tools/panphy3d/js/svg.js?v=20261221k',
-                '/tools/panphy3d/js/sweep.js?v=20261221k',
-                '/tools/panphy3d/js/sweep-path.js?v=20261221k',
-                '/tools/panphy3d/js/tips.js?v=20261221k',
-                '/tools/panphy3d/js/trace.js?v=20261221k',
-                '/tools/panphy3d/js/units.js?v=20261221k',
-                '/tools/panphy3d/js/view.js?v=20261221k',
+                '/tools/panphy3d/css/app.css?v=20261221n',
+                '/tools/panphy3d/js/app.js?v=20261221n',
+                '/tools/panphy3d/js/app-chrome.js?v=20261221n',
+                '/tools/panphy3d/js/app-commands.js?v=20261221n',
+                '/tools/panphy3d/js/app-document.js?v=20261221n',
+                '/tools/panphy3d/js/app-draw.js?v=20261221n',
+                '/tools/panphy3d/js/app-files.js?v=20261221n',
+                '/tools/panphy3d/js/app-context.js?v=20261221n',
+                '/tools/panphy3d/js/context-rows.js?v=20261221n',
+                '/tools/panphy3d/js/app-gestures.js?v=20261221n',
+                '/tools/panphy3d/js/app-hollow.js?v=20261221n',
+                '/tools/panphy3d/js/app-import.js?v=20261221n',
+                '/tools/panphy3d/js/app-inspector.js?v=20261221n',
+                '/tools/panphy3d/js/app-kernel.js?v=20261221n',
+                '/tools/panphy3d/js/app-knobs.js?v=20261221n',
+                '/tools/panphy3d/js/app-live.js?v=20261221n',
+                '/tools/panphy3d/js/app-notes.js?v=20261221n',
+                '/tools/panphy3d/js/app-panels.js?v=20261221n',
+                '/tools/panphy3d/js/app-ruler.js?v=20261221n',
+                '/tools/panphy3d/js/app-sizes.js?v=20261221n',
+                '/tools/panphy3d/js/app-state.js?v=20261221n',
+                '/tools/panphy3d/js/app-tools.js?v=20261221n',
+                '/tools/panphy3d/js/app-values.js?v=20261221n',
+                '/tools/panphy3d/js/app-wiring.js?v=20261221n',
+                '/tools/panphy3d/js/beds.js?v=20261221n',
+                '/tools/panphy3d/js/corners.js?v=20261221n',
+                '/tools/panphy3d/js/files.js?v=20261221n',
+                '/tools/panphy3d/js/frame.js?v=20261221n',
+                '/tools/panphy3d/js/geom.js?v=20261221n',
+                '/tools/panphy3d/js/geom-align.js?v=20261221n',
+                '/tools/panphy3d/js/geom-base.js?v=20261221n',
+                '/tools/panphy3d/js/geom-corners.js?v=20261221n',
+                '/tools/panphy3d/js/geom-mesh.js?v=20261221n',
+                '/tools/panphy3d/js/geom-outline.js?v=20261221n',
+                '/tools/panphy3d/js/geom-surface.js?v=20261221n',
+                '/tools/panphy3d/js/handles.js?v=20261221n',
+                '/tools/panphy3d/js/history-store.js?v=20261221n',
+                '/tools/panphy3d/js/icons.js?v=20261221n',
+                '/tools/panphy3d/js/kernel.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-base.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-core.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-corners.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-engine.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-lowpoly.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-mesh.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-outline.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-prims.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-pull.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-read.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-shell.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-sizes.js?v=20261221n',
+                '/tools/panphy3d/js/kernel-sweep.js?v=20261221n',
+                '/tools/panphy3d/js/kernel.worker.js?v=20261221n',
+                '/tools/panphy3d/js/live.js?v=20261221n',
+                '/tools/panphy3d/js/low-poly.js?v=20261221n',
+                '/tools/panphy3d/js/mesh-simplify.js?v=20261221n',
+                '/tools/panphy3d/js/numpad.js?v=20261221n',
+                '/tools/panphy3d/js/objects.js?v=20261221n',
+                '/tools/panphy3d/js/svg.js?v=20261221n',
+                '/tools/panphy3d/js/sweep.js?v=20261221n',
+                '/tools/panphy3d/js/sweep-path.js?v=20261221n',
+                '/tools/panphy3d/js/tips.js?v=20261221n',
+                '/tools/panphy3d/js/trace.js?v=20261221n',
+                '/tools/panphy3d/js/units.js?v=20261221n',
+                '/tools/panphy3d/js/view.js?v=20261221n',
+                '/tools/panphy3d/js/wall.js?v=20261221n',
                 '/tools/panphy3d/fonts/figtree-800-latin.ttf',
                 '/tools/panphy3d/fonts/ibm-plex-mono-600-latin.ttf',
                 '/tools/panphy3d/fonts/manrope-800-latin.ttf',
@@ -2538,10 +2546,10 @@
             '/simulations/atomic_models.html': [
                 '/simulations/atomic_models.html',
                 '/assets/fullscreen-button.css',
-                '/simulations/atomic_models/style.css?v=20261217b',
+                '/simulations/atomic_models/style.css?v=20261221a',
                 '/assets/sim-shell.css?v=20261217c',
                 '/assets/sim-shell.js?v=20261217a',
-                '/simulations/atomic_models/app.js?v=20261217g',
+                '/simulations/atomic_models/app.js?v=20261221a',
                 '/assets/three-textures.js',
                 '/simulations/atomic_models/content.js',
                 '/assets/theme-toggle.css',
@@ -2559,7 +2567,7 @@
                 '/simulations/electric_motors/style.css?v=20261209a',
                 '/assets/sim-shell.css?v=20261217c',
                 '/assets/sim-shell.js?v=20261217a',
-                '/simulations/electric_motors/app.js?v=20261130f',
+                '/simulations/electric_motors/app.js?v=20261221b',
                 '/assets/three-textures.js',
                 '/simulations/electric_motors/content.js',
                 '/assets/theme-toggle.css',
@@ -2577,7 +2585,7 @@
                 '/simulations/charges_in_fields/style.css?v=20261130e',
                 '/assets/sim-shell.css?v=20261217c',
                 '/assets/sim-shell.js?v=20261217a',
-                '/simulations/charges_in_fields/app.js?v=20261221b',
+                '/simulations/charges_in_fields/app.js?v=20261221d',
                 '/assets/three-textures.js',
                 '/simulations/charges_in_fields/content.js',
                 '/assets/math.js',
@@ -2592,8 +2600,8 @@
             '/simulations/star_life_cycle.html': [
                 '/simulations/star_life_cycle.html',
                 '/assets/fullscreen-button.css',
-                '/simulations/star_life_cycle/style.css?v=20261217b',
-                '/simulations/star_life_cycle/app.js?v=20261217a',
+                '/simulations/star_life_cycle/style.css?v=20261221a',
+                '/simulations/star_life_cycle/app.js?v=20261221a',
                 '/assets/three-textures.js',
                 '/simulations/star_life_cycle/content.js',
                 '/simulations/star_life_cycle/physics.js',
@@ -2612,7 +2620,7 @@
                 '/simulations/nuclear_decay/style.css?v=20261130e',
                 '/assets/sim-shell.css?v=20261217c',
                 '/assets/sim-shell.js?v=20261217a',
-                '/simulations/nuclear_decay/app.js?v=20261130e',
+                '/simulations/nuclear_decay/app.js?v=20261221a',
                 '/assets/three-textures.js',
                 '/simulations/nuclear_decay/content.js',
                 '/assets/theme-toggle.css',
@@ -2627,10 +2635,10 @@
             '/simulations/fission_fusion.html': [
                 '/simulations/fission_fusion.html',
                 '/assets/fullscreen-button.css',
-                '/simulations/fission_fusion/style.css?v=20261130e',
+                '/simulations/fission_fusion/style.css?v=20261221a',
                 '/assets/sim-shell.css?v=20261217c',
                 '/assets/sim-shell.js?v=20261217a',
-                '/simulations/fission_fusion/app.js?v=20261217c',
+                '/simulations/fission_fusion/app.js?v=20261221a',
                 '/assets/three-textures.js',
                 '/simulations/fission_fusion/content.js',
                 '/assets/theme-toggle.css',
@@ -2677,9 +2685,9 @@
             ],
             '/simulations/collision.html': [
                 '/simulations/collision.html',
-                '/simulations/collision/styles.css?v=20261205',
-                '/simulations/collision/app.js?v=20261205',
-                '/simulations/collision/physics.js',
+                '/simulations/collision/styles.css?v=20261221b',
+                '/simulations/collision/app.js?v=20261221b',
+                '/simulations/collision/physics.js?v=20261221',
                 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
                 '/assets/three-textures.js',
                 '/simulations/collision/collision_assets/models/hand_landmarker.task',
@@ -2693,8 +2701,8 @@
             '/simulations/states.html': [
                 '/simulations/states.html',
                 '/simulations/states/style.css?v=20261217a',
-                '/simulations/states/app.js?v=20261202e',
-                '/simulations/states/physics.js?v=20261202b',
+                '/simulations/states/app.js?v=20261221a',
+                '/simulations/states/physics.js?v=20261221a',
                 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
                 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js'
             ],

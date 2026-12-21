@@ -3,6 +3,9 @@
  * alignment and width, and rewrite its tag in the editor at once.
  */
 
+import { replaceInputRange } from './embedded-images.js';
+import { isTouchInteractionMode } from './ui.js';
+
 const ALIGNMENTS = ['left', 'center', 'right'];
 const MIN_WIDTH = 5;
 const MAX_WIDTH = 100;
@@ -315,8 +318,10 @@ export function createImageActions({ output, input, fold, onChange }) {
 
     widthRange.addEventListener('input', () => {
       widthNumber.value = widthRange.value;
-      queueChange({ width: Number(widthRange.value) });
+      showChange({ width: Number(widthRange.value) });
     });
+    // One edit per drag, so one Undo takes it back.
+    widthRange.addEventListener('change', () => queueChange({ width: Number(widthRange.value) }));
     widthNumber.addEventListener('input', () => {
       const value = Number(widthNumber.value);
       if (widthNumber.value === '' || !Number.isFinite(value) || value < MIN_WIDTH || value > MAX_WIDTH) return;
@@ -397,6 +402,11 @@ export function createImageActions({ output, input, fold, onChange }) {
     if (!isOpen() || !active.image) return;
     const rect = active.image.getBoundingClientRect();
     if (!rect.width || !rect.height) {
+      // A picture just rendered again may have no size until it loads.
+      if (!active.image.complete) {
+        active.image.addEventListener('load', position, { once: true });
+        return;
+      }
       dismiss();
       return;
     }
@@ -459,7 +469,20 @@ export function createImageActions({ output, input, fold, onChange }) {
   function queueChange(change) {
     if (!active) return;
     pending = { ...pending, ...change };
-    // Show the result at once; the full render follows on the next frame.
+    showChange(change);
+    if (!frameId) {
+      frameId = requestAnimationFrame(() => {
+        frameId = 0;
+        const next = pending;
+        pending = null;
+        if (next && active) applyChange(next);
+      });
+    }
+  }
+
+  /** Show the result at once; the full render follows once it is in the source. */
+  function showChange(change) {
+    if (!active) return;
     if (active.image) {
       if (change.width !== undefined) {
         active.image.style.width = `${Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(change.width)))}%`;
@@ -471,14 +494,6 @@ export function createImageActions({ output, input, fold, onChange }) {
       for (const [value, button] of Object.entries(alignButtons)) {
         button.setAttribute('aria-pressed', String(value === change.align));
       }
-    }
-    if (!frameId) {
-      frameId = requestAnimationFrame(() => {
-        frameId = 0;
-        const next = pending;
-        pending = null;
-        if (next && active) applyChange(next);
-      });
     }
   }
 
@@ -494,7 +509,14 @@ export function createImageActions({ output, input, fold, onChange }) {
     const edit = rewriteSourceImage(text, source, source.kind === 'block' || change.align ? change : { ...change, align: pressed });
     if (text.slice(edit.start, edit.end) === edit.replacement) return;
     const scrollTop = input.scrollTop;
-    input.setRangeText(edit.replacement, edit.start, edit.end, 'preserve');
+    if (isTouchInteractionMode()) {
+      // Focusing the editor here would bring up the on-screen keyboard.
+      input.setRangeText(edit.replacement, edit.start, edit.end, 'preserve');
+    } else {
+      const focused = document.activeElement;
+      replaceInputRange(input, edit.start, edit.end, edit.replacement);
+      if (focused) focused.focus({ preventScroll: true });
+    }
     input.scrollTop = scrollTop;
     onChange();
   }

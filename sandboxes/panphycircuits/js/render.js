@@ -540,13 +540,14 @@
     const flowAnimation = createFlowAnimation(app);
     const flowOffsets = new Map();
     let flowPlan = null;
+    let flowHtml = '';
     function updateFlow(dtReal) {
       updateRotors(dtReal);
       const doc = app.doc;
       const currents = flowAnimation.update(dtReal);
       const note = document.getElementById('flow-note');
       if (note) note.hidden = !flowAnimation.slowed;
-      if (!doc.settings.currentFlow || !app.sim.result) { if (L.flow.innerHTML) L.flow.innerHTML = ''; return; }
+      if (!doc.settings.currentFlow || !app.sim.result) { if (flowHtml) L.flow.innerHTML = flowHtml = ''; return; }
       if (!flowPlan) {
         flowPlan = view() === 'schematic' ? layout.flowPieces(doc, routes)
           : doc.wires.filter((w) => routes.get(w.id)).map((w) => ({ key: w.id, d: routes.get(w.id).d, terms: [{ id: w.id, sign: 1 }] }));
@@ -564,7 +565,8 @@
       }
       const keys = new Set(flowPlan.map((piece) => piece.key));
       for (const key of flowOffsets.keys()) if (!keys.has(key)) flowOffsets.delete(key);
-      L.flow.innerHTML = parts.join('');
+      const html = parts.join('');
+      if (html !== flowHtml) L.flow.innerHTML = flowHtml = html;
     }
 
     return { renderAll, renderMove, raise, renderOverlay, renderTerminals, renderWires, renderLabels, updateDynamic, applyCamera, setPreview, route, updateFlow,
@@ -735,31 +737,33 @@
       text{font-family:Figtree,Arial,sans-serif}
       .sch-pol,.sch-pin,.sch-tag,.sch-letter,.sch-iec,.sch-level{fill:${ink}}
       .sch-pol{font-size:13px;font-weight:700}.sch-pin{font-size:9px;font-weight:600}.sch-tag{font-size:10px;font-style:italic}
-      .sch-letter{font-size:16px;font-weight:700}.sch-iec{font-size:13px;font-weight:700}.sch-level{font-size:9px;font-family:monospace}
+      .sch-letter{font-size:16px;font-weight:700}.sch-iec{font-size:13px;font-weight:700}.sch-level{font-size:9px;font-family:monospace}.sch-level-on{fill:#D7372B}.sch-level-lit{fill:#fff}
       .sch-pill{fill:${paper};stroke:${ink};stroke-width:1}.sch-pill-text{fill:${ink};font-family:monospace;font-size:11px}
       .clabel{fill:${ink};font-size:11px;font-weight:600}
-      ${artTextCss()}`;
+      ${artTextCss(root.document.documentElement.dataset.theme === 'dark')}`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${h}" width="${Math.round(w * 2)}" height="${Math.round(h * 2)}">` +
       `<style>${style}</style><defs>${PPC.artCommon.defs()}</defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${bg}"/>` +
       world.innerHTML + `</svg>`;
   }
 
-  function artTextCss() {
+  // The artwork's text styles, as in css/app.css.
+  function artTextCss(dark) {
     return `.ppc-print{font-size:9px;font-weight:700;fill:#fff}.ppc-print-dark{fill:#3A1F08}.ppc-print-tiny{font-size:7px}
-      .ppc-pol{font-size:13px;font-weight:800}.ppc-pol-pos{fill:#D7372B}.ppc-pol-neg{fill:#20242B}
+      .ppc-pol{font-size:13px;font-weight:800}.ppc-pol-pos{fill:#D7372B}.ppc-pol-neg{fill:${dark ? '#E8ECF3' : '#20242B'}}
+      .ppc-turns-tag{fill:#F6EEDD;stroke:#4A2A12;stroke-width:0.8}.ppc-turns{font-family:monospace;font-size:8.5px;font-weight:700;fill:#1E1408}
       .ppc-mark{font-size:12px;font-weight:800}.ppc-mark-dark{fill:#4A3310}
-      .ppc-seg{font-family:monospace;font-size:14px;fill:#7CFFB2}.ppc-seg-small{font-size:9px}
-      .ppc-panel-mark{font-size:13px;font-weight:800;fill:#fff}.ppc-panel-label{font-size:8px;font-weight:700;fill:#C9CFD8}
+      .ppc-seg{font-family:monospace;font-size:14px;fill:#7CFFB2}.ppc-seg-small{font-size:9px;fill:#5FD99A}
+      .ppc-panel-mark{font-size:13px;font-weight:800;fill:#fff}.ppc-panel-mark-small{font-size:11px}.ppc-panel-label{font-size:8px;font-weight:700;fill:#C9CFD8}
       .ppc-panel-tiny{font-size:6px;font-weight:700;fill:#C9CFD8}.ppc-dark{fill:#3A404B}
       .ppc-lcd{font-family:monospace;font-size:14px;fill:#16210F}.ppc-lcd-note{font-size:6px;fill:#33452A}
       .ppc-meter-letter{font-size:13px;font-weight:800;fill:#fff}
-      .ppc-pin{font-size:8px;font-weight:700;fill:#596170}.ppc-pin-light{fill:#fff}.ppc-pin-dark{fill:#5A3D15}
+      .ppc-pin{font-size:8px;font-weight:700;fill:${dark ? '#B9C1CE' : '#596170'}}.ppc-pin-light{fill:#fff}.ppc-pin-dark{fill:#5A3D15}
       .ppc-face{font-size:7px;font-weight:700;fill:#E9ECF0}
       .ppc-badge{fill:#fff;stroke:#B9C0CB;stroke-width:1}.ppc-badge-text{font-size:8px;font-weight:700;fill:#2A3140}.ppc-badge-track{fill:#DDE1E7}.ppc-badge-level{fill:#D9480F}
       .ppc-badge-icon{fill:#D9480F}.ppc-badge-stroke{stroke:#D9480F;stroke-width:1.3}
       .ppc-silk .sch-line,.ppc-silk .sch-body{stroke:#EAF2FF;fill:none}.ppc-silk-text{font-size:8px;font-weight:700;fill:#EAF2FF}
-      .ppc-silk-title{font-size:11px;font-weight:800;fill:#fff}.ppc-silk-tiny{font-size:5.5px;font-weight:700;fill:#B8CCE4}
-      .ppc-trace{stroke:#C9A13B;stroke-width:2;fill:none}.ppc-rail-label{font-size:9px;font-weight:800;fill:#3A404B}
+      .ppc-silk-title{font-size:11px;font-weight:800;fill:#fff}.ppc-silk-tiny{font-size:5.5px;font-weight:700;fill:#B8CCE4}.ppc-silk-strong{font-size:7px;fill:#EAF2FF}
+      .ppc-trace{stroke:#C9A13B;stroke-width:2;fill:none}.ppc-rail-label{font-size:9px;font-weight:800;fill:${dark ? '#DDE3EC' : '#3A404B'}}
       .ppc-scope-text{font-family:monospace;font-size:6px;fill:#9EF0C8}.ppc-scope-ch1{fill:#FFE14D}.ppc-scope-ch2{fill:#4FE3FF}`;
   }
 

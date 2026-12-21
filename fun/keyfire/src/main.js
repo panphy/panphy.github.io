@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=53';
-import { createSeasonalEffects } from './seasonal-effects.js?v=53';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=53';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=53';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=53';
-import { createLeaderboard } from './leaderboard.js?v=53';
-import { createEnemyMesh } from './enemy-meshes.js?v=53';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=53';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=53';
-import { createLowPolyCloud } from './lowpoly.js?v=53';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=53';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=53';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=53';
-import { createWordDeck } from './word-decks.js?v=53';
-import { createStage } from './stages.js?v=53';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=53';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=53';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=53';
-import { createStoryteller, settleLantern } from './storyteller.js?v=53';
-import { createPlasmaCannon } from './plasma-cannon.js?v=53';
-import { createRideCart } from './ride-cart.js?v=53';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=53';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=53';
+import { createKeyFireAudio } from './audio.js?v=55';
+import { createSeasonalEffects } from './seasonal-effects.js?v=55';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=55';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=55';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=55';
+import { createLeaderboard } from './leaderboard.js?v=55';
+import { createEnemyMesh } from './enemy-meshes.js?v=55';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=55';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=55';
+import { createLowPolyCloud } from './lowpoly.js?v=55';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=55';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=55';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=55';
+import { createWordDeck } from './word-decks.js?v=55';
+import { createStage } from './stages.js?v=55';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=55';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=55';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=55';
+import { createStoryteller, settleLantern } from './storyteller.js?v=55';
+import { createPlasmaCannon } from './plasma-cannon.js?v=55';
+import { createRideCart } from './ride-cart.js?v=55';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=55';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=55';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -938,6 +938,11 @@ function handleKeyDown(event) {
     return;
   }
   resumeAudio();
+  // Held down, Escape would flicker the pause and Enter would run past the summary into a new run.
+  if (event.repeat && (event.key === 'Escape' || event.key === 'Enter')) {
+    event.preventDefault();
+    return;
+  }
 
   cosmicBuffer.push(event.key);
   if (cosmicBuffer.length > 10) cosmicBuffer.shift();
@@ -1018,10 +1023,14 @@ function handleKeyDown(event) {
   }
 
   if (event.key.length === 1) {
+    // A key an input method is composing arrives again as beforeinput; counted here too it would type twice.
+    if (event.isComposing || event.keyCode === 229) return;
     // Let Space activate a focused button/link instead of swallowing it.
     if (event.key === ' ' && event.target !== keyboardInput && event.target.closest && event.target.closest('button, a')) return;
     event.preventDefault();
     if (hurryStory(event.repeat ? '' : event.key)) return;
+    // A key held a little long is one letter, not a run of misses.
+    if (event.repeat) return;
     enterCharacter(event.key);
   }
 }
@@ -5333,10 +5342,11 @@ function shouldSpawnMedic() {
 
 function chooseMimicPrompt() {
   const nearExisting = new Set(enemies.map((e) => e.prompt));
-  const bossAnswers = liveAnswers(enemy => enemy.isBoss);
+  // No word on screen may start another, or typing one would finish the other.
+  const live = liveAnswers(() => true);
   const pool = withinLength(currentKeywordPool(), 12);
   const usablePool = pool.length > 0 ? pool : EASY_WORDS;
-  const clear = entry => !sharesAnswer(buildSearchPrompt(entry.term), bossAnswers);
+  const clear = entry => !sharesAnswer(buildSearchPrompt(entry.term), live);
   return monsterDeck.pick(usablePool, entry => !nearExisting.has(entry.term) && clear(entry))
     || monsterDeck.pick(usablePool, clear)
     || usablePool[Math.floor(Math.random() * usablePool.length)];
@@ -5436,8 +5446,9 @@ function chooseMedicPrompt({ big = false, avoid = null } = {}) {
   const compactPool = sized(pool);
   const widePool = compactPool.length > 0 ? compactPool : sized(ALL_WORDS);
   const usablePool = widePool.length > 0 ? widePool : pool.length > 0 ? pool : EASY_WORDS;
-  const bossAnswers = liveAnswers(enemy => enemy.isBoss);
-  const clear = entry => !sharesAnswer(buildSearchPrompt(entry.term), bossAnswers);
+  // No word on screen may start another, or typing one would finish the other.
+  const live = liveAnswers(() => true);
+  const clear = entry => !sharesAnswer(buildSearchPrompt(entry.term), live);
   return monsterDeck.pick(usablePool, entry => !nearExisting.has(entry.term) && clear(entry))
     || monsterDeck.pick(usablePool, clear)
     || usablePool[Math.floor(Math.random() * usablePool.length)];
@@ -5734,6 +5745,12 @@ function resizeRenderer() {
   // Label dimensions depend on the viewport (vw font sizing + px max-width wrapping),
   // so invalidate cached measurements whenever the viewport changes.
   labelMeasureGen += 1;
+  // Resizing clears the canvas, and no frame follows while paused: draw the scene and its cards again.
+  if (mode === 'paused') {
+    for (const enemy of enemies) enemy.labelX = undefined;
+    updateLabels();
+    visuals.render(0, { measure: false });
+  }
 }
 
 function formatScore(value) {

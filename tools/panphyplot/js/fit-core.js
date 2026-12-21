@@ -209,7 +209,9 @@
 
 			const projectedGradient = options.projectGradient ? options.projectGradient(params, jtr) : jtr;
 			const gradientSmall = projectedGradient.every((value, i) => Math.abs(value) <= tolerance * Math.sqrt(Math.abs(jtj[i][i])) * Math.sqrt(cost));
-			if (gradientSmall) return finish(true, 'stationary');
+			// A parameter that changes nothing gives no gradient either; that is not a solution found.
+			const insensitive = jtj.some((row, i) => row[i] === 0 && projectedGradient[i] === jtr[i]);
+			if (gradientSmall) return finish(!insensitive, insensitive ? 'insensitive' : 'stationary');
 
 			const n = jtj.length;
 			const damped = new Array(n).fill(null).map(() => new Array(n).fill(0));
@@ -506,17 +508,30 @@
 	// An FFT locates promising frequencies on a near-uniform grid without scanning every
 	// frequency against every measurement. It only supplies starts: scoring and
 	// refinement below still use all original points, including their damping.
-	function uniformFrequencyStarts(points, xs, maxOmega) {
-		if (points.length < 128 || xs.length !== points.length) return null;
-		const step = 1 / (xs.length - 1);
+	// Large uneven data (a gap, repeated times) is first averaged into bins as wide as the
+	// median gap, because scanning it at every frequency would take minutes.
+	const FFT_MAX_BINS = 1 << 18;
+
+	function frequencyStarts(points, xs, maxOmega, scanCount) {
+		if (points.length < 128) return null;
+		let step = 1 / (xs.length - 1), values;
 		// Sound Analyzer rounds exported times; allow sub-sample timestamp
 		// rounding here, but score and refine using their actual x coordinates.
-		if (xs.some((x, i) => Math.abs(x - i * step) > step * 0.45)) return null;
+		if (xs.length === points.length && !xs.some((x, i) => Math.abs(x - i * step) > step * 0.45)) {
+			values = points.slice().sort((a, b) => a.x - b.x).map(p => p.y);
+		} else {
+			if (scanCount * points.length < 2e6) return null;
+			const bins = Math.min(FFT_MAX_BINS, Math.round(maxOmega / Math.PI) + 1);
+			step = 1 / (bins - 1);
+			const sums = new Float64Array(bins), counts = new Uint32Array(bins);
+			for (const p of points) { const bin = Math.round(p.x / step); sums[bin] += p.y; counts[bin] += 1; }
+			// Empty bins keep zero, the mean of the scaled y values.
+			values = Array.from(sums, (sum, bin) => (counts[bin] ? sum / counts[bin] : 0));
+		}
 		let size = 1;
-		while (size < points.length * 4) size *= 2;
+		while (size < values.length * 4) size *= 2;
 		const real = new Float64Array(size), imaginary = new Float64Array(size);
-		const sorted = points.slice().sort((a, b) => a.x - b.x);
-		for (let i = 0; i < sorted.length; i++) real[i] = sorted[i].y;
+		for (let i = 0; i < values.length; i++) real[i] = values[i];
 		for (let i = 1, j = 0; i < size; i++) {
 			let bit = size >> 1;
 			for (; j & bit; bit >>= 1) j ^= bit;
@@ -625,7 +640,7 @@
 		const profile = sinusoidalProfile(scaled.points);
 		const candidates = [];
 		const count = Math.min(6000, Math.max(80, Math.ceil(maxOmega / (Math.PI / 4))));
-		const frequencies = uniformFrequencyStarts(scaled.points, xs, maxOmega)
+		const frequencies = frequencyStarts(scaled.points, xs, maxOmega, count)
 			|| Array.from({ length: count + 1 }, (_, i) => 0.1 + (maxOmega * (1 - 1e-8) - 0.1) * i / count);
 		for (const damping of [0, -2, 2, -8, 8]) {
 			for (const omega of frequencies) {

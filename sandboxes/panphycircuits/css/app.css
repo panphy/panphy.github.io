@@ -257,7 +257,7 @@ a.atool { text-decoration: none; }
 .ppc-pol-pos { fill: #D7372B; }
 .ppc-pol-neg { fill: #20242B; }
 [data-theme="dark"] .ppc-pol-neg { fill: #E8ECF3; }
-[data-theme="dark"] .ppc-pin { fill: #B9C1CE; }
+[data-theme="dark"] .ppc-pin:not(.ppc-pin-light, .ppc-pin-dark) { fill: #B9C1CE; }
 .ppc-mark { font-size: 12px; font-weight: 800; }
 .ppc-mark-dark { fill: #4A3310; }
 .ppc-seg { font-family: var(--font-mono); font-size: 14px; font-weight: 600; fill: #7CFFB2; }
@@ -422,19 +422,20 @@ a.atool { text-decoration: none; }
 .prob-warn button::before { content: "Note"; color: var(--warn); }
 
 /* Graph */
-.graph-panel { flex: 0 1 230px; min-height: 150px; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); min-height: 0; }
+.graph-panel { flex: 0 1 246px; min-height: 150px; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); min-height: 0; }
 .graph-title { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.02em; }
-.graph-head { display: flex; align-items: center; gap: 12px; padding: 4px 8px 0 14px; height: 48px; flex: 0 0 auto; }
+.graph-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0 12px; padding: 4px 8px 0 14px; min-height: 48px; flex: 0 0 auto; }
 .graph-title { font-size: 0.9rem; }
-.graph-legend { flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; gap: 14px; overflow-x: auto; scrollbar-width: none; font-size: 0.78rem; color: var(--ink-2); font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.graph-legend::-webkit-scrollbar { display: none; }
+/* On a row of its own, so that it shows every reading beside the export buttons too. */
+.graph-legend:empty { display: none; }
+.graph-legend { grid-column: 1 / -1; grid-row: 2; min-width: 0; max-height: 42px; display: flex; flex-wrap: wrap; gap: 2px 14px; overflow: hidden auto; scrollbar-width: thin; font-size: 0.78rem; color: var(--ink-2); font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .legend-item { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .legend-value { display: inline-block; min-width: 9ch; text-align: right; color: var(--ink); }
 .legend-swatch { width: 18px; height: 0; border-top: 3px solid var(--c); }
 .legend-swatch.is-dashed { border-top-style: dashed; }
 .field select { min-height: 36px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2); padding: 4px 8px; }
-.graph-actions { display: flex; align-items: center; gap: 6px; flex: none; }
-.graph-axis { flex: none; min-height: 32px; max-width: 17rem; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface-2); padding: 0 6px; font: 600 0.74rem var(--font-body); }
+.graph-actions { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.graph-axis { width: max-content; min-height: 32px; max-width: 100%; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface-2); padding: 0 6px; font: 600 0.74rem var(--font-body); }
 .graph-axis:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 .graph-axis:disabled { opacity: 0.55; }
 .graph-exports { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }

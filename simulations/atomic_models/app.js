@@ -53,6 +53,8 @@ const fullscreenButton = $('fullscreen');
 let fallbackFullscreen = false;
 function updateFullscreen() {
   const expanded = document.fullscreenElement === workspace || fallbackFullscreen;
+  // The banner's button makes the whole page fullscreen: nothing changes here, and it keeps the focus.
+  if (expanded === workspace.classList.contains('is-fullscreen')) return;
   workspace.classList.toggle('is-fullscreen', expanded);
   document.body.classList.toggle('viewer-expanded', expanded);
   fullscreenButton.classList.toggle('is-fullscreen', expanded);
@@ -105,6 +107,17 @@ controls.minDistance = 0.9;
 controls.maxDistance = 24;
 controls.enableDamping = true;
 controls.saveState();
+// A drag that is still coasting must not carry the view on after something else has moved it.
+function stopCoasting() {
+  const position = camera.position.clone();
+  controls.enableDamping = false;
+  controls.update(); // spends what is left of the drag at once, so the camera is put back
+  controls.enableDamping = true;
+  camera.position.copy(position);
+}
+// Until the view is moved, a change in the viewer's shape (turning a tablet, fullscreen) frames the model again.
+let viewIsHome = false;
+controls.addEventListener('start', () => { viewIsHome = false; });
 // The wheel zooms only once the model has been clicked (or in fullscreen), so it never traps page scrolling.
 viewer.addEventListener('wheel', event => {
   if (!(workspace.classList.contains('is-fullscreen') || event.ctrlKey || document.activeElement === viewer)) event.stopPropagation();
@@ -116,7 +129,7 @@ const beamGroup = new THREE.Group();
 scene.add(beamGroup);
 
 // Blend glows and shadows against the viewer color, not a transparent canvas.
-let palette = readPalette();
+const palette = readPalette();
 scene.background = palette.background;
 let electrons = [];
 let trails = [];
@@ -125,7 +138,6 @@ let fadeables = [];
 let buildTextures = [];
 let positiveBody = null;
 let cloud = null;
-let cloudKeep = null;
 let cloudFlash = null;
 let measure = null;
 let bohrRings = [];
@@ -157,6 +169,7 @@ function readPalette() {
     background: color('--viewer-bg'),
     electron: color('--electron'),
     positive: color('--positive'),
+    nucleus: new THREE.Color(document.documentElement.getAttribute('data-theme') === 'dark' ? '#E8A94A' : '#D99A36'),
     proton: color('--proton'),
     neutron: color('--neutron'),
     alpha: color('--alpha'),
@@ -169,6 +182,41 @@ function readPalette() {
   };
 }
 
+// ---------- Theme colors ----------
+// A theme change recolors what is on screen, so that whatever is running carries on. Each material notes which
+// palette colors it uses, and its opacity in the light and the dark theme where they differ.
+const paletteKey = color => Object.keys(palette).find(key => palette[key] === color);
+function themed(material, { color, emissive, opacity, blend = false }) {
+  Object.assign(material.userData, { color: paletteKey(color), emissive: paletteKey(emissive), levels: opacity, blend });
+  return material;
+}
+const themeOpacity = levels => levels[palette.dark ? 1 : 0];
+const themeBlending = () => (palette.dark ? THREE.AdditiveBlending : THREE.NormalBlending);
+function recolorScene() {
+  const wasDark = palette.dark;
+  // The colors change in place, because the drawings on the textures refer to them.
+  for (const [key, value] of Object.entries(readPalette())) {
+    if (value.isColor) palette[key].copy(value);
+    else palette[key] = value;
+  }
+  applyThemeToPersistent();
+  const materials = new Set();
+  scene.traverse(child => { if (child.material) materials.add(child.material); });
+  for (const material of materials) {
+    const { color, emissive, levels, blend } = material.userData;
+    if (color) material.color.copy(palette[color]);
+    if (emissive) material.emissive.copy(palette[emissive]);
+    if (blend) material.blending = themeBlending();
+    if (levels?.[0] && wasDark !== palette.dark) {
+      const change = themeOpacity(levels) / levels[wasDark ? 1 : 0];
+      material.opacity *= change;
+      if (material.userData.base !== undefined) material.userData.base *= change;
+    }
+  }
+  redrawTextures();
+}
+const redrawTextures = () => buildTextures.forEach(texture => texture.userData.redraw());
+
 // ---------- Textures ----------
 function canvasTexture(width, height, draw, track = true) {
   const canvas = document.createElement('canvas');
@@ -177,6 +225,12 @@ function canvasTexture(width, height, draw, track = true) {
   draw(canvas.getContext('2d'), width, height);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.userData.redraw = () => {
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, width, height);
+    draw(ctx, width, height);
+    texture.needsUpdate = true;
+  };
   if (track) buildTextures.push(texture);
   return texture;
 }
@@ -222,13 +276,14 @@ function fade(material) {
   return material;
 }
 function sphere(radius, color, { opacity = 1, map = null, side = THREE.FrontSide, roughness = 0.3, emissive = 0.04 } = {}) {
-  const material = new THREE.MeshStandardMaterial({ color: map ? 0xffffff : color, map, roughness, metalness: 0.15, emissive: color, emissiveIntensity: emissive, transparent: opacity < 1, opacity, depthWrite: opacity === 1, side });
+  const material = themed(new THREE.MeshStandardMaterial({ color: map ? 0xffffff : color, map, roughness, metalness: 0.15, emissive: color, emissiveIntensity: emissive, transparent: opacity < 1, opacity, depthWrite: opacity === 1, side }), { color: map ? null : color, emissive: color });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 40, 28), material);
   mesh.userData.radius = radius;
   return mesh;
 }
 function glow(color, size) {
-  const material = new THREE.SpriteMaterial({ map: glowTexture, color, transparent: true, opacity: palette.dark ? 0.6 : 0.3, depthWrite: false, blending: palette.dark ? THREE.AdditiveBlending : THREE.NormalBlending });
+  const opacity = [0.3, 0.6];
+  const material = themed(new THREE.SpriteMaterial({ map: glowTexture, color, transparent: true, opacity: themeOpacity(opacity), depthWrite: false, blending: themeBlending() }), { color, opacity, blend: true });
   const sprite = new THREE.Sprite(material);
   sprite.scale.set(size, size, 1);
   sprite.raycast = () => {};
@@ -247,7 +302,7 @@ function ring(radius, color, opacity, tilt = 0, dashed = false) {
     : new THREE.LineBasicMaterial({ color, transparent: true, opacity });
   const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material);
   if (dashed) line.computeLineDistances();
-  fade(material);
+  fade(themed(material, { color }));
   atom.add(line);
   return line;
 }
@@ -325,7 +380,7 @@ function buildPlum() {
       const y = 1 - (i + 0.5) / count * 2;
       const r = Math.sqrt(1 - y * y);
       const theta = i * 2.39996 + shell;
-      const material = fade(new THREE.SpriteMaterial({ map: plusTexture, color: palette.positive, opacity: palette.dark ? 0.75 : 0.6, depthWrite: false }));
+      const material = fade(themed(new THREE.SpriteMaterial({ map: plusTexture, color: palette.positive, opacity: themeOpacity([0.6, 0.75]), depthWrite: false }), { color: palette.positive, opacity: [0.6, 0.75] }));
       const plus = new THREE.Sprite(material);
       plus.position.set(r * Math.cos(theta), y, r * Math.sin(theta)).multiplyScalar(radius);
       plus.scale.set(0.16, 0.16, 1);
@@ -349,7 +404,7 @@ function buildPlum() {
 }
 
 function buildRutherford() {
-  const nucleus = sphere(RUTHERFORD_NUCLEUS, new THREE.Color(palette.dark ? '#E8A94A' : '#D99A36'), { map: symbolTexture(new THREE.Color(palette.dark ? '#E8A94A' : '#D99A36'), '+'), emissive: 0.1 });
+  const nucleus = sphere(RUTHERFORD_NUCLEUS, palette.nucleus, { map: symbolTexture(palette.nucleus, '+'), emissive: 0.1 });
   nucleus.userData.kind = 'nucleus';
   nucleus.add(glow(new THREE.Color('#F2B04E'), 1));
   atom.add(nucleus);
@@ -438,7 +493,7 @@ function buildBohr() {
     pickables.push({ object: mesh, kind: 'electron' });
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(40 * 3), 3));
-    const trail = new THREE.Line(geometry, fade(new THREE.LineBasicMaterial({ color: palette.electron, transparent: true, opacity: 0.35 })));
+    const trail = new THREE.Line(geometry, fade(themed(new THREE.LineBasicMaterial({ color: palette.electron, transparent: true, opacity: 0.35 }), { color: palette.electron })));
     atom.add(trail);
     trails.push(trail);
   }
@@ -498,23 +553,20 @@ function sampleOrbital(key) {
 function buildCloud() {
   // Smaller than in the Bohr view so the 1s cloud around it stays visible.
   buildNucleus(CLOUD_NUCLEUS_SCALE, 'cloudNucleus');
-  // A theme change rebuilds the scene; the dots and any measurements carry over.
-  const kept = cloudKeep;
-  cloudKeep = null;
-  cloud = ORBITAL_KEYS.map((key, index) => {
-    const old = kept?.[index];
-    const array = old ? old.array : new Float32Array(CLOUD_CAPACITY * 3);
-    if (!old) for (let i = 0; i < CLOUD_CAPACITY; i++) sampleOrbital(key).toArray(array, i * 3);
+  cloud = ORBITAL_KEYS.map(key => {
+    const array = new Float32Array(CLOUD_CAPACITY * 3);
+    for (let i = 0; i < CLOUD_CAPACITY; i++) sampleOrbital(key).toArray(array, i * 3);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(array, 3));
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), CLOUD_RADIUS);
-    const material = fade(new THREE.PointsMaterial({ color: palette.orbitals[key], map: dotTexture, size: 0.1, transparent: true, opacity: palette.dark ? 0.75 : 0.6, depthWrite: false, blending: palette.dark ? THREE.AdditiveBlending : THREE.NormalBlending }));
+    const material = fade(themed(new THREE.PointsMaterial({ color: palette.orbitals[key], map: dotTexture, size: 0.1, transparent: true, opacity: themeOpacity([0.6, 0.75]), depthWrite: false, blending: themeBlending() }), { opacity: [0.6, 0.75], blend: true }));
     const points = new THREE.Points(geometry, material);
     points.raycast = () => {};
     atom.add(points);
-    return { key, points, array, measured: old ? old.measured : 0, bins: old ? old.bins : new Uint32Array(RADIAL_BINS) };
+    return { key, points, array, measured: 0, bins: new Uint32Array(RADIAL_BINS) };
   });
   cloudFlash = glow(palette.line, 0.8);
+  cloudFlash.material.userData = { blend: true }; // Its color and opacity are set with each result.
   cloudFlash.visible = false;
   atom.add(cloudFlash);
   pickables.push({ object: atom, kind: 'cloud', background: true, radius: 2.8 });
@@ -590,12 +642,17 @@ function renderRadialGraph() {
   let svg = `<svg viewBox="0 0 200 122" role="img" aria-label="Graph of radial probability against distance from the nucleus, for ${name}"><text x="${left}" y="10">RADIAL PROBABILITY <tspan class="symbol">P</tspan>(<tspan class="symbol">r</tspan>)</text>`;
   const total = measure ? measuredCount() : 0;
   if (total) {
+    // Each orbital's results count by its share of the electrons, as its curve does, so that the bars approach the
+    // total curve even if one orbital was measured before the others were added.
     const bins = new Float64Array(RADIAL_BINS);
-    for (const item of cloud) if (shown.includes(item.key)) item.bins.forEach((count, i) => { bins[i] += count; });
+    shown.forEach((key, k) => {
+      const item = cloud.find(entry => entry.key === key);
+      if (item.measured) item.bins.forEach((count, i) => { bins[i] += count / item.measured * weights[k] / weightSum; });
+    });
     const width = (right - left) / RADIAL_BINS;
     bins.forEach((count, i) => {
       if (!count) return;
-      const y = py(count / (total * CLOUD_RADIUS / RADIAL_BINS));
+      const y = py(count / (CLOUD_RADIUS / RADIAL_BINS));
       svg += `<rect class="bar" style="fill:${color}" x="${(left + i * width + 0.4).toFixed(1)}" y="${y.toFixed(1)}" width="${(width - 0.8).toFixed(1)}" height="${(base - y).toFixed(1)}"/>`;
     });
   }
@@ -762,6 +819,8 @@ function positionElectrons() {
 
 // ---------- Camera ----------
 function flyTo({ direction, distance, duration = 0.9, curve = ease }) {
+  stopCoasting();
+  viewIsHome = false;
   const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   const dir = (direction || camera.position.clone().sub(controls.target)).clone().normalize();
   const to = new THREE.Spherical().setFromVector3(dir.multiplyScalar(THREE.MathUtils.clamp(distance, controls.minDistance, controls.maxDistance)));
@@ -788,6 +847,7 @@ function stepCamera(delta) {
 }
 function nudgeCamera(dTheta, dPhi, zoom = 1) {
   cameraTween = null;
+  viewIsHome = false;
   const spherical = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   spherical.theta += dTheta;
   spherical.phi = THREE.MathUtils.clamp(spherical.phi + dPhi, 0.1, Math.PI - 0.1);
@@ -804,10 +864,15 @@ function fitDistance(halfWidth) {
 }
 function resetView() {
   cameraTween = null;
+  stopCoasting();
   controls.reset();
+  placeHome();
+  select(null);
+}
+function placeHome() {
   camera.position.copy(HOME_DIRECTION).multiplyScalar(Math.max(9.08, fitDistance(3.3)));
   controls.update();
-  select(null);
+  viewIsHome = true;
 }
 
 // ---------- Selection and picking ----------
@@ -859,7 +924,8 @@ function pick(clientX, clientY) {
   return best?.item || backdrop;
 }
 let pointerStart = null;
-renderer.domElement.addEventListener('pointerdown', event => { pointerStart = [event.clientX, event.clientY]; });
+// A second finger makes it a pinch, not a tap.
+renderer.domElement.addEventListener('pointerdown', event => { pointerStart = event.isPrimary ? [event.clientX, event.clientY] : null; });
 renderer.domElement.addEventListener('pointerup', event => {
   if (!pointerStart || Math.hypot(event.clientX - pointerStart[0], event.clientY - pointerStart[1]) > 6) return;
   pointerStart = null;
@@ -887,7 +953,7 @@ function alphaForce(position, target) {
   return target.copy(position).multiplyScalar(NUCLEAR_K * screen / (soft * Math.sqrt(soft)));
 }
 const BEAM_RADIUS = 4; // Wider than the atom, so nearly all of the beam (about 95%) passes almost straight.
-// The beam is even, with nothing aimed at the nucleus: in the nuclear views about 1 alpha in 220
+// The beam is even, with nothing aimed at the nucleus: in the nuclear views about 1 alpha in 450
 // bounces back (the enlarged nucleus makes that far more than the real 1 in 8000). It runs at
 // BEAM_RATE times the alphas' own speed so that one turns up every few seconds; slow motion runs
 // at their own speed, to show the paths as they bend.
@@ -929,8 +995,8 @@ function applySpread() {
   for (const { mesh } of electrons) {
     mesh.material.opacity = opacity;
     const glowSprite = mesh.children[0];
-    glowSprite.userData.base ??= glowSprite.material.opacity;
-    glowSprite.material.opacity = glowSprite.userData.base * opacity;
+    glowSprite.material.userData.base ??= glowSprite.material.opacity;
+    glowSprite.material.opacity = glowSprite.material.userData.base * opacity;
     mesh.visible = opacity > 0;
   }
   for (const line of zoomRings) line.scale.setScalar(scale);
@@ -984,15 +1050,17 @@ function applyDepthFade() {
     const fadeFactor = depthFade(alpha.offset);
     alpha.trail.material.opacity = fadeFactor;
     alpha.mesh.material.opacity = fadeFactor;
-    alpha.mesh.children[0].material.opacity = alpha.glowBase * fadeFactor;
+    const glowMaterial = alpha.mesh.children[0].material;
+    glowMaterial.opacity = glowMaterial.userData.base * fadeFactor;
   }
   for (const trail of beam.paths) trail.material.opacity = depthFade(trail.userData.offset) * pathLife(trail);
 }
 function spawnAlpha() {
   const position = randomEntry(BEAM_RADIUS);
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshStandardMaterial({ color: palette.alpha, emissive: palette.alpha, emissiveIntensity: 0.3, transparent: true }));
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), themed(new THREE.MeshStandardMaterial({ color: palette.alpha, emissive: palette.alpha, emissiveIntensity: 0.3, transparent: true }), { color: palette.alpha, emissive: palette.alpha }));
   mesh.position.copy(position);
   mesh.add(glow(palette.alpha, 0.4));
+  mesh.children[0].material.userData.base = mesh.children[0].material.opacity;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(240 * 3), 3));
   // RGBA per point: the path changes color once the alpha has been turned, and finished
@@ -1004,7 +1072,7 @@ function spawnAlpha() {
   // The sideways offset of the line of approach, used for the depth fade.
   trail.userData.offset = new THREE.Vector3(0, position.y, position.z);
   beamGroup.add(mesh, trail);
-  beam.alphas.push({ position, velocity: new THREE.Vector3(ALPHA_SPEED, 0, 0), mesh, trail, offset: trail.userData.offset, glowBase: mesh.children[0].material.opacity, count: 0, turnedAt: -1, sampleTimer: 0 });
+  beam.alphas.push({ position, velocity: new THREE.Vector3(ALPHA_SPEED, 0, 0), mesh, trail, offset: trail.userData.offset, count: 0, turnedAt: -1, sampleTimer: 0 });
 }
 const TURNED_ANGLE = 20; // Degrees: beyond this the path is drawn in the deflected color.
 function fadeTrail(alpha, incoming, outgoing) {
@@ -1027,6 +1095,19 @@ function integrate(position, velocity, duration, maxStep) {
 }
 function deflection(velocity) {
   return THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(velocity.x / velocity.length(), -1, 1)));
+}
+// A theme change repaints the paths point by point, since each point holds its own color.
+function repaintPaths() {
+  const repaint = (trail, turnedAt) => {
+    const colors = trail.geometry.attributes.color;
+    for (let i = 0; i < trail.geometry.drawRange.count; i += 1) {
+      const shade = turnedAt >= 0 && i >= turnedAt ? palette.deflected : palette.alpha;
+      colors.setXYZ(i, shade.r, shade.g, shade.b);
+    }
+    colors.needsUpdate = true;
+  };
+  for (const alpha of beam.alphas) repaint(alpha.trail, alpha.turnedAt);
+  for (const trail of beam.paths) repaint(trail, trail.userData.turnedAt);
 }
 // Finished paths fade out by age, in beam seconds (so slow motion keeps them proportionally
 // longer, and a pause keeps them all). Large deflections stay longer, to be noticed, but never
@@ -1110,6 +1191,7 @@ function stepBeam(realDelta) {
       // incoming legs of shots near the nucleus do not stack up into a dense central beam.
       if (angle > TURNED_ANGLE) fadeTrail(alpha, 0.1, angle > 90 ? 0.75 : 0.4);
       else fadeTrail(alpha, 0.3, 0.3);
+      alpha.trail.userData.turnedAt = alpha.turnedAt;
       keepPath(alpha.trail, angle > 90 ? 'back' : angle > TURNED_ANGLE ? 'turned' : 'straight');
       beam.alphas.splice(beam.alphas.indexOf(alpha), 1);
     }
@@ -1146,7 +1228,7 @@ function setWaveRibbon(geometry, points, view) {
   positions.needsUpdate = true;
 }
 const wavePoints = Array.from({ length: WAVE_POINTS }, () => new THREE.Vector3());
-const photonMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+const photonMaterial = themed(new THREE.MeshBasicMaterial({ color: palette.photon, transparent: true, opacity: 0.95, side: THREE.DoubleSide }), { color: palette.photon });
 const photon = new THREE.Mesh(waveRibbonGeometry(), photonMaterial);
 photon.visible = false;
 photon.frustumCulled = false;
@@ -1192,7 +1274,6 @@ function startExcite() {
   const electron = outer[state.exciteIndex++ % outer.length];
   const start = electron.mesh.position.clone().normalize().multiplyScalar(5.5).applyAxisAngle(new THREE.Vector3(0, 0, 1), -0.6).add(new THREE.Vector3(0, 0, 1.5));
   excite = { phase: 0, t: 0, electron, start, ringLevel: 0, out: null };
-  photonMaterial.color.copy(palette.photon);
   $('excite').disabled = true;
   $('excite').textContent = 'Exciting…';
   $('photon-legend').hidden = false;
@@ -1334,7 +1415,8 @@ viewer.addEventListener('keydown', event => {
     Home: resetScene,
     0: resetScene
   };
-  if (!actions[event.key]) return;
+  // With a modifier the key is the browser's own shortcut, such as zooming the page.
+  if (!actions[event.key] || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   actions[event.key]();
 });
@@ -1380,24 +1462,13 @@ document.querySelectorAll('.models [data-model]').forEach(button => button.addEv
 
 // ---------- Theme ----------
 window.addEventListener('panphy:theme-change', () => {
-  palette = readPalette();
-  scene.background = palette.background;
-  applyThemeToPersistent();
-  const hadBeam = Boolean(beam);
-  const spreadT = spread.t;
-  stopBeam();
-  endExcite();
-  cloudKeep = cloud;
-  buildAtom();
-  if (hadBeam) startBeam();
-  // Rebuilding resets the electrons; keep them where they were rather than replay the drift.
-  spread.t = spreadT;
+  recolorScene();
+  cloud?.forEach(item => item.points.material.color.copy(palette.orbitals[item.key]));
+  if (beam) repaintPaths();
   applySpread();
 });
-document.fonts?.ready.then(() => {
-  // Redraw canvas labels once the mono font has loaded.
-  if (state.model === 'bohr' && !excite) buildAtom();
-});
+// Text on a canvas does not wait for its font, so ask for the fonts and redraw what was drawn without them.
+Promise.all(['700 54px Figtree', '600 46px "IBM Plex Mono"'].map(font => document.fonts.load(font))).then(redrawTextures, () => {});
 
 // ---------- Rendering ----------
 function resize() {
@@ -1406,6 +1477,7 @@ function resize() {
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  if (viewIsHome) placeHome();
   // Resizing clears the canvas, so redraw now rather than show a blank frame.
   renderer.render(scene, camera);
 }
@@ -1417,6 +1489,7 @@ renderer.domElement.addEventListener('webglcontextlost', event => {
   $('load-status').hidden = false;
   $('load-status').textContent = 'The 3D view was interrupted. Reload this page to restore it.';
 });
+renderer.domElement.addEventListener('webglcontextrestored', () => { $('load-status').hidden = true; });
 
 renderEnergyDiagram();
 setPlaying(state.playing);

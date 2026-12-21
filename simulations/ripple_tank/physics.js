@@ -53,9 +53,10 @@
 
   // ---------- Interference of two point sources ----------
   // Path difference r1 − r2 at which the two waves arrive in step (antinodal)
-  // or opposite (nodal), allowing for source 2 leading by `phase` degrees.
+  // or opposite (nodal), allowing for source 2 leading by `phase` degrees: its waves
+  // set out earlier, so they arrive in step where they have traveled further.
   function interferenceOrders(separation, lambda, phase, kind) {
-    const shift = phase / 360;
+    const shift = -phase / 360;
     const offset = kind === 'nodal' ? 0.5 : 0;
     const orders = [];
     const maxM = Math.ceil(separation / lambda) + 2;
@@ -66,18 +67,18 @@
     return orders;
   }
 
-  // Points on the hyperbola r1 − r2 = d, with S1 at (−a, 0) and S2 at (a, 0),
-  // clipped to the tank.
+  // Points on the hyperbola r1 − r2 = d, with S1 at (−a, 0) and S2 at (a, 0), from rim
+  // to rim of the tank: x = A cosh u, y = B sinh u, so sharp bends get enough points.
   function hyperbola(separation, d, half = TANK_SIZE / 2, steps = 120) {
     const a = separation / 2;
     const A = d / 2;
-    const B2 = a * a - A * A;
-    if (B2 <= 0) return [];
+    const B = Math.sqrt(a * a - A * A);
+    if (!(B > 0) || Math.abs(A) >= half) return [];
+    const end = Math.min(Math.asinh(half / B), Math.abs(A) < 1e-9 ? Infinity : Math.acosh(half / Math.abs(A)));
     const points = [];
     for (let i = 0; i <= steps; i++) {
-      const y = -half + (2 * half * i) / steps;
-      const x = Math.abs(A) < 1e-9 ? 0 : Math.sign(A) * Math.abs(A) * Math.sqrt(1 + (y * y) / B2);
-      if (Math.abs(x) <= half) points.push([x, y]);
+      const u = end * ((2 * i) / steps - 1);
+      points.push([A * Math.cosh(u), B * Math.sinh(u)]);
     }
     return points;
   }
@@ -88,7 +89,7 @@
     const r1 = Math.hypot(px + a, py);
     const r2 = Math.hypot(px - a, py);
     const diff = r1 - r2;
-    const cycles = diff / lambda - phase / 360; // whole numbers: in step
+    const cycles = diff / lambda + phase / 360; // whole numbers: in step
     const frac = cycles - Math.round(cycles);
     let kind = 'between';
     if (Math.abs(frac) <= 0.1) kind = 'antinodal';

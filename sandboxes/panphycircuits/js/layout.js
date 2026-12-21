@@ -360,10 +360,18 @@
     return out.length > 1 ? simplify(out) : null;
   }
 
-  function trunkPrefixes(poly, avoid) {
-    const out = new Map();
-    for (const s of avoid) for (const t of s.trunks || []) if (!out.has(t)) out.set(t, sharedPrefix(poly, t));
-    return out;
+  // Each trunk's shared stretch with `poly`, worked out when first asked for.
+  function trunkPrefixes(poly) {
+    const found = new Map();
+    return { get(t) { if (!found.has(t)) found.set(t, sharedPrefix(poly, t)); return found.get(t); } };
+  }
+
+  // The box round a drawn segment, kept with it.
+  function boxOf(s) { return s.box || (s.box = polyBox([s.a, s.b])); }
+  // Segments whose boxes stay apart can neither overlap nor touch.
+  function apart(a, b, s) {
+    const r = boxOf(s);
+    return Math.max(a.x, b.x) < r.x - 1e-3 || Math.min(a.x, b.x) > r.x2 + 1e-3 || Math.max(a.y, b.y) < r.y - 1e-3 || Math.min(a.y, b.y) > r.y2 + 1e-3;
   }
 
   // The shared stretch of `poly` along segment s, if a segment of `poly`
@@ -403,7 +411,7 @@
   // into a return loop, a wire through a symbol, or an apparent short circuit.
   function routeConflicts(poly, dA, dB, obstacles, avoid, stopAt = Infinity, prefixes) {
     let conflicts = 0;
-    if (!prefixes && avoid.some((s) => s.trunks)) prefixes = trunkPrefixes(poly, avoid);
+    if (!prefixes) prefixes = trunkPrefixes(poly);
     const outward = (a, b, d) => isZero(d) || (b.x - a.x) * d.x + (b.y - a.y) * d.y > 1e-6;
     if (poly.length < 2) return 1;
     if (!outward(poly[0], poly[1], dA)) conflicts++;
@@ -412,17 +420,18 @@
     for (let i = 0; i < poly.length - 1; i++) {
       const a = poly[i], b = poly[i + 1];
       for (const r of obstacles) {
+        if (!segHitsRect(a, b, r)) continue;
         // Rotated artwork has rectangular world bounds. Its outward diagonal
         // stub may start inside that box even though it is outside the symbol.
         const inside = (p) => p.x >= r.x && p.x <= r.x2 && p.y >= r.y && p.y <= r.y2;
         const diagonalStub = isDiag({ x: b.x - a.x, y: b.y - a.y }) &&
           ((i === 0 && isDiag(dA) && inside(a) && outward(a, b, dA)) ||
            (i === poly.length - 2 && isDiag(dB) && inside(b) && outward(b, a, dB)));
-        if (!diagonalStub && segHitsRect(a, b, r)) conflicts++;
+        if (!diagonalStub) conflicts++;
         if (conflicts >= stopAt) return conflicts;
       }
       for (const s of avoid) {
-        if (wireClash(a, b, s, prefixes)) conflicts++;
+        if (!apart(a, b, s) && wireClash(a, b, s, prefixes)) conflicts++;
         if (conflicts >= stopAt) return conflicts;
       }
       for (let j = 0; j < i; j++) {
@@ -461,14 +470,14 @@
   function routeCost(poly, A, dA, B, dB, obstacles, avoid, cutoff = Infinity) {
     let cost = routeLowerBound(poly, A, dA, B, dB);
     if (cost >= cutoff - 1e-9) return Infinity;
-    const prefixes = avoid.some((s) => s.trunks) ? trunkPrefixes(poly, avoid) : null;
+    const prefixes = trunkPrefixes(poly);
     cost += 1000000 * routeConflicts(poly, dA, dB, obstacles, avoid, Math.ceil((cutoff - cost) / 1000000), prefixes);
     if (cost >= cutoff - 1e-9) return Infinity;
     for (let i = 0; i < poly.length - 1; i++) {
       const a = poly[i], b = poly[i + 1];
       for (const r of obstacles) if (segHitsRect(a, b, r)) cost += 1000;
       for (const s of avoid) {
-        const o = overlapLen(a, b, s.a, s.b);
+        const o = apart(a, b, s) ? 0 : overlapLen(a, b, s.a, s.b);
         if (o <= 1) continue;
         // A shared trunk is fine, but splitting sooner reads more clearly.
         const t = trunkOverlap(a, b, s, alongTrunk(s, prefixes));
@@ -503,6 +512,20 @@
     return { x: p.x + d.x * length, y: p.y + d.y * length };
   }
 
+  // Routes found so far, by everything they depend on: a drag or a slider redraws the diagram
+  // many times a second, and changes only the wires near what moved.
+  const foundRoutes = new Map();
+  function routeKey(A, dA, B, dB, obstacles, avoid) {
+    const out = [A.x, A.y, dA.x, dA.y, B.x, B.y, dB.x, dB.y, '|'];
+    for (const r of obstacles) out.push(r.x, r.y, r.x2, r.y2);
+    for (const s of avoid) {
+      out.push('/', s.a.x, s.a.y, s.b.x, s.b.y);
+      for (const p of s.shared || []) out.push('s', p.x, p.y);
+      for (const t of s.trunks || []) { out.push('t', t.T.x, t.T.y); for (const p of t.path) out.push(p.x, p.y); }
+    }
+    return out.join();
+  }
+
   // `limit` (optional) caps how many of the shortest cross-over candidates
   // are tried, for quick estimates during the Tidy search.
   function autoOrtho(A, dA, B, dB, obstacles, avoid, limit = Infinity) {
@@ -525,6 +548,13 @@
         ys.add(snap(p.y - GRID)); ys.add(snap(p.y + GRID));
       }
     }
+    // Every candidate stays within these lines, so nothing beyond them can get in its way.
+    const X = [...xs], Y = [...ys];
+    const within = polyBox(X.map((x, i) => ({ x, y: Y[i % Y.length] })).concat(Y.map((y) => ({ x: X[0], y })), [A, B]));
+    obstacles = obstacles.filter((r) => overlaps(r, within, 2 * GRID));
+    avoid = avoid.filter((s) => overlaps(boxOf(s), within, 2 * GRID));
+    const key = limit === Infinity ? routeKey(A, dA, B, dB, obstacles, avoid) : null;
+    if (key && foundRoutes.has(key)) return foundRoutes.get(key);
     const P = (x, y) => ({ x, y });
     // Candidates, in the order a full scan would try them: three simple routes,
     // then one or two cross-overs. Their length is known without building
@@ -534,7 +564,6 @@
       [A, a1, P(a1.x, b1.y), b1, B],
       [A, a1, P(b1.x, a1.y), b1, B]
     ];
-    const X = [...xs], Y = [...ys];
     const ends = Math.abs(a1.x - A.x) + Math.abs(a1.y - A.y) + Math.abs(B.x - b1.x) + Math.abs(B.y - b1.y);
     const build = (k, mx, my) => k === 0 ? [A, a1, P(mx, a1.y), P(mx, b1.y), b1, B]
       : k === 1 ? [A, a1, P(a1.x, my), P(b1.x, my), b1, B]
@@ -560,11 +589,23 @@
       i += 2;
     }
     rest.sort((p, q) => p.len - q.len || p.i - q.i);
+    const legHits = (ends) => {
+      const known = new Map();
+      return (v) => {
+        if (!known.has(v)) { const [p, q] = ends(v); known.set(v, obstacles.reduce((n, r) => n + (segHitsRect(p, q, r) ? 1 : 0), 0)); }
+        return known.get(v);
+      };
+    };
+    const legs = { h1: legHits((mx) => [a1, P(mx, a1.y)]), v1: legHits((my) => [a1, P(a1.x, my)]), h2: legHits((mx) => [P(mx, b1.y), b1]), v2: legHits((my) => [P(b1.x, my), b1]) };
     for (let n = 0; n < rest.length && n < limit; n++) {
       const c = rest[n];
       if (c.len > bestCost + 1e-9) break;
+      // The parts its first and last legs run into are known without building it.
+      const first = c.k === 0 || c.k === 3 ? legs.h1(c.mx) : legs.v1(c.my), last = c.k === 0 || c.k === 2 ? legs.h2(c.mx) : legs.v2(c.my);
+      if (c.len + 1000000 * Math.max(first, last) > bestCost + 1e-9) continue;
       consider(build(c.k, c.mx, c.my), c.i);
     }
+    if (key) { if (foundRoutes.size > 5000) foundRoutes.clear(); foundRoutes.set(key, best); }
     return best;
   }
 

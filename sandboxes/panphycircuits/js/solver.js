@@ -23,6 +23,11 @@
   const MIN_DT = 1e-6;
   // A step this many times longer than a part needs visibly damps oscillations.
   const COARSE_STEP = 10;
+  // How far a capacitor's p.d. or an inductor's current may curve away from a straight line in
+  // one step, as a share of the largest p.d. (or of that current's peak), for the automatic step
+  // to stay as it is: about 1/70 of a time constant, or 1/100 of an AC period. Finer beside
+  // logic, whose inputs switch at the end of the step that crosses a threshold.
+  const CURVE = 2e-4, CURVE_AC = 6e-3, CURVE_LOGIC = 1e-5;
   const registry = PPC.registry || (typeof require === 'function' ? require('./registry.js') : null);
   const circuit = PPC.circuit || (typeof require === 'function' ? require('./circuit.js') : null);
   const units = PPC.units || (typeof require === 'function' ? require('./units.js') : null);
@@ -30,6 +35,7 @@
 
   const MAX_NEWTON = 120;
   const V_TOL = 1e-7;
+  const I_TOL = 1e-12;
   const EMF_TOL = 1e-9;
 
   // ---------- Compile ----------
@@ -147,21 +153,24 @@
 
     // Time step suggestion and AC frequencies (per electrical network).
     let dtSuggest = 0.005;
+    // The step once every RC and RL decay is over (see adaptStep).
+    let dtSettled = 0.005;
     // The shortest step any oscillation needs (LC circuits and AC supplies), before the 1 µs
     // floor, and the parts that need it. A too-coarse step damps an oscillation, but only
     // speeds up an RC or RL decay that is over within a microsecond anyway.
     let dtNeed = Infinity;
     let dtNeedComps = [];
-    const need = (dt, owners, oscillation) => {
+    const need = (dt, owners, kind) => {
       dtSuggest = Math.min(dtSuggest, dt);
-      if (oscillation && dt < dtNeed) { dtNeed = dt; dtNeedComps = [...new Set(owners.filter(Boolean))]; }
+      if (kind !== 'decay') dtSettled = Math.min(dtSettled, dt);
+      if (kind === 'oscillation' && dt < dtNeed) { dtNeed = dt; dtNeedComps = [...new Set(owners.filter(Boolean))]; }
     };
     let acMin = Infinity;
     for (const net of networks) net.acMin = Infinity;
     for (const c of doc.components) {
       const def = registry.get(c.type);
       const step = def.timeStep && def.timeStep(c);
-      if (step > 0) need(step, [c.id], true);
+      if (step > 0) need(step, [c.id], 'oscillation');
       const freq = def.acFrequency && def.acFrequency(c);
       if (!(freq > 0)) continue;
       acMin = Math.min(acMin, freq);
@@ -198,7 +207,7 @@
         if (!Number.isFinite(r)) continue;
         if ((q.nodes || [q.a, q.b]).some((t) => ends.has(zFind(t.n)))) rMin = Math.min(rMin, r);
       }
-      if (Number.isFinite(rMin)) need((p.c * rMin) / 100, [p.owner]);
+      if (Number.isFinite(rMin)) need((p.c * rMin) / 100, [p.owner], 'decay');
     }
     // An inductor's time constant is L / R, with R the resistance it sees between its ends:
     // every resistance in the circuit (a lamp at its rated value), with ideal sources, meters and
@@ -208,15 +217,16 @@
       if (p.k !== 'L') continue;
       const net = networks[networkOf[p.a.n]];
       const resistance = resistanceBetween(net, p.a.n, p.b.n, zFind, resistanceOf);
-      if (resistance > 0 && Number.isFinite(resistance)) need(p.l / resistance / 100, [p.owner]);
-      for (const q of net.prims) if (q.k === 'C') need(Math.sqrt(p.l * q.c) / 100, [p.owner, q.owner], true);
+      if (resistance > 0 && Number.isFinite(resistance)) need(p.l / resistance / 100, [p.owner], 'decay');
+      for (const q of net.prims) if (q.k === 'C') need(Math.sqrt(p.l * q.c) / 100, [p.owner, q.owner], 'oscillation');
     }
     // Parts with a stored state of their own (a lamp's filament temperature, a motor's speed).
     const dynamicComps = doc.components.filter((c) => registry.get(c.type).dynamic);
     for (const c of dynamicComps) need(registry.get(c.type).dynamic.dt(c), [c.id]);
     dtSuggest = Math.min(0.01, Math.max(MIN_DT, dtSuggest));
+    dtSettled = Math.min(0.01, Math.max(MIN_DT, dtSettled));
 
-    return { doc, nodes, galvanicOf, prims, networks, networkOf, netOf, nets, logicComps, dtSuggest, dtNeed, dtNeedComps, acMin, notes, hasCaps: prims.some((p) => p.k === 'C'), hasInductors: prims.some((p) => p.k === 'L' || p.k === 'T'), hasDynamic: dynamicComps.length > 0 };
+    return { doc, nodes, galvanicOf, prims, networks, networkOf, netOf, nets, logicComps, dtSuggest, dtSettled, dtNeed, dtNeedComps, acMin, notes, hasCaps: prims.some((p) => p.k === 'C'), hasInductors: prims.some((p) => p.k === 'L' || p.k === 'T'), hasDynamic: dynamicComps.length > 0 };
   }
 
   // Resistance between nodes a and b of a network through its resistances alone (Infinity
@@ -256,26 +266,31 @@
   // Solve A x = z in place by Gaussian elimination with partial pivoting.
   // Returns null if the matrix is singular.
   function solveLinear(A, z, n) {
-    let scale = 0;
-    for (let i = 0; i < n * n; i++) scale = Math.max(scale, Math.abs(A[i]));
-    if (scale === 0) scale = 1;
-    const tiny = 1e-15 * scale;
+    // A pivot is nothing but rounding error once it is this far below its own row's entries.
+    // (Judged against the whole matrix, a source with a very small resistance would hide the
+    // leakage currents that hold the voltage of a node behind a junction.)
+    const scale = new Float64Array(n), entries = new Int32Array(n);
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) scale[r] = Math.max(scale[r], Math.abs(A[r * n + k]));
     for (let col = 0; col < n; col++) {
       let piv = col, best = Math.abs(A[col * n + col]);
       for (let r = col + 1; r < n; r++) {
         const v = Math.abs(A[r * n + col]);
         if (v > best) { best = v; piv = r; }
       }
-      if (best <= tiny) return null;
+      if (best <= 1e-15 * scale[piv]) return null;
       if (piv !== col) {
+        scale[piv] = scale[col];
         for (let k = 0; k < n; k++) { const t = A[col * n + k]; A[col * n + k] = A[piv * n + k]; A[piv * n + k] = t; }
         const t = z[col]; z[col] = z[piv]; z[piv] = t;
       }
       const d = A[col * n + col];
+      // A circuit's matrix is mostly zeros: work only on the pivot row's other entries.
+      let filled = 0;
+      for (let k = col + 1; k < n; k++) if (A[col * n + k] !== 0) entries[filled++] = k;
       for (let r = col + 1; r < n; r++) {
         const f = A[r * n + col] / d;
         if (f === 0) continue;
-        for (let k = col; k < n; k++) A[r * n + k] -= f * A[col * n + k];
+        for (let e = 0; e < filled; e++) A[r * n + entries[e]] -= f * A[col * n + entries[e]];
         z[r] -= f * z[col];
       }
     }
@@ -377,9 +392,10 @@
 
   // ---------- Network solve ----------
 
-  // hold.freezeL: owners of inductors whose held current cannot flow (an open path, or series
-  // inductors holding different currents). Like an open transformer winding, each keeps its
-  // last p.d. as a voltage source and reports its stored current.
+  // hold.freezeL: owners of inductors and transformers whose held current cannot flow (an open
+  // path, or coils in series holding different currents). Each keeps its last p.d. as a voltage
+  // source and reports its stored current. hold.leak: a conductance from every node to the
+  // reference, for a node whose own leakage is lost to rounding.
   function solveNetwork(compiled, net, ctx, warm, lambda, hold = {}) {
     const { nodes } = compiled;
     const freezeL = hold.freezeL || new Set();
@@ -389,9 +405,10 @@
     // Frozen time (edits and pause): capacitors hold their stored p.d. as ideal
     // voltage sources; inductors hold their stored current as current sources.
     // That keeps readings at the committed energy state instead of advancing one
-    // backward-Euler step on every re-solve. An open transformer winding (only
-    // ideal meters) has nowhere for a held current to flow, so it freezes its
-    // last p.d. as a voltage source instead — otherwise the matrix is singular.
+    // backward-Euler step on every re-solve. A transformer winding with no path
+    // between its ends (nothing connected yet, or one lead only) has nowhere for a held
+    // current to flow, so it freezes its last p.d. as a voltage source instead —
+    // otherwise the matrix is singular.
     const holdCapVs = [];
     const holdT = new Map();
     if (ctx.method === 'hold') {
@@ -409,14 +426,7 @@
           const open = [];
           for (let k = 0; k < 2; k++) {
             const na = p.nodes[2 * k], nb = p.nodes[2 * k + 1];
-            const g0 = compiled.galvanicOf[na.n];
-            const closed = net.prims.some((q) => {
-              if (q === p) return false;
-              if (!(q.k === 'G' || q.k === 'V' || q.k === 'I' || q.k === 'C' || q.k === 'N' || q.k === 'L')) return false;
-              const qns = q.nodes || [q.a, q.b];
-              return qns.some((n) => compiled.galvanicOf[n.n] === g0);
-            });
-            if (closed) { open.push(null); continue; }
+            if (!freezeL.has(p.owner) && hasPath(net, p, na.n, nb.n)) { open.push(null); continue; }
             const va = warm.get(nodes[na.n].key) ?? 0;
             const vb = warm.get(nodes[nb.n].key) ?? 0;
             const edge = { k: 'V', a: na, b: nb, v: va - vb, owner: p.owner, holdWind: p };
@@ -549,42 +559,43 @@
     // Models with a stored state (a lamp's temperature) read it, and the step, from the context.
     for (const p of nl) if (p.model.prepare) p.model.prepare(p.st, ctx);
 
-    // An isolated inductor in hold mode stamps nothing: report stored current at 0 V.
+    // Nothing to solve for (an isolated inductor in hold mode, or a part whose terminals are all
+    // on one node, such as a cell shorted by a wire): the currents follow from the parts alone.
     let stamped = nl.length > 0;
     if (!stamped) {
       for (let i = 0; i < size * size && !stamped; i++) if (Alin[i] !== 0) stamped = true;
       for (let i = 0; i < size && !stamped; i++) if (zlin[i] !== 0) stamped = true;
     }
-    if (!stamped) {
-      const primI = new Map();
-      for (const p of net.prims) {
-        if (p.k === 'L') {
-          const info = indInfo.find((q) => q.p === p);
-          const ia = info ? info.ihist : 0;
-          primI.set(p, [ia, -ia]);
-        } else if (p.k === 'T') {
-          const info = indInfo.find((q) => q.p === p);
-          const ih = info && info.ih ? info.ih : [0, 0];
-          primI.set(p, [ih[0], -ih[0], ih[1], -ih[1]]);
-        } else {
-          const ns = p.nodes || [p.a, p.b];
-          primI.set(p, ns.map(() => 0));
-        }
-      }
-      return { ok: true, V, primI, loops, capInfo, indInfo };
-    }
-
-    let x = null;
+    if (hold.leak) for (let i = 0; i < nU; i++) Alin[i * size + i] += hold.leak;
+    // Current that rounding can hide in the largest conductance at 1 V.
+    let gMax = 0;
+    if (nl.length) for (let i = 0; i < nU; i++) gMax = Math.max(gMax, Math.abs(Alin[i * size + i]));
+    let x = stamped ? null : new Float64Array(size);
     let converged = nl.length === 0;
-    const maxIter = nl.length ? MAX_NEWTON : 1;
+    const last = new Map(); // nonlinear part → its currents and slopes in the last pass
+    const maxIter = !stamped ? 0 : nl.length ? MAX_NEWTON : 1;
     for (let iter = 0; iter < maxIter; iter++) {
       const A = Alin.slice();
       const z = zlin.slice();
       let limited = false;
+      // Converged once every nonlinear part carries the current its last linear model gave it.
+      // The voltages alone cannot tell: behind a junction that is off, a node is held by
+      // picoamperes, and rounding in a large neighboring conductance moves it every time.
+      let settled = iter > 1;
       for (const p of nl) {
         const vs = p.nodes.map((t) => V[t.n]);
         const res = p.model.eval(vs, p.st);
         if (p.st.limited) limited = true;
+        const was = last.get(p);
+        last.set(p, res);
+        if (settled && was) {
+          const tol = I_TOL + 4e-16 * gMax * Math.max(1, ...vs.map(Math.abs));
+          for (let k = 0; k < vs.length; k++) {
+            let predicted = was.i[k];
+            for (let j = 0; j < vs.length; j++) predicted += was.J[k][j] * (vs[j] - was.v0[j]);
+            if (!(Math.abs(res.i[k] - predicted) <= tol + 1e-9 * Math.abs(predicted))) settled = false;
+          }
+        }
         p.nodes.forEach((tk, k) => {
           const r = idx(tk.n);
           if (r < 0) return;
@@ -597,6 +608,7 @@
           z[r] -= lin;
         });
       }
+      if (nl.length && settled && !limited) { converged = true; break; }
       x = solveLinear(A, z, size);
       if (!x) return { ok: false, singular: true };
       let maxDelta = 0;
@@ -656,23 +668,19 @@
     return { ok: true, V, primI, loops, capInfo, indInfo };
   }
 
-  // Inductors whose two ends are joined by nothing that can carry a current except themselves
-  // (current sources cannot): their held current has nowhere to go.
-  function openInductors(net, ls) {
-    const open = new Set();
-    for (const p of ls) {
-      const parent = new Map();
-      const find = (i) => { if (!parent.has(i)) parent.set(i, i); while (parent.get(i) !== i) i = parent.get(i); return i; };
-      const join = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
-      for (const q of net.prims) {
-        if (q === p || q.k === 'I') continue;
-        if (q.k === 'T') { join(q.nodes[0].n, q.nodes[1].n); join(q.nodes[2].n, q.nodes[3].n); continue; }
-        const ns = q.nodes || [q.a, q.b];
-        for (let j = 1; j < ns.length; j++) join(ns[0].n, ns[j].n);
-      }
-      if (find(p.a.n) !== find(p.b.n)) open.add(p.owner);
+  // True if something other than part `p` can carry a current between nodes a and b (current
+  // sources cannot).
+  function hasPath(net, p, a, b) {
+    const parent = new Map();
+    const find = (i) => { if (!parent.has(i)) parent.set(i, i); while (parent.get(i) !== i) i = parent.get(i); return i; };
+    const join = (x, y) => { const rx = find(x), ry = find(y); if (rx !== ry) parent.set(rx, ry); };
+    for (const q of net.prims) {
+      if (q === p || q.k === 'I') continue;
+      if (q.k === 'T') { join(q.nodes[0].n, q.nodes[1].n); join(q.nodes[2].n, q.nodes[3].n); continue; }
+      const ns = q.nodes || [q.a, q.b];
+      for (let j = 1; j < ns.length; j++) join(ns[0].n, ns[j].n);
     }
-    return open;
+    return find(a) === find(b);
   }
 
   // Solve every network, with logic settling and source stepping as needed.
@@ -684,17 +692,30 @@
       let hold = {};
       let r = solveNetwork(compiled, net, ctx, warm, 1, hold);
       // Held inductor currents that cannot flow make the equations singular: freeze first
-      // the inductors with no complete path, then every inductor in the network.
+      // the inductors with no complete path, then every inductor, then every transformer too.
       if (!r.ok && r.singular && ctx.method === 'hold') {
         const ls = net.prims.filter((p) => p.k === 'L');
-        const open = openInductors(net, ls);
-        for (const set of [open, new Set(ls.map((p) => p.owner))]) {
+        const open = ls.filter((p) => !hasPath(net, p, p.a.n, p.b.n));
+        const coils = net.prims.filter((p) => p.k === 'L' || p.k === 'T');
+        for (const set of [open, ls, coils].map((list) => new Set(list.map((p) => p.owner)))) {
           if (!set.size) continue;
           const tryHold = { freezeL: set };
           const r2 = solveNetwork(compiled, net, ctx, warm, 1, tryHold);
           if (r2.ok || !r2.singular) { r = r2; hold = tryHold; break; }
         }
         if (r.ok && hold.freezeL) r.frozenL = [...hold.freezeL];
+      }
+      // Every loop and every current with nowhere to go has been dealt with, so what is still
+      // singular has only lost a node's leakage to rounding (a large capacitor in series with
+      // a diode that is off, say).
+      if (!r.ok && r.singular) {
+        let g = 0;
+        for (const p of net.prims) {
+          if (p.k === 'G') g = Math.max(g, valueOf(p.g, ctx, 1));
+          if (p.k === 'C') g = Math.max(g, 1.5 * p.c / ctx.dt);
+        }
+        hold = Object.assign({}, hold, { leak: Math.max(1e-12, 1e-14 * g) });
+        r = solveNetwork(compiled, net, ctx, warm, 1, hold);
       }
       if (!r.ok && r.noConvergence) {
         // Source stepping: ramp all sources from 10 % to 100 %.
@@ -871,6 +892,10 @@
       restart: true,
       result: null,
       lastStepDt: null,
+      evenSteps: 0, // steps in a row of the present length
+      curve: NaN,
+      smoothSteps: 0,
+      indPeak: {}, // the largest current each inductor has carried since the last edit
       traces: { t: [], series: {}, every: 1, count: 0 },
       scopes: {},
       meterWin: {},
@@ -898,6 +923,7 @@
         sim.scopes = {};
         sim.meterWin = {};
         sim.restart = true;
+        sim.indPeak = {};
         sim.editTime = sim.t;
       } else {
         for (const id of Object.keys(sim.scopes)) if (!ids.has(id)) delete sim.scopes[id];
@@ -995,18 +1021,29 @@
       const method = sim.restart || sim.lastStepDt !== dt ? 'be' : 'bdf2';
       const t = sim.t + dt;
       const { result, ctx, solved } = run(t, dt, method);
+      // The sharpest curve in any stored p.d. or current over the last three equal steps, against
+      // what the automatic step allows (NaN until there are three).
+      let vMax = 0, curve = method === 'bdf2' && sim.evenSteps > 1 ? 0 : NaN;
+      if (sim.compiled.dtSettled > sim.compiled.dtSuggest) for (const v of result.nodeV) if (Math.abs(v) > vMax) vMax = Math.abs(v);
       for (const net of sim.compiled.networks) {
         const r = solved.results[net.index];
         if (!r.ok) continue;
+        const allowed = net.hasLogic ? CURVE_LOGIC : Number.isFinite(net.acMin) ? CURVE_AC : CURVE;
+        const bend = (now, h1, h2, scale) => { if (h2 !== undefined && scale > 1e-9) curve = Math.max(curve, Math.abs(now - 2 * h1 + h2) / scale / allowed); };
         for (const info of r.indInfo) {
           const h = sim.indHist[info.p.owner];
           const currents = r.primI.get(info.p);
+          if (h && info.p.k === 'L') {
+            sim.indPeak[info.p.owner] = Math.max(sim.indPeak[info.p.owner] || 0, Math.abs(currents[0]));
+            bend(currents[0], h.i1, h.i2, sim.indPeak[info.p.owner]);
+          }
           sim.indHist[info.p.owner] = { i1: currents[0], i2: h ? h.i1 : undefined,
             j1: currents[2] || 0, j2: h ? h.j1 : undefined };
         }
         for (const info of r.capInfo) {
           const h = sim.capHist[info.p.owner];
           const v = r.V[info.p.a.n] - r.V[info.p.b.n];
+          if (h) bend(v, h.v1, h.v2, vMax);
           sim.capHist[info.p.owner] = { v1: v, v2: h ? h.v1 : undefined };
         }
       }
@@ -1033,6 +1070,8 @@
       sim.inputs = ctx.inputs;
       saveWarm(solved);
       sim.t = t;
+      sim.evenSteps = method === 'bdf2' ? sim.evenSteps + 1 : 0;
+      sim.curve = curve;
       sim.restart = false;
       sim.lastStepDt = dt;
       sim.result = result;
@@ -1044,20 +1083,32 @@
     // Run steps for a slice of real time, within a time budget (ms).
     sim.advance = function (realSeconds, budgetMs = 12, now = () => Date.now(), onStep) {
       if (!sim.running || !sim.compiled) return 0;
-      const target = Math.min(realSeconds, 0.1) * sim.doc.settings.speed;
-      const n = Math.floor((sim.carry + target) / sim.dt);
-      sim.carry = (sim.carry + target) - n * sim.dt;
+      sim.carry += Math.min(realSeconds, 0.1) * sim.doc.settings.speed;
       const start = now();
       let done = 0;
-      for (; done < n; done++) {
+      sim.behind = false;
+      while (sim.carry >= sim.dt * (1 - 1e-9)) {
+        if (done && now() - start > budgetMs) { sim.behind = true; sim.carry = 0; break; }
+        sim.carry -= sim.dt;
         const result = sim.step();
+        done++;
         if (onStep) onStep(result);
-        if (now() - start > budgetMs) { done++; break; }
+        adaptStep();
       }
-      sim.behind = done < n;
-      if (sim.behind) sim.carry = 0;
       return done;
     };
+
+    // The automatic step starts short enough for the fastest RC and RL decays after every edit.
+    // Once those are over it doubles for as long as the stored p.d.s and currents stay smooth, so
+    // a small capacitor does not hold a slow circuit back from real time, and it shortens again
+    // when something switches (a diode, a transistor, a gate).
+    function adaptStep() {
+      const c = sim.compiled;
+      if (sim.doc.settings.dt !== 'auto' || !(c.dtSettled > c.dtSuggest)) return;
+      sim.smoothSteps = sim.curve < 0.2 ? sim.smoothSteps + 1 : 0;
+      if (sim.curve > 1 && sim.dt > c.dtSuggest) { sim.dt = Math.max(c.dtSuggest, sim.dt / (sim.curve > 16 ? 16 : 2)); sim.smoothSteps = 0; }
+      else if (sim.smoothSteps >= 6 && sim.dt < c.dtSettled) { sim.dt = Math.min(c.dtSettled, 2 * sim.dt); sim.smoothSteps = 0; }
+    }
     sim.carry = 0;
 
     sim.setRunning = function (on) {
@@ -1088,9 +1139,15 @@
         if (!registry.get(m.comp.type).meter) continue;
         const W = meterPeriod(m.comp);
         if (!(W > 0)) continue;
-        const w = sim.meterWin[m.key] || (sim.meterWin[m.key] = { t: [], v: [] });
+        // An undefined reading breaks the average off; it starts again after it.
+        if (!Number.isFinite(m.value)) { delete sim.meterWin[m.key]; continue; }
+        // sum and sum2 are the integrals of v and v² from the window's start up to each sample.
+        const w = sim.meterWin[m.key] || (sim.meterWin[m.key] = { t: [], v: [], sum: [], sum2: [] });
+        const n = w.t.length;
+        const seg = n ? segment(w.t[n - 1], w.v[n - 1], result.t, m.value) : [0, 0];
         w.t.push(result.t); w.v.push(m.value);
-        while (w.t.length > 2 && w.t[1] <= result.t - W) { w.t.shift(); w.v.shift(); }
+        w.sum.push((n ? w.sum[n - 1] : 0) + seg[0]); w.sum2.push((n ? w.sum2[n - 1] : 0) + seg[1]);
+        while (w.t.length > 2 && w.t[1] <= result.t - W) for (const list of [w.t, w.v, w.sum, w.sum2]) list.shift();
       }
       tr.count++;
       if (tr.count % tr.every === 0 || tr.t.length === 0) {
@@ -1149,21 +1206,17 @@
       const w = sim.meterWin[key];
       if (!w || w.t.length < 3 || w.t[w.t.length - 1] - w.t[0] < W * 0.98) return { value: instantaneous, averaged: false, exact: false };
       // Integrate over exactly one period, interpolating into the oldest segment.
-      const tEnd = w.t[w.t.length - 1], tStart = tEnd - W;
-      let sum = 0, sum2 = 0, total = 0;
-      for (let i = 1; i < w.t.length; i++) {
-        let t0 = w.t[i - 1], v0 = w.v[i - 1];
-        const t1 = w.t[i], v1 = w.v[i];
-        if (t1 <= tStart) continue;
-        if (t0 < tStart) { v0 = v0 + (v1 - v0) * (tStart - t0) / (t1 - t0); t0 = tStart; }
-        const dt = t1 - t0;
-        sum += 0.5 * (v0 + v1) * dt;
-        sum2 += ((v0 * v0 + v0 * v1 + v1 * v1) / 3) * dt;
-        total += dt;
-      }
-      if (!(total > 0) || !Number.isFinite(sum)) return { value: NaN, averaged: true, exact: false };
-      return { value: mode === 'ac' ? Math.sqrt(sum2 / total) : sum / total, averaged: true, exact: true };
+      const last = w.t.length - 1, tStart = Math.max(w.t[0], w.t[last] - W);
+      const vStart = w.v[0] + (w.v[1] - w.v[0]) * (tStart - w.t[0]) / (w.t[1] - w.t[0]);
+      const first = segment(tStart, vStart, w.t[1], w.v[1]);
+      const sum = first[0] + w.sum[last] - w.sum[1], sum2 = first[1] + w.sum2[last] - w.sum2[1], total = w.t[last] - tStart;
+      return { value: mode === 'ac' ? Math.sqrt(Math.max(0, sum2) / total) : sum / total, averaged: true, exact: true };
     };
+    // The integrals of v and v² along a straight line between two samples.
+    function segment(t0, v0, t1, v1) {
+      const dt = t1 - t0;
+      return [0.5 * (v0 + v1) * dt, ((v0 * v0 + v0 * v1 + v1 * v1) / 3) * dt];
+    }
 
     return sim;
   }

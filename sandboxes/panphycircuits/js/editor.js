@@ -65,6 +65,7 @@
 
     function placeAt(type, p) {
       const doc = app.doc;
+      if (!app.hasRoomFor(1)) return null;
       const comp = circuit.addComponent(doc, type);
       const def = registry.get(type);
       if ((def.meter || def.channels) && app.graphOpen()) comp.props.plot = true;
@@ -144,6 +145,7 @@
     function finishWiring(target) {
       const w = ed.wiring;
       const doc = app.doc;
+      const before = target.kind === 'term' ? null : app.snapshot();
       let to;
       if (target.kind === 'term') to = { c: target.c, t: target.t };
       else if (target.kind === 'wire') {
@@ -158,6 +160,8 @@
       }
       const res = circuit.addWire(doc, w.from, to);
       if (res.error) {
+        // Back to before the wire was split for a branch.
+        w.snapshot = w.snapshot || before;
         app.toast(res.error);
         cancelWiring();
         return;
@@ -260,7 +264,7 @@
         pointers.clear();
         pinch = null;
         clearHoldTimer();
-        if (ed.drag && ed.drag.type !== 'wiring') ed.drag = null;
+        if (ed.drag && ed.drag.type !== 'wiring') settleDrag();
       }
       svg.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -388,7 +392,7 @@
             const at = layout.nearestOnPoly(route.poly, d.p);
             const idx = intervalAt(d.id, route, at);
             insertBend(d.id, idx, d.p);
-            ed.drag = { type: 'handle', kind: 'wp', id: d.id, i: idx, before: app.snapshot() };
+            ed.drag = { type: 'handle', kind: 'wp', id: d.id, i: idx, active: true };
             doHandle(ed.drag, p);
           }
           break;
@@ -399,6 +403,7 @@
 
     function endPointer(e) {
       clearHoldTimer();
+      host.classList.remove('is-panning');
       if (ed.drag && ed.drag.type === 'touch-pending') {
         const pending = ed.drag;
         ed.drag = null;
@@ -460,31 +465,30 @@
     }
     svg.addEventListener('pointerup', endPointer);
     svg.addEventListener('pointercancel', (e) => {
-      clearHoldTimer();
       pointers.delete(e.pointerId);
       pinch = null;
+      settleDrag();
+    });
+    // End the gesture in progress where it is, keeping its edit (same as a normal release) so
+    // Undo stays consistent: the pointer was cancelled, a second finger landed, or a command
+    // (Delete, Undo, a change of view) is about to change what is being dragged.
+    function settleDrag() {
+      clearHoldTimer();
+      host.classList.remove('is-panning');
       const d = ed.drag;
       ed.drag = null;
       if (!d) return;
-      // Keep the in-progress edit (same as a normal release) so Undo stays consistent.
       if (d.type === 'act-momentary') { releaseMomentary(d.id); return; }
       if (d.type === 'move' && d.active) app.commit(d.ids.length > 1 ? 'Move components' : 'Move component');
       else if ((d.type === 'act-slider' || d.type === 'act-knob') && d.changed) {
         const c = circuit.getComp(app.doc, d.id);
         if (c) app.commit(`Adjust ${c.label}`);
-      } else if (d.type === 'handle' && d.kind === 'wp' && d.active) app.commit('Move bend');
+      } else if (d.type === 'handle' && d.kind === 'wp') endBend(d);
       else if (d.type === 'handle' && d.kind === 'end') app.renderer.setPreview('');
       else if (d.type === 'marquee') app.renderer.setPreview('');
-      else if (d.type === 'wiring' || d.type === 'wire-pending') { /* leave a click-to-finish wire if one was started */ }
-    });
-
-    svg.addEventListener('dblclick', (e) => {
-      const hit = hitOf(e);
-      if (hit.kind === 'wp') {
-        const lay = app.doc.layouts[view()].wires[hit.id];
-        if (lay) { lay.pts.splice(Number(hit.i), 1); app.commit('Remove bend'); }
-      }
-    });
+      else if (d.type === 'wiring' && ed.wiring) ed.wiring.mode = 'click'; // finish it with a click
+    }
+    ed.settleDrag = settleDrag;
 
     // ---------- Pan, zoom, pinch ----------
 
@@ -492,8 +496,6 @@
       const k = cam();
       ed.drag = { type: 'pan', x: e.clientX, y: e.clientY, tx: k.tx, ty: k.ty, fromTouch };
       host.classList.add('is-panning');
-      const stop = () => { host.classList.remove('is-panning'); svg.removeEventListener('pointerup', stop); };
-      svg.addEventListener('pointerup', stop);
     }
 
     function zoomAt(clientX, clientY, factor) {
@@ -523,8 +525,7 @@
     }, { passive: false });
 
     function startPinch() {
-      clearHoldTimer();
-      ed.drag = null;
+      settleDrag();
       const [a, b] = [...pointers.values()];
       const k = cam();
       pinch = { d: Math.hypot(b.x - a.x, b.y - a.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, z: k.z, tx: k.tx, ty: k.ty };
@@ -553,8 +554,15 @@
       if (!ids.length) return;
       const set = new Set(ids);
       const init = new Map(ids.map((id) => [id, Object.assign({}, app.doc.layouts[v].comps[id])]));
-      const wires = app.doc.wires.filter((w) => set.has(w.a.c) && set.has(w.b.c)).map((w) => ({ id: w.id, pts: layout.wirePoints(app.doc, v, w).map((q) => q.slice()) }));
-      ed.drag = { type: 'move', ids, init, wires, p0: p, primary: ids[ids.length - 1] };
+      ed.drag = { type: 'move', ids, init, wires: innerWires(set), p0: p, primary: ids[ids.length - 1] };
+    }
+    // Wires between two moved parts, whose bends move with them.
+    function innerWires(set) {
+      return app.doc.wires.filter((w) => set.has(w.a.c) && set.has(w.b.c)).map((w) => ({ id: w.id, pts: layout.wirePoints(app.doc, view(), w).map((q) => q.slice()) }));
+    }
+    function shiftBends(wires, dx, dy) {
+      const lay = app.doc.layouts[view()].wires;
+      for (const w of wires) (lay[w.id] || (lay[w.id] = { pts: [] })).pts = w.pts.map(([x, y]) => [x + dx, y + dy]);
     }
 
     function doMove(p) {
@@ -571,10 +579,7 @@
         const cur = app.doc.layouts[v].comps[id];
         cur.x = pl.x + dx; cur.y = pl.y + dy;
       }
-      for (const w of d.wires) {
-        const lay = app.doc.layouts[v].wires[w.id] || (app.doc.layouts[v].wires[w.id] = { pts: [] });
-        lay.pts = w.pts.map(([x, y]) => [x + dx, y + dy]);
-      }
+      shiftBends(d.wires, dx, dy);
       app.renderer.renderMove(d.ids);
     }
 
@@ -631,7 +636,7 @@
     }
 
     function beginHandle(kind, id, i, p, e) {
-      const before = app.snapshot();
+      const before = kind === 'mid' ? app.snapshot() : null;
       if (kind === 'mid') { materialize(id); insertBend(id, i, p); kind = 'wp'; app.renderer.renderWires(); }
       ed.drag = { type: 'handle', kind, id, i, before, active: false };
     }
@@ -657,12 +662,23 @@
       }
     }
 
+    // A bend is moved, or removed by a double-click on it. (The pointer is captured, so the
+    // browser's own dblclick event names the canvas, not the bend.) A + handle that was
+    // clicked but not dragged adds none.
+    let lastBend = null;
+    function endBend(d) {
+      const was = lastBend, now = Date.now();
+      lastBend = null;
+      if (d.active) { app.commit('Move bend'); return; }
+      if (d.before) { app.restoreSnapshot(d.before); return; }
+      const lay = app.doc.layouts[view()].wires[d.id];
+      if (was && was.id === d.id && was.i === d.i && now - was.t < 400 && lay) { lay.pts.splice(d.i, 1); app.commit('Remove bend'); return; }
+      lastBend = { id: d.id, i: d.i, t: now };
+      app.renderAll();
+    }
+
     function endHandle(d, p) {
-      if (d.kind === 'wp') {
-        if (d.active) app.commit('Move bend');
-        else app.renderAll();
-        return;
-      }
+      if (d.kind === 'wp') { endBend(d); return; }
       app.renderer.setPreview('');
       if (!d.active) return;
       const w = circuit.getWire(app.doc, d.id);
@@ -757,11 +773,31 @@
       return t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
     }
 
-    document.addEventListener('keydown', () => host.classList.remove('pointer-focus'), true);
+    // Whether the keyboard, not the pointer, put the focus where it is.
+    let keyFocus = false;
+    document.addEventListener('pointerdown', () => { keyFocus = false; }, true);
     document.addEventListener('keydown', (e) => {
-      if (inField(e) || app.modalOpen()) return;
+      host.classList.remove('pointer-focus');
+      if (e.key === 'Tab' || e.key.startsWith('Arrow')) keyFocus = true;
+    }, true);
+    // Space and Enter belong to a button reached with the keyboard, or in an open menu.
+    function onControl(e) {
+      const b = e.target.closest && e.target.closest('button, a[href], summary, [role="button"]');
+      return !!b && (keyFocus || !!b.closest('.menu, .problems-pop'));
+    }
+    let heldKey = null; // the push switch held down with Enter
+    function releaseHeldKey() {
+      const id = heldKey;
+      heldKey = null;
+      if (id && app.sim.pressed[id]) ed.pressMomentary(id, false);
+    }
+    document.addEventListener('keydown', (e) => {
+      // A focused menu, graph or handle has already used the key.
+      if (inField(e) || app.modalOpen() || e.defaultPrevented) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key;
+      if ((k === ' ' || k === 'Enter') && !mod && onControl(e)) return;
+      if (/^(Arrow|[-+=_]$)/.test(k) && e.target.closest && e.target.closest('#graph-panel')) return; // the graph's own keys
       // Escape with nothing left to cancel lets the next Tab leave the workspace at once.
       const tabOut = ed.tabOut;
       // Modifier keys (Shift before Shift+Tab) keep the Escape-then-Tab exit open.
@@ -775,7 +811,8 @@
       if (ed.wiring && k === 'Backspace') { ed.wiring.pts.pop(); drawWirePreview(); e.preventDefault(); return; }
       if (mod && k.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else app.undo(); return; }
       if (mod && k.toLowerCase() === 'y') { e.preventDefault(); app.redo(); return; }
-      if (mod && k.toLowerCase() === 'c') { e.preventDefault(); app.copy(); return; }
+      // With no part selected, Copy is left to the browser (for text on the page).
+      if (mod && k.toLowerCase() === 'c') { if (app.selection.comps.size) { e.preventDefault(); app.copy(); } return; }
       if (mod && k.toLowerCase() === 'v') { e.preventDefault(); app.paste(); return; }
       if (mod && k.toLowerCase() === 'a') { e.preventDefault(); app.setSelection(app.doc.components.map((c) => c.id), app.doc.wires.map((w) => w.id)); return; }
       if (mod) return;
@@ -786,7 +823,7 @@
         if (c && registry.get(c.type).actuator) {
           const kind = registry.get(c.type).actuator.kind;
           if (kind === 'toggle') operateToggle(c.id);
-          else if (kind === 'momentary' && !e.repeat) ed.pressMomentary(c.id, true);
+          else if (kind === 'momentary' && !e.repeat) { heldKey = c.id; ed.pressMomentary(c.id, true); }
           e.preventDefault();
         }
         return;
@@ -807,11 +844,13 @@
         const ids = [...app.selection.comps];
         if (!ids.length) return;
         e.preventDefault();
+        settleDrag();
         const step = (e.shiftKey ? 5 : 1) * layout.GRID;
         const dx = k === 'ArrowLeft' ? -step : k === 'ArrowRight' ? step : 0;
         const dy = k === 'ArrowUp' ? -step : k === 'ArrowDown' ? step : 0;
         if (!layout.canMove(app.doc, view(), ids, dx, dy)) return;
         for (const id of ids) { const pl = app.doc.layouts[view()].comps[id]; if (pl) { pl.x += dx; pl.y += dy; } }
+        shiftBends(innerWires(new Set(ids)), dx, dy);
         app.commit('Move component', { merge: 'arrow' });
         return;
       }
@@ -829,12 +868,8 @@
         app.announce(`${comps[i].label}, ${registry.get(comps[i].type).name} selected`);
       }
     });
-    document.addEventListener('keyup', (e) => {
-      if (e.key === 'Enter') {
-        const c = singleComp();
-        if (c && c.type === 'pushswitch' && app.sim.pressed[c.id]) ed.pressMomentary(c.id, false);
-      }
-    });
+    document.addEventListener('keyup', (e) => { if (e.key === 'Enter') releaseHeldKey(); });
+    root.addEventListener('blur', releaseHeldKey); // the key's release goes elsewhere
 
     function singleComp() {
       if (app.selection.comps.size !== 1) return null;

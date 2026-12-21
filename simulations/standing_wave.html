@@ -719,6 +719,12 @@
             outline: none;
         }
 
+        input[type="range"]:focus-visible,
+        .toggle-switch input:focus-visible + .toggle-slider {
+            outline: 3px solid var(--focus);
+            outline-offset: 2px;
+        }
+
         /* Hint Text */
         .hint-text {
             text-align: center;
@@ -981,7 +987,7 @@
 
     <div class="main-content">
         <div class="simulation-area">
-            <canvas id="oscillationCanvas"></canvas>
+            <canvas id="oscillationCanvas" role="img" aria-label="The string and its standing wave"></canvas>
             <button class="play-pause-btn" id="playPauseBtn" aria-label="Pause animation" title="Play / Pause (Space)">
                 <svg viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="2" width="4" height="12" rx="1"/><rect x="9" y="2" width="4" height="12" rx="1"/></svg>
             </button>
@@ -993,16 +999,16 @@
                 <h3 class="section-title">Boundaries</h3>
                 <div class="boundary-group">
                     <label>Left End</label>
-                    <div class="toggle-group" id="leftBoundaryToggle">
-                        <button class="toggle-btn active" data-value="fixed" type="button">Fixed</button>
-                        <button class="toggle-btn" data-value="free" type="button">Free</button>
+                    <div class="toggle-group" id="leftBoundaryToggle" role="group" aria-label="Left End">
+                        <button class="toggle-btn active" data-value="fixed" type="button" aria-pressed="true">Fixed</button>
+                        <button class="toggle-btn" data-value="free" type="button" aria-pressed="false">Free</button>
                     </div>
                 </div>
                 <div class="boundary-group">
                     <label>Right End</label>
-                    <div class="toggle-group" id="rightBoundaryToggle">
-                        <button class="toggle-btn active" data-value="fixed" type="button">Fixed</button>
-                        <button class="toggle-btn" data-value="free" type="button">Free</button>
+                    <div class="toggle-group" id="rightBoundaryToggle" role="group" aria-label="Right End">
+                        <button class="toggle-btn active" data-value="fixed" type="button" aria-pressed="true">Fixed</button>
+                        <button class="toggle-btn" data-value="free" type="button" aria-pressed="false">Free</button>
                     </div>
                 </div>
                 <div class="toggle-row">
@@ -1355,8 +1361,10 @@
             container.addEventListener('click', (e) => {
                 const btn = e.target.closest('.toggle-btn');
                 if (!btn || btn.classList.contains('active')) return;
-                container.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
+                container.querySelectorAll('.toggle-btn').forEach((b) => {
+                    b.classList.toggle('active', b === btn);
+                    b.setAttribute('aria-pressed', String(b === btn));
+                });
                 callback(btn.dataset.value);
             });
         }
@@ -1384,13 +1392,22 @@
             syncPlayPauseButton();
         });
 
+        // A mouse or touch click leaves no focus on the button, so Space then plays or pauses
+        // instead of pressing the button again. Keyboard presses keep focus.
+        document.addEventListener("click", (event) => {
+            const btn = event.target.closest("button");
+            if (btn && event.detail > 0) btn.blur();
+        });
+
         document.addEventListener("keydown", (event) => {
             const targetTag = event.target?.tagName?.toLowerCase();
-            if (targetTag === "input" || targetTag === "select" || targetTag === "textarea" || targetTag === "button" || targetTag === "summary") {
+            const isSlider = targetTag === "input" && event.target.type === "range";
+            if ((targetTag === "input" && !isSlider) || targetTag === "select" || targetTag === "textarea" || targetTag === "button" || targetTag === "summary") {
                 return;
             }
             if (event.code === "Space" || event.key === " " || event.key === "Spacebar") {
-                event.preventDefault();
+                event.preventDefault(); // also while it is held down, so it never scrolls the page
+                if (event.repeat) return;
                 isPaused = !isPaused;
                 syncPlayPauseButton();
             }

@@ -56,7 +56,8 @@
       if (d >= Math.pow(10, digits)) { d /= 10; e += 1; }
       const shown = d * Math.pow(10, e);
       const exact = Math.abs(shown - R) <= 1e-9 * R;
-      if ((exact || digits === 3) && e >= -2 && e <= 9) {
+      // (Below 1 Ω only two figures fit: the silver band is the smallest multiplier.)
+      if ((exact || digits === 3 || e < -1) && e >= -2 && e <= 9) {
         const ds = String(d).padStart(digits, '0').split('').map(Number);
         return { bands: ds.map((x) => BAND[x]).concat([multColor(e)]), tolerance: digits === 2 ? GOLD : BAND[1], fiveBand: digits === 3, shown, exact };
       }
@@ -702,9 +703,9 @@
   function capCode(C) {
     const pf = C * 1e12;
     if (pf < 10) return trimNum(Math.round(pf * 10) / 10) + 'p';
-    const e = Math.floor(Math.log10(pf)) - 1;
+    let e = Math.floor(Math.log10(pf)) - 1;
     let d = Math.round(pf / Math.pow(10, e));
-    if (d >= 100) return '>1µ';
+    if (d >= 100) { d /= 10; e += 1; }
     if (e > 9) return PPC.units.fmtSI(C, 'F', 2);
     return String(d).padStart(2, '0') + String(e);
   }

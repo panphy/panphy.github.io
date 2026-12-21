@@ -34,6 +34,7 @@ function setup(type = 'resistor') {
   };
   const context = { PPC: { registry: { get: () => def }, circuit: { getComp: (doc, id) => doc.components.find(c => c.id === id) }, layout },
     document: { addEventListener: (name, fn) => keys.set(name, fn) },
+    addEventListener() {},
     setTimeout(fn) { timers.set(++timerId, fn); return timerId; }, clearTimeout: id => timers.delete(id)
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../js/editor.js'), 'utf8'), context);
@@ -160,7 +161,7 @@ test('a touch tap on empty canvas clears the selection; a touch drag pans withou
 test('Ctrl and Command copy/paste consume browser shortcuts but preserve native field editing', () => {
   for (const modifier of ['ctrlKey', 'metaKey']) {
     const h = setup(); let copies = 0, pastes = 0, prevented = 0;
-    h.app.modalOpen = () => false;
+    h.app.modalOpen = () => false; h.app.selection.comps.add('c1');
     h.app.copy = () => copies++; h.app.paste = () => pastes++;
     const event = { [modifier]: true, target: { tagName: 'DIV' }, preventDefault() { prevented++; } };
     h.key({ ...event, key: 'c' }); h.key({ ...event, key: 'V' });
@@ -171,4 +172,29 @@ test('Ctrl and Command copy/paste consume browser shortcuts but preserve native 
     }
     assert.equal(copies, 1); assert.equal(pastes, 1); assert.equal(prevented, 2);
   }
+});
+
+test('a second finger releases a held push switch and keeps a part where it was dragged', () => {
+  const s = setup('pushswitch');
+  s.emit('pointerdown', { hit: 'act' });
+  assert.equal(s.app.sim.pressed.c1, true);
+  s.emit('pointerdown', { pointerId: 2, isPrimary: false });
+  assert.equal(s.app.sim.pressed.c1, undefined, 'not left held down');
+  const r = setup();
+  r.emit('pointerdown', { pointerType: 'mouse' });
+  r.emit('pointermove', { pointerType: 'mouse', clientX: 160 });
+  r.emit('pointerdown', { pointerId: 2, isPrimary: false });
+  assert.deepEqual(r.calls.filter((c) => c[0] === 'commit'), [['commit', 'Move component']], 'the move can be undone');
+  assert.equal(r.editor.drag, null);
+});
+
+test('Delete, Undo and a view change during a drag first end it (settleDrag)', () => {
+  const s = setup();
+  s.emit('pointerdown', { pointerType: 'mouse' });
+  s.emit('pointermove', { pointerType: 'mouse', clientX: 160 });
+  s.editor.settleDrag();
+  s.app.doc.components = [];
+  s.emit('pointermove', { pointerType: 'mouse', clientX: 200 }); // nothing left to move
+  s.emit('pointerup', { pointerType: 'mouse', clientX: 200 });
+  assert.equal(s.calls.filter((c) => c[0] === 'commit').length, 1);
 });

@@ -102,13 +102,20 @@ test('small coefficients stay nonzero in basic equations and the numerical core'
 	assert.match(h.core.buildGaussianEquation({A:1,mu:-2.5,sigma:1,c:0}), /\(x \+ 2\.5\)\^2/);
 	assert.ok(!h.core.buildFitDomainFromData([{x:0},{x:1e-15}],3).every(x=>x===0));
 });
-test('absolute uncertainty exports respect exponents and trailing zero precision', () => {
+test('View Table rounds a value to the last place of its uncertainty', () => {
 	const { context:c }=harness();
-	assert.equal(c.formatDataForExport('0.001234','1e-5',true,'absolute',.001234,.001234,1e-5),'0.00123');
+	const shown=(value,uncertainty)=>c.formatDataValue(value,uncertainty,'absolute',false);
+	assert.equal(shown(.001234,'1e-5'),'0.00123');
+	assert.equal(shown(12.7,'1'),'13');
+	assert.equal(shown(-3.2,'1'),'-3');
+	assert.equal(shown(12.74,'1.5'),'12.7');
+	assert.equal(shown(1299,'100'),'1300');
+	assert.equal(shown(1234,'125'),'1234');
+	assert.equal(shown(.5,'0.10'),'0.50');
+	assert.equal(shown(1.25,'0'),'1.25');
 	assert.equal(c.formatUncertainty('1e-5','absolute'),'0.00001');
 	assert.equal(c.countDecimalPlaces('1.20e-3'),5);
 	assert.equal(c.countDecimalPlaces('1.20e2'),0);
-	assert.equal(c.formatDataForExport('1.2345','0.010',true,'absolute',1.2345,1.2345,.010),'1.234');
 	assert.doesNotThrow(()=>c.formatFixedPrecision(1e-150,155));
 });
 
@@ -187,12 +194,12 @@ test('partially rendered tables cannot overwrite complete saved data', () => {
 	assert.equal(h.run('rawData[0].length'),1000);
 });
 
-test('CSV download contains exponent-aware values and unchanged scientific uncertainty', async () => {
+test('CSV download keeps readings and uncertainties as they were typed', async () => {
 	const h=harness();h.setRows([['0.001234','2','1e-5','']]);
 	h.elements['x-column-name'].value='Time';h.elements['y-column-name'].value='Distance';h.elements['toggle-x-error'].checked=true;
 	let csv='';h.context.saveBlobWithFallback=async blob=>{csv=await blob.text();};
 	await h.context.exportCSV('check');
-	assert.equal(csv,'Time,Distance,delta Time\n0.00123,2,1e-5\n');
+	assert.equal(csv,'Time,Distance,delta Time\n0.001234,2,1e-5\n');
 });
 test('CSV import takes uncertainties only from named columns and reports the rest', () => {
 	const h=harness();const detect=(headers)=>{const r=h.context.detectCsvErrorColumns(headers,headers[0],headers[1]);return [r.xErrorIndex,r.yErrorIndex,r.xErrorType,r.yErrorType,r.ignoredIndices.join()];};
@@ -311,4 +318,12 @@ test('changes to original/full-app storage do not pause the intro autosave', () 
     assert.equal(notices,0);
     h.setRows([['1','2']]);h.run('updateData(); flushSaveState()');
     assert.equal(JSON.parse(h.saved.get('panphyplotog-intro-state-v1')).rawData[0][0].y,2);
+});
+
+test('a polynomial needs enough different x values, and writes its shift with one sign', () => {
+	const h=harness();h.elements['fit-method'].value='Polynomial-2';
+	h.setRows([['1','1'],['2','4'],['2','4.1']]);h.context.fitCurve();
+	assert.match(h.context.alerts[0],/3 different x values/);
+	h.setRows([['-4','1'],['-3','4'],['-2','9'],['-1','16']]);h.context.fitCurve();
+	assert.match(h.run('datasetFitResults[0].equation'),/x \+ 2\.5/);
 });

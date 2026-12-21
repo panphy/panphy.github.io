@@ -563,7 +563,7 @@ export function buildPlanet(seed) {
 export function buildPageTile() {
   const rng = makeRng(99);
   const canvas = makeCanvas(96, 96);
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true }); // read back below, so not on the GPU
   ctx.fillStyle = '#07061a';
   ctx.fillRect(0, 0, 96, 96);
   const colors = ['#24224a', '#2f2c5e', '#4a4685', '#6f6aa8'];

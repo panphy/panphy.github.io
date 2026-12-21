@@ -1,8 +1,8 @@
 /* PanPhy3D number pad: types an exact value on the canvas, so a tablet's keyboard never covers the
    model. open() fills it; it answers through the apply(value) it was opened with. The value, its
    range and its unit come as they are to be shown: the app converts (openPad in app-state.js). */
-import { fmt, withinShown } from './geom.js?v=20261221k';
-import { icon } from './icons.js?v=20261221k';
+import { fmt, withinShown } from './geom.js?v=20261221n';
+import { icon } from './icons.js?v=20261221n';
 
 const KEYS = [
   ['7'], ['8'], ['9'], ['back', 'Delete the last digit', icon('backspace')],
@@ -11,7 +11,7 @@ const KEYS = [
   ['0'], ['.', 'Decimal point']
 ];
 const MAX_DIGITS = 8;
-const MAX_DECIMALS = 3;
+const MAX_DECIMALS = 3; // as a value is shown, and as many as are typed unless open() says
 
 function make(tag, className, text) {
   const el = document.createElement(tag);
@@ -22,7 +22,7 @@ function make(tag, className, text) {
 
 // root is the pad's (hidden) container; changed() is called whenever the pad opens or closes.
 export function createNumpad(root, changed) {
-  let entry = null; // { name, value, text, fresh, min, max, apply }
+  let entry = null; // { name, value, text, fresh, min, max, apply, decimals }
 
   const name = make('span', 'numpad-name');
   const value = make('output', 'numpad-value');
@@ -88,7 +88,7 @@ export function createNumpad(root, changed) {
         text += digits === '' ? '0.' : '.';
       } else {
         const [whole, decimals] = digits.split('.');
-        if (decimals === undefined ? whole.length >= MAX_DIGITS : decimals.length >= MAX_DECIMALS) return;
+        if (decimals === undefined ? whole.length >= MAX_DIGITS : decimals.length >= entry.decimals) return;
         text = digits === '0' ? text.slice(0, -1) + key : text + key;
       }
     }
@@ -97,11 +97,11 @@ export function createNumpad(root, changed) {
     show();
   }
 
-  function open({ name: title, value: now, min, max, apply, unit: unitName = 'mm' }) {
+  function open({ name: title, value: now, min, max, apply, unit: unitName = 'mm', decimals = MAX_DECIMALS }) {
     // The chip it was opened from with the keyboard takes the focus back when the pad goes.
     const from = document.activeElement;
     const opener = from instanceof HTMLElement && from !== document.body && !root.contains(from) && from.matches(':focus-visible') ? from : null;
-    entry = { name: title, value: now, text: fmt(now, MAX_DECIMALS), fresh: true, min, max, apply, opener };
+    entry = { name: title, value: now, text: fmt(now, MAX_DECIMALS), fresh: true, min, max, apply, decimals, opener };
     buttons.sign.disabled = min >= 0;
     unit.textContent = unitName;
     root.setAttribute('aria-label', `${title} in ${unitName}`);

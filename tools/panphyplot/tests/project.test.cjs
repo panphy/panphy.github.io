@@ -111,6 +111,13 @@ test('storage failure and other-tab conflict leave the open project untouched', 
 	h.context.localStorage.setItem=()=>{throw Error('Quota exceeded');};
 	assert.throws(()=>h.run('commitProject(candidate)'),/Quota/);
 	assert.equal(h.run('JSON.stringify(buildPersistedState())'),before);
+	const unsaved=browserHarness();
+	unsaved.context.candidate=project.decode(project.encode(example()),model);
+	unsaved.context.localStorage.setItem=()=>{throw Error('Quota exceeded');};
+	unsaved.run('commitProject(candidate,{unsaved:true})');
+	assert.equal(unsaved.run('plotState.sheets.length'),2);
+	assert.equal(unsaved.run('saveFailed'),true);
+	assert.equal(unsaved.saved.size,0);
 	h.run('changedElsewhere=true');
 	assert.throws(()=>h.run('commitProject(candidate)'),/other-tab/);
 	assert.equal(h.run('JSON.stringify(buildPersistedState())'),before);

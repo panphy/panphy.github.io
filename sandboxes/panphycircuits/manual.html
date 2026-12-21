@@ -419,7 +419,7 @@
 <div class="reference-body">
 <p>For circuits that oscillate or change very fast.</p>
 <ul>
-<li><strong>Auto</strong> shortens the step to suit AC periods and RC, RL and LC behavior, down to 1&nbsp;µs. Smaller steps need more computing, so demanding circuits can run slow.</li>
+<li><strong>Auto</strong> shortens the step to suit AC periods and RC, RL and LC behavior, down to 1&nbsp;µs, and lengthens it again once the quickest changes are over. Smaller steps need more computing, so demanding circuits can run slow.</li>
 <li>If an LC circuit’s oscillations die away too quickly, use larger values or a lower frequency. Problems and notes names the parts responsible.</li>
 <li>Set a shorter manual step for a transformer that resonates with a capacitor, which Auto does not count.</li>
 </ul>

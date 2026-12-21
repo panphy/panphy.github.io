@@ -14,6 +14,9 @@ Classic scripts on the global `PPC`, no build step.
 - **The solver** finds the steady state after every edit. Time advances only when something needs it
   (`app.needsTime`). While paused or just edited, capacitors, inductors, lamps and motors hold their stored
   state (`method: 'hold'`).
+- **The automatic step** starts at 1/100 of the shortest RC or L/R time after every edit. The run loop
+  (`sim.advance`) doubles it while every stored p.d. and current stays smooth, and shortens it when something
+  switches. `sim.step` alone keeps the step it is given.
 - **Networks** that share no connection are solved separately, so a p.d. between them is undefined. So is the
   current around a loop of ideal parts with no net EMF. Undefined values are reported, never made up.
 - **Tidy up** (`layout.tidy`) works on one view and never changes a connection. It draws series and parallel

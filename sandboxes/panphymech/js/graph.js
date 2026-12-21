@@ -7,7 +7,9 @@
   const R = root.PanPhyGraphRange;
 
   const BASE_INTERVAL = 0.01; // s
-  const MAX_SAMPLES = 24000; // then every other sample is dropped and the interval doubles
+  // Past this many samples every other one is dropped and the interval doubles. A scene with many
+  // objects keeps fewer of each, so a long run cannot fill the browser's memory.
+  const MAX_SAMPLES = 24000, MAX_VALUES = 4e6;
   const PLOT_ROWS = 2500; // rows sent to PanPhyPlot
 
   // ---------- Recorder ----------
@@ -61,7 +63,7 @@
       });
       put('sys:KE', KE); put('sys:GPE', GPE); put('sys:EPE', EPE);
       rec.next = rec.t.length === 1 ? rec.interval : rec.next + rec.interval;
-      if (rec.t.length > MAX_SAMPLES) decimate();
+      if (rec.t.length > Math.max(4000, Math.min(MAX_SAMPLES, MAX_VALUES / rec.keys.length))) decimate();
     };
 
     function decimate() {
@@ -212,7 +214,10 @@
 
   function fmtTick(v, step) {
     const digits = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
-    return Math.abs(v) < step * 1e-6 ? '0' : v.toFixed(Math.min(digits, 6)).replace('-', '−');
+    if (Math.abs(v) < step * 1e-6) return '0';
+    // Too long or too small to write out beside the axis.
+    if (Math.abs(v) >= 1e6 || step < 1e-6) return Number(v.toPrecision(3)).toExponential().replace('e+', 'e').replaceAll('-', '−');
+    return v.toFixed(digits).replace('-', '−');
   }
 
   function createGraph(app, canvas) {
@@ -253,7 +258,7 @@
       ctx.fillRect(0, 0, W, H);
       const rec = app.recorder;
       const list = g.series().filter((s) => !g.hidden.has(s.q));
-      const pad = { l: 58, r: 14, t: 10, b: 26 };
+      const pad = { l: 58, r: 14, t: 10, b: 30 };
       const pw = W - pad.l - pad.r;
       const ph = H - pad.t - pad.b;
       if (pw < 40 || ph < 30) return;
@@ -295,7 +300,7 @@
         ctx.fillText(fmtTick(t, xs), px, H - pad.b + 14);
       }
       ctx.textAlign = 'right';
-      ctx.fillText('t / s', W - pad.r, H - 3);
+      ctx.fillText('t / s', W - pad.r, H - 4);
       // Zero line
       if (yMin < 0 && yMax > 0) {
         ctx.strokeStyle = col('--ink-3');
@@ -322,9 +327,15 @@
         ctx.lineWidth = s.q === 'E' ? 1.6 : 2;
         ctx.setLineDash(s.q === 'E' ? [6, 4] : []);
         ctx.beginPath();
+        // With more samples than pixels, each stretch draws its lowest and highest one, in the
+        // order they came: taking every nth sample would draw a fast oscillation as a slow one.
+        ctx.moveTo(X(rec.t[i0]), Y(v[i0]));
         for (let i = i0; i < i1; i += stride) {
-          const px = X(rec.t[i]); const py = Y(v[i]);
-          if (i === i0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          let lo = i, hi = i;
+          for (let j = i + 1; j < Math.min(i + stride, i1); j++) { if (v[j] < v[lo]) lo = j; if (v[j] > v[hi]) hi = j; }
+          const a = Math.min(lo, hi), b = Math.max(lo, hi);
+          ctx.lineTo(X(rec.t[a]), Y(v[a]));
+          if (b !== a) ctx.lineTo(X(rec.t[b]), Y(v[b]));
         }
         ctx.lineTo(X(rec.t[i1 - 1]), Y(v[i1 - 1]));
         ctx.stroke();
