@@ -15,7 +15,7 @@ import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.j
 import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221n';
 import { setTool } from './app-tools.js?v=20261221n';
 import { updateChrome } from './app-chrome.js?v=20261221n';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261221n';
+import { brepsOf, loadModel, resumeSave, shownAsSaved } from './app-files.js?v=20261221n';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -439,6 +439,7 @@ async function recoverKernel() {
         await loadModel(saved, false);
         state.history = [state.doc];
         kept = true;
+        shownAsSaved();
       } catch {
         if (!lost) break; // nothing to bring back
       }
@@ -452,7 +453,7 @@ async function recoverKernel() {
   recovering = false;
   setInspectorKey(null);
   refresh();
-  if (kept) scheduleSave();
+  if (kept) resumeSave();
   remeshFromPrims();
   toast('Stopped. The model is as it was.');
   return undefined;

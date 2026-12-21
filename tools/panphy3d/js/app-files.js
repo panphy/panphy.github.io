@@ -4,14 +4,14 @@ import './app-chrome.js?v=20261221n';
 import { PRIM_DEFAULTS, cleanSizes } from './kernel-sizes.js?v=20261221n';
 import { DETAIL } from './low-poly.js?v=20261221n';
 import * as G from './geom.js?v=20261221n';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261221n';
+import { stlBinary, threeMf, download, autosave, onOtherSave } from './files.js?v=20261221n';
 import * as O from './objects.js?v=20261221n';
 import * as U from './units.js?v=20261221n';
 import { cleanBed } from './beds.js?v=20261221n';
 import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261221n';
 import { cleanSweep } from './sweep-path.js?v=20261221n';
 import {
-  $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
+  $, BOOL_OPS, MODEL_NAME, canvas, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
 } from './app-state.js?v=20261221n';
 import { keep, loadShapes, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261221n';
@@ -333,19 +333,42 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
 }
 
 let saveTimer = 0;
+let unsaved = false; // changed since it was last saved, or read from there
+let behind = false; // another tab has saved a newer model: this one saves nothing until told how to go on
 export function scheduleSave() {
   // While a sweep's board is up the model is as it was last saved; and while the app starts, the saved
   // model is not back yet: the empty bed there is would take its place.
   if (state.sweepBoard || !state.ready) return;
+  unsaved = true;
+  if (behind) return;
   clearTimeout(saveTimer);
   // Behind another app, or closing, the page may not be there that much later.
   saveTimer = setTimeout(save, document.visibilityState === 'hidden' ? 0 : 900);
 }
+// The model is as it was, with new shapes (after Stop): saved only if it was still to be.
+export const resumeSave = () => { if (unsaved) scheduleSave(); };
+// The model shown is the one just read from the autosave.
+export function shownAsSaved() {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  unsaved = false;
+  setBehind(false);
+  checkOtherTabs(); // it may have saved again meanwhile
+}
 let saveFull = false; // the last save was more than the browser would keep, and has said so
+let saves = 0; // begun
+let lastSave = 0; // the latest of them to have had its shapes' text
 async function save() {
   saveTimer = 0;
+  const turn = ++saves;
   try {
-    const kept = await autosave.save(await modelData(), await historyData());
+    const model = await modelData();
+    const steps = await historyData();
+    if (behind || turn < lastSave) return; // one begun later was sooner ready
+    lastSave = turn;
+    const kept = await autosave.save(model, steps);
+    if (kept === 'behind') return void setBehind(true);
+    if (kept === true && turn === saves && !saveTimer) unsaved = false;
     // Said once, when it first happens: until then a reload silently opened an older model.
     if (kept === 'full' && !saveFull) toast('This model is too large for the browser to keep between visits. Use File, Save as…, so it is not lost.');
     saveFull = kept === 'full';
@@ -353,10 +376,63 @@ async function save() {
 }
 // Left within that moment (closed, reloaded, or put behind another app), the page saves at once.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'hidden' || !saveTimer) return;
+  if (document.visibilityState !== 'hidden') return void checkOtherTabs();
+  if (!saveTimer) return;
   clearTimeout(saveTimer);
   save();
 });
+
+// ---------- Two tabs ----------
+
+// Every tab saves to the same place (makeAutosave in js/files.js). When another has saved a newer
+// model, this tab stops saving and says so above the status bar, with the two ways to go on.
+function setBehind(on) {
+  behind = on;
+  if (on) {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+  }
+  const notice = $('tab-notice');
+  // A button pressed there goes with it: the model has the keys again.
+  if (!on && notice.contains(document.activeElement)) canvas.focus({ preventScroll: true });
+  notice.hidden = !on;
+}
+// Once another tab says it has saved, or this one is back in front.
+export async function checkOtherTabs() {
+  if (state.ready && !behind && await autosave.newer()) setBehind(true);
+}
+export function watchOtherTabs() {
+  onOtherSave(checkOtherTabs);
+  $('btn-tab-mine').addEventListener('click', useThisModel);
+  $('btn-tab-other').addEventListener('click', loadOtherModel);
+}
+async function useThisModel() {
+  if (!behind) return;
+  await autosave.takeOver();
+  setBehind(false);
+  unsaved = true;
+  await save();
+}
+// The other tab's model comes as a step that Undo takes back, as an opened file does.
+function loadOtherModel() {
+  return run(async () => {
+    if (!behind) return; // tapped twice
+    endLive();
+    const saved = await autosave.load();
+    try {
+      await loadModel(saved, true);
+    } catch (error) {
+      if (error.message === 'STOPPED') throw error;
+      return void toast('The model from the other tab could not be opened.');
+    }
+    shownAsSaved();
+    forgetFileName();
+    state.drawOn = null;
+    setTool('select');
+    fitView();
+    toast('The model from the other tab is here. Undo brings the old one back.');
+  });
+}
 
 // The model's name as a file name: without the characters file systems refuse.
 const fileName = () => state.doc.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || MODEL_NAME;

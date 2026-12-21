@@ -35,7 +35,7 @@ import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
 } from './app-chrome.js?v=20261221n';
 import {
-  exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
+  checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
 } from './app-files.js?v=20261221n';
 
 // ---------- Wiring ----------
@@ -234,6 +234,7 @@ function wireToolbar() {
   $('btn-delete').addEventListener('click', remove);
   $('btn-note').addEventListener('click', noteButton);
   $('btn-new').addEventListener('click', newButton);
+  watchOtherTabs();
   $('new-dialog').addEventListener('close', () => {
     if ($('new-dialog').returnValue !== 'new') return;
     if ($('new-skip').checked) store(NEW_WARN_KEY, true);
@@ -434,6 +435,7 @@ export async function start() {
   state.ready = true;
   $('loader').hidden = true;
   refresh();
+  checkOtherTabs(); // one may have saved while this one opened
   remeshFromPrims(); // the saved model's threads and the like made lighter, now it is up
   // Said, so the model is not taken for a sample: New model starts a blank one.
   if (back) toast('Your model from last time is back. New model starts a blank one.');

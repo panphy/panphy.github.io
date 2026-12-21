@@ -316,7 +316,8 @@ test('a 3MF made to be endless or huge is refused before it fills the memory', a
 });
 
 // A stand-in for IndexedDB whose store keeps at most `quota` characters: a transaction that would
-// pass it aborts with QuotaExceededError, as a browser's does, and nothing of it is kept.
+// pass it aborts with QuotaExceededError, as a browser's does, and nothing of it is kept. Adding a key
+// that is there aborts with ConstraintError. Transactions run one after another.
 function quotaStore(quota) {
   const kept = new Map();
   const count = { puts: 0 };
@@ -324,13 +325,19 @@ function quotaStore(quota) {
     close() {},
     transaction() {
       const tx = { error: null, commit() {} };
-      const staged = new Map(kept);
+      const ops = []; // done in turn, on what the transactions before have left
       tx.objectStore = () => ({
-        put: (value, key) => (count.puts++, staged.set(key, value), {}),
-        delete: (key) => (staged.delete(key), {}),
+        add: (value, key) => (ops.push((staged) => { if (staged.has(key)) tx.error = new DOMException('there', 'ConstraintError'); staged.set(key, value); }), {}),
+        put: (value, key) => (count.puts++, ops.push((staged) => staged.set(key, value)), {}),
+        delete: (key) => (ops.push((staged) => {
+          for (const one of [...staged.keys()]) if (key.upper ? one >= key.lower && one <= key.upper : one === key) staged.delete(one);
+        }), {}),
         get: (key) => ({ result: kept.get(key) })
       });
       setTimeout(() => {
+        const staged = new Map(kept);
+        for (const op of ops) op(staged);
+        if (tx.error) return tx.onabort?.();
         const size = [...staged.values()].reduce((sum, value) => sum + JSON.stringify(value).length, 0);
         if (size > quota) {
           tx.error = new DOMException('full', 'QuotaExceededError');
@@ -351,6 +358,7 @@ test('an autosave too large with its undo steps keeps the model alone, and says 
   const store = quotaStore(1000);
   const had = globalThis.indexedDB;
   globalThis.indexedDB = store.indexedDB;
+  globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
   try {
     assert.equal(await autosave.save({ name: 'first', bodies: 'x'.repeat(300) }, { steps: 'y'.repeat(300) }), true);
     assert.ok(store.kept.get('history'));
@@ -364,6 +372,172 @@ test('an autosave too large with its undo steps keeps the model alone, and says 
     assert.equal(await autosave.save({ name: 'third', bodies: 'x'.repeat(2000) }, { steps: 'y' }), 'full');
     assert.equal(await autosave.save({ name: 'third', bodies: 'x'.repeat(2000) }), 'full');
     assert.equal((await autosave.load()).name, 'second');
+  } finally {
+    globalThis.indexedDB = had;
+  }
+});
+
+// Tabs over one stand-in store: { tab() } opens one, as a page does, with the model it starts from.
+async function withTabs(work, quota = 1e6) {
+  const { makeAutosave } = await import(`../js/files.js?tabs=${Math.random()}`); // its own connection
+  const store = quotaStore(quota);
+  const had = globalThis.indexedDB;
+  globalThis.indexedDB = store.indexedDB;
+  globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+  const told = [];
+  let count = 0;
+  try {
+    await work({
+      store,
+      told,
+      async tab() {
+        const n = ++count;
+        const saver = makeAutosave(() => told.push(n));
+        return { saver, model: await saver.load() };
+      }
+    });
+  } finally {
+    globalThis.indexedDB = had;
+  }
+}
+const named = async (saver) => (await saver.load())?.name;
+
+test('a tab saves over its own saves, and a second tab that only looks changes nothing', async () => {
+  await withTabs(async ({ tab, store, told }) => {
+    const a = await tab();
+    assert.equal(a.model, null);
+    assert.equal(await a.saver.save({ name: 'one' }), true);
+    const before = JSON.stringify([...store.kept]);
+    const b = await tab();
+    assert.equal(b.model.name, 'one');
+    assert.equal(await b.saver.newer(), false);
+    assert.equal(JSON.stringify([...store.kept]), before, 'opening a tab writes nothing');
+    assert.equal(await a.saver.newer(), false);
+    assert.equal(await a.saver.save({ name: 'two' }), true);
+    assert.equal(await a.saver.save({ name: 'three' }), true);
+    assert.deepEqual(told, [1, 1, 1]);
+    assert.equal(await b.saver.newer(), true);
+  });
+});
+
+test('a tab whose model another has gone on from is refused, however many saves later', async () => {
+  await withTabs(async ({ tab }) => {
+    const a = await tab();
+    await a.saver.save({ name: 'one' });
+    const b = await tab();
+    assert.equal(await b.saver.save({ name: 'from b' }), true); // b goes on from a's
+    assert.equal(await a.saver.save({ name: 'from a' }), 'behind');
+    await b.saver.save({ name: 'from b again' });
+    assert.equal(await a.saver.save({ name: 'from a' }), 'behind');
+    assert.equal(await named(b.saver), 'from b again');
+  });
+});
+
+test('of two tabs saving at once one is kept and the other told, also into an empty store', async () => {
+  await withTabs(async ({ tab, store }) => {
+    for (const round of [0, 1]) {
+      const [a, b] = [await tab(), await tab()];
+      const kept = await Promise.all([a.saver.save({ name: `a${round}` }), b.saver.save({ name: `b${round}` })]);
+      assert.deepEqual(kept, [true, 'behind']);
+      assert.equal(store.kept.get('model').name, `a${round}`);
+    }
+    // One tab's own saves, begun before the one before is through, are not taken for another's.
+    const { saver } = await tab();
+    assert.deepEqual(await Promise.all([saver.save({ name: 'x' }), saver.save({ name: 'y' })]), [true, true]);
+    assert.equal(store.kept.get('model').name, 'y');
+  });
+});
+
+test('a tab told to use its own model takes the place of the newer one, whose tab is then refused', async () => {
+  await withTabs(async ({ tab, store }) => {
+    const a = await tab();
+    await a.saver.save({ name: 'one' });
+    const b = await tab();
+    await b.saver.save({ name: 'from b' });
+    await a.saver.takeOver();
+    assert.equal(await a.saver.save({ name: 'from a' }), true);
+    assert.equal(store.kept.get('model').name, 'from a');
+    assert.equal(await b.saver.newer(), true);
+    assert.equal(await b.saver.save({ name: 'from b again' }), 'behind');
+    // The other way: it loads the newer one, and goes on from there.
+    assert.equal(await named(b.saver), 'from a');
+    assert.equal(await b.saver.save({ name: 'on from a' }), true);
+    // Between being told and saving, another save still counts.
+    await a.saver.takeOver();
+    await b.saver.save({ name: 'just before' });
+    assert.equal(await a.saver.save({ name: 'too late' }), 'behind');
+  });
+});
+
+test('the undo steps come back only with the model they were saved with', async () => {
+  await withTabs(async ({ tab }) => {
+    const a = await tab();
+    await a.saver.save({ name: 'one' }, { steps: ['one'] });
+    const b = await tab();
+    assert.deepEqual((await b.saver.loadHistory()).steps, ['one']);
+    await a.saver.save({ name: 'two' }, { steps: ['one', 'two'] });
+    assert.equal(await b.saver.loadHistory(), null);
+    assert.deepEqual((await a.saver.loadHistory()).steps, ['one', 'two']);
+  });
+});
+
+test('a tab still running the version before is noticed, and never leaves another unable to save', async () => {
+  await withTabs(async ({ tab, store }) => {
+    const older = (name) => { store.kept.set('model', { name }); store.kept.set('history', { steps: [name] }); };
+    older('old');
+    const a = await tab();
+    assert.equal(a.model.name, 'old');
+    assert.deepEqual((await a.saver.loadHistory()).steps, ['old']);
+    assert.equal(await a.saver.save({ name: 'one' }), true);
+    older('old again');
+    assert.equal(await a.saver.newer(), true);
+    // The very model the older tab saved before, whose mark is there already.
+    older('old');
+    const b = await tab();
+    assert.equal(await b.saver.save({ name: 'two' }), 'behind');
+    await b.saver.takeOver();
+    assert.equal(await b.saver.save({ name: 'two' }), true);
+  });
+});
+
+test('marks are let go after a while, and a tab that slept for longer looks before it saves', async () => {
+  const now = Date.now;
+  try {
+    await withTabs(async ({ tab, store }) => {
+      const marks = () => [...store.kept.keys()].filter((key) => /^after \d/.test(key)).length;
+      const [a, b] = [await tab(), await tab()];
+      await a.saver.save({ name: 'one' });
+      await b.saver.load();
+      await a.saver.save({ name: 'two' });
+      assert.equal(marks(), 1);
+      Date.now = () => now() + 100 * 24 * 3600 * 1000;
+      assert.equal(await a.saver.save({ name: 'three' }), true);
+      await a.saver.save({ name: 'four' });
+      assert.equal(marks(), 1, 'those of a hundred days ago are gone');
+      assert.equal(await b.saver.save({ name: 'asleep' }), 'behind');
+      assert.equal(store.kept.get('model').name, 'four');
+    });
+  } finally {
+    Date.now = now;
+  }
+});
+
+test('a save too large for the browser, or refused storage, is not taken for another tab', async () => {
+  await withTabs(async ({ tab, store }) => {
+    const { saver } = await tab();
+    assert.equal(await saver.save({ name: 'one' }), true);
+    assert.equal(await saver.save({ name: 'x'.repeat(2000) }), 'full');
+    assert.equal(await saver.save({ name: 'two' }), true, 'one that fits is kept again');
+  }, 1000);
+  const { makeAutosave } = await import(`../js/files.js?blocked=${Math.random()}`);
+  const had = globalThis.indexedDB;
+  globalThis.indexedDB = { open() { throw new DOMException('no', 'SecurityError'); } };
+  try {
+    const saver = makeAutosave();
+    assert.equal(await saver.load(), null);
+    assert.equal(await saver.newer(), false);
+    await saver.takeOver();
+    assert.equal(await saver.save({ name: 'one' }), false);
   } finally {
     globalThis.indexedDB = had;
   }
