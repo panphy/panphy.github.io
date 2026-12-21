@@ -2,8 +2,9 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|sweep-edges|trace|measure|angle|dome|lowpoly|lowpoly-face|gears|objects|mate|more]
-// Set CHROME to the browser binary and BASE to another server if needed. Where jsDelivr cannot be
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|sweep-edges|trace|measure|angle|dome|lowpoly|lowpoly-face|gears|objects|notes|mate|more]
+// Set CHROME to the browser binary and BASE to another server if needed, and PORT to a debugging
+// port of its own for each group taken at the same time as another. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
 // at the versions the app pins.
 import { spawn, execFileSync } from 'node:child_process';
@@ -15,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const OUT = dirname(fileURLToPath(import.meta.url));
 const BASE = process.env.BASE || 'http://localhost:8000';
 const CDN_DIR = process.env.CDN_DIR || '';
-const W = 1440, H = 960, PORT = 9334;
+const W = 1440, H = 960, PORT = Number(process.env.PORT) || 9334;
 const TMP = mkdtempSync(join(tmpdir(), 'pp3d-capture-'));
 const PROFILE = join(TMP, 'profile');
 
@@ -689,6 +690,49 @@ async function objects() {
   await capture('objects');
 }
 
+// The reference: a box and a drawing with notes on them, and a post's note folded.
+async function notes() {
+  await open();
+  await press('#btn-hide-intro');
+  await press('.part', 'Box');
+  await unlinkSizes();
+  await field('Width', 50);
+  await field('Depth', 30);
+  await field('Height', 12);
+  await field('X', -5);
+  await field('Y', 15);
+  await press('.part', 'Cylinder');
+  await field('X', -65);
+  await field('Y', 15);
+  await key('Escape');
+  await fit();
+  const note = async (at, text) => {
+    await clickAt(at.x, at.y);
+    await send('Input.insertText', { text });
+    await key('Escape');
+    await idle();
+  };
+  await press('.part', 'Circle');
+  const bed = await canvasPoint(0.55, 0.74);
+  await drag(bed.x, bed.y, bed.x + 60, bed.y);
+  await key('Escape');
+  await fit();
+  await press('#btn-note');
+  await note(await facePoint('Box 1', [0, 0, 1]), 'Lid. Print it upside down, in black.');
+  await note(await facePoint('Cylinder 1', [0, 0, 1]), 'Check the fit first.');
+  await press('.note-btn[aria-label="Fold the note on Cylinder 1"]');
+  const circle = await evaluate(`(async () => {
+    const v = new URL([...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).find((u) => /panphy3d\\/js\\/app\\.js/.test(u))).search;
+    const S = await import('/tools/panphy3d/js/app-state.js' + v);
+    const c = document.getElementById('scene-canvas').getBoundingClientRect();
+    const k = S.state.doc.sketches[0];
+    const p = S.view.toScreen(S.V([k.plane.o[0] + k.profile.cx, k.plane.o[1] + k.profile.cy, 0]));
+    return { x: c.left + p.x, y: c.top + p.y };
+  })()`);
+  await note(circle, 'Pull this up 6 mm for the knob.');
+  await capture('notes');
+}
+
 // Where on the page a flat face of an object lies, the face whose outward normal is n: the first
 // point of it found on a grid over the canvas, by the app's own picking.
 async function facePoint(name, n) {
@@ -779,6 +823,7 @@ try {
   if (!only || only === 'lowpoly-face') await lowpolyFace();
   if (!only || only === 'gears') await gears();
   if (!only || only === 'objects') await objects();
+  if (!only || only === 'notes') await notes();
   if (!only || only === 'mate') await mate();
   if (!only || only === 'sweep') await sweep();
   if (!only || only === 'sweep-edges') await sweepEdges();

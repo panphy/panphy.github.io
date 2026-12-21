@@ -130,6 +130,7 @@ the manual (`manual.html`); this file covers the code.
 | `js/app-draw.js` | Drawing flat shapes, and outlines a section at a time |
 | `js/app-gestures.js` | Pointer gestures and hovering |
 | `js/app-ruler.js` | The Measurement and Angle tools, and a length typed to move what is measured |
+| `js/app-notes.js` | The Note tool |
 | `js/app-panels.js` | Fields, fonts, the toolbar's panels, More, and Cut in two as a mode |
 | `js/app-inspector.js` | Offset and Dome, Settings, and the Inspector's cards |
 | `js/app-chrome.js` | The status line, the toolbar's state, the shapes rail, the view cube |
@@ -452,6 +453,12 @@ what it is for, up to six bullets, then Details and limits; `check.mjs` refuses 
   solids open as plain ones. **Measurements** (`state.rulers`) are outside the document: no undo,
   not in files. So is hiding one from the Inspector's Measurements list (`hidden`, apart from
   `gone`, which `placeEnds` sets for one on a deleted or hidden object).
+- **Notes** (`note` on a body or a drawing) are part of the document, unlike measurements. What takes
+  several objects or drawings into one joins their notes (`joinedNotes` in `js/objects.js`), so a new
+  command that uses drawings or objects up should too; copies leave `note` out. Which are folded
+  (`state.notesFolded`) is outside the document but in files (`noteFolded`).
+- **Toolbar icons** share one grid, about 17 of 24 units each way, and one line weight. `class="tint"`
+  shades what a tool makes or acts on; leave it off where it would say nothing.
 
 - **Parts** (springs, threads, gears, racks and worms; `isPart` in `js/app-state.js`) are made for what
   they do: Low poly, Sweep all edges, moving corners (`cornersOf` in `js/app-tools.js` lists none), Shell,

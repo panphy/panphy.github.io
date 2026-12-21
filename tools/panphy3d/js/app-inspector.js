@@ -1,44 +1,44 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261221c';
-import { AXIS_COLORS } from './handles.js?v=20261221c';
-import * as G from './geom.js?v=20261221c';
-import { chosenOf } from './sweep-path.js?v=20261221c';
-import * as O from './objects.js?v=20261221c';
-import * as U from './units.js?v=20261221c';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261221c';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261221c';
-import { icon, picArt } from './icons.js?v=20261221c';
+import './app-panels.js?v=20261221d';
+import { AXIS_COLORS } from './handles.js?v=20261221d';
+import * as G from './geom.js?v=20261221d';
+import { chosenOf } from './sweep-path.js?v=20261221d';
+import * as O from './objects.js?v=20261221d';
+import * as U from './units.js?v=20261221d';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261221d';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261221d';
+import { icon, picArt } from './icons.js?v=20261221d';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view, lastGroup, isPart, PART_NOT
-} from './app-state.js?v=20261221c';
-import { run, setFailText } from './app-kernel.js?v=20261221c';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261221c';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { run, setFailText } from './app-kernel.js?v=20261221d';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261221d';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261221d';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261221c';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261221c';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261221c';
+} from './app-values.js?v=20261221d';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261221d';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261221d';
 import {
   addMatching, cylinderOf, detailOf, dropToBed, edgeLinked, isLowPoly, lowPolyButton, mateShown, ownSizes, pickedFace, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setDetail, setEdgeSize, setMate, SPIN_MAX, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261221c';
+} from './app-commands.js?v=20261221d';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261221c';
-import { closeBoard, setTool } from './app-tools.js?v=20261221c';
-import { useSection } from './app-commands.js?v=20261221c';
-import { planeUV } from './app-draw.js?v=20261221c';
-import { cursor, idleGesture } from './app-gestures.js?v=20261221c';
+} from './app-import.js?v=20261221d';
+import { closeBoard, setTool } from './app-tools.js?v=20261221d';
+import { useSection } from './app-commands.js?v=20261221d';
+import { planeUV } from './app-draw.js?v=20261221d';
+import { cursor, idleGesture } from './app-gestures.js?v=20261221d';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField
-} from './app-panels.js?v=20261221c';
-import { updateChrome } from './app-chrome.js?v=20261221c';
-import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261221c';
+} from './app-panels.js?v=20261221d';
+import { updateChrome } from './app-chrome.js?v=20261221d';
+import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261221d';
 
 // ---------- Offset ----------
 
@@ -120,7 +120,7 @@ export function bedPicker() {
 }
 
 // A loft's sides: a flat face for each side of the outlines, or one curved face all round.
-export const LOFT_SIDES = [[false, 'Flat', 'A face for each side', 'loftFlat'], [true, 'Smooth', 'One curved face all round: a corner that meets no corner is rounded off as the sides rise', 'loftSmooth']];
+export const LOFT_SIDES = [[false, 'Flat', undefined, 'loftFlat'], [true, 'Smooth', undefined, 'loftSmooth']];
 
 export function segmented(options, get, set, extra = '') {
   const el = h('div', { class: `seg ${extra}`, style: `--n:${options.length}`, role: 'group' });
@@ -154,13 +154,13 @@ export const axisLabel = (axis) => `<span class="axis" style="color:${AXIS_COLOR
 // object scales; unlinked, that size changes alone (a reshaped solid stretches that way only).
 // One choice for every solid.
 export let sizesLinked = true;
-function sizesLink(unlinked = 'Sizes unlinked: changing one stretches the object that way only') {
+function sizesLink() {
   const button = h('button', { type: 'button', class: 'icon-btn link-btn' });
   const sync = () => {
     button.innerHTML = icon(sizesLinked ? 'link' : 'unlink');
     button.setAttribute('aria-pressed', String(sizesLinked));
     button.setAttribute('aria-label', 'Link sizes');
-    button.title = sizesLinked ? 'Sizes linked: changing one scales the whole object' : unlinked;
+    button.title = sizesLinked ? 'Sizes linked: all scale together' : 'Sizes unlinked';
   };
   button.addEventListener('click', () => {
     sizesLinked = !sizesLinked;
@@ -300,8 +300,8 @@ function holeFigure(get, lit) {
 // A thread's form, PanPhy3D's own or ISO metric (threadProfile in geom.js), and, for ISO, a list
 // of the metric sizes that sets the diameter and pitch together: choose(name, diameter, pitch).
 function threadForm(get, set) {
-  return segmented([[false, 'PanPhy3D', "PanPhy3D's own thread, with 45° sides: a printed rod screws into a printed hole"],
-    [true, 'ISO metric', "A metal bolt's or nut's thread, with 60° sides, made looser by the clearance"]], get, set);
+  return segmented([[false, 'PanPhy3D', 'For printed rods and holes'],
+    [true, 'ISO metric', 'For metal bolts and nuts']], get, set);
 }
 function isoSizes(getDia, getPitch, choose) {
   const id = `field-${setFieldCount(fieldCount + 1)}`;
@@ -314,7 +314,7 @@ function isoSizes(getDia, getPitch, choose) {
     const named = isoNamed(getDia(), getPitch()); // another pitch is no longer that size: Custom
     list.value = named ? named[0] : '';
   });
-  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-stack-label', title: 'Sets the diameter and the coarse pitch of that metric size' }, 'Size'), list);
+  return h('div', { class: 'field' }, h('label', { for: id, class: 'field-stack-label' }, 'Size'), list);
 }
 // A size a thread of PanPhy3D's needs on coming back from ISO: a width narrower than the pitch.
 const ownWire = (p) => (p.wire < p.pitch ? p.wire : +((p.pitch * 6) / 7).toFixed(2));
@@ -329,7 +329,7 @@ function gearReadings(kind, p) {
   if (kind === 'worm') {
     const lead = () => (Math.atan((Math.round(p().starts) * p().module) / (p().dia - 2 * p().module)) * 180) / Math.PI;
     const list = readings([['Pitch diameter', () => `${U.length(p().dia - 2 * p().module)}`], ['Lead angle', () => `${G.fmt(lead(), 1)}°`]]);
-    list.lastChild.title = 'How far the thread leans: turn the worm this far from square to a spur gear, so its straight teeth fit the thread';
+    list.lastChild.title = 'Turn the worm this far from square to a spur gear';
     return list;
   }
   if (kind === 'rack') return readings([['Length', () => `${U.length(Math.round(p().teeth) * Math.PI * p().module)}`]]);
@@ -360,7 +360,6 @@ export const sizeText = (box) => `${U.len(box[3] - box[0])}\u00a0× ${U.len(box[
 // A threaded rod's or hole's card ends with a button for the part that fits it (addMatching).
 function matchButton(id, rod) {
   const button = h('button', { type: 'button', class: 'btn-primary' }, rod ? 'Make the matching hole' : 'Make the matching rod');
-  button.title = rod ? 'A threaded hole that this rod screws into, beside it' : 'A threaded rod that screws into this hole, beside it';
   button.addEventListener('click', () => addMatching(id));
   return h('div', { class: 'match-go' }, button);
 }
@@ -439,8 +438,7 @@ function bodyCards(id) {
   let low = null; // the card of a low-poly solid
   // A cylinder, a circle pulled straight up included, can be made a threaded rod, and a threaded rod a cylinder again.
   const isRod = () => Boolean(get().prim && get().prim.kind === 'coil' && threaded(get().prim.p));
-  const threadChoice = (isRod() || cylinderOf(b)) && segmented([[false, 'Plain', 'A smooth cylinder'],
-    [true, 'Threaded', "A thread round it, its tips at the cylinder's diameter, so it screws into a threaded hole of that size"]], isRod, (on) => {
+  const threadChoice = (isRod() || cylinderOf(b)) && segmented([[false, 'Plain'], [true, 'Threaded']], isRod, (on) => {
     if (on !== isRod()) setThreaded(id, on);
   });
   // Measured along the object's own directions, so a turned one shows its real sizes.
@@ -452,15 +450,15 @@ function bodyCards(id) {
   if (b.prim && b.prim.kind === 'revolve') {
     // The angle is kept until the solid is reshaped, which scaling it does too.
     size = linkedCard([numField({
-      label: 'Angle', unit: '°', digits: 1, min: 1, max: 360, title: 'How far the outline goes around the axis',
+      label: 'Angle', unit: '°', digits: 1, min: 1, max: 360,
       get: () => get().prim.p.angle,
       set: (value) => setPrim(id, 'angle', value)
     }), ...scaleFields()]);
   } else if (b.prim && b.prim.kind === 'loft') {
     // Its height is kept until the solid is reshaped, as a revolve's angle is.
-    size = linkedCard([numField({ label: 'Loft height', title: 'From the bottom drawing to the top one: the two outlines stay the size they are', min: 0.2, max: 2000,
+    size = linkedCard([numField({ label: 'Loft height', min: 0.2, max: 2000,
       get: () => get().prim.p.h, set: (value) => setPrim(id, 'h', value) }),
-    numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the top about its middle as the sides rise; negative turns it clockwise',
+    numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Negative turns clockwise',
       get: () => get().prim.p.twist || 0, set: (value) => setPrim(id, 'twist', value) }),
     pictureChoice(LOFT_SIDES, () => Boolean(get().prim.p.smooth), (smooth) => setPrim(id, { smooth: smooth || undefined })), ...scaleFields()]);
   } else if (isLowPoly(b)) {
@@ -475,7 +473,7 @@ function bodyCards(id) {
     // Linked, a typed length scales the whole solid (primSize).
     const typedSize = (name, value, old, alone = () => setPrim(id, name, value)) => primSize(id, name, value, old, alone);
     // A coil's length is its pitch times its turns: typing one changes the turns.
-    const length = b.prim.kind === 'coil' && numField({ label: 'Length', title: 'Pitch times turns: a new length changes the turns', min: 0.1, max: 2000,
+    const length = b.prim.kind === 'coil' && numField({ label: 'Length', title: 'Changes the turns', min: 0.1, max: 2000,
       get: () => get().prim.p.pitch * get().prim.p.turns,
       set: (value) => typedSize('length', value, get().prim.p.pitch * get().prim.p.turns, () => setPrim(id, 'turns', Math.max(COUNTS.turns[0], Math.min(COUNTS.turns[1], value / get().prim.p.pitch)))) });
     const coil = b.prim.kind === 'coil';
@@ -538,12 +536,12 @@ function bodyCards(id) {
       if (threadPart && name === 'wire') syncs.push(() => { field.hidden = Boolean(get().prim.p.iso); });
       return field;
     };
-    const rodClear = rod && numField({ label: 'Clearance', min: 0, max: 1, title: 'How much smaller than the bolt it is made all round, so a metal nut turns on it; 0.2 mm suits most printers',
+    const rodClear = rod && numField({ label: 'Clearance', min: 0, max: 1, title: '0.2 mm suits most printers',
       get: () => get().prim.p.clear ?? ISO_CLEAR, set: (value) => setPrim(id, 'clear', value) });
     if (rodClear) syncs.push(() => { rodClear.hidden = !get().prim.p.iso; });
     size = card(lettering ? 'Text' : 'Size', words || null, lettering ? fontPicker(() => get().prim.p.font || '', (value) => setPrim(id, 'font', value), { body: id }) : null, threadChoice || null, figure && figure.svg, wireShape, threadControls, ...PRIM_FIELDS[b.prim.kind].map(([name, text, title]) => isoHidden(name, light(name, numField({
       label: across && name === 'wire' ? (rod ? 'Thread width' : 'Wire width') : text,
-      ...(across && name === 'wire' ? { title: 'Measured along the coil, across the turns' } : title ? { title } : {}),
+      ...(across && name === 'wire' ? { title: 'Along the coil' } : title ? { title } : {}),
       unit: counted(name) ? '' : 'mm',
       whole: WHOLE.includes(name),
       digits: WHOLE.includes(name) ? 0 : 2,
@@ -554,7 +552,7 @@ function bodyCards(id) {
       set: (value) => typedSize(name, value, get().prim.p[name] ?? (name === 'top' ? get().prim.p.dia : undefined))
     })))), rodClear || null, length ? light('length', length) : null,
     // Not a size: typed, it changes the twist alone, whatever the link says.
-    TWISTS.includes(b.prim.kind) ? numField({ label: 'Twist', unit: '°', digits: 1, min: -TWIST_MOST, max: TWIST_MOST, title: 'Turns the solid about its middle as it rises; negative turns it clockwise',
+    TWISTS.includes(b.prim.kind) ? numField({ label: 'Twist', unit: '°', digits: 1, min: -TWIST_MOST, max: TWIST_MOST, title: 'Negative turns clockwise',
       get: () => get().prim.p.twist || 0, set: (value) => setPrim(id, { twist: value || undefined }) }) : null,
     gearReadings(b.prim.kind, () => get().prim.p),
     threadPart ? matchButton(id, rod) : null);
@@ -574,8 +572,8 @@ function bodyCards(id) {
         // Gears or a bolt and nut, lit while linked, so it is not taken for the link of its sizes beside it.
         button.innerHTML = icon(gears ? 'meshing' : 'threads');
         button.setAttribute('aria-pressed', String(fitsLinked));
-        button.title = fitsLinked ? `${gears ? 'Meshing gears' : 'Threaded parts'} linked: a corner knob scales the ${gears ? 'gears this one meshes with' : 'rod and holes that fit this one'} too`
-          : `${gears ? 'Meshing gears' : 'Threaded parts'} unlinked: a corner knob scales this one only`;
+        button.title = fitsLinked ? `${gears ? 'Meshing gears' : 'Threaded parts'} linked: they scale together`
+          : `${gears ? 'Meshing gears' : 'Threaded parts'} unlinked`;
       };
       button.addEventListener('click', () => {
         setFitsLinked(!fitsLinked);
@@ -585,7 +583,7 @@ function bodyCards(id) {
       sync();
       head.append(button);
     }
-    head.append(sizesLink('Sizes unlinked: changing one changes it alone'));
+    head.append(sizesLink());
   } else {
     // A mesh has no end faces to move, so its sizes are always linked: it scales as a whole.
     size = b.mesh ? card('Size', ...scaleFields()) : linkedCard([...(threadChoice ? [threadChoice] : []), ...scaleFields()]);
@@ -607,9 +605,9 @@ function bodyCards(id) {
     issue.hidden = !found.length;
   });
   const position = card('Position', issue,
-    numField({ label: 'X', title: 'Center, left to right', get: () => (box()[0] + box()[3]) / 2, set: (v) => moveTo(0, v) }),
-    numField({ label: 'Y', title: 'Center, front to back', get: () => (box()[1] + box()[4]) / 2, set: (v) => moveTo(1, v) }),
-    numField({ label: 'Z', title: 'Height of the underside above the bed', get: () => box()[2], set: (v) => moveTo(2, v) }),
+    numField({ label: 'X', title: 'Center', get: () => (box()[0] + box()[3]) / 2, set: (v) => moveTo(0, v) }),
+    numField({ label: 'Y', title: 'Center', get: () => (box()[1] + box()[4]) / 2, set: (v) => moveTo(1, v) }),
+    numField({ label: 'Z', title: 'Underside, above the bed', get: () => box()[2], set: (v) => moveTo(2, v) }),
     onBed);
 
   const head = h('section', { class: 'icard icard-top' },
@@ -826,11 +824,11 @@ function boardCard(top = false) {
 function mateCard() {
   const opts = () => (state.mate ? state.mate.opts : {});
   const labeled = (text, control) => h('div', { class: 'field' }, h('span', { class: 'field-stack-label' }, text), control);
-  const spin = numField({ label: 'Spin', unit: '°', digits: 1, min: -SPIN_MAX, max: SPIN_MAX, title: 'Turns the object about the other face, keeping the faces where they meet; negative turns it clockwise',
+  const spin = numField({ label: 'Spin', unit: '°', digits: 1, min: -SPIN_MAX, max: SPIN_MAX, title: 'Negative turns clockwise',
     get: () => opts().spin || 0, set: (value) => setMate({ spin: value }) });
   const row = spin.querySelector('.field-row');
   const typed = row.querySelector('input');
-  const slider = h('input', { type: 'range', class: 'spin-slider', min: String(-SPIN_MAX), max: String(SPIN_MAX), step: '1', 'aria-label': 'Spin', title: 'Spin' });
+  const slider = h('input', { type: 'range', class: 'spin-slider', min: String(-SPIN_MAX), max: String(SPIN_MAX), step: '1', 'aria-label': 'Spin' });
   // While it is dragged the objects turn on the model and the angle shows beside them; let go,
   // they are placed there. Let go where it started, nothing changes.
   // The spin shown can catch on an angle where edges run the same way, between the slider's steps.
@@ -855,7 +853,7 @@ function mateCard() {
   spin.classList.add('mate-spin');
   // Gap moves the objects on the model as it is typed, the gap beside them; leaving the field (or
   // Enter) places them there, and leaving it unchanged puts them back.
-  const gap = numField({ label: 'Gap', min: 0, max: 2000, title: 'How far the object stays off the other face', get: () => opts().gap || 0, set: (value) => setMate({ gap: value }) });
+  const gap = numField({ label: 'Gap', min: 0, max: 2000, get: () => opts().gap || 0, set: (value) => setMate({ gap: value }) });
   const gapInput = gap.querySelector('input');
   const typedGap = () => U.typed(G.typedNumber(gapInput.value));
   gapInput.addEventListener('input', () => {
@@ -867,8 +865,8 @@ function mateCard() {
   row.insertBefore(slider, row.querySelector('.num'));
   return h('section', { class: 'icard icard-top mate-card' }, h('h3', { class: 'icard-label' }, 'Face to face'),
     labeled('Center', pictureChoice([
-      [true, 'Lined up', 'The middle of the face\'s outline over the middle of the other\'s', 'mateLined'],
-      [false, 'Where it is', 'Moved only straight toward the other face', 'mateKept']
+      [true, 'Lined up', undefined, 'mateLined'],
+      [false, 'Where it is', undefined, 'mateKept']
     ], () => opts().center, (center) => setMate({ center }))),
     ...(state.mate?.from?.sketchId != null ? [] : [gap]), // a drawing lies on the face
     spin);
@@ -904,7 +902,7 @@ function lowPolyCard(id, face = null) {
   if (!has) return card('Low poly', back); // single faces, each with its own
   const { value, min, max } = has;
   return card('Low poly', numField({ label: 'Detail', unit: '', whole: true, digits: 0, min, max,
-    title: face != null ? 'How many facets this face has' : 'How many faces it has',
+    title: face != null ? 'Facets on this face' : 'Number of faces',
     get: () => detailOf(body(id), face)?.value ?? value, set: (asked) => setDetail(id, asked, face) }), back);
 }
 
@@ -916,13 +914,13 @@ function inspectorCards() {
     const picked = pickedFace();
     const low = picked?.low ? [lowPolyCard(s.bodyId, picked.face)] : [];
     if (!s.planar) return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Curved face'), h('p', { class: 'icard-note' }, 'Only flat faces can be pushed, pulled or domed.'), faceSwatches()), ...low];
-    const mode = (s.dome || (!isPart(body(s.bodyId)) && G.canDome(payloads.get(s.key), s.face))) && segmented([[false, 'Pull', 'Move the whole face out or in'], [true, 'Dome', 'Raise the face into a smooth dome, or sink it into a dish']],
+    const mode = (s.dome || (!isPart(body(s.bodyId)) && G.canDome(payloads.get(s.key), s.face))) && segmented([[false, 'Pull'], [true, 'Dome']],
       () => state.sel.dome === true, setFaceMode);
-    const size = s.dome ? liveField('Dome', -2000, 'The height of the dome at its top; negative sinks a dish into the face')
-      : liveField('Pull', -2000, 'Positive pulls the face out; negative pushes it in');
+    const size = s.dome ? liveField('Dome', -2000, 'Negative makes a dish')
+      : liveField('Pull', -2000, 'Negative pushes in');
     // A threaded rod's or worm's end is pulled straight.
     const twist = !s.dome && !twistless(s) && numField({ label: 'Twist', unit: '°', digits: 1, min: -TWIST_MOST, max: TWIST_MOST,
-      title: 'Turns the face about its middle as it is pulled out; negative turns it clockwise. A push goes straight in',
+      title: 'Negative turns clockwise',
       get: () => (liveValue() < 0 ? 0 : state.sel.twist || 0), set: setFaceTwist, disabled: () => liveValue() < 0 });
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Face'), ...(mode ? [mode] : []), size, twist || null, faceSwatches()), ...low];
   }
@@ -930,7 +928,6 @@ function inspectorCards() {
     const size = edgeSize();
     const length = size && numField({
       label: size.kind === 'circle' ? 'Radius' : 'Length', min: 0.1, max: 2000,
-      title: size.kind === 'circle' ? 'The radius of a plain round post or hole' : undefined,
       get: () => (edgeSize() || size).value, set: setEdgeSize, disabled: () => liveValue() !== 0
     });
     const label = h('h3', { class: 'icard-label' }, s.edges.length === 1 ? 'Edge' : `${s.edges.length} edges`);
@@ -942,8 +939,8 @@ function inspectorCards() {
       const sync = () => {
         button.innerHTML = icon(edgeLinked ? 'link' : 'unlink');
         button.setAttribute('aria-pressed', String(edgeLinked));
-        button.title = edgeLinked ? 'Linked: a new length stretches the object along the edge'
-          : 'Unlinked: a new length changes this edge alone, centered, and tapers the face nearer you';
+        button.title = edgeLinked ? 'Linked: stretches the whole object'
+          : 'Unlinked: changes this edge only';
       };
       button.addEventListener('click', () => {
         setEdgeLinked(!edgeLinked);
@@ -985,12 +982,12 @@ function inspectorCards() {
   const measured = state.rulerSel != null && rulerMove(savedRuler(state.rulerSel));
   if (measured) {
     return [h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Measurement'),
-      numField({ label: 'Length', min: 0, max: 5000, title: 'Moves the object at one end along the measurement, the other end staying',
+      numField({ label: 'Length', min: 0, max: 5000, title: 'Moves one object',
         get: () => rulerMove(savedRuler(state.rulerSel))?.length ?? 0, set: setRulerLength }))];
   }
   return [
     h('section', { class: 'icard icard-top' }, h('h3', { class: 'icard-label' }, 'Model'),
-      textField({ label: 'Name', title: 'Names the files that are saved and exported', get: () => state.doc.name, set: setModelName }),
+      textField({ label: 'Name', get: () => state.doc.name, set: setModelName }),
       readings([['Overall size', () => (modelBox() ? sizeText(modelBox()) : '–')]]))
   ];
 }
@@ -1056,7 +1053,7 @@ function profileFields(first, f, edit, still, axis, font) {
     fields.push(readings([['Corners', () => String(f().pts.length)]]));
     let arcs = 0;
     (first.bulges || []).forEach((bulge, i) => {
-      if (bulge) fields.push(numField({ label: `Arc ${++arcs}`, title: 'The radius of this curved side', min: 0.1, max: 1e5, get: () => (G.arcOf(...sideOf(f(), i), f().bulges[i]) || { radius: 0 }).radius, set: (radius) => edit((p) => arcPatch(p, i, radius)), disabled: still }));
+      if (bulge) fields.push(numField({ label: `Arc ${++arcs}`, title: 'Radius', min: 0.1, max: 1e5, get: () => (G.arcOf(...sideOf(f(), i), f().bulges[i]) || { radius: 0 }).radius, set: (radius) => edit((p) => arcPatch(p, i, radius)), disabled: still }));
     });
   } else if (kind === 'text') {
     fields.push(
@@ -1071,7 +1068,7 @@ function profileFields(first, f, edit, still, axis, font) {
         const c = G.profileCenter(p);
         const by = value / width(p);
         return G.movedProfile(p, [c[0] * (1 - by), c[1] * (1 - by)], by);
-      }, { title: 'Its height changes with it' }),
+      }, { title: 'Height follows' }),
       readings([['Size', () => G.profileLabel(f())]]));
   } else if (kind === 'free') fields.push(readings([['Size', () => G.profileLabel(f())]]));
   return fields.filter(Boolean);
@@ -1112,10 +1109,10 @@ function sketchCards(id) {
 
   // A wall along the outline in place of the whole area.
   if (WALLED.includes(kind)) {
-    fields.push(numField({ label: 'Wall', min: 0, max: 500, title: 'Keeps only a wall this thick along the outline; 0 fills the drawing', get: () => (k().wall ? k().wall.t : 0), disabled: still,
+    fields.push(numField({ label: 'Wall', min: 0, max: 500, title: '0 fills the drawing', get: () => (k().wall ? k().wall.t : 0), disabled: still,
       set: (t) => changeSketch(id, (now) => ({ wall: t > 0 ? { t, out: Boolean(now.wall && now.wall.out) } : undefined }), MESSAGES.NO_WALL) }));
     if (first.wall) {
-      fields.push(segmented([[false, 'Inside', 'The wall goes inside the outline'], [true, 'Outside', 'The wall goes around the outline']], () => Boolean(k().wall && k().wall.out), (out) => {
+      fields.push(segmented([[false, 'Inside'], [true, 'Outside']], () => Boolean(k().wall && k().wall.out), (out) => {
         if (!still()) changeSketch(id, (now) => (now.wall && Boolean(now.wall.out) !== out ? { wall: { ...now.wall, out } } : null), MESSAGES.NO_WALL);
       }));
     }
@@ -1149,9 +1146,9 @@ function sketchCards(id) {
     return cards;
   }
   cards.push(card('Make solid',
-    liveField('Height', -2000, first.host != null ? 'Positive adds to the object; negative cuts into it' : undefined),
-    numField({ label: 'Taper', unit: '°', digits: 1, min: -60, max: 60, title: 'Leans the sides in as they rise; negative leans them out', get: () => k().taper || 0, set: (value) => setPullShape(id, 'taper', value) }),
-    numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Turns the shape about its middle as it rises; negative turns it clockwise', get: () => k().twist || 0, set: (value) => setPullShape(id, 'twist', value) })));
+    liveField('Height', -2000, first.host != null ? 'Negative cuts in' : undefined),
+    numField({ label: 'Taper', unit: '°', digits: 1, min: -60, max: 60, title: 'Negative leans out', get: () => k().taper || 0, set: (value) => setPullShape(id, 'taper', value) }),
+    numField({ label: 'Twist', unit: '°', digits: 1, min: -720, max: 720, title: 'Negative turns clockwise', get: () => k().twist || 0, set: (value) => setPullShape(id, 'twist', value) })));
 
   // A plain circle on a face can become a hole right through the object: for a screw, or
   // threaded for a rod or bolt of the circle's diameter, PanPhy3D's thread or ISO metric.
@@ -1166,8 +1163,8 @@ function sketchCards(id) {
     go.addEventListener('click', () => makeHole(id));
     const resync = () => { for (const sync of syncs) sync(); };
     const screw = h('div', {},
-      h('div', { class: 'field' }, h('label', { for: fid, class: 'field-stack-label', title: 'Sets the circle to the clearance hole for that screw' }, 'Screw'), sizes),
-      segmented([[false, 'Plain'], [true, 'Countersunk', 'Widened at the face for a flat-headed screw']], () => screwSunk, (sunk) => {
+      h('div', { class: 'field' }, h('label', { for: fid, class: 'field-stack-label' }, 'Screw'), sizes),
+      segmented([[false, 'Plain'], [true, 'Countersunk']], () => screwSunk, (sunk) => {
         setScrewSunk(sunk);
         resync();
       }));
@@ -1176,7 +1173,7 @@ function sketchCards(id) {
       (holeIso.on ? holeIso : holeThread)[name] = value;
       resync();
     };
-    const width = numField({ label: 'Thread width', min: 0.2, max: 20, title: 'Measured along the axis', get: () => holeThread.wire, set: keepThread('wire') });
+    const width = numField({ label: 'Thread width', min: 0.2, max: 20, title: 'Along the axis', get: () => holeThread.wire, set: keepThread('wire') });
     const sizeList = isoSizes(() => k().profile.r * 2, () => holeIso.pitch, (name, dia, pitch) => {
       holeIso.pitch = pitch;
       if (!still()) edit(() => ({ r: dia / 2 }));
@@ -1190,12 +1187,12 @@ function sketchCards(id) {
         resync();
       }),
       sizeList,
-      numField({ label: 'Pitch', min: 0.2, max: 20, title: 'How far the thread rises in one turn', get: () => (holeIso.on ? holeIso.pitch : holeThread.pitch), set: keepThread('pitch') }),
+      numField({ label: 'Pitch', min: 0.2, max: 20, title: 'Rise in one turn', get: () => (holeIso.on ? holeIso.pitch : holeThread.pitch), set: keepThread('pitch') }),
       width,
-      numField({ label: 'Clearance', min: 0, max: 2, title: 'The gap left round a rod or bolt of the same thread; 0.2 mm suits most printers',
+      numField({ label: 'Clearance', min: 0, max: 2, title: '0.2 mm suits most printers',
         get: () => (holeIso.on ? holeIso.clear : holeThread.clear), set: keepThread('clear') }));
     // A threaded hole is cut alone, or with the rod that fits it made beside the object.
-    const withRod = segmented([[false, 'Hole only'], [true, 'Hole and rod', 'Also makes the threaded rod that fits it, beside the object']], () => holeWithRod, (on) => {
+    const withRod = segmented([[false, 'Hole only'], [true, 'Hole and rod']], () => holeWithRod, (on) => {
       setHoleWithRod(on);
       resync();
     });
@@ -1214,7 +1211,7 @@ function sketchCards(id) {
       go.title = threaded ? threadTrouble(k()) || '' : '';
     });
     cards.push(card('Hole',
-      segmented([[false, 'Screw', 'A hole for a screw to pass through'], [true, 'Threaded', "A thread for a rod or bolt of the circle's diameter"]], () => holeThreaded, (threaded) => {
+      segmented([[false, 'Screw'], [true, 'Threaded']], () => holeThreaded, (threaded) => {
         setHoleThreaded(threaded);
         resync();
       }),
@@ -1378,7 +1375,7 @@ function measurementsCard() {
       const row = h('li', { class: `obj-row is-single${away ? ' is-hidden' : ''}` }, button, eye);
       if (r.withHidden && !r.hidden) row.title = 'Hidden with its object';
       // Its label on the model says so too, but takes no pointer, so its tooltip is never seen.
-      else if (r.stale && !away) button.title = `The object has changed here: with the ${r.name === 'Angle' ? 'Angle' : 'Measurement'} tool, drag the faint end to measure again`;
+      else if (r.stale && !away) button.title = 'The object has changed: drag the faint end to measure again';
       return row;
     }));
     fold();
@@ -1443,7 +1440,7 @@ export function syncGroupButton(ids) {
   button.querySelector('svg')?.remove();
   button.insertAdjacentHTML('afterbegin', icon(name));
   button.setAttribute('aria-label', name === 'group' ? 'Group (Ctrl+G)' : 'Ungroup (Ctrl+Shift+G)');
-  button.title = name === 'group' ? 'Group (Ctrl+G): the selected objects stay separate, and a tap selects them together' : 'Ungroup (Ctrl+Shift+G): the objects are selected one by one again';
+  button.title = name === 'group' ? 'Group (Ctrl+G)' : 'Ungroup (Ctrl+Shift+G)';
 }
 
 export function renderInspector() {

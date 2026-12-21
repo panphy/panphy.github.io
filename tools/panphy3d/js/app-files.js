@@ -1,28 +1,28 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261221c';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261221c';
-import { DETAIL } from './low-poly.js?v=20261221c';
-import * as G from './geom.js?v=20261221c';
-import { stlBinary, threeMf, download, autosave } from './files.js?v=20261221c';
-import * as O from './objects.js?v=20261221c';
-import * as U from './units.js?v=20261221c';
-import { cleanBed } from './beds.js?v=20261221c';
-import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261221c';
-import { cleanSweep } from './sweep-path.js?v=20261221c';
+import './app-chrome.js?v=20261221d';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-core.js?v=20261221d';
+import { DETAIL } from './low-poly.js?v=20261221d';
+import * as G from './geom.js?v=20261221d';
+import { stlBinary, threeMf, download, autosave } from './files.js?v=20261221d';
+import * as O from './objects.js?v=20261221d';
+import * as U from './units.js?v=20261221d';
+import { cleanBed } from './beds.js?v=20261221d';
+import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261221d';
+import { cleanSweep } from './sweep-path.js?v=20261221d';
 import {
   $, BOOL_OPS, MODEL_NAME, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261221c';
-import { keep, loadShapes, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261221c';
-import { refresh, setDoc } from './app-document.js?v=20261221c';
-import { withShown } from './app-values.js?v=20261221c';
-import { endLive } from './app-live.js?v=20261221c';
-import { setTool } from './app-tools.js?v=20261221c';
-import { clearRulers } from './app-ruler.js?v=20261221c';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261221c';
-import { fitView, updateChrome } from './app-chrome.js?v=20261221c';
-import { closeMenus } from './app-wiring.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { keep, loadShapes, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261221d';
+import { refresh, setDoc } from './app-document.js?v=20261221d';
+import { withShown } from './app-values.js?v=20261221d';
+import { endLive } from './app-live.js?v=20261221d';
+import { setTool } from './app-tools.js?v=20261221d';
+import { clearRulers } from './app-ruler.js?v=20261221d';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261221d';
+import { fitView, updateChrome } from './app-chrome.js?v=20261221d';
+import { closeMenus } from './app-wiring.js?v=20261221d';
 
 // ---------- Files ----------
 
@@ -43,6 +43,7 @@ function docData(doc, brepOf, nameOf = null) {
   const shared = nameOf ? null : namedTexts();
   const name = nameOf || ((text) => (uses.get(text) > 1 ? shared.nameOf(text) : text));
   const prims = doc.bodies.map((b) => (smoothText(b) ? withSmooth(b.prim, name(smoothText(b))) : b.prim));
+  const folded = (one) => (one.note && state.notesFolded.has(one.id) ? { noteFolded: true } : {});
   return {
     format: 'panphy3d',
     version: 1,
@@ -52,8 +53,8 @@ function docData(doc, brepOf, nameOf = null) {
     snap: state.snap,
     nozzle: state.nozzle,
     ...(shared && shared.texts.length ? { smooth: shared.texts } : {}),
-    bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), prim: prims[i], brep: brepOf(b), ...O.savedMarks(b) })),
-    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.twist ? { twist: k.twist } : {}), ...(k.axis ? { axis: true } : {}), ...(k.wrap ? { wrap: k.wrap } : {}) }))
+    bodies: doc.bodies.map((b, i) => ({ name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), prim: prims[i], brep: brepOf(b), ...O.savedMarks(b), ...folded(b) })),
+    sketches: doc.sketches.map((k) => ({ plane: k.plane, profile: k.profile, host: doc.bodies.findIndex((b) => b.id === k.host), ...(k.wall ? { wall: k.wall } : {}), ...(k.taper ? { taper: k.taper } : {}), ...(k.twist ? { twist: k.twist } : {}), ...(k.axis ? { axis: true } : {}), ...(k.wrap ? { wrap: k.wrap } : {}), ...(k.note ? { note: k.note } : {}), ...folded(k) }))
   };
 }
 
@@ -267,11 +268,12 @@ function cleanPrim(b, texts = []) {
 
 function cleanModel(data) {
   if (!data || data.format !== 'panphy3d' || !Array.isArray(data.bodies) || data.bodies.length > MOST_OBJECTS) throw new Error('BAD_FILE');
+  const folded = (one) => (one.noteFolded === true ? { noteFolded: true } : {});
   const bodies = data.bodies.map((b) => {
     if (!b || typeof b.brep !== 'string') throw new Error('BAD_FILE');
     const prim = cleanPrim(b, Array.isArray(data.smooth) ? data.smooth : []);
     const faceColors = cleanFaceColors(b.faceColors);
-    return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], ...(faceColors ? { faceColors } : {}), prim, brep: b.brep, ...O.cleanMarks(b) };
+    return { name: String(b.name || 'Solid').slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : PALETTE[0], ...(faceColors ? { faceColors } : {}), prim, brep: b.brep, ...O.cleanMarks(b), ...folded(b) };
   });
   const sketches = (Array.isArray(data.sketches) ? data.sketches : []).slice(0, MOST_OBJECTS).map((k) => {
     const profile = k && isPlane(k.plane) && cleanProfile(k.profile);
@@ -283,8 +285,9 @@ function cleanModel(data) {
     // Text round a round face is on an object, and goes only where it was.
     const wrap = k.wrap === undefined ? null : cleanWrap(k.wrap);
     if (k.wrap !== undefined && !(wrap && profile.kind === 'text' && Number.isInteger(k.host) && k.host >= 0)) return null;
-    if (wrap) return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: k.host, wrap };
-    return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: axis || !Number.isInteger(k.host) ? -1 : k.host, ...(wall ? { wall } : {}), ...(taper && !axis ? { taper } : {}), ...(twist && !axis ? { twist } : {}), ...(axis ? { axis } : {}) };
+    const note = { ...(O.cleanNote(k.note) ? { note: O.cleanNote(k.note) } : {}), ...folded(k) };
+    if (wrap) return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: k.host, wrap, ...note };
+    return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: axis || !Number.isInteger(k.host) ? -1 : k.host, ...(wall ? { wall } : {}), ...(taper && !axis ? { taper } : {}), ...(twist && !axis ? { twist } : {}), ...(axis ? { axis } : {}), ...note };
   }).filter(Boolean);
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
   return { name, bed: cleanBed(data.bed), snap: U.isSnap(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };
@@ -299,12 +302,14 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   // that is not on this device is drawn in the built-in one; a drawing that still cannot be
   // worked out is left out.
   const sketches = [];
-  for (const { host, ...k } of model.sketches) {
+  const notesFolded = new Set(bodies.filter((_, i) => model.bodies[i].noteFolded).map((b) => b.id));
+  for (const { host, noteFolded, ...k } of model.sketches) {
     // Text round a round face goes only with its object.
     if (k.wrap && !bodies[host]) continue;
     for (const text of G.textsIn(k.profile)) if (!fontKnown(text.font)) text.font = '';
     try {
       sketches.push(await withShown({ id: newId(), ...k, host: bodies[host] ? bodies[host].id : null }));
+      if (noteFolded) notesFolded.add(sketches[sketches.length - 1].id);
     } catch { /* left out */ }
   }
   forgetNames();
@@ -312,6 +317,7 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   setColorCount(bodies.length);
   state.snap = U.snapNow(model.snap); // as one of the steps of the unit in use
   state.nozzle = model.nozzle;
+  state.notesFolded = notesFolded;
   state.sel = NONE;
   setInspectorKey(null);
   // A model never named, saved under a name chosen for its file, is called by that name.
@@ -323,7 +329,8 @@ let saveTimer = 0;
 export function scheduleSave() {
   if (state.sweepBoard) return; // the model is as it was last saved
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(save, 900);
+  // Behind another app, or closing, the page may not be there that much later.
+  saveTimer = setTimeout(save, document.visibilityState === 'hidden' ? 0 : 900);
 }
 let saveFull = false; // the last save was more than the browser would keep, and has said so
 async function save() {

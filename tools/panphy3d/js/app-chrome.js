@@ -1,30 +1,31 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261221c';
+import './app-inspector.js?v=20261221d';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261221c';
-import * as O from './objects.js?v=20261221c';
-import { shapeArt } from './icons.js?v=20261221c';
-import { problemSummary } from './beds.js?v=20261221c';
+import * as G from './geom.js?v=20261221d';
+import * as O from './objects.js?v=20261221d';
+import { shapeArt } from './icons.js?v=20261221d';
+import { problemSummary } from './beds.js?v=20261221d';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261221c';
-import { workText } from './app-kernel.js?v=20261221c';
-import { objectsBox, refresh } from './app-document.js?v=20261221c';
-import { activeSketch } from './app-knobs.js?v=20261221c';
-import { endLive } from './app-live.js?v=20261221c';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261221c';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261221c';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261221c';
-import { cursor } from './app-gestures.js?v=20261221c';
-import { printIssues } from './app-import.js?v=20261221c';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261221c';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261221c';
-import { isBlank } from './app-files.js?v=20261221c';
-import { changeSketch } from './app-values.js?v=20261221c';
-import { strokeHistory } from './app-draw.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { workText } from './app-kernel.js?v=20261221d';
+import { objectsBox, refresh } from './app-document.js?v=20261221d';
+import { activeSketch } from './app-knobs.js?v=20261221d';
+import { endLive } from './app-live.js?v=20261221d';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261221d';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261221d';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261221d';
+import { cursor } from './app-gestures.js?v=20261221d';
+import { printIssues } from './app-import.js?v=20261221d';
+import { canNote, syncNotes } from './app-notes.js?v=20261221d';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261221d';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261221d';
+import { isBlank } from './app-files.js?v=20261221d';
+import { changeSketch } from './app-values.js?v=20261221d';
+import { strokeHistory } from './app-draw.js?v=20261221d';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -71,6 +72,7 @@ function toolHint() {
       }
       if (state.poly && state.poly.pts.length >= 2) return 'Draw on, or tap the last point to finish';
       return state.poly ? 'Draw on, or tap the next corner' : 'Draw half the outline beside the axis';
+    case 'note': return 'Tap an object or a drawing';
     case 'pick-hollow': return 'Tap the face to leave open';
     case 'select':
       if (state.resume === 'revolve' && s.type === 'none') return 'Choose a Draw tool to draw beside the axis';
@@ -116,8 +118,7 @@ function showWarnings() {
   warningsShown = text;
   const items = list.map((one) => h('span', {}, one));
   if (hidden) {
-    const note = h('button', { type: 'button', class: 'hidden-note', title: 'Show it for a moment' }, `${hidden} hidden`);
-    if (hidden > 1) note.title = 'Show them for a moment';
+    const note = h('button', { type: 'button', class: 'hidden-note' }, `${hidden} hidden`);
     note.addEventListener('click', flashHidden);
     items.push(h('span', {}, note));
   }
@@ -130,11 +131,11 @@ let introHidden = stored(INTRO_KEY);
 export const setIntroHidden = (value) => (introHidden = value); // introHidden is set from another part of the app
 
 // The own titles of the buttons a Part's selection turns off, which then say why.
-const LOW_POLY_TITLE = "Low poly: turn the object's curved faces, or the one selected, into flat facets, or make them smooth again";
-const HOLLOW_TITLE = 'Shell: hollow it out. Tap the face to leave open';
-const OFFSET_TITLE = 'Offset: draw the outline of a flat face, smaller or bigger, on the face';
-const DOME_TITLE = 'Dome: raise a flat face into a dome, or sink it into a dish';
-const ROUND_TITLE = 'Round or chamfer every edge of the selection that can take the size';
+const LOW_POLY_TITLE = 'Low poly: curves into flat facets';
+const HOLLOW_TITLE = 'Shell: hollow it out';
+const OFFSET_TITLE = 'Offset: a smaller or larger outline of a face';
+const DOME_TITLE = 'Dome: curve a flat face';
+const ROUND_TITLE = 'Round edges';
 export function updateChrome() {
   const ids = selectedIds();
   // While a Sweep's line or a Revolve outline is drawn, they take back and put back its sections.
@@ -162,7 +163,7 @@ export function updateChrome() {
   const matchName = match ? `Matching ${match.kind === 'tapped' ? 'hole' : 'rod'}` : 'Matching part';
   $('btn-match').disabled = !match;
   $('btn-match').setAttribute('aria-label', matchName);
-  $('btn-match').title = match ? `${matchName}: one that fits the selected ${match.kind === 'tapped' ? 'rod' : 'hole'}, beside it` : 'Matching part: a threaded hole for the selected threaded rod, or a rod for the selected hole, beside it';
+  $('btn-match').title = match ? matchName : 'Matching part: a rod or hole that fits';
   // Align lines up two objects or drawings or more; its Face to face needs two solids in the model, selected or not.
   // Face to face, at the foot of its panel, also sets one drawing on a face of an object.
   const drawingToFace = selectedSketches().length === 1 && state.doc.bodies.some((b) => !b.mesh);
@@ -195,10 +196,13 @@ export function updateChrome() {
   // With a flat face of an object that is free to move selected, that face goes down on the bed.
   const faceDown = state.sel.type === 'face' && state.sel.planar && O.isFree(body(state.sel.bodyId));
   $('btn-drop').disabled = !ids.length && !faceDown;
-  $('btn-drop').title = faceDown ? 'Place on the bed: turn the object so the selected face lies on the print bed' : 'Place on the bed: lower the object until it rests on the print bed';
+  $('btn-drop').title = faceDown ? 'Place the face on the bed' : 'Place on the bed';
   if (!$('menu-more').hidden) $('menu-more').querySelectorAll('[data-source]').forEach(syncMoreTool);
   $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
   for (const id of ['btn-ruler', 'btn-angle']) $(id).disabled = !state.ready || !O.shownBodies(state.doc).length || Boolean(state.sweepBoard);
+  $('btn-note').disabled = state.tool !== 'note' && !canNote();
+  $('btn-note').setAttribute('aria-pressed', String(state.tool === 'note'));
+  syncNotes();
   $('btn-board-use').disabled = !boardDrawings().length;
   // Revolve, at the top of the view, is there whenever the Revolve board is, to make solids of
   // what is drawn on it.
@@ -224,7 +228,8 @@ export function updateChrome() {
   const started = !!(state.doc.bodies.length || state.doc.sketches.length || state.tool !== 'select');
   if (state.ready && started && $('intro-skip').checked) introHidden = true;
   $('empty-state').hidden = introHidden || !state.ready || started;
-  if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) || state.tool === 'pick-mate' ? 'pointer' : 'draw');
+  if (state.tool === 'note') cursor('');
+  else if (state.tool !== 'select') cursor(PICK_TOOLS.includes(state.tool) || state.tool === 'pick-mate' ? 'pointer' : 'draw');
   else if (canvas.dataset.cursor === 'draw') cursor('');
 }
 
@@ -308,7 +313,7 @@ export function buildShapes() {
         });
       } else if (kind === 'parts') {
         // The Parts tile opens its menu beside the rail (RAIL_MENUS, placeRailMenu); a chevron marks it.
-        Object.assign(tile, { id: 'btn-parts', title: 'Spring, threaded rod, threaded hole, spur gear, rack or worm' });
+        Object.assign(tile, { id: 'btn-parts' });
         tile.setAttribute('aria-haspopup', 'menu');
         tile.setAttribute('aria-expanded', 'false');
         tile.setAttribute('aria-controls', 'menu-parts');

@@ -99,10 +99,10 @@ export function cleanSweep(p, { cleanProfile, cleanWall, walled }) {
   return { path: { profile }, section: { profile: shape, ...(wall ? { wall } : {}), ...side }, ...open };
 }
 
-const ENDS = [[false, 'Closed', 'Follow the whole outline, back to where it starts'], [true, 'Open', 'Leave out the side that closes the outline, for a path with two ends']];
+const ENDS = [[false, 'Closed'], [true, 'Open']];
 const SIZE_TEXT = {
-  size: ['Section', 'How wide the section is'],
-  wall: ['Wall', 'How thick the wall of the tube is']
+  size: ['Section'],
+  wall: ['Wall']
 };
 // A picture of each section, cut across, for its button.
 const SECTION_ART = {
@@ -130,7 +130,7 @@ export function createSweep(app) {
   // Without pick there is no Custom. list: the common ones to show.
   const picker = (get, set, pick, list = SECTIONS) => h('div', { class: 'field' }, h('div', { class: 'seg wire-seg section-seg', style: `--n:${list.length + (pick ? 1 : 0)}`, role: 'group', 'aria-label': 'Section' },
     ...[...list, ...(pick ? [['custom', 'Custom']] : [])].map(([name, text]) => {
-      const title = name === 'custom' ? 'Custom: draw the shape of the section on a board' : text;
+      const title = name === 'custom' ? 'Custom: draw it' : text;
       const button = h('button', { type: 'button', 'aria-label': text, title, html: sectionArt(name) });
       button.addEventListener('click', () => (name === 'custom' ? pick() : set(name)));
       app.onSync(() => button.setAttribute('aria-pressed', String(get() === name)));
@@ -171,7 +171,7 @@ export function createSweep(app) {
   // For a solid: a round or square section along every edge it has, as a frame (sweepAll in
   // kernel-core.js).
   function allCard(bodyId) {
-    const go = h('button', { type: 'button', class: 'btn-secondary', title: 'A new object: the section along every edge of this one' }, 'Sweep all edges');
+    const go = h('button', { type: 'button', class: 'btn-secondary' }, 'Sweep all edges');
     go.addEventListener('click', () => app.sweepAll(bodyId, frame));
     return card('Sweep edges',
       picker(() => frame.section, (name) => {
@@ -202,7 +202,7 @@ export function createSweep(app) {
     const change = (patch) => app.setPrim(id, sectionOf({ ...now(), ...patch }));
     // A section of the user's own is a shape: Section is the longer side of the box round it,
     // and changing it scales the shape, walls and all.
-    const own = now().section === 'custom' ? [numField({ label: SIZE_TEXT.size[0], title: 'The longer of the section’s width and height', min: 0.2, max: 500,
+    const own = now().section === 'custom' ? [numField({ label: SIZE_TEXT.size[0], title: 'The longer side', min: 0.2, max: 500,
       get: () => app.sideOf(p().section), set: (value) => app.setPrim(id, { section: app.scaled(p().section, value / app.sideOf(p().section)), preset: undefined }) })] : [];
     return [
       picker(() => now().section, (name) => { if (name !== now().section) change({ section: name }); }, () => app.drawSection()),

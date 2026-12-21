@@ -1,20 +1,20 @@
 /* PanPhy3D app: the handles of what is selected, and the knobs that reshape a drawing. One of the
    app's parts, which run in the order js/app.js lists. */
-import './app-document.js?v=20261221c';
-import { AXIS_COLORS } from './handles.js?v=20261221c';
-import * as G from './geom.js?v=20261221c';
-import * as U from './units.js?v=20261221c';
+import './app-document.js?v=20261221d';
+import { AXIS_COLORS } from './handles.js?v=20261221d';
+import * as G from './geom.js?v=20261221d';
+import * as U from './units.js?v=20261221d';
 import {
   $, AXES, HANDLE_COLOR, TURNS, V, body, centerOf, handles, isLine, isPart, onBoard, selectedSketches, sketchOf, state, view
-} from './app-state.js?v=20261221c';
-import { refresh, shownSketches } from './app-document.js?v=20261221c';
-import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261221c';
-import { cornerKnobs } from './app-sizes.js?v=20261221c';
-import { planeRaw } from './app-draw.js?v=20261221c';
-import { cursor, idleGesture } from './app-gestures.js?v=20261221c';
-import { cutCorners, guideColor } from './app-panels.js?v=20261221c';
-import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261221c';
-import { movedCorners, movedPlane } from './app-live.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { refresh, shownSketches } from './app-document.js?v=20261221d';
+import { editProfile, partProfile, patched, shiftedSketch } from './app-values.js?v=20261221d';
+import { cornerKnobs } from './app-sizes.js?v=20261221d';
+import { planeRaw } from './app-draw.js?v=20261221d';
+import { cursor, idleGesture } from './app-gestures.js?v=20261221d';
+import { cutCorners, guideColor } from './app-panels.js?v=20261221d';
+import { domeTopOf, liveValue, sideOf } from './app-inspector.js?v=20261221d';
+import { movedCorners, movedPlane } from './app-live.js?v=20261221d';
 
 // ---------- Handles ----------
 
@@ -102,9 +102,9 @@ export function cornerPartNames() {
   const { plane } = state.sel;
   const level = Boolean(plane) && Math.abs(plane.n[2]) > 1 - 1e-9;
   return [
-    level ? ['X', 'How far the corners slide along X, across their plane'] : ['Across', 'How far the corners slide level across their plane'],
-    level ? ['Y', 'How far the corners slide along Y, across their plane'] : ['Up', 'How far the corners slide up their plane'],
-    ['Pull', 'How far the corners move off their plane: positive the way its arrow points']
+    level ? ['X', 'Across the plane'] : ['Across', 'Level, across the plane'],
+    level ? ['Y', 'Across the plane'] : ['Up', 'Up the plane'],
+    ['Pull', 'Off the plane']
   ];
 }
 export const shownPlane = () => (state.sel.type !== 'corners' ? null : moving() ? movedPlane(state.live) : state.sel.plane);

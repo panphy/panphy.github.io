@@ -1,28 +1,29 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261221c';
+import './app-import.js?v=20261221d';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261221c';
-import * as O from './objects.js?v=20261221c';
+import * as G from './geom.js?v=20261221d';
+import * as O from './objects.js?v=20261221d';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, isPart,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261221c';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261221c';
-import { shownCorners, updateHandles } from './app-knobs.js?v=20261221c';
-import { dropGaps, partAt, renderDims } from './app-values.js?v=20261221c';
-import { endLive } from './app-live.js?v=20261221c';
-import { landingSpot, mateTap } from './app-commands.js?v=20261221c';
-import { MESH_TEXT } from './app-import.js?v=20261221c';
-import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261221c';
-import { setHoverKey } from './app-gestures.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261221d';
+import { shownCorners, updateHandles } from './app-knobs.js?v=20261221d';
+import { dropGaps, partAt, renderDims } from './app-values.js?v=20261221d';
+import { endLive } from './app-live.js?v=20261221d';
+import { landingSpot, mateTap } from './app-commands.js?v=20261221d';
+import { MESH_TEXT } from './app-import.js?v=20261221d';
+import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261221d';
+import { setHoverKey } from './app-gestures.js?v=20261221d';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerPillAt, rulerTap, rulerToolOf, selectRuler, settleRuler, showRuler
-} from './app-ruler.js?v=20261221c';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261221c';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261221c';
-import { updateChrome } from './app-chrome.js?v=20261221c';
-import { closeMenus } from './app-wiring.js?v=20261221c';
+} from './app-ruler.js?v=20261221d';
+import { noteTarget, openNote } from './app-notes.js?v=20261221d';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261221d';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261221d';
+import { updateChrome } from './app-chrome.js?v=20261221d';
+import { closeMenus } from './app-wiring.js?v=20261221d';
 
 // ---------- Tools ----------
 
@@ -293,11 +294,12 @@ const samePoint = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 
 // plane: the plane they slide across (G.planeWith).
 // The plane is shown as far each way as half says: set from the object when its first corner is
 // selected, grown to hold every corner selected (G.planeCover), and kept while those corners stay
-// selected, however they move. Worked out from the object as it was at each step, it grew and
-// shrank as a corner was dragged out and back; the corners move together, so they stay on it.
+// selected, but for one that would leave it (movedPlane in app-live.js): it reaches well past the
+// object, so that most moves stay on it. Worked out from the object as it was at each step, it
+// grew and shrank as a corner was dragged out and back.
 const planeHalf = (b) => {
   const box = meshOf(b).bbox;
-  return Math.max(10, 0.65 * Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2]));
+  return Math.max(15, 1.2 * Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2]));
 };
 function cornerSel(b, pts, plane, half = plane?.half) {
   if (!pts.length || !plane) return { type: 'bodies', ids: [b.id] };
@@ -390,6 +392,10 @@ export function tap(pos, touch, shift, finger = false) {
     }
   }
   if (measuring) return finger ? undefined : rulerTap(pos, touch);
+  if (state.tool === 'note') {
+    const id = noteTarget(pos, touch);
+    return id == null ? undefined : void openNote(id);
+  }
   if (state.tool === 'pick-mate') return void mateTap(view.pick(pos.x, pos.y), view.pickSketch(pos.x, pos.y, touch ? 16 : 8));
   if (state.tool === 'pick-hollow') {
     const ids = selectedIds();

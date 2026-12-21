@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261221c';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261221c';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261221d';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261221d';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -1242,7 +1242,7 @@ export function createView(canvas) {
   markRoot.add(hintRoot, selectionRoot, hoverRoot);
 
   // The plane selected corners slide across ({ o, n, u, v } and half, how far it is shown each
-  // way from o), as a faint patch of grid, or null for none. Seen through what is in front of it,
+  // way from o, or from at where it has one), as a faint patch of grid, or null for none. Seen through what is in front of it,
   // as it often lies in a face.
   const cornerPlaneRoot = new THREE.Group();
   markRoot.add(cornerPlaneRoot);
@@ -1250,12 +1250,13 @@ export function createView(canvas) {
   const planeGrid = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.32, depthTest: false, depthWrite: false });
   let shownPlane = '';
   function setCornerPlane(plane, half = 0) {
-    const key = plane ? [...plane.o, ...plane.n, half].map((v) => v.toFixed(5)).join() : '';
+    const middle = plane && (plane.at || plane.o);
+    const key = plane ? [...middle, ...plane.n, half].map((v) => v.toFixed(5)).join() : '';
     if (key === shownPlane) return;
     shownPlane = key;
     clearGroup(cornerPlaneRoot);
     if (plane) {
-      const at = (a, b) => [0, 1, 2].map((i) => plane.o[i] + plane.u[i] * a + plane.v[i] * b);
+      const at = (a, b) => [0, 1, 2].map((i) => middle[i] + plane.u[i] * a + plane.v[i] * b);
       // Lines about every tenth of the patch, at a round spacing.
       const step = [1, 2, 5, 10, 20, 50, 100].find((one) => (2 * half) / one <= 12) || 200;
       const lines = [];

@@ -1,26 +1,27 @@
 /* PanPhy3D app: the menu of what can be done to the thing under a right-click, or under a finger
    or pen that rests on it. One of the app's parts, which run in the order js/app.js lists. */
-import './app-files.js?v=20261221c';
-import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261221c';
-import * as G from './geom.js?v=20261221c';
-import * as O from './objects.js?v=20261221c';
-import { icon } from './icons.js?v=20261221c';
-import { contextRows } from './context-rows.js?v=20261221c';
+import './app-files.js?v=20261221d';
+import { TWISTS, TWIST_MOST } from './kernel-core.js?v=20261221d';
+import * as G from './geom.js?v=20261221d';
+import * as O from './objects.js?v=20261221d';
+import { icon } from './icons.js?v=20261221d';
+import { contextRows } from './context-rows.js?v=20261221d';
 import {
   $, MESSAGES, NONE, PALETTE, WALLED, body, canvas, centerOf, h, isLine, onBoard, openPad, selectedIds, state, view, isPart
-} from './app-state.js?v=20261221c';
-import { run } from './app-kernel.js?v=20261221c';
-import { select, setDoc } from './app-document.js?v=20261221c';
-import * as U from './units.js?v=20261221c';
-import { activeSketch } from './app-knobs.js?v=20261221c';
-import { changeSketch, holdPad, numpad } from './app-values.js?v=20261221c';
-import { endLive, setLive, twistless } from './app-live.js?v=20261221c';
-import { allLowPoly, copySelection, detailOf, duplicate, lowPolyButton, lowPolyTargets, paste, pickedFace, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261221c';
-import { canDome, canOffset } from './app-hollow.js?v=20261221c';
-import { hollowButton } from './app-panels.js?v=20261221c';
-import { tap, targetAt } from './app-tools.js?v=20261221c';
-import { deleteRuler, rulerAt, rulerGripAt, rulerMove, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261221c';
-import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { run } from './app-kernel.js?v=20261221d';
+import { select, setDoc } from './app-document.js?v=20261221d';
+import * as U from './units.js?v=20261221d';
+import { activeSketch } from './app-knobs.js?v=20261221d';
+import { changeSketch, holdPad, numpad } from './app-values.js?v=20261221d';
+import { endLive, setLive, twistless } from './app-live.js?v=20261221d';
+import { allLowPoly, copySelection, detailOf, duplicate, lowPolyButton, lowPolyTargets, paste, pickedFace, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261221d';
+import { canDome, canOffset } from './app-hollow.js?v=20261221d';
+import { hollowButton } from './app-panels.js?v=20261221d';
+import { tap, targetAt } from './app-tools.js?v=20261221d';
+import { deleteRuler, rulerAt, rulerGripAt, rulerMove, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261221d';
+import { openNote } from './app-notes.js?v=20261221d';
+import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261221d';
 
 const menu = $('menu-context');
 let at = { x: 0, y: 0 }; // where on the canvas the menu was opened from
@@ -107,8 +108,8 @@ const degrees = (value) => [G.fmt(value, 1), '°'];
 const length = (value) => [U.len(value), U.unitName()];
 
 // The menu's parts, from what context-rows.js lists. ids: the objects it is of (or the one locked);
-// color: { now, set, own } for its palette.
-function drawn({ colors, values, actions }, ids = [], color = null) {
+// color: { now, set, own } for its palette. noteOn: what its Note goes on.
+function drawn({ colors, values, actions }, ids = [], color = null, noteOn = null) {
   const [first] = ids;
   const s = state.sel;
   const sketch = s.type === 'sketch' ? activeSketch() : null;
@@ -141,6 +142,7 @@ function drawn({ colors, values, actions }, ids = [], color = null) {
     Group: () => act('Group', 'group', () => groupButton('group')),
     Ungroup: () => act('Ungroup', 'ungroup', () => groupButton('ungroup')),
     'Low poly': () => act(allLowPoly() ? 'Make smooth' : 'Low poly', 'lowPoly', lowPolyButton, { pressed: allLowPoly() }),
+    Note: () => act('Note', 'note', () => openNote(noteOn)),
     Hide: () => act('Hide', 'eyeOff', mark('hidden', true)),
     Lock: () => act('Lock', 'lock', mark('locked', true)),
     Unlock: () => act(`Unlock ${body(first).name}`, 'unlock', mark('locked', false)),
@@ -163,7 +165,11 @@ function drawn({ colors, values, actions }, ids = [], color = null) {
 
 // The menu for what is selected, once a press has selected what it was on.
 function rowsFor(target) {
-  if (target?.type === 'locked') return drawn(contextRows({ kind: 'locked' }), [target.id]);
+  // The object or drawing a note goes on: what the press was on, or by the keys the only one selected.
+  const { sel } = state;
+  const noteOn = target?.id ?? sel.id ?? sel.bodyId ?? (sel.ids?.length === 1 ? sel.ids[0] : null);
+  const note = noteOn != null;
+  if (target?.type === 'locked') return drawn(contextRows({ kind: 'locked', note }), [target.id], null, noteOn);
   if (state.rulerSel != null) return drawn(contextRows({ kind: 'ruler', length: Boolean(rulerMove(savedRuler(state.rulerSel))) }));
   const s = state.sel;
   if (s.type === 'bodies') {
@@ -171,23 +177,23 @@ function rowsFor(target) {
     if (!list.length) return [];
     const [first] = list;
     const twist = list.length === 1 && Boolean(first.prim) && TWISTS.includes(first.prim.kind);
-    return drawn(contextRows({ kind: 'bodies', twist, group: O.groupAction(state.doc, s.ids), lowPoly: lowPolyTargets().length > 0, detail: list.length === 1 && Boolean(detailOf(first)) }), s.ids,
-      { now: list.every((b) => b.color === first.color) ? first.color : undefined, set: (color) => change((doc) => O.colored(doc, s.ids, color)) });
+    return drawn(contextRows({ kind: 'bodies', note, twist, group: O.groupAction(state.doc, s.ids), lowPoly: lowPolyTargets().length > 0, detail: list.length === 1 && Boolean(detailOf(first)) }), s.ids,
+      { now: list.every((b) => b.color === first.color) ? first.color : undefined, set: (color) => change((doc) => O.colored(doc, s.ids, color)) }, noteOn);
   }
   if (s.type === 'face') {
     const owner = body(s.bodyId);
     if (!owner) return [];
-    return drawn(contextRows({ kind: 'face', planar: Boolean(s.planar), twist: !s.dome && !twistless(s) && liveValue() >= 0, lowPoly: lowPolyTargets().length > 0, detail: Boolean(pickedFace()?.low), part: isPart(owner) }), [s.bodyId],
-      { now: (owner.key === s.key && owner.faceColors?.[s.face]) || null, set: (color) => setFaceColor(s, color), own: owner.color });
+    return drawn(contextRows({ kind: 'face', note, planar: Boolean(s.planar), twist: !s.dome && !twistless(s) && liveValue() >= 0, lowPoly: lowPolyTargets().length > 0, detail: Boolean(pickedFace()?.low), part: isPart(owner) }), [s.bodyId],
+      { now: (owner.key === s.key && owner.faceColors?.[s.face]) || null, set: (color) => setFaceColor(s, color), own: owner.color }, noteOn);
   }
-  if (s.type === 'edges') return drawn(contextRows({ kind: 'edges', part: isPart(body(s.bodyId)) }));
+  if (s.type === 'edges') return drawn(contextRows({ kind: 'edges', note, part: isPart(body(s.bodyId)) }), [], null, noteOn);
   if (s.type === 'sketch') {
     const k = activeSketch();
     if (!k) return [];
     const plain = !k.axis && !onBoard(k);
-    return drawn(contextRows({ kind: 'sketch', wall: plain && WALLED.includes(k.profile.kind), shape: plain && !k.wrap && !isLine(k), live: liveValue() !== 0 }));
+    return drawn(contextRows({ kind: 'sketch', note: note && liveValue() === 0 && !onBoard(k), wall: plain && WALLED.includes(k.profile.kind), shape: plain && !k.wrap && !isLine(k), live: liveValue() !== 0 }), [], null, noteOn);
   }
-  if (s.type === 'sketches') return drawn(contextRows({ kind: 'sketches' }));
+  if (s.type === 'sketches') return drawn(contextRows({ kind: 'sketches', note }), [], null, noteOn);
   if (s.type === 'none') return drawn(contextRows({ kind: 'empty', hidden: state.doc.bodies.some((b) => b.hidden) }));
   return [];
 }

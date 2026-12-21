@@ -43,3 +43,14 @@ test('a measurement can be hidden or deleted, and a length typed where an end ca
   assert.deepEqual(contextRows({ kind: 'ruler' }), { colors: false, values: [], actions: ['Hide measurement', 'Delete measurement'] });
   assert.deepEqual(contextRows({ kind: 'ruler', length: true }).values, ['Length']);
 });
+
+test('a note can be put on whatever one object or drawing the press was on', () => {
+  const actions = (what) => contextRows({ ...what, note: true }).actions;
+  assert.deepEqual(actions({ kind: 'bodies' }), ['Duplicate', 'Copy', 'Note', 'Hide', 'Lock', 'Delete']);
+  assert.deepEqual(actions({ kind: 'locked' }), ['Unlock', 'Note']);
+  assert.deepEqual(actions({ kind: 'face', planar: false }), ['Shell', 'Note']);
+  assert.deepEqual(actions({ kind: 'edges' }), ['Round', 'Chamfer', 'Note']);
+  assert.deepEqual(actions({ kind: 'edges', part: true }), ['Note']);
+  assert.deepEqual(actions({ kind: 'sketch' }), ['Duplicate', 'Copy', 'Note', 'Delete']);
+  assert.deepEqual(actions({ kind: 'empty' }), ['Paste']);
+});

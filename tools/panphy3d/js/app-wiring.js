@@ -1,41 +1,42 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261221c';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261221c';
-import { AXIS_COLORS } from './handles.js?v=20261221c';
-import { autosave, fontStore } from './files.js?v=20261221c';
-import { icon, shapeArt, picArt } from './icons.js?v=20261221c';
-import { createTips } from './tips.js?v=20261221c';
+import './app-context.js?v=20261221d';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261221d';
+import { AXIS_COLORS } from './handles.js?v=20261221d';
+import { autosave, fontStore } from './files.js?v=20261221d';
+import { icon, shapeArt, picArt } from './icons.js?v=20261221d';
+import { createTips } from './tips.js?v=20261221d';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, toast, view
-} from './app-state.js?v=20261221c';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261221c';
-import { objectsBox, refresh, select } from './app-document.js?v=20261221c';
-import { updateHandles } from './app-knobs.js?v=20261221c';
-import { dropGaps, numpad } from './app-values.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261221d';
+import { objectsBox, refresh, select } from './app-document.js?v=20261221d';
+import { updateHandles } from './app-knobs.js?v=20261221d';
+import { dropGaps, numpad } from './app-values.js?v=20261221d';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261221c';
+} from './app-commands.js?v=20261221d';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261221c';
-import { closeBoard, setTool } from './app-tools.js?v=20261221c';
-import { revolveAll, useSection } from './app-commands.js?v=20261221c';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261221c';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261221c';
+} from './app-import.js?v=20261221d';
+import { closeBoard, setTool } from './app-tools.js?v=20261221d';
+import { revolveAll, useSection } from './app-commands.js?v=20261221d';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261221d';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261221d';
+import { noteButton } from './app-notes.js?v=20261221d';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261221c';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261221c';
+} from './app-panels.js?v=20261221d';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261221d';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261221c';
+} from './app-chrome.js?v=20261221d';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261221c';
+} from './app-files.js?v=20261221d';
 
 // ---------- Wiring ----------
 
@@ -137,7 +138,7 @@ function wireMenus() {
     // What was typed in a field is taken at a press anywhere else. The press may take the field
     // away before it loses the focus, and Safari then says nothing of what was typed.
     const typing = document.activeElement;
-    if (typing instanceof HTMLInputElement && typing.type === 'text' && !typing.parentElement.contains(event.target)) typing.blur();
+    if ((typing instanceof HTMLTextAreaElement || (typing instanceof HTMLInputElement && typing.type === 'text')) && !typing.parentElement.contains(event.target)) typing.blur();
     if (!inside('#numpad, #dims, #dists')) numpad.close();
     if (inside('.menu-wrap, #menu-parts, #menu-text, #viewcube, #view-tools')) return;
     if (event.target !== canvas) {
@@ -226,6 +227,7 @@ function wireToolbar() {
   $('btn-drop').addEventListener('click', placeOnBed);
   $('btn-match').addEventListener('click', () => addMatching());
   $('btn-delete').addEventListener('click', remove);
+  $('btn-note').addEventListener('click', noteButton);
   $('btn-new').addEventListener('click', newButton);
   $('new-dialog').addEventListener('close', () => {
     if ($('new-dialog').returnValue !== 'new') return;
@@ -300,7 +302,7 @@ function wireChipTaps() {
   let pressed = null;
   window.addEventListener('pointerdown', (event) => { pressed = event.target; }, true);
   window.addEventListener('click', (event) => {
-    const chip = event.target instanceof Element && event.target.closest('#dims button, #dists button, #sizes button, #menu-context button');
+    const chip = event.target instanceof Element && event.target.closest('#dims button, #dists button, #sizes button, #notes button, #menu-context button');
     if (!chip || event.detail === 0 || (pressed instanceof Node && chip.contains(pressed))) return;
     event.stopPropagation();
     event.preventDefault();

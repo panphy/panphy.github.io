@@ -155,9 +155,27 @@ export function listRows(doc) {
   return rows;
 }
 
+// A note on an object or a drawing: `note`, its words, left out where there are none.
+export const NOTE_MAX = 1000; // characters that can be typed
+const NOTE_KEPT = 10 * NOTE_MAX; // and that notes joined into one can come to
+export const cleanNote = (text) => (typeof text === 'string' ? text.slice(0, NOTE_KEPT).trim() : '');
+// The object or drawing with this id given a note, or its note taken off.
+export function noted(doc, id, text) {
+  const change = (one) => (one.id === id ? marked(one, 'note', cleanNote(text)) : one);
+  const next = mapped(doc, change);
+  const sketches = doc.sketches.map(change);
+  return sketches.some((k, i) => k !== doc.sketches[i]) ? { ...next, sketches } : next;
+}
+// The note of what is made from these objects and drawings, which go into it: all their notes, one
+// under another, so that no words are lost. As { note }, or nothing to spread where there is none.
+export function joinedNotes(list) {
+  const note = cleanNote([...new Set(list.map((one) => one?.note).filter(Boolean))].join('\n'));
+  return note ? { note } : {};
+}
+
 // What a saved file keeps of these, and what is taken from one: files can come from anywhere.
-export const savedMarks = (b) => ({ ...(b.hidden ? { hidden: true } : {}), ...(b.locked ? { locked: true } : {}), ...(b.group ? { group: b.group } : {}), ...(b.mesh ? { mesh: true } : {}), ...(b.facets ? { facets: true } : {}) });
+export const savedMarks = (b) => ({ ...(b.note ? { note: b.note } : {}), ...(b.hidden ? { hidden: true } : {}), ...(b.locked ? { locked: true } : {}), ...(b.group ? { group: b.group } : {}), ...(b.mesh ? { mesh: true } : {}), ...(b.facets ? { facets: true } : {}) });
 export const cleanMarks = (b) => ({
-  ...(b.hidden === true ? { hidden: true } : {}), ...(b.locked === true ? { locked: true } : {}), ...(b.mesh === true ? { mesh: true } : {}), ...(b.facets === true ? { facets: true } : {}),
+  ...(cleanNote(b.note) ? { note: cleanNote(b.note) } : {}), ...(b.hidden === true ? { hidden: true } : {}), ...(b.locked === true ? { locked: true } : {}), ...(b.mesh === true ? { mesh: true } : {}), ...(b.facets === true ? { facets: true } : {}),
   ...(Number.isInteger(b.group) && b.group > 0 && b.group <= 1e6 ? { group: b.group } : {})
 });

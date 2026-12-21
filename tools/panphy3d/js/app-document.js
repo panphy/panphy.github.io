@@ -1,26 +1,26 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261221c';
-import * as O from './objects.js?v=20261221c';
-import * as G from './geom.js?v=20261221c';
+import './app-kernel.js?v=20261221d';
+import * as O from './objects.js?v=20261221d';
+import * as G from './geom.js?v=20261221d';
 import {
   HISTORY_LIMIT, MEASURE_TOOLS, MOST_OBJECTS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view, noteGroups
-} from './app-state.js?v=20261221c';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261221c';
-import { renderDims } from './app-values.js?v=20261221c';
-import { endLive } from './app-live.js?v=20261221c';
-import { checkMate } from './app-commands.js?v=20261221c';
-import { checkFlatFaces } from './app-hollow.js?v=20261221c';
-import { unsupported } from './app-import.js?v=20261221c';
-import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261221c';
-import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261221c';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261221c';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261221c';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261221c';
-import { updateChrome } from './app-chrome.js?v=20261221c';
-import { scheduleSave } from './app-files.js?v=20261221c';
-import { closeStaleContext } from './app-context.js?v=20261221c';
+} from './app-state.js?v=20261221d';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261221d';
+import { renderDims } from './app-values.js?v=20261221d';
+import { endLive } from './app-live.js?v=20261221d';
+import { checkMate } from './app-commands.js?v=20261221d';
+import { checkFlatFaces } from './app-hollow.js?v=20261221d';
+import { unsupported } from './app-import.js?v=20261221d';
+import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261221d';
+import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261221d';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261221d';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261221d';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261221d';
+import { updateChrome } from './app-chrome.js?v=20261221d';
+import { scheduleSave } from './app-files.js?v=20261221d';
+import { closeStaleContext } from './app-context.js?v=20261221d';
 
 // ---------- Document and history ----------
 
@@ -178,6 +178,8 @@ export function refresh() {
   checkMate();
   // With nothing left to measure the Measurement or Angle tool is put away; the measurements made stay.
   if (MEASURE_TOOLS.includes(state.tool) && !O.shownBodies(state.doc).length) setTool('select', false);
+  // The Note tool selects nothing: it is put away once a command selects what it made, and with nothing left to put a note on.
+  if (state.tool === 'note' && (state.sel.type !== 'none' || !(O.shownBodies(state.doc).length || shownSketches().length))) setTool('select', false);
   // Selecting anything else lets a measurement go.
   if (state.sel.type !== 'none' || !savedRuler(state.rulerSel)) state.rulerSel = null;
   showRuler();
@@ -255,12 +257,12 @@ function showSketches() {
   view.setSketches(shownSketches(), state.sel.part != null ? [] : selectedSketches());
 }
 
-// Selected corners marked where they are shown, and the plane they slide across round their
-// middle: also at each step of a drag's preview (showLivePreview).
+// Selected corners marked where they are shown, and the plane they slide across, which
+// stands still as they do: also at each step of a drag's preview (showLivePreview).
 export function showCornerMarks() {
   const s = state.sel;
   if (s.type === 'corners') view.setSelection({ bodies: [s.bodyId], plain: true, points: shownCorners() });
-  // As large as when the corners were selected (planeHalf in app-tools.js), however they move.
+  // As large as when the corners were selected (planeHalf in app-tools.js), until one would leave it.
   const plane = state.cut ? null : shownPlane(); // the plane of a cut being set up is shown alone
   view.setCornerPlane(plane, plane?.half ?? 10);
 }
