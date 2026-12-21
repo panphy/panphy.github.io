@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import * as Physics from './physics.js?v=20261202b';
+import * as Physics from './physics.js?v=20261221a';
 
 const { N } = Physics;
 
