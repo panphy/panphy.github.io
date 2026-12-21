@@ -8,7 +8,7 @@ import {
 } from './dom.js';
 import { state } from './state.js';
 import { canvasYToCartesianY, drawFrame, drawOverlay, frameSource } from './overlay.js';
-import { currentFrameIndex, frameMiddle, frameTime, lastFrameIndex, pauseVideo, samePictureGap, syncSlider, updateTimeDisplay } from './video.js';
+import { currentFrameIndex, frameTime, lastFrameIndex, pauseVideo, samePictureGap, showFrame, syncSlider, updateTimeDisplay } from './video.js';
 import { blendTemplates, cutTemplate, findBlob, matchTemplate, predictPosition } from './tracking-core.js';
 import { markUnsavedChanges, setMessage, updateStatusBar } from './ui.js';
 import { addMark, rememberPoints, renderPointRows, setTrackingMode } from './points.js';
@@ -41,31 +41,6 @@ const toWork = (value, scale) => (value + 0.5) * scale - 0.5;
 
 const fromWork = (value, scale) => (value + 0.5) / scale - 0.5;
 
-// Resolves once the frame at index is decoded and shown: after the seek, and after the frame
-// callback where the browser has one, so that the pixels read are never the previous frame's.
-function seekToFrame(index) {
-	return new Promise((resolve) => {
-		let settled = false;
-		let callbackId = null;
-		const settle = () => {
-			if (settled) return;
-			settled = true;
-			clearTimeout(fallbackTimer);
-			hiddenVideo.removeEventListener('seeked', onSeeked);
-			if (callbackId !== null && typeof hiddenVideo.cancelVideoFrameCallback === 'function') hiddenVideo.cancelVideoFrameCallback(callbackId);
-			resolve();
-		};
-		const onSeeked = () => {
-			if (typeof hiddenVideo.requestVideoFrameCallback !== 'function') requestAnimationFrame(() => settle());
-			else setTimeout(settle, 200);
-		};
-		const fallbackTimer = setTimeout(settle, 1500);
-		if (typeof hiddenVideo.requestVideoFrameCallback === 'function') callbackId = hiddenVideo.requestVideoFrameCallback(() => settle());
-		hiddenVideo.addEventListener('seeked', onSeeked, { once: true });
-		hiddenVideo.currentTime = frameMiddle(index);
-	});
-}
-
 function setTrackMark(frameIndex, workX, workY, scale) {
 	addMark(frameIndex, fromWork(workX, scale), canvasYToCartesianY(fromWork(workY, scale)));
 }
@@ -83,7 +58,7 @@ async function startAutoTrack(canvasX, canvasY, wasPlaying = false) {
 	let frame = currentFrameIndex();
 	if (wasPlaying) {
 		// Pausing settles on the picture that was clicked; wait until it is back on show.
-		await seekToFrame(frame);
+		await showFrame(frame);
 		if (state.trackRunCounter !== token || !state.videoReady) return;
 	}
 	let { image, scale } = grabTrackFrame();
@@ -117,11 +92,11 @@ async function startAutoTrack(canvasX, canvasY, wasPlaying = false) {
 	while (true) {
 		frame += state.frameStep;
 		if (frame > finalFrame) break;
-		await seekToFrame(frame);
+		const changed = await showFrame(frame);
 		if (!state.trackRun || state.trackRun.token !== token) return;
 		// An unevenly timed video can still show the same picture: nothing new to mark.
 		const time = frameTime(frame);
-		if (time - previousTime < samePictureGap()) continue;
+		if ((!changed && state.unevenFrames) || time - previousTime < samePictureGap()) continue;
 		previousTime = time;
 		({ image } = grabTrackFrame());
 		const predicted = predictPosition(track);

@@ -599,3 +599,24 @@ test('a mark takes its picture\'s own time when the video is unevenly timed', ()
     c.captureFrameRate = 240;
     assert.equal(c.getMarkTime(c.frameData[1]), 0.0915 / 8);
 });
+
+test('a seek resolves on its own picture, not on a late callback about the one before', async () => {
+    const callbacks = [], listeners = {};
+    const c = videoContext({video: {requestVideoFrameCallback: fn => callbacks.push(fn), cancelVideoFrameCallback() {},
+        addEventListener: (type, fn) => listeners[type] = fn, removeEventListener() {}}, setTimeout: () => 1, clearTimeout() {}, requestAnimationFrame() {},
+        drawFrame() {}, startingFrame: {}, skippingFrame: true});
+    c.watchPresentedFrames();
+    callbacks.shift()(0, {mediaTime: 4 / 30});
+    let result = null;
+    const seek = c.showFrame(5).then(changed => result = changed);
+    assert.equal(c.currentFrameIndex(), 5);
+    listeners.seeking();
+    const present = time => callbacks.splice(0).forEach(fn => fn(0, {mediaTime: time}));
+    present(4 / 30);
+    await null;
+    assert.equal(result, null);
+    present(5 / 30);
+    await seek;
+    assert.equal(result, true);
+    assert.equal(c.presentedTime, 5 / 30);
+});

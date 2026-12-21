@@ -28,6 +28,7 @@ export const state = {
 	cancelFpsDetection: () => {},
 	playbackCallbackId: null,
 	startingFrame: null, // Decoded before FPS detection temporarily plays the video.
+	unevenFrames: false, // A picture has been seen away from its place at the frame rate.
 	presentedTime: null, // The video's own time of the picture on show; null while a seek is under way.
 	frameStep: 1,
 	calibrationMode: false,

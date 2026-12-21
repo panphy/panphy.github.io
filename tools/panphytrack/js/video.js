@@ -97,19 +97,83 @@ function samePictureGap() {
 	return Math.min(0.002, 0.4 / state.playbackFrameRate);
 }
 
+// The time of the picture shown last, kept through a seek.
+let lastShownTime = null;
+
 // Keeps the time of the picture on show, for every browser that gives it.
 function watchPresentedFrames() {
 	if (typeof hiddenVideo.requestVideoFrameCallback !== 'function') return;
+	let settledTimer = null;
+	const redraw = () => {
+		if (!hiddenVideo.paused || !state.videoReady || state.fpsDetectionPending || state.skippingFrame || state.trackRun) return;
+		drawFrame();
+		updateTimeDisplay(hiddenVideo.currentTime);
+	};
 	const watch = (_now, metadata) => {
-		state.presentedTime = metadata.mediaTime;
-		if (hiddenVideo.paused && state.videoReady && !state.fpsDetectionPending && !state.skippingFrame && !state.trackRun) {
-			drawFrame();
-			updateTimeDisplay(hiddenVideo.currentTime);
+		state.presentedTime = lastShownTime = metadata.mediaTime;
+		if (state.videoReady && !state.fpsDetectionPending) {
+			const slot = Math.round(metadata.mediaTime * state.playbackFrameRate) / state.playbackFrameRate;
+			if (Math.abs(metadata.mediaTime - slot) > FRAME_TIME_ROUNDING) state.unevenFrames = true;
+		}
+		if (!state.startingFrame && metadata.mediaTime <= FRAME_TIME_ROUNDING) keepStartingFrame();
+		redraw();
+		// Safari can still hand out the picture before for a moment after this.
+		clearTimeout(settledTimer);
+		if (hiddenVideo.paused) {
+			requestAnimationFrame(() => requestAnimationFrame(redraw));
+			settledTimer = setTimeout(redraw, 250);
 		}
 		hiddenVideo.requestVideoFrameCallback(watch);
 	};
 	hiddenVideo.requestVideoFrameCallback(watch);
 	hiddenVideo.addEventListener('seeking', () => { state.presentedTime = null; });
+}
+
+// Copies the first frame for drawFrame. Safari has nothing to draw until a frame has been shown, and
+// leaves the copy empty; watchPresentedFrames then takes it.
+function keepStartingFrame() {
+	const canvas = document.createElement('canvas');
+	canvas.width = frameCanvas.width;
+	canvas.height = frameCanvas.height;
+	const context = canvas.getContext('2d');
+	context.drawImage(hiddenVideo, 0, 0, canvas.width, canvas.height);
+	const drawn = context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] > 0;
+	state.startingFrame = drawn ? canvas : null;
+}
+
+// Seeks to a frame and resolves once its picture is on show: to true, or to false when no new
+// picture came, as at the ends of the video or where two frames share one. A frame callback can
+// still be about the picture before the seek, so only a new time counts.
+function showFrame(index) {
+	return new Promise((resolve) => {
+		const before = lastShownTime;
+		const hasCallback = typeof hiddenVideo.requestVideoFrameCallback === 'function';
+		let callbackId = null;
+		let settled = false;
+		let timer = null;
+		const settle = (changed) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			hiddenVideo.removeEventListener('seeked', onSeeked);
+			if (callbackId !== null && typeof hiddenVideo.cancelVideoFrameCallback === 'function') hiddenVideo.cancelVideoFrameCallback(callbackId);
+			resolve(changed);
+		};
+		const onFrame = (_now, metadata) => {
+			callbackId = null;
+			if (metadata.mediaTime !== before) settle(true);
+			else if (!settled) callbackId = hiddenVideo.requestVideoFrameCallback(onFrame);
+		};
+		const onSeeked = () => {
+			clearTimeout(timer);
+			if (hasCallback) timer = setTimeout(() => settle(false), 120);
+			else requestAnimationFrame(() => settle(true));
+		};
+		timer = setTimeout(() => settle(false), 1500);
+		if (hasCallback) callbackId = hiddenVideo.requestVideoFrameCallback(onFrame);
+		hiddenVideo.addEventListener('seeked', onSeeked, { once: true });
+		hiddenVideo.currentTime = frameMiddle(index);
+	});
 }
 
 function updateTimeDisplay(playbackTime) {
@@ -453,78 +517,34 @@ async function togglePlay() {
 let pendingSteps = 0;
 
 // settling: the video was paused a moment ago and is still seeking to the frame to step from.
-function stepOneFrame(direction = 1, settling = false) {
+async function stepOneFrame(direction = 1, settling = false) {
 	if (state.skippingFrame) pendingSteps += direction;
 	if (!state.videoReady || state.fpsDetectionPending || (hiddenVideo.seeking && !settling) || state.skippingFrame) return;
 	state.skippingFrame = true;
 	pendingSteps = 0;
-	const shownBefore = state.presentedTime;
 
 	// Always pause first
 	if (!hiddenVideo.paused) pauseVideo();
 
-	const finish = () => {
-		state.skippingFrame = false;
-		updateSliderDomain();
-		syncSlider();
-		updateTimeDisplay(hiddenVideo.currentTime);
-		drawFrame();
-		drawOverlay();
-		if (pendingSteps) stepOneFrame(pendingSteps, true);
-	};
-
-	let fallbackTimer;
-	let finished = false;
-	let frameCallbackId = null;
-	const clean = () => {
-		if (finished) return;
-		finished = true;
-		hiddenVideo.removeEventListener('seeked', onSeeked);
-		if (frameCallbackId !== null && typeof hiddenVideo.cancelVideoFrameCallback === "function") {
-			hiddenVideo.cancelVideoFrameCallback(frameCallbackId);
-		}
-		clearTimeout(fallbackTimer);
-		finish();
-	};
-	// The frame callback also gives the new picture's time, so it has a moment to arrive.
-	const onSeeked = () => {
-		if (frameCallbackId === null) clean();
-		else setTimeout(clean, 80);
-	};
-
-	// Time-based seek for deterministic frame stepping
 	const end = getSeekableEnd();
 	let target = currentFrameIndex() + direction;
-	if (end > 0) {
-		target = Math.max(0, Math.min(target, lastFrameIndex()));
-	} else if (!Number.isFinite(target)) {
-		clean();
-		return;
+	if (end > 0) target = Math.max(0, Math.min(target, lastFrameIndex()));
+	// Where frames are unevenly spaced, a step can land on the same picture: go on to the next.
+	for (let extra = 3; Number.isFinite(target); extra--) {
+		const changed = await showFrame(target);
+		if (!state.skippingFrame) return; // Another video was opened.
+		const next = target + Math.sign(direction);
+		if (changed || !state.unevenFrames || extra === 0 || next < 0 || next > lastFrameIndex()) break;
+		target = next;
 	}
 
-	fallbackTimer = setTimeout(clean, 500);
-	hiddenVideo.addEventListener('seeked', onSeeked, { once: true });
-	if (typeof hiddenVideo.requestVideoFrameCallback === "function") {
-		// Where frames are unevenly spaced, a step can land on the same picture: go on to the next.
-		let extra = 3;
-		const onFrame = (_now, metadata) => {
-			const next = target + Math.sign(direction);
-			if (extra-- > 0 && metadata?.mediaTime === shownBefore && next >= 0 && next <= lastFrameIndex()) {
-				target = next;
-				frameCallbackId = hiddenVideo.requestVideoFrameCallback(onFrame);
-				hiddenVideo.currentTime = frameMiddle(target);
-				return;
-			}
-			clean();
-		};
-		frameCallbackId = hiddenVideo.requestVideoFrameCallback(onFrame);
-	}
-
-	try {
-		hiddenVideo.currentTime = frameMiddle(target);
-	} catch {
-		clean();
-	}
+	state.skippingFrame = false;
+	updateSliderDomain();
+	syncSlider();
+	updateTimeDisplay(hiddenVideo.currentTime);
+	drawFrame();
+	drawOverlay();
+	if (pendingSteps) stepOneFrame(pendingSteps, true);
 }
 
 function initializeVideo() {
@@ -647,10 +667,8 @@ function initializeVideo() {
 		state.videoReady = true;
 		frameCanvas.width = hiddenVideo.videoWidth || 1280;
 		frameCanvas.height = hiddenVideo.videoHeight || 720;
-		state.startingFrame = document.createElement('canvas');
-		state.startingFrame.width = frameCanvas.width;
-		state.startingFrame.height = frameCanvas.height;
-		state.startingFrame.getContext('2d').drawImage(hiddenVideo, 0, 0);
+		lastShownTime = null;
+		keepStartingFrame();
 		emptyVideo.hidden = true;
 		videoWrapper.hidden = false;
 		fitVideoStage();
@@ -757,6 +775,7 @@ export {
 	frameMiddle,
 	frameTime,
 	samePictureGap,
+	showFrame,
 	syncSlider,
 	updateTimeDisplay,
 	lastFrameIndex,
