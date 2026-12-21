@@ -1,30 +1,30 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261221b';
+import './app-inspector.js?v=20261221c';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261221b';
-import * as O from './objects.js?v=20261221b';
-import { shapeArt } from './icons.js?v=20261221b';
-import { problemSummary } from './beds.js?v=20261221b';
+import * as G from './geom.js?v=20261221c';
+import * as O from './objects.js?v=20261221c';
+import { shapeArt } from './icons.js?v=20261221c';
+import { problemSummary } from './beds.js?v=20261221c';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261221b';
-import { workText } from './app-kernel.js?v=20261221b';
-import { objectsBox, refresh } from './app-document.js?v=20261221b';
-import { activeSketch } from './app-knobs.js?v=20261221b';
-import { endLive } from './app-live.js?v=20261221b';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261221b';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261221b';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261221b';
-import { cursor } from './app-gestures.js?v=20261221b';
-import { printIssues } from './app-import.js?v=20261221b';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261221b';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261221b';
-import { isBlank } from './app-files.js?v=20261221b';
-import { changeSketch } from './app-values.js?v=20261221b';
-import { strokeHistory } from './app-draw.js?v=20261221b';
+} from './app-state.js?v=20261221c';
+import { workText } from './app-kernel.js?v=20261221c';
+import { objectsBox, refresh } from './app-document.js?v=20261221c';
+import { activeSketch } from './app-knobs.js?v=20261221c';
+import { endLive } from './app-live.js?v=20261221c';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261221c';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261221c';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261221c';
+import { cursor } from './app-gestures.js?v=20261221c';
+import { printIssues } from './app-import.js?v=20261221c';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261221c';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261221c';
+import { isBlank } from './app-files.js?v=20261221c';
+import { changeSketch } from './app-values.js?v=20261221c';
+import { strokeHistory } from './app-draw.js?v=20261221c';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -174,7 +174,8 @@ export function updateChrome() {
   $('btn-lowpoly').disabled = !lowPolyTargets().length;
   // Off for a Part, it says why: a long press on it shows that on a touch screen.
   const part = (state.sel.type === 'face' ? [state.sel.bodyId] : ids).some((id) => isPart(body(id)));
-  $('btn-lowpoly').title = part ? `Low poly: ${PART_NOT}` : LOW_POLY_TITLE;
+  // A Part already low poly (from a file saved earlier) can still be made smooth: the title is its own then.
+  $('btn-lowpoly').title = part && !lowPolyTargets().length ? `Low poly: ${PART_NOT}` : LOW_POLY_TITLE;
   $('btn-hollow').title = part ? `Shell: ${PART_NOT}` : HOLLOW_TITLE;
   $('btn-offset').title = part ? `Offset: ${PART_NOT}` : OFFSET_TITLE;
   $('btn-lowpoly').setAttribute('aria-pressed', String(allLowPoly()));

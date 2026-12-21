@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261221b';
+import './app-live.js?v=20261221c';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-core.js?v=20261221b';
-import { DETAIL } from './low-poly.js?v=20261221b';
-import * as G from './geom.js?v=20261221b';
-import * as O from './objects.js?v=20261221b';
-import * as U from './units.js?v=20261221b';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261221b';
+import { PRIM_DEFAULTS } from './kernel-core.js?v=20261221c';
+import { DETAIL } from './low-poly.js?v=20261221c';
+import * as G from './geom.js?v=20261221c';
+import * as O from './objects.js?v=20261221c';
+import * as U from './units.js?v=20261221c';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261221c';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
-} from './app-state.js?v=20261221b';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261221b';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261221b';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261221b';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261221b';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261221b';
-import { endLive } from './app-live.js?v=20261221b';
-import { combined, framedAlong } from './app-hollow.js?v=20261221b';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261221b';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261221b';
-import { hover, hoverPos } from './app-gestures.js?v=20261221b';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261221b';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261221b';
+} from './app-state.js?v=20261221c';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261221c';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261221c';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261221c';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261221c';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261221c';
+import { endLive } from './app-live.js?v=20261221c';
+import { combined, framedAlong } from './app-hollow.js?v=20261221c';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261221c';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261221c';
+import { hover, hoverPos } from './app-gestures.js?v=20261221c';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261221c';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261221c';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261221b';
+} from './app-panels.js?v=20261221c';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261221b';
+} from './app-inspector.js?v=20261221c';
 
 // ---------- Commands ----------
 
@@ -1156,8 +1156,10 @@ export function scaleBody(id, by, about = null) {
 // the smooth solid's face that each face it has now comes from. detail is then the facets of them all,
 // and cut is true where the solid had the mark before.
 export const isLowPoly = (b) => Boolean(b && b.prim && b.prim.kind === 'lowpoly');
-// Not for a Part (isPart), nor any of its faces: merged with another solid first, it can be.
-const canLowPoly = (b) => Boolean(b) && !b.mesh && !isPart(b) && (isLowPoly(b) || Boolean(meshOf(b)?.facePlanar.includes(0)));
+// Not for a Part (isPart), nor any of its faces: merged with another solid first, it can be. One
+// made low poly before that rule (a file saved earlier) can still be made smooth again.
+const canLowPoly = (b) => Boolean(b) && !b.mesh && (isLowPoly(b) || (!isPart(b) && Boolean(meshOf(b)?.facePlanar.includes(0))));
+const lowPolyFaceOk = (picked) => picked.low || !isPart(picked.b);
 
 // The curved face selected, as Low poly takes one by itself: { b, face, low }, face: its place among
 // the smooth solid's faces; low: it is one of its facets that is selected. null for a flat face, and
@@ -1185,7 +1187,7 @@ export function detailOf(b, face = null) {
 
 // The objects Low poly is for: those selected, or the one whose face is.
 // A flat face stands for its whole object.
-export const lowPolyTargets = () => (pickedFace() ? [state.sel.bodyId].filter((id) => !isPart(body(id))) : (state.sel.type === 'face' ? [state.sel.bodyId] : selectedIds()).filter((id) => canLowPoly(body(id))));
+export const lowPolyTargets = () => (pickedFace() ? [state.sel.bodyId].filter(() => lowPolyFaceOk(pickedFace())) : (state.sel.type === 'face' ? [state.sel.bodyId] : selectedIds()).filter((id) => canLowPoly(body(id))));
 export function allLowPoly() {
   const picked = pickedFace();
   if (picked) return picked.low;
@@ -1272,7 +1274,7 @@ async function remade(b, mesh, prim, more) {
 // A curved face selected by itself gets them alone, or goes smooth again.
 export function lowPolyButton() {
   const picked = pickedFace();
-  if (picked && isPart(picked.b)) return undefined;
+  if (picked && !lowPolyFaceOk(picked)) return undefined;
   if (picked) return lowPolyFace(picked);
   const ids = lowPolyTargets();
   const smooth = allLowPoly();

@@ -1,41 +1,41 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261221b';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261221b';
-import { AXIS_COLORS } from './handles.js?v=20261221b';
-import { autosave, fontStore } from './files.js?v=20261221b';
-import { icon, shapeArt, picArt } from './icons.js?v=20261221b';
-import { createTips } from './tips.js?v=20261221b';
+import './app-context.js?v=20261221c';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261221c';
+import { AXIS_COLORS } from './handles.js?v=20261221c';
+import { autosave, fontStore } from './files.js?v=20261221c';
+import { icon, shapeArt, picArt } from './icons.js?v=20261221c';
+import { createTips } from './tips.js?v=20261221c';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, toast, view
-} from './app-state.js?v=20261221b';
-import { run, stopWork } from './app-kernel.js?v=20261221b';
-import { objectsBox, refresh, select } from './app-document.js?v=20261221b';
-import { updateHandles } from './app-knobs.js?v=20261221b';
-import { dropGaps, numpad } from './app-values.js?v=20261221b';
+} from './app-state.js?v=20261221c';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261221c';
+import { objectsBox, refresh, select } from './app-document.js?v=20261221c';
+import { updateHandles } from './app-knobs.js?v=20261221c';
+import { dropGaps, numpad } from './app-values.js?v=20261221c';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261221b';
+} from './app-commands.js?v=20261221c';
 import {
   importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261221b';
-import { closeBoard, setTool } from './app-tools.js?v=20261221b';
-import { revolveAll, useSection } from './app-commands.js?v=20261221b';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261221b';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261221b';
+} from './app-import.js?v=20261221c';
+import { closeBoard, setTool } from './app-tools.js?v=20261221c';
+import { revolveAll, useSection } from './app-commands.js?v=20261221c';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261221c';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261221c';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261221b';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261221b';
+} from './app-panels.js?v=20261221c';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261221c';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261221b';
+} from './app-chrome.js?v=20261221c';
 import {
   exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile
-} from './app-files.js?v=20261221b';
+} from './app-files.js?v=20261221c';
 
 // ---------- Wiring ----------
 
@@ -426,6 +426,7 @@ export async function start() {
   state.ready = true;
   $('loader').hidden = true;
   refresh();
+  remeshFromPrims(); // the saved model's threads and the like made lighter, now it is up
   // Said, so the model is not taken for a sample: New model starts a blank one.
   if (back) toast('Your model from last time is back. New model starts a blank one.');
   else if (unread) toast('The model kept in this browser from last time could not be opened.');

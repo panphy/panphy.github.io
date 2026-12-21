@@ -1,21 +1,21 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261221b';
+import './app-state.js?v=20261221c';
 import * as THREE from 'three';
-import { autosave, fontStore } from './files.js?v=20261221b';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261221b';
+import { autosave, fontStore } from './files.js?v=20261221c';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261221c';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261221b';
-import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261221b';
-import { placeBusy } from './app-sizes.js?v=20261221b';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261221b';
-import { endPreview } from './app-commands.js?v=20261221b';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261221b';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221b';
-import { setTool } from './app-tools.js?v=20261221b';
-import { updateChrome } from './app-chrome.js?v=20261221b';
-import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261221b';
+} from './app-state.js?v=20261221c';
+import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261221c';
+import { placeBusy } from './app-sizes.js?v=20261221c';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261221c';
+import { endPreview } from './app-commands.js?v=20261221c';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261221c';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261221c';
+import { setTool } from './app-tools.js?v=20261221c';
+import { updateChrome } from './app-chrome.js?v=20261221c';
+import { brepsOf, loadModel, scheduleSave } from './app-files.js?v=20261221c';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -123,14 +123,26 @@ export async function loadShapes(texts) {
 // new shapes take the old ones' places in every step.
 const fromText = new Set(); // keys of shapes read from text (loadShapes)
 const MADE_AGAIN = ['coil', 'worm', 'revolve'];
+// Left for later while something holds on to the model or a step of it as it is, which new shapes
+// would end: a drag, a Face to face (its first tap too), a sweep's board, a tool (a stroke's Redo
+// among them), the right-click menu, the number pad or a field being typed in.
+const held = () => Boolean(state.live || state.mate || state.sweepBoard || state.tool !== 'select'
+  || !$('menu-context')?.hidden || !$('numpad')?.hidden || document.activeElement?.matches?.('input, textarea, select'));
+const HOLD_AGAIN = 1000; // ms
 let remeshing = false;
 export function remeshFromPrims() {
-  if (remeshing) return;
+  // Not while the app is starting: it would keep the loader up (called again once it is ready).
+  if (remeshing || !state.ready) return;
   remeshing = true;
   run(async () => {
     remeshing = false;
-    // Left for later where a drag, a Face to face or a sweep's board holds on to a step as it is.
-    if (state.live || state.mate?.base || state.sweepBoard) return void setTimeout(remeshFromPrims, 1000);
+    if (held()) return void setTimeout(remeshFromPrims, HOLD_AGAIN);
+    // Stop starts a new kernel, which numbers its shapes from 1 again: nothing made after it, or
+    // remapped to its keys, may stand for the old shapes. Its error ends this (run brings the
+    // shapes back), as any other does for one solid, which is left as it is.
+    const leftAsItIs = (error) => {
+      if (lost || error?.message === 'STOPPED') throw error;
+    };
     const docs = [...state.history, ...(state.clipboard ? [{ bodies: state.clipboard }] : [])];
     const todo = new Map(); // a key read from text -> its body
     for (const doc of docs) for (const b of doc.bodies) if (fromText.has(b.key) && b.prim && MADE_AGAIN.includes(b.prim.kind) && !todo.has(b.key)) todo.set(b.key, b);
@@ -151,21 +163,25 @@ export function remeshFromPrims() {
       let mesh = null;
       try {
         mesh = await op('prim', { kind: first.prim.kind, p: first.prim.p, steps: stepsFromMatrix(at) });
-      } catch { /* left as it is */ }
+      } catch (error) { leftAsItIs(error); }
       if (!same(mesh, payloads.get(first.key))) continue;
       now.set(first.key, mesh.key);
       for (const b of list.slice(1)) {
         let copy = null;
         try {
           copy = await placed(mesh.key, new THREE.Matrix4().fromArray(b.prim.m).multiply(at.clone().invert()));
-        } catch { /* mirrored: made by itself */
-          try { copy = await op('prim', { kind: b.prim.kind, p: b.prim.p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) }); } catch { /* left as it is */ }
+        } catch (error) { // mirrored: made by itself
+          leftAsItIs(error);
+          try { copy = await op('prim', { kind: b.prim.kind, p: b.prim.p, steps: stepsFromMatrix(new THREE.Matrix4().fromArray(b.prim.m)) }); } catch (again) { leftAsItIs(again); }
         }
         if (same(copy, payloads.get(b.key))) now.set(b.key, copy.key);
       }
     }
+    if (lost) return;
+    // Something taken up meanwhile: made again later, from the start.
+    if (now.size && held()) return void setTimeout(remeshFromPrims, HOLD_AGAIN);
     for (const key of todo.keys()) fromText.delete(key);
-    if (!now.size || state.live || state.mate?.base || state.sweepBoard) return;
+    if (!now.size) return;
     const moved = (b) => {
       if (!now.has(b.key)) return b;
       const key = now.get(b.key);
