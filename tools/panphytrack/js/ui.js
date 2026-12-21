@@ -165,6 +165,7 @@ function resetApp() {
 	state.cancelFpsDetection();
 	state.videoReady = false;
 	state.startingFrame = null;
+	state.presentedTime = null;
 	state.undoHistory = [];
 	state.redoHistory = [];
 	state.autoTrackOn = true;

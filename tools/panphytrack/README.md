@@ -23,7 +23,9 @@ HTML, CSS and ES modules, no build step. The page holds the markup, and `js/main
 
 - **Modules import each other in circles,** so their top level must not call another module. Event listeners go in
   the `initialize…` functions that `main.js` calls.
-- **Marks** store the video's playback time, so a new filming rate recalculates the analysis times.
+- **Marks** store the video's playback time, so a new filming rate recalculates the analysis times. Where the video's
+  frames are unevenly spaced, a mark also has the picture's own time (`frameTime`), and `getMarkTime` uses it.
+- **Seek to a frame** with `frameMiddle(index)`, never to the time it starts: files round their frame times.
 - **Video timing:** keep the canceling of frame callbacks, and the saved first frame (`state.startingFrame`).
   Frame-rate detection plays the video for a moment.
 - **A tracking run** is one undo step. A token (`state.trackRun`) drops replies that arrive after it stops.

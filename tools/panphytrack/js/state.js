@@ -6,7 +6,8 @@ export const state = {
 	isSpecialRecording: false,
 	fpsDetectionPending: false,
 	dataPointColors: { x: '#4e79a7', y: '#e15759', vx: '#4e79a7', vy: '#e15759', speed: '#59a14f' },
-	// Marks use original canvas coordinates (Cartesian y) and video playback times.
+	// Marks use original canvas coordinates (Cartesian y) and video playback times (the frame's place
+	// at the video's frame rate), with frameTime added where the picture's own time differs.
 	frameData: [],
 	isPlaying: false,
 	positionChart: null,
@@ -27,6 +28,7 @@ export const state = {
 	cancelFpsDetection: () => {},
 	playbackCallbackId: null,
 	startingFrame: null, // Decoded before FPS detection temporarily plays the video.
+	presentedTime: null, // The video's own time of the picture on show; null while a seek is under way.
 	frameStep: 1,
 	calibrationMode: false,
 	calibrationStart: null,

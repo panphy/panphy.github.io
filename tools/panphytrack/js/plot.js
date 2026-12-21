@@ -17,10 +17,10 @@ import {
 	showGraphTab,
 	showPointsTab
 } from './dom.js';
-import { getAnalysisTime, getVelocityData } from './analysis.js';
+import { getMarkTime, getVelocityData } from './analysis.js';
 import { closeTouchGraphCopyActions } from './copy.js';
 import { applyThemeToChart, getChartTheme } from './theme.js';
-import { deleteMark, highlightCurrentRow, selectMark } from './points.js';
+import { deleteMark, highlightCurrentRow, renderPointRows, selectMark } from './points.js';
 
 // Speed has no components, so the component choice is kept for the return to position or velocity.
 let lastComponent = 'xy';
@@ -104,7 +104,7 @@ function markForGraphPoint(index) {
 	let nearest = null;
 	for (let i = sample.first; i <= sample.last; i++) {
 		const mark = state.frameData[i];
-		if (mark && (!nearest || Math.abs(getAnalysisTime(mark.playbackTime) - sample.time) < Math.abs(getAnalysisTime(nearest.playbackTime) - sample.time))) nearest = mark;
+		if (mark && (!nearest || Math.abs(getMarkTime(mark) - sample.time) < Math.abs(getMarkTime(nearest) - sample.time))) nearest = mark;
 	}
 	return nearest;
 }
@@ -115,7 +115,7 @@ function graphPointForSelectedMark() {
 	const selected = selectedMarkIndex();
 	if (selected < 0) return -1;
 	if (!isVelocityMode() && !isSpeedMode()) return selected;
-	const time = getAnalysisTime(state.frameData[selected].playbackTime);
+	const time = getMarkTime(state.frameData[selected]);
 	let best = -1;
 	getVelocityData().smoothed.forEach((sample, index) => {
 		if (!usesSelectedMark(sample)) return;
@@ -190,12 +190,13 @@ function replotCurrentView() {
 	}
 }
 
+// The plot functions set the data; applyThemeToChart then draws the chart once.
 function plotPosition(mode) {
 	mode = mode || 'xy';
 	lastComponent = mode;
 	state.currentPlotMode = mode === 'xy' ? 'pos' : mode;
 
-	const xData = state.frameData.map(p => getAnalysisTime(p.playbackTime));
+	const xData = state.frameData.map(getMarkTime);
 	const datasets = [];
 	const theme = getChartTheme();
 	const isSelected = index => index === selectedMarkIndex();
@@ -241,7 +242,6 @@ function plotPosition(mode) {
 	} else {
 		state.positionChart.data.datasets = datasets;
 		state.positionChart.options.scales.y.title.text = `Position (${state.scaleUnit})`;
-		state.positionChart.update();
 	}
 	applyThemeToChart();
 	updateActivePlotButton();
@@ -269,7 +269,6 @@ function plotVelocity(mode) {
 	if (!state.positionChart) return;
 	state.positionChart.data.datasets = datasets;
 	state.positionChart.options.scales.y.title.text = `Velocity (${state.scaleUnit}/s)`;
-	state.positionChart.update();
 	applyThemeToChart();
 	updateActivePlotButton();
 }
@@ -286,7 +285,6 @@ function plotSpeed() {
 		...pointStyle(state.dataPointColors.speed, index => usesSelectedMark(samples[index]))
 	}];
 	state.positionChart.options.scales.y.title.text = `Speed (${state.scaleUnit}/s)`;
-	state.positionChart.update();
 	applyThemeToChart();
 	updateActivePlotButton();
 }
@@ -301,7 +299,10 @@ function setResultsView(view) {
 	graphHint.title = points
 		? 'Positions from the origin, in the scale units. Edit a value to move a mark, or click a time to show its frame.'
 		: (state.graphTouchCopyMode ? 'Tap the graph to copy it' : 'Click the graph to copy it');
-	if (points) highlightCurrentRow(true);
+	if (points) {
+		renderPointRows();
+		highlightCurrentRow(true);
+	}
 	updateGraphDelete();
 }
 
