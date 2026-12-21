@@ -55,16 +55,26 @@ function primHalf(kind, p) {
 export function landingSpot(hw = 10, hd = 10, near = null, grid = true, level = false) {
   const bed = state.doc.bed;
   const boxes = state.doc.bodies.map((b) => meshOf(b).bbox);
-  const clear = (x, y) => boxes.every((box) => x + hw + LANDING_GAP <= box[0] || x - hw - LANDING_GAP >= box[3]
-    || y + hd + LANDING_GAP <= box[1] || y - hd - LANDING_GAP >= box[4]);
+  const free = (box, x, y) => x + hw + LANDING_GAP <= box[0] || x - hw - LANDING_GAP >= box[3]
+    || y + hd + LANDING_GAP <= box[1] || y - hd - LANDING_GAP >= box[4];
+  // What is in the way at one spot is mostly in the way at the next, so it is asked first: with
+  // thousands of objects on the bed the search for a place took seconds.
+  let inWay = null;
+  const clear = (x, y) => {
+    if (inWay && !free(inWay, x, y)) return false;
+    inWay = boxes.find((box) => !free(box, x, y)) || null;
+    return !inWay;
+  };
   const fits = (x, y) => Math.abs(x) + hw <= bed.w / 2 + 1e-6 && Math.abs(y) + hd <= bed.d / 2 + 1e-6;
   if (near && clear(near[0], near[1]) && fits(near[0], near[1])) return near;
   const onBed = (value, half) => Math.max(-half, Math.min(half, G.snapTo(value, 5)));
   const cx = near && !grid ? near[0] : onBed(near ? near[0] : view.cam.target.x, bed.w / 2);
   const cy = near && !grid ? near[1] : onBed(near ? near[1] : view.cam.target.y, bed.d / 2);
   // Rings of grid points spread out from the start; the nearest clear point of the first ring
-  // that has one wins. A spot off the bed is kept only in case nothing on it is clear.
+  // that has one wins. A spot off the bed is kept only in case nothing on it is clear, and once the
+  // rings are past the bed (onBedTo) and further out than it, the nearest there is has been found.
   let off = null;
+  const onBedTo = 2 * hw <= bed.w + 1e-6 && 2 * hd <= bed.d + 1e-6 ? Math.max(Math.abs(cx) + bed.w / 2 - hw, Math.abs(cy) + bed.d / 2 - hd) / 5 + 1 : 0;
   const rings = Math.ceil((bed.w + bed.d + 2 * (hw + hd)) / 5);
   for (let ring = 0; ring <= rings; ring++) {
     let best = null;
@@ -81,6 +91,7 @@ export function landingSpot(hw = 10, hd = 10, near = null, grid = true, level = 
       }
     }
     if (best) return [best.x, best.y];
+    if (off && ring > Math.max(off.d, onBedTo)) break;
   }
   if (near && clear(near[0], near[1])) return near;
   return off ? [off.x, off.y] : [cx, cy];
