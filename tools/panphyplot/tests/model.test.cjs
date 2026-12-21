@@ -656,3 +656,10 @@ test('a percent sign in a LaTeX label is a symbol, not a TeX comment', () => {
 	assert.equal(model.formatAxisLabel('\\eta', '\\%', true), '\\eta\\ /\\ \\mathrm{\\%}');
 	assert.equal(model.formatAxisLabel('efficiency', '%'), 'efficiency / %');
 });
+
+test('pasted bar names keep their brackets', () => {
+	const sheet = model.createState().sheets[0];
+	model.setChartType(sheet, 'bar');
+	model.applyPaste(sheet, 0, 0, model.parsePastedText('Class 9 (A)\tClass 9 (B)\n12\t15'), () => null);
+	assert.deepEqual(sheet.columns.map(column => column.name), ['Class 9 (A)', 'Class 9 (B)']);
+});

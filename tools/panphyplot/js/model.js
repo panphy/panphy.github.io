@@ -632,7 +632,8 @@
 		if (headers) {
 			headers.forEach((header, c) => {
 				if (isBlank(header)) return;
-				const { name, unit } = splitHeader(header);
+				// A bar's heading is its name, whole: the value axis carries the unit.
+				const { name, unit } = isBarSheet(sheet) ? { name: header.replace(/\s+/g, ' ').trim(), unit: '' } : splitHeader(header);
 				const column = sheet.columns[startColumn + c];
 				column.name = name.slice(0, NAME_MAX_LENGTH);
 				column.unit = unit.slice(0, NAME_MAX_LENGTH);
