@@ -5741,6 +5741,12 @@ function resizeRenderer() {
   // Label dimensions depend on the viewport (vw font sizing + px max-width wrapping),
   // so invalidate cached measurements whenever the viewport changes.
   labelMeasureGen += 1;
+  // Resizing clears the canvas, and no frame follows while paused: draw the scene and its cards again.
+  if (mode === 'paused') {
+    for (const enemy of enemies) enemy.labelX = undefined;
+    updateLabels();
+    visuals.render(0, { measure: false });
+  }
 }
 
 function formatScore(value) {
