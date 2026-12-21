@@ -611,8 +611,13 @@
     const opening = on && panel.hidden;
     const k = app.cameras[app.doc.view], refit = panel.hidden === on && k.fit === `${k.tx},${k.ty},${k.z}`;
     panel.hidden = !on;
-    // The graph takes its room from the circuit: fit again if the view is still as Fit left it.
-    if (refit) app.fit();
+    // The graph takes its room from the circuit: fit again if the view is still as Fit left it,
+    // unless that would make a tall circuit too small to work with.
+    if (refit) {
+      const was = { ...k };
+      app.fit();
+      if (k.z < 0.6 * was.z) { Object.assign(k, was); app.renderer.applyCamera(); app.onZoom(); }
+    }
     if (opening) autoPlot();
     document.body.classList.toggle('graph-open', on);
     ui.updateStatus();
