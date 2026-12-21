@@ -650,6 +650,7 @@ function buildFission() {
   nucleus = { group: holder, nucleons, incoming: waiting, radius, materials, geometry, glow: glowSprite, label, y0, packed, deform: { stretch: 1, pinch: 0, gap: 0 }, jiggle: 0.012, excited: false, split: false, fragments: [] };
   floorShadow.position.y = FLOOR.fission[0];
   floorShadow.scale.setScalar(FLOOR.fission[1] / 1.4);
+  stepNucleus(0); // Its first pose, the same whether or not the motion is paused.
 }
 function setLabel(text) {
   const old = nucleus.label;
@@ -2054,13 +2055,13 @@ window.addEventListener('panphy:theme-change', () => {
   if (fusion) drawFusionGraph();
   if (state.mode === 'energy') drawBinding();
 });
-document.fonts?.ready.then(() => {
-  // Redraw canvas labels once the mono font has loaded.
+// Text on a canvas does not wait for its font, so ask for the fonts and redraw what was drawn without them.
+Promise.all(['700 54px Figtree', '600 46px "IBM Plex Mono"'].map(font => document.fonts.load(font))).then(() => {
   redrawTextures();
   if (state.mode === 'energy') drawBinding();
   if (chain) drawChainGraph();
   if (fusion) drawFusionGraph();
-});
+}, () => {});
 
 // ---------- Rendering ----------
 function resize() {

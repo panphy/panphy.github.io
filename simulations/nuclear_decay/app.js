@@ -1537,11 +1537,11 @@ window.addEventListener('panphy:theme-change', () => {
     drawGraph();
   }
 });
-document.fonts?.ready.then(() => {
-  // Redraw canvas labels once the mono font has loaded.
+// Text on a canvas does not wait for its font, so ask for the fonts and redraw what was drawn without them.
+Promise.all(['700 54px Figtree', '600 46px "IBM Plex Mono"'].map(font => document.fonts.load(font))).then(() => {
   redrawTextures();
   if (sample) drawGraph();
-});
+}, () => {});
 
 // ---------- Rendering ----------
 function resize() {
