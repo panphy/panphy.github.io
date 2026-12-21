@@ -149,7 +149,13 @@ the manual (`manual.html`); this file covers the code.
 | `js/units.js` | Millimeters or inches: how every length is shown and typed |
 | `js/tips.js` | Tooltips on a long press, for touch screens |
 | `js/icons.js` | Toolbar icons, shape tiles and panel art |
-| `js/geom.js` | Drawing planes, outlines, knobs, snapping, reading a display mesh |
+| `js/geom.js` | Geometry without the kernel: import it from here. It gathers the files below, each of which imports only from those before it |
+| `js/geom-base.js` | Vectors, numbers as shown and typed, drawing planes |
+| `js/geom-outline.js` | Flat outlines, knobs, freehand strokes |
+| `js/geom-mesh.js` | Reading a display mesh, overhangs, face colors |
+| `js/geom-align.js` | Snapping, gaps, edges that line up, Face to face |
+| `js/geom-surface.js` | Filled outlines, domes, text round a cylinder |
+| `js/geom-corners.js` | Moving corners: their plane, how faces fold, the preview |
 | `js/kernel-core.js`, `js/kernel.worker.js`, `js/kernel.js` | Geometry operations, their worker, and the main-thread client |
 | `js/sweep.js` | The display mesh of a face swept about an axis, without the kernel |
 | `js/files.js` | Writes STL and 3MF, reads 3MF, download, autosave, added fonts |
