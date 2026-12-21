@@ -29,6 +29,8 @@ export const state = {
 	playbackCallbackId: null,
 	startingFrame: null, // Decoded before FPS detection temporarily plays the video.
 	unevenFrames: false, // A picture has been seen away from its place at the frame rate.
+	frameTimes: null, // When each frame is shown, where the file says that they do not keep to the frame rate.
+	catchingUp: false, // Playing slowly up to a frame that a seek did not reach.
 	presentedTime: null, // The video's own time of the picture on show; null while a seek is under way.
 	frameStep: 1,
 	calibrationMode: false,
