@@ -27,6 +27,9 @@ function fileReader(file) {
 
 /* MP4 and MOV: boxes of [size, type, content] */
 const LARGEST_INDEX = 1 << 27;
+// More frames than any clip the app can step through: a damaged table, which would hold up the page.
+const MOST_FRAMES = 1e6;
+const room = (list, count) => { if (list.length + count > MOST_FRAMES) throw new RangeError('too many frames'); };
 
 const boxType = (view, at) => String.fromCharCode(view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2), view.getUint8(at + 3));
 
@@ -91,6 +94,7 @@ function readSampleTimes(trak) {
 	let time = 0;
 	for (let i = 0; steps && i < steps.getUint32(4); i++) {
 		const step = steps.getUint32(12 + i * 8);
+		room(times, steps.getUint32(8 + i * 8));
 		for (let n = steps.getUint32(8 + i * 8); n > 0; n--) { times.push(time); time += step; }
 	}
 	let index = 0;
@@ -114,6 +118,7 @@ function readFragment(moof, trackId, usualStep, track) {
 			if (runType !== 'trun') continue;
 			const has = run.getUint32(0) & 0xffffff;
 			let at = 8 + (has & 1 ? 4 : 0) + (has & 4 ? 4 : 0);
+			room(track.times, run.getUint32(4));
 			for (let n = run.getUint32(4); n > 0; n--) {
 				const duration = has & 0x100 ? run.getUint32(at) : step;
 				if (has & 0x100) at += 4;
@@ -196,6 +201,7 @@ async function readWebmTimes(reader) {
 		else if (id.value === EBML.timestamp) clusterTime = unsigned();
 		else if (id.value === EBML.simpleBlock || id.value === EBML.block) {
 			const track = readVint(header, content);
+			if (track.value === videoTrack) room(blocks, 1);
 			if (track.value === videoTrack) blocks.push(clusterTime + header.getInt16(content + track.length));
 		}
 		if (size.unknown) return null;

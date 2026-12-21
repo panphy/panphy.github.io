@@ -195,6 +195,7 @@ const ASSETS_TO_CACHE = [
   '/tools/panphytrack/js/state.js',
   '/tools/panphytrack/js/theme.js',
   '/tools/panphytrack/js/tracking-core.js',
+  '/tools/panphytrack/js/frame-times.js',
   '/tools/panphytrack/js/tracking.js',
   '/tools/panphytrack/js/ui.js',
   '/tools/panphytrack/js/video.js',
