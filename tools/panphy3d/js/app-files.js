@@ -34,6 +34,13 @@ export async function brepsOf(keys) {
   return keys.map((key) => brepTexts.get(key));
 }
 
+// A shape read from its text keeps that text, so that a save just after has it at once: asked of the
+// kernel, it came too late for a page being closed.
+function textKept(key, text) {
+  brepTexts.set(key, text);
+  return key;
+}
+
 // A document as a file holds it. brepOf(body): what stands for the body's shape. nameOf(text): what
 // stands for the text of the smooth solid behind a low-poly one; without it, a text that several
 // share is written once, in `smooth`, and its place there stands for it.
@@ -95,7 +102,7 @@ export function restoreHistory() {
     try {
       docs = await restoredSteps(await autosave.loadHistory(), shownDoc, {
         clean: cleanModel,
-        load: async (texts) => (await loadShapes(texts)).map((mesh) => keep(mesh).key),
+        load: async (texts) => (await loadShapes(texts)).map((mesh, i) => textKept(keep(mesh).key, texts[i])),
         shown: (sketch) => withShown(sketch),
         newId
       });
@@ -297,7 +304,7 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   const model = cleanModel(data);
   const meshes = await loadShapes(model.bodies.map((b) => b.brep));
   clearRulers(); // only once the file has opened
-  const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: keep(meshes[i]).key, prim: b.prim, ...O.cleanMarks(b) }));
+  const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: textKept(keep(meshes[i]).key, b.brep), prim: b.prim, ...O.cleanMarks(b) }));
   // What a drawing with a wall, or one of text, looks like is worked out again. Text in a font
   // that is not on this device is drawn in the built-in one; a drawing that still cannot be
   // worked out is left out.
