@@ -681,14 +681,14 @@ export function cornerParts(kernel) {
   }
   // The faces of one shell sewn into a shell again, refused where they leave a gap. Whether they
   // fold through one another is asked of the solid's display mesh, once it is made (foldsIn).
-  function sewnShell(faces) {
-    const [shell, more] = sewnShells(faces);
+  function sewnShell(faces, near) {
+    const [shell, more] = sewnShells(faces, near);
     if (!shell || more) throw new Error('CORNER_FOLD');
     return shell;
   }
-  function sewnShells(faces) {
+  function sewnShells(faces, near = CORNER_NEAR * 10) {
     const oc = r.getOC();
-    const sewer = new oc.BRepBuilderAPI_Sewing(CORNER_NEAR * 10, true, true, true, false);
+    const sewer = new oc.BRepBuilderAPI_Sewing(near, true, true, true, false);
     try {
       for (const face of faces) sewer.Add(face.wrapped);
       sewer.Perform();

@@ -53,12 +53,12 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
   for (const part of PARTS) Object.assign(kernel, part(kernel));
   const {
     spares, shapes, get, PULLS_SHARED, pulls, facePrism, prismOn, fresh, unified, lineEdge, tidy, primitive, lowPolyOf, facetedSize, threadedRod,
-    loadFont, transformed, readBrep, totalOf, relocated, placeOn, straightened, inradius, offsetWire, loopCurves, areasOf, faceBool, areasIn,
+    loadFont, transformed, readBrep, totalOf, relocated, placeOn, straightened, inradius, offsetWire, loopCurves, areasOf, faceBool, areasIn, changedBy,
     AXIS_PLANE, axisAreas, raised, compoundOf, HOME, middleOf, holesJoined, loftJoin, frameOf, spineStart, sectionShape, pipedAlong, edgeSpine,
     sweepableEdges, spineUp, pulled, FACE_LAP, onFace, loopOf, weighed, isValid, eatenAway, roundable, sound, firm, exactFrame, solidsBool, textOf,
     hollowed, hollowable, circleThrough, resizeLine, taperLine, resizeCircle, wrappedInto, movableCorners, followPreview, foldsIn, sharedMesh,
     movedCorners, boundsOf, faceCache, edgeCache, shown, made, placeOf, rowsOf, fineMesh, meshAt, movedMesh, wayBack, oneAfter, twistedBeside,
-    sidesParallelTo, pulledStraight, sewnOn, exactNormal, drop, emit, pulledRight, pulledInto, standsMoved, moveBetween, digest, emitAll, solidsIn,
+    sidesParallelTo, pulledStraight, rejoined, sewnOn, exactNormal, drop, emit, pulledRight, pulledInto, standsMoved, moveBetween, digest, emitAll, solidsIn,
     solidsOf, solidOf, ontoBed
   } = kernel;
 
@@ -312,21 +312,16 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       const n = exactNormal(base.faces[face], rough);
       if (twist && dist > 0) {
         const target = base.faces[face];
-        const outer = target.clone().outerWire();
+        const outer = straightened(target.clone().outerWire()); // a smooth loft's end is one curve of straight pieces
         // The middle of the outline's box, put on the face's own plane: it lies off the plane of
         // a tilted face whose outline is not its own mirror image (a triangle, an L), and the
         // piece then started part-way along, going less far than asked or nowhere.
         const mid = middleOf(outer);
         const at = sub(mid, mul(n, dot(sub(mid, tuple(target.center)), n)));
         const tool = firm(raised({ outer, holes: target.clone().innerWires() }, n, dist, 0, { angle: twist, at, reach: 1 }));
-        const piece = r.measureVolume(tool);
-        const was = r.measureVolume(base);
-        // The result must be a solid in good order, as a dome's is, and the kernel's own volume
-        // must have grown by no more than the piece's own.
+        // The result must be a solid in good order, as a dome's is.
         const made = sewnOn(key, base, face, n, tool) || sound(base.fuse(tool));
-        const change = r.measureVolume(made) - was;
-        if (!(change > 1e-6 * was) || change > piece * 1.01 + 1e-6 * was) throw new Error('FAILED');
-        return pulledInto(key, dist, made);
+        return pulledInto(key, dist, changedBy(made, base, tool, 1));
       }
       const along = (d) => new r.Vector([n[0] * d, n[1] * d, n[2] * d]);
       const remade = pulledStraight(key, base, face, n, dist, along);
@@ -337,7 +332,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       if (pulls.size > 64) pulls.clear();
       pulls.set(key, (pulls.get(key) || 0) + 1);
       const tool = pulls.get(key) > PULLS_SHARED ? facePrism(base.faces[face], along(dist)) : prismOn(base.faces[face], along(dist));
-      return pulledRight(key, base, face, n, dist, tool);
+      return rejoined(pulledRight(key, base, face, n, dist, tool), key, base, face, n, dist, along);
     },
 
     // Dome a flat face: its outline rises (height > 0) or sinks (height < 0) to a smooth cap whose
@@ -374,7 +369,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       if (height > 0) {
         for (const hole of target.clone().innerWires()) cap = cap.cut(prismOn(r.makeFace(hole), new r.Vector(at(height * 1.01))));
       }
-      return emit(sound(height > 0 ? base.fuse(cap) : base.cut(cap)));
+      return emit(changedBy(sound(height > 0 ? base.fuse(cap) : base.cut(cap)), base, cap, Math.sign(height)));
     },
 
     // Loft from a flat face: the face's outline joined with straight sides to a drawing on it, b
@@ -398,8 +393,8 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       const [u, v] = flat(middleOf(high.outer));
       const at = add(add(on.o, mul(n, h)), add(mul(on.x, u), mul(y, v)));
       const between = loftJoin({ n, h, twist, at, flat, smooth });
-      const solid = firm(holesJoined(between(target.clone().outerWire(), high.outer), high.holes.length ? holes : [], high.holes, between));
-      return emit(sewnOn(key, base, face, n, solid, 3) || sound(base.fuse(solid)));
+      const solid = firm(holesJoined(between(straightened(target.clone().outerWire()), high.outer), high.holes.length ? holes : [], high.holes, between));
+      return emit(changedBy(sewnOn(key, base, face, n, solid, 3) || sound(base.fuse(solid)), base, solid, 1));
     },
 
     // Stretch by `by` millimeters along one of the object's own directions: frame holds them
@@ -469,6 +464,9 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
           out = out.fuse(tool);
         }
       }
+      // The place found on the triangles can be no place at all, as where a loft's side leaves its rim.
+      const lengthOf = (shape) => { const [lo, hi] = boundsOf(shape); return hi[axis] - lo[axis]; };
+      if (Math.abs(lengthOf(out) - lengthOf(base) - by) > 1e-3) throw new Error('NO_STRETCH');
       if (!keepBottom) out = out.translate(along((-grew * by) / 2));
       const done = sound(turn(out, back));
       // The pieces of round sides joined up again, or a stretched post keeps a ring where it was cut.
@@ -618,7 +616,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       const target = base.edges[edge];
       const kind = String(target.geomType);
       if (kind === 'LINE' && taper) return emit(taperLine(base, target, value, taper));
-      if (kind === 'LINE') return emit(resizeLine(base, target, value));
+      if (kind === 'LINE') return ops.pushPull({ key, ...resizeLine(base, target, value) });
       if (kind === 'CIRCLE' && len(sub(tuple(target.startPoint), tuple(target.endPoint))) < TIGHT) return emit(resizeCircle(base, target, value));
       throw new Error('NO_RESIZE');
     },

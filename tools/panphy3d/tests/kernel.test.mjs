@@ -3459,3 +3459,51 @@ kernelTest('a face pulled out beside the creased side of a smooth loft is sewn o
   close(out.volume - loft.volume, 14 * 18 * 5, 0.01);
   close(out.bbox[5], 25);
 });
+
+const topOf = (mesh) => {
+  const high = (f) => mesh.positions[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2];
+  return Array.from(mesh.facePlanar, (_, f) => f).filter((f) => mesh.facePlanar[f] && mesh.normals[3 * mesh.indices[mesh.faceGroups[2 * f]] + 2] > 0.99).reduce((best, f) => (high(f) > high(best) ? f : best));
+};
+
+kernelTest('a face with a hole through it, or rounded corners, is pulled on in one piece: no line round the hole, no edge in two', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 30, d: 20, h: 10 }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 8, h: 30 }, steps: [moved([0, 0, -5])] });
+  const drilled = await run('bool', { op: 'cut', keys: [box.key, post.key] });
+  const upright = Array.from({ length: 12 }, (_, e) => e).filter((e) => Math.abs(box.edgeLines[3 * box.edgeGroups[2 * e] + 2] - box.edgeLines[3 * box.edgeGroups[2 * e] + 5]) > 5);
+  const rounded = await run('fillet', { key: box.key, edges: upright, radius: 3 });
+  for (const mesh of [drilled, rounded]) {
+    let now = mesh;
+    for (let k = 1; k <= 2; k++) {
+      now = await run('pushPull', { key: now.key, face: topOf(now), n: [0, 0, 1], dist: 5 });
+      close(now.volume, mesh.volume * (1 + k / 2), 1e-6);
+      assert.equal(now.facePlanar.length, mesh.facePlanar.length);
+      assert.equal(now.edgeGroups.length, mesh.edgeGroups.length);
+    }
+    // The same by typing the length of an upright edge.
+    const edge = Array.from({ length: mesh.edgeGroups.length / 2 }, (_, e) => e).find((e) => mesh.edgeGroups[2 * e + 1] === 2 && mesh.edgeFaces[2 * e + 1] >= 0 && Math.abs(mesh.edgeLines[3 * mesh.edgeGroups[2 * e] + 2] - mesh.edgeLines[3 * mesh.edgeGroups[2 * e] + 5]) > 5);
+    const longer = await run('resizeEdge', { key: mesh.key, edge, value: 17 });
+    close(longer.volume, mesh.volume * 1.7, 1e-6);
+    assert.equal(longer.edgeGroups.length, mesh.edgeGroups.length);
+  }
+});
+
+kernelTest('a smooth or twisted loft from a face adds all of the loft, and its mesh closes', async () => {
+  const hexagon = await run('prim', { kind: 'prism', p: { sides: 6, dia: 30, h: 10 }, steps: [] });
+  const round = await run('prim', { kind: 'cylinder', p: { dia: 24, h: 10 }, steps: [] });
+  const block = await run('prim', { kind: 'box', p: { w: 20, d: 36, h: 10 }, steps: [] });
+  const triangle = { kind: 'poly', pts: [[-5, -4], [6, -4], [0, 7]] };
+  // The hexagon's came to 2,080 mm³ less than before the loft, and the round one's file had 31 gaps.
+  for (const [base, top, h, twist, added] of [[hexagon, circle(0, 0, 4), 15, 0, 4033], [hexagon, circle(0, 0, 4), 6, 30, null], [round, triangle, 6, 30, 1373], [block, triangle, 15, 0, 4911], [round, rect(1, 0, 8, 5), 15, -90, 3144]]) {
+    const made = await run('loftFace', { key: base.key, face: topOf(base), plane: { o: [0, 0, 10], x: [1, 0, 0], n: [0, 0, 1] }, b: { profile: top }, h, twist, smooth: true });
+    if (added) close(made.volume - base.volume, added, 0.01);
+    assert.ok(made.volume > base.volume);
+    close(made.bbox[5], 10 + h);
+    assert.equal((await run('fine', { keys: [made.key] }))[0].open || 0, 0);
+  }
+  // From the end of a smooth loft, whose outline is one curve of straight pieces.
+  const loft = await run('prim', { kind: 'loft', p: { a: { profile: rect(0, 0, 30, 24) }, b: { profile: rect(2, 0, 14, 18) }, h: 14, smooth: true }, steps: [] });
+  for (const twist of [0, 30]) {
+    const made = await run('loftFace', { key: loft.key, face: topOf(loft), plane: { o: [2, 0, 14], x: [1, 0, 0], n: [0, 0, 1] }, b: { profile: rect(0, 0, 8, 5) }, h: 10, twist });
+    assert.ok(made.volume > loft.volume + 900);
+  }
+});

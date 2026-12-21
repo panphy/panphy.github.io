@@ -226,6 +226,25 @@ export function baseParts(kernel) {
     return meshVolume(positions, indices);
   }
 
+  // What putting a piece on a solid (way 1), or cutting it out (-1), made, where it changed as it should:
+  // the kernel can leave the piece out, or part of the solid with it, and call that sound. What it adds or
+  // takes is no more than the piece, and something of it.
+  function changedBy(made, base, piece, way) {
+    // All measured one way: on triangles, a hollow round side holds more than it does.
+    const isFree = (shape) => shape.faces.some((face) => FREE_FACES.includes(String(face.geomType)));
+    const free = [made, base, piece].some(isFree);
+    const [now, was, size] = [made, base, piece].map((shape) => {
+      if (!free) return r.measureVolume(shape);
+      const { positions, indices } = meshAt(shape.wrapped, DISPLAY);
+      return meshVolume(positions, indices);
+    });
+    const change = way * (now - was);
+    if (!(change > 0.02 * size) || change > 1.02 * size + 2e-3 * was) throw new Error('FAILED');
+    // Those can hide that nothing changed: of a solid it measures exactly, the kernel is asked as well.
+    if (free && !isFree(base) && !(way * (r.measureVolume(made) - r.measureVolume(base)) > 0.02 * size)) throw new Error('FAILED');
+    return made;
+  }
+
   const isValid = (shape) => isWhole(r, shape);
 
   // Rounding a freehand edge can come back broken instead of failing: that counts as a failure.
@@ -595,7 +614,7 @@ export function baseParts(kernel) {
 
   return {
     spares, lent, shapes, get, PULLS_SHARED, pulls, facePrism, prismOn, fresh, shellSolid, welded, unified, lineEdge, shellsOf, tidy, curvesOf,
-    transformed, readBrep, totalOf, relocated, volumeOf, meshVolume, weighed, isValid, eatenAway, roundable, sound, firm, exactFrame, CORNER_FLAT,
+    transformed, readBrep, totalOf, relocated, volumeOf, meshVolume, weighed, changedBy, isValid, eatenAway, roundable, sound, firm, exactFrame, CORNER_FLAT,
     straightEdge, rounded, boundsOf, exactBox, HASH_MAX, meshAt, movedPoint, turnedWay, wayBack, sampled
   };
 }
