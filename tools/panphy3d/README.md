@@ -25,7 +25,7 @@ watch for. Why a function works as it does is in the comment above it.
 | `kernel.js`, `kernel.worker.js` | The page's side of the worker, and the worker |
 | `geom.js`, `geom-*.js` | Geometry without the kernel: import it from `geom.js` |
 | `view.js`, `handles.js` | The Three.js scene, picking and previews; arrows, arcs and knobs |
-| `sweep.js`, `frame.js`, `low-poly.js`, `corners.js` | Faces and solids worked out without the kernel |
+| `sweep.js`, `frame.js`, `low-poly.js`, `corners.js`, `wall.js` | Faces, solids and outlines worked out without the kernel |
 | `files.js`, `mesh-simplify.js`, `svg.js`, `trace.js` | Reading and writing files |
 | the rest | One small job each, named in its first lines |
 

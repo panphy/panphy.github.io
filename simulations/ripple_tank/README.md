@@ -42,6 +42,7 @@ Do not take energy, transmission or reflection measurements from any tab, or com
 | `physics.js` | The same formulas for the readouts and overlays |
 | `solver.js` | The Diffraction solver |
 | `shapes.js` | Barriers and their absorbing strips |
+| `tests/` | Tests of `physics.js` and `shapes.js` |
 
 ## When you change something
 
@@ -52,7 +53,8 @@ Do not take energy, transmission or reflection measurements from any tab, or com
 - **Barriers** must be upright, or the absorbing strip ends up in the wrong place.
 - **Diffraction** cannot step backward, and needs WebGL 2 with float textures. Without them the tab says that it is
   unavailable.
-- **To check it** (there are no automated tests): the overlay lines against the waves, refraction on both sides of
-  the critical angle, straight fronts in the solver, all three barrier presets, a point source and a pulse.
+- **To check it:** `node --test simulations/ripple_tank/tests/*.test.cjs` covers the formulas and the barriers.
+  In the browser, look at the overlay lines against the waves, refraction on both sides of the critical
+  angle, straight fronts in the solver, all three barrier presets, a point source and a pulse.
 
 © PanPhy Labs. All rights reserved.

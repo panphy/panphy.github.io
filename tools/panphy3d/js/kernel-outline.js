@@ -1,8 +1,10 @@
 /* PanPhy3D kernel: flat drawings made into areas and wires, and the solids that go up from them:
    turned, twisted, tapered and lofted. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261221k';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221k';
+import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261221m';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261221m';
+import { how } from './kernel-engine.js?v=20261221m';
+import { distanceTo, movedOutline } from './wall.js?v=20261221m';
 
 const TWIST_STEEP = 40; // how many times as far round as up a twisted solid's rim may go
 
@@ -241,6 +243,90 @@ export function outlineParts(kernel) {
     return null;
   }
 
+  // A closed outline (wire, in a plane) moved by a wall's thickness, out or in, as the loops that are
+  // left, the outermost first: more than one where a neck or a gap closes up. The kernel's own outline
+  // is used wherever it can bound a solid. Where a curve bends about as tightly as the wall is thick,
+  // the kernel leaves slivers that cannot, or finds no outline at all: it is then worked out in wall.js
+  // and drawn as lines, arcs and smooth curves. So is one the kernel fails to use (how.walls).
+  function wallLoops(wire, plane, { t, out }) {
+    const kinds = { LINE: 'line', CIRCLE: 'arc' };
+    const edges = wire.edges.map((edge) => ({ edge, kind: kinds[String(edge.geomType)] || 'curve' }));
+    const kernels = [offsetWire(wire, t, out)].filter(Boolean);
+    if (edges.every(({ kind }) => kind === 'line')) return kernels;
+    const y = cross(plane.n, plane.x);
+    const flat = (v) => [dot(v, plane.x), dot(v, y)];
+    const along = (edge, u) => flat(sub(tuple(edge.pointAt(u)), plane.o));
+    const sides = edges.map(({ edge, kind }) => {
+      const at = (u) => along(edge, u);
+      const way = (u) => { const [a, b] = flat(tuple(edge.tangentAt(u))); const k = Math.hypot(a, b); return [a / k, b / k]; };
+      return { kind, at, way, ends: [at(0), at(1)] };
+    });
+    // The edges in the order they join, each turned to run on from the last.
+    const turned = ({ kind, at, way, ends }) => ({ kind, at: (u) => at(1 - u), way: (u) => way(1 - u).map((v) => -v), ends: [ends[1], ends[0]] });
+    const off = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    const round = [sides.shift()];
+    while (sides.length) {
+      const [, end] = round[round.length - 1].ends;
+      const gaps = sides.map(({ ends }) => Math.min(off(ends[0], end), off(ends[1], end)));
+      const [next] = sides.splice(gaps.indexOf(Math.min(...gaps)), 1);
+      round.push(off(next.ends[0], end) <= off(next.ends[1], end) ? next : turned(next));
+    }
+    // Moved in further than there is room for, an outline can come back inside out: it then lies
+    // nearer than the wall is thick. No wall that is thin for the length of the outline does that.
+    const insideOut = (loop) => {
+      if (out || t * 100 < edges.reduce((sum, { edge }) => sum + edge.length, 0)) return false;
+      const line = round.flatMap(({ kind, at }) => (kind === 'line' ? [at(0)] : Array.from({ length: 256 }, (_, i) => at(i / 256))));
+      return loop.edges.some((edge) => [0.1, 0.3, 0.5, 0.7, 0.9].some((u) => distanceTo(along(edge, u), line) < 0.95 * t));
+    };
+    const bounds = (loop) => {
+      try {
+        return isValid(prismOn(r.makeFace(loop.clone()), mul(plane.n, t))) && !insideOut(loop);
+      } catch {
+        return false;
+      }
+    };
+    if (how.walls && kernels.some(bounds)) {
+      kernel.ownWall = true;
+      return kernels;
+    }
+    const place = placeOn(plane);
+    const edgeOf = ({ kind, pts }) => {
+      const at = pts.map(place);
+      if (kind === 'line') return lineEdge(...at);
+      return kind === 'arc' ? r.makeThreePointArc(...at) : smoothCurve(at, kind === 'ring');
+    };
+    // The loops run the way the wire does, as far as the kernel is concerned: its face shows which.
+    const face = r.makeFace(wire.clone());
+    const facing = dot(tuple(face.normalAt()), plane.n) > 0;
+    face.delete();
+    const corners = round.flatMap(({ at }) => Array.from({ length: 16 }, (_, i) => at(i / 16)));
+    const same = facing === (polygonArea(corners) > 0);
+    try {
+      const loops = movedOutline(round, t, out).map((loop) => r.assembleWire(loop.sides.map(edgeOf)));
+      return same ? loops : loops.map(reversed);
+    } catch {
+      return kernels;
+    }
+  }
+
+  // Something made by make of a drawing that may have a wall: where the kernel can make nothing of its
+  // own outline of the wall, though that is a good one, it is made again from one drawn anew.
+  function walled(make) {
+    kernel.ownWall = false;
+    try {
+      return make();
+    } catch (error) {
+      // A code of the app's own (NO_TAPER, say) is an answer; any other error is the kernel's.
+      if (!kernel.ownWall || (/^[A-Z_]+$/.test(error?.message) && error.message !== 'FAILED')) throw error;
+      how.walls = false;
+      try {
+        return make();
+      } finally {
+        how.walls = true;
+      }
+    }
+  }
+
   // A closed wire as a loop of a drawing in the plane's own coordinates: [start, ...sides], a side
   // [u, v] a line and [u1, v1, u2, v2, u, v] a cubic curve. Curved edges are cut into short pieces,
   // each a cubic with its handles along the edge's tangents, as long as a circular arc needs.
@@ -344,9 +430,10 @@ export function outlineParts(kernel) {
     const [{ outer }] = areas;
     // A circle's is a circle: the kernel moves none of radius 1 mm or less inward.
     const radius = profile.kind === 'circle' && !profile.ry && profile.r + (wall.out ? wall.t : -wall.t);
-    const other = radius === false ? offsetWire(outer, wall.t, wall.out) : radius > TIGHT ? drawing({ ...profile, r: radius }).sketchOnPlane(planeOf(plane)).wire : null;
-    if (!other) throw new Error('NO_WALL');
-    return [wall.out ? { outer: other, holes: [reversed(outer)] } : { outer, holes: [reversed(other)] }];
+    const loops = radius === false ? wallLoops(outer, plane, wall) : radius > TIGHT ? [drawing({ ...profile, r: radius }).sketchOnPlane(planeOf(plane)).wire] : [];
+    if (!loops.length) throw new Error('NO_WALL');
+    // Outside, the first loop goes round the drawing, and any other is a gap in it that the wall closed.
+    return [wall.out ? { outer: loops[0], holes: [reversed(outer), ...loops.slice(1)] } : { outer, holes: loops.map(reversed) }];
   }
 
   // Flat faces in one plane, joined (fuse), the first less the second (cut) or where both are
@@ -404,7 +491,8 @@ export function outlineParts(kernel) {
 
   // Such a drawing turned about the axis by angle degrees into a solid standing on z = 0, with the
   // axis up through the origin: it starts on the +x side and turns counterclockwise seen from above.
-  function spun({ profile, wall, angle }) {
+  const spun = ({ profile, wall, angle }) => walled(() => spunWith(profile, wall, angle));
+  function spunWith(profile, wall, angle) {
     const turn = Math.max(0.1, Math.min(360, angle));
     const areas = axisAreas(profile, wall);
     const curves = curvesOf(areas.flatMap((area) => [area.outer, ...area.holes]));
@@ -1050,7 +1138,7 @@ export function outlineParts(kernel) {
 
   return {
     flatSided, lettersIn, hasLetters, placeOn, areaIn, sideEdge, textDrawing, drawing, smoothCurve, straightened, inradius, offsetWire, loopCurves,
-    areasOf, faceBool, areasIn, AXIS_PLANE, axisAreas, spun, helixOf, twistSweep, raised, openEdges, HOME, middleOf, dist, near, pointsAround,
+    walled, areasOf, faceBool, areasIn, AXIS_PLANE, axisAreas, spun, helixOf, twistSweep, raised, openEdges, HOME, middleOf, dist, near, pointsAround,
     knotsAlong, sideSurface, holesJoined, loftJoin, lofted
   };
 }

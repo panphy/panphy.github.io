@@ -96,6 +96,7 @@ function mount(THREE, fig, index, attr, make) {
     return true;
   }
   const swayed = time => start.turn + sway * Math.sin(time / 2600);
+  let angleShown = start.turn; // a drag goes on from here
   function frame(time) {
     requestAnimationFrame(frame);
     if (!slide.classList.contains('active') || document.hidden) return;
@@ -105,7 +106,8 @@ function mount(THREE, fig, index, attr, make) {
     const clock = fig.deckClock, now = clock ? clock.t : time;
     let t = now / 1000;
     if (clock && model.once && t >= model.once) { t = model.once; if (clock.playing) fig.deckDone?.(); }
-    draw(t, turn ?? swayed(now));
+    angleShown = turn ?? swayed(now);
+    draw(t, angleShown);
   }
   requestAnimationFrame(frame);
 
@@ -125,7 +127,7 @@ function mount(THREE, fig, index, attr, make) {
     const last = pointers.get(event.pointerId);
     if (!last) return;
     if (pointers.size === 1) {
-      turn = (turn ?? swayed(performance.now())) - (event.clientX - last.x) * 0.008;
+      turn = (turn ?? angleShown) - (event.clientX - last.x) * 0.008;
       lift = Math.min(1.4, Math.max(-1.0, lift + (event.clientY - last.y) * 0.006));
     }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -160,7 +162,7 @@ function mount(THREE, fig, index, attr, make) {
   }
   // Typeset any math in the labels and caption, then take the thumbnail still.
   Promise.resolve(window.MathJax?.typesetPromise?.([holder])).catch(() => {}).then(snapshot);
-  document.addEventListener('panphy:theme-change', () => { model.paint(); snapshot(); });
+  window.addEventListener('panphy:theme-change', () => { model.paint(); snapshot(); });
 }
 
 // The deck draws its figures when it starts, after the math is typeset: wait for the flat picture.

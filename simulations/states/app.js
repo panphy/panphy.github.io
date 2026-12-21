@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import * as Physics from './physics.js?v=20261202b';
+import * as Physics from './physics.js?v=20261221a';
 
 const { N } = Physics;
 
@@ -179,7 +179,14 @@ function applyPreset(preset) {
   if (coldGlass) state.anneal = { held: 0 };
   headFor(coldGlass ? ANNEAL_T : state.presetTarget);
   updatePresetButtons();
+  showTarget();
   drawCurve();
+}
+
+// Shown at once, so a state chosen while paused can be seen to have been chosen.
+function showTarget() {
+  thermoTargetLine.style.setProperty('--p', kelvinFraction(reducedToKelvin(state.presetTarget)).toFixed(4));
+  fastForwardBadge.hidden = !isFastForwarding();
 }
 
 function updatePresetButtons() {
@@ -503,6 +510,10 @@ function updateCamera() {
 // from a little above.
 function resetView() {
   state.userZoom = 1;
+  // A drag that is still coasting must not carry the view away again.
+  controls.enableDamping = false;
+  controls.update();
+  controls.enableDamping = true;
   controls.target.copy(desiredTarget);
   camera.position.copy(controls.target).add(new THREE.Vector3(0.3, 0.42, 1).normalize().multiplyScalar(fitDistance()));
 }
@@ -534,6 +545,11 @@ function formatK(reducedT) {
   return Math.round(reducedToKelvin(reducedT)) + ' K';
 }
 
+// Two decimal places, with a true minus sign.
+function formatEnergy(value) {
+  return value.toFixed(2).replace('-', '\u2212');
+}
+
 let lastReadout = '';
 function updateReadouts() {
   const shownT = formatK(state.smoothT);
@@ -543,18 +559,17 @@ function updateReadouts() {
     tempVal.textContent = shownT;
   }
   thermoOverlay.style.setProperty('--fill', kelvinFraction(reducedToKelvin(state.smoothT)).toFixed(4));
-  thermoTargetLine.style.setProperty('--p', kelvinFraction(reducedToKelvin(state.presetTarget)).toFixed(4));
 
   const volume = state.metrics.volume / state.referenceVolume;
   volumeVal.textContent = (volume < 9.95 ? volume.toFixed(1) : Math.round(volume)) + '×';
 
   state.smoothKE += (sim.kinetic / N - state.smoothKE) * 0.15;
   state.smoothPE += (sim.potential / N - state.smoothPE) * 0.15;
-  keVal.textContent = state.smoothKE.toFixed(2);
-  peVal.textContent = state.smoothPE.toFixed(2);
-  teVal.textContent = (state.smoothKE + state.smoothPE).toFixed(2);
+  keVal.textContent = formatEnergy(state.smoothKE);
+  peVal.textContent = formatEnergy(state.smoothPE);
+  teVal.textContent = formatEnergy(state.smoothKE + state.smoothPE);
 
-  fastForwardBadge.hidden = !isFastForwarding();
+  showTarget();
   updatePresetButtons();
   renderPhase();
 }

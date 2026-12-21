@@ -154,3 +154,22 @@ test('the heater warms the lump and leaves a lone particle to the collisions', (
   const gained = kineticEnergy(sim) - lumpBefore;
   assert.ok(gained > 15 && gained < 26, `the lump is (it gained ${gained.toFixed(1)} of ${(20 * N * DT).toFixed(1)})`);
 });
+
+test('the pair list keeps every pair in reach, whatever the particles do between updates', () => {
+  // Checks the potential energy behind the forces against a count over all pairs, in a liquid, where neighbors change most.
+  const sim = createSim();
+  resetSim(sim, 0.6);
+  const shift = 4 * (2.5 ** -12 - 2.5 ** -6);
+  for (let k = 0; k < 40; k += 1) {
+    run(sim, 0.25);
+    let potential = 0;
+    for (let i = 0; i < N; i += 1) {
+      for (let j = i + 1; j < N; j += 1) {
+        const dx = sim.pos[j * 3] - sim.pos[i * 3], dy = sim.pos[j * 3 + 1] - sim.pos[i * 3 + 1], dz = sim.pos[j * 3 + 2] - sim.pos[i * 3 + 2];
+        const r2 = dx * dx + dy * dy + dz * dz;
+        if (r2 < 6.25) potential += 4 * (Math.max(r2, 0.36) ** -6 - Math.max(r2, 0.36) ** -3) - shift;
+      }
+    }
+    assert.ok(Math.abs(potential - sim.potential) < 1e-8, `potential energy ${sim.potential} against ${potential}`);
+  }
+});

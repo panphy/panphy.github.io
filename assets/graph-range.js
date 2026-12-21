@@ -100,6 +100,7 @@
     canvas.addEventListener('pointercancel', cancel);
     canvas.addEventListener('lostpointercapture', cancel);
     canvas.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // Page zoom and Back belong to the browser.
       if (e.key === 'Escape' || e.key === 'Home') { e.preventDefault(); reset(); return; }
       if (!plot || !['+', '=', '-', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
       e.preventDefault();

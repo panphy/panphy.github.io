@@ -4,6 +4,7 @@ import {
   SUN_T, CHANDRASEKHAR_MASS, OPPENHEIMER_VOLKOFF_MASS, mainSequence, fateOf, remnantMass,
   radiusFrom, luminosityFrom, temperatureFrom, buildLife, lifeState, hrTrack
 } from '../physics.js';
+import { fmt } from '../content.js';
 
 const close = (actual, expected, tolerance, label) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} is not within ${tolerance} of ${expected}`);
@@ -88,4 +89,11 @@ test('the Sun spends about ten billion years on the main sequence and ends as a 
   close(life.remnant, 0.5, 0.05, 'remnant mass');
   assert.equal(life.outlivesUniverse, false);
   assert.equal(buildLife(0.2).outlivesUniverse, true);
+});
+
+test('a duration is rounded before its unit is chosen', () => {
+  assert.equal(fmt.years(9.97e8), '1 billion years');
+  assert.equal(fmt.years(9.94e8), '990 million years');
+  assert.equal(fmt.years(9.96e5), '1 million years');
+  assert.equal(fmt.years(1000), '1,000 years');
 });
