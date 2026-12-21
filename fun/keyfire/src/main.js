@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=54';
-import { createSeasonalEffects } from './seasonal-effects.js?v=54';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=54';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=54';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=54';
-import { createLeaderboard } from './leaderboard.js?v=54';
-import { createEnemyMesh } from './enemy-meshes.js?v=54';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=54';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=54';
-import { createLowPolyCloud } from './lowpoly.js?v=54';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=54';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=54';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=54';
-import { createWordDeck } from './word-decks.js?v=54';
-import { createStage } from './stages.js?v=54';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=54';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=54';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=54';
-import { createStoryteller, settleLantern } from './storyteller.js?v=54';
-import { createPlasmaCannon } from './plasma-cannon.js?v=54';
-import { createRideCart } from './ride-cart.js?v=54';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=54';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=54';
+import { createKeyFireAudio } from './audio.js?v=55';
+import { createSeasonalEffects } from './seasonal-effects.js?v=55';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=55';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=55';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=55';
+import { createLeaderboard } from './leaderboard.js?v=55';
+import { createEnemyMesh } from './enemy-meshes.js?v=55';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=55';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=55';
+import { createLowPolyCloud } from './lowpoly.js?v=55';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=55';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=55';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=55';
+import { createWordDeck } from './word-decks.js?v=55';
+import { createStage } from './stages.js?v=55';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=55';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=55';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=55';
+import { createStoryteller, settleLantern } from './storyteller.js?v=55';
+import { createPlasmaCannon } from './plasma-cannon.js?v=55';
+import { createRideCart } from './ride-cart.js?v=55';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=55';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=55';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -1029,6 +1029,8 @@ function handleKeyDown(event) {
     if (event.key === ' ' && event.target !== keyboardInput && event.target.closest && event.target.closest('button, a')) return;
     event.preventDefault();
     if (hurryStory(event.repeat ? '' : event.key)) return;
+    // A key held a little long is one letter, not a run of misses.
+    if (event.repeat) return;
     enterCharacter(event.key);
   }
 }
@@ -5340,10 +5342,11 @@ function shouldSpawnMedic() {
 
 function chooseMimicPrompt() {
   const nearExisting = new Set(enemies.map((e) => e.prompt));
-  const bossAnswers = liveAnswers(enemy => enemy.isBoss);
+  // No word on screen may start another, or typing one would finish the other.
+  const live = liveAnswers(() => true);
   const pool = withinLength(currentKeywordPool(), 12);
   const usablePool = pool.length > 0 ? pool : EASY_WORDS;
-  const clear = entry => !sharesAnswer(buildSearchPrompt(entry.term), bossAnswers);
+  const clear = entry => !sharesAnswer(buildSearchPrompt(entry.term), live);
   return monsterDeck.pick(usablePool, entry => !nearExisting.has(entry.term) && clear(entry))
     || monsterDeck.pick(usablePool, clear)
     || usablePool[Math.floor(Math.random() * usablePool.length)];
@@ -5443,8 +5446,9 @@ function chooseMedicPrompt({ big = false, avoid = null } = {}) {
   const compactPool = sized(pool);
   const widePool = compactPool.length > 0 ? compactPool : sized(ALL_WORDS);
   const usablePool = widePool.length > 0 ? widePool : pool.length > 0 ? pool : EASY_WORDS;
-  const bossAnswers = liveAnswers(enemy => enemy.isBoss);
-  const clear = entry => !sharesAnswer(buildSearchPrompt(entry.term), bossAnswers);
+  // No word on screen may start another, or typing one would finish the other.
+  const live = liveAnswers(() => true);
+  const clear = entry => !sharesAnswer(buildSearchPrompt(entry.term), live);
   return monsterDeck.pick(usablePool, entry => !nearExisting.has(entry.term) && clear(entry))
     || monsterDeck.pick(usablePool, clear)
     || usablePool[Math.floor(Math.random() * usablePool.length)];
