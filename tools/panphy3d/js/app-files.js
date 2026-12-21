@@ -327,7 +327,9 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
 
 let saveTimer = 0;
 export function scheduleSave() {
-  if (state.sweepBoard) return; // the model is as it was last saved
+  // While a sweep's board is up the model is as it was last saved; and while the app starts, the saved
+  // model is not back yet: the empty bed there is would take its place.
+  if (state.sweepBoard || !state.ready) return;
   clearTimeout(saveTimer);
   // Behind another app, or closing, the page may not be there that much later.
   saveTimer = setTimeout(save, document.visibilityState === 'hidden' ? 0 : 900);

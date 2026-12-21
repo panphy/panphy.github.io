@@ -138,7 +138,7 @@ const DOME_TITLE = 'Dome: curve a flat face';
 const ROUND_TITLE = 'Round edges';
 export function updateChrome() {
   const ids = selectedIds();
-  // While a Sweep's line or a Revolve outline is drawn, they take back and put back its sections.
+  // While an outline or a Sweep's line is drawn, they take back and put back its sections.
   const strokes = strokeHistory();
   $('btn-undo').disabled = !state.ready || (strokes && state.poly ? !strokes.undo : state.at <= historyFloor());
   $('btn-redo').disabled = !state.ready || (strokes ? !strokes.redo : state.at >= state.history.length - 1);
@@ -200,6 +200,8 @@ export function updateChrome() {
   if (!$('menu-more').hidden) $('menu-more').querySelectorAll('[data-source]').forEach(syncMoreTool);
   $('btn-delete').disabled = !(ids.length || selectedSketches().length || state.rulerSel != null);
   for (const id of ['btn-ruler', 'btn-angle']) $(id).disabled = !state.ready || !O.shownBodies(state.doc).length || Boolean(state.sweepBoard);
+  // The bed, the nozzle and the Snap step are the model's: not to be set before the saved one is back.
+  $('btn-settings').disabled = !state.ready;
   $('btn-note').disabled = state.tool !== 'note' && !canNote();
   $('btn-note').setAttribute('aria-pressed', String(state.tool === 'note'));
   syncNotes();

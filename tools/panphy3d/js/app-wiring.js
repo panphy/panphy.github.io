@@ -70,6 +70,11 @@ export function closeMenus(keep = () => false) {
 // picked on the model.
 const actsOnSelection = (menu) => Boolean(menu.querySelector('.align-grid'));
 
+// A file chosen while the app is still starting waits until the model of last time is back, which
+// otherwise came after it and took its place.
+let started;
+const starting = new Promise((resolve) => { started = resolve; });
+
 function wireMenus() {
   const fill = { 'menu-loft': () => drawLoftPanel(), 'menu-repeat': () => drawRepeatPanel(), 'menu-align': () => drawAlignPanel(), 'menu-round': () => drawRoundPanel(), 'menu-more': drawMoreMenu,
     'menu-settings': () => drawSettingsPanel(), 'menu-text': () => { $('text-words').value = lastWords; } };
@@ -176,21 +181,21 @@ function wireMenus() {
   $('import-input').addEventListener('change', (event) => {
     const [file] = event.target.files;
     event.target.value = '';
-    if (file) importFile(file);
+    if (file) starting.then(() => importFile(file));
   });
   $('picture-input').addEventListener('change', (event) => {
     const [file] = event.target.files;
     event.target.value = '';
-    if (file) importPicture(file);
+    if (file) starting.then(() => importPicture(file));
   });
   $('file-input').addEventListener('change', (event) => {
     const [file] = event.target.files;
     event.target.value = '';
-    if (file) openFile(file);
+    if (file) starting.then(() => openFile(file));
   });
 }
 
-// Undo and Redo: the sections of a Sweep's line or a Revolve outline being drawn, else the model.
+// Undo and Redo: the sections of an outline or a Sweep's line being drawn, else the model.
 const undoRedo = (by) => strokeStep(by) || step(by);
 
 function wireToolbar() {
@@ -352,7 +357,8 @@ function wireKeys() {
       else if (state.sweepBoard && state.sel.type === 'none') closeBoard(); // and so is the board for a sweep's section
       else if (state.upright?.kept && state.sel.type === 'none') setDrawOn(state.drawOn); // and a plane left up after drawing, back to the view before
       else select(NONE);
-    } else if (key === 'Enter' && state.poly) polyClose();
+    // Enter on a button, as the one that sweeps the line, presses it.
+    } else if (key === 'Enter' && state.poly && !(event.target instanceof HTMLButtonElement)) polyClose();
     else if (key === 'Delete' || key === 'Backspace') {
       if (state.poly) polyBack();
       else remove();
@@ -432,4 +438,5 @@ export async function start() {
   // Said, so the model is not taken for a sample: New model starts a blank one.
   if (back) toast('Your model from last time is back. New model starts a blank one.');
   else if (unread) toast('The model kept in this browser from last time could not be opened.');
+  started();
 }
