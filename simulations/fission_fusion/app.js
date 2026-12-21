@@ -1496,7 +1496,10 @@ function drawFusionGraph() {
   ctx.fillText('total energy', w - margin.r - 20, py(energy) + (close || energy > 1.6 ? 11 : -3));
   ctx.fillStyle = ink.proton;
   ctx.textAlign = 'left';
-  ctx.fillText('repulsion', px(2.6), py(FUSION.contact / 2.6) - 9);
+  // Above its curve, or under it when the total-energy line would run through the word.
+  const above = py(FUSION.contact / 2.6) - 9;
+  if (Math.abs(py(energy) - (above - 4)) > 9) ctx.fillText('repulsion', px(2.6), above);
+  else ctx.fillText('repulsion', px(1.45), margin.t + plotH - 8);
   ctx.fillStyle = ink.secondary;
   ctx.textAlign = 'center';
   ctx.fillText('distance between nuclei →', margin.l + plotW / 2, h - 4);

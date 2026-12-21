@@ -1653,7 +1653,8 @@ function showLayerNotes() {
 viewer.addEventListener('pointerdown', () => viewer.classList.add('is-pointed'), true);
 viewer.addEventListener('blur', () => viewer.classList.remove('is-pointed'));
 let downAt = null;
-viewer.addEventListener('pointerdown', event => { downAt = [event.clientX, event.clientY]; });
+// A second finger makes it a pinch, not a tap.
+viewer.addEventListener('pointerdown', event => { downAt = event.isPrimary ? [event.clientX, event.clientY] : null; });
 viewer.addEventListener('pointerup', event => {
   if (!downAt || Math.hypot(event.clientX - downAt[0], event.clientY - downAt[1]) > 6) return;
   const index = pickLayer(event);
