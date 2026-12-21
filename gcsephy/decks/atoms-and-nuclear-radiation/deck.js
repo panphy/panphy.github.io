@@ -110,6 +110,10 @@
     }
   }
 
+  // Thumbnail photos decode in the background, or each one coming near stalls the slide on screen. Not in
+  // WebKit, which can leave a photo decoded that way blank.
+  const DECODE_LATER = !/AppleWebKit/.test(navigator.userAgent) || /Chrome\//.test(navigator.userAgent);
+
   // A thumbnail holds its photos only while it is near the visible part of the sidebar. Otherwise
   // every photo in the deck stays decoded at once, and iPad browsers (all WebKit) run short of
   // memory and paint some photos on the slides as blank white boxes.
@@ -147,6 +151,7 @@
       holder.appendChild(copy);
       holder.inert = true;
       if (nearView) {
+        if (DECODE_LATER) holder.querySelectorAll('img').forEach(img => { img.decoding = 'async'; });
         holdThumbImages(holder, false);
         nearView.observe(button);
       }
