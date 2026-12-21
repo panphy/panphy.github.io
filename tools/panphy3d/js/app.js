@@ -43,5 +43,14 @@ if (PHONE.matches) {
   dialog.addEventListener('close', () => window.location.assign('/'));
   dialog.showModal();
 } else {
-  import('./app-wiring.js?v=20261221k').then(({ start }) => start());
+  // Where a part or a library does not come, or the browser has no WebGL, the loader says so rather than
+  // going on for good. (An engine that does not come is told of in start.)
+  import('./app-wiring.js?v=20261221k').then(({ start }) => start()).catch((error) => {
+    console.error(error);
+    const drawn = document.createElement('canvas').getContext('webgl2');
+    document.getElementById('loader').classList.add('is-error');
+    document.getElementById('loader-part').textContent = '';
+    document.getElementById('loader-text').textContent = drawn ? 'PanPhy3D could not be loaded. Check the internet connection and reload the page.'
+      : 'This browser cannot show 3D graphics: WebGL is turned off or not available.';
+  });
 }
