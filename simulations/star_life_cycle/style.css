@@ -205,7 +205,7 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 .live { position: absolute; z-index: 2; inset: auto 18px 40px; margin: 0; color: #fff; text-align: center; font-size: .92rem; line-height: 1.4; text-shadow: 0 0 4px #000, 0 1px 8px #000; pointer-events: none; }
 .glance { position: absolute; z-index: 2; inset: auto 18px 10px; display: flex; align-items: baseline; justify-content: space-between; gap: 20px; pointer-events: none; color: #D0CDC6; font-size: .8rem; line-height: 1.4; text-shadow: 0 1px 4px #000; }
 /* Fixed columns, so a longer value never pushes the next one along. */
-.glance dl { display: grid; grid-template-columns: 220px 130px auto; margin: 0; }
+.glance dl { display: grid; grid-template-columns: minmax(186px, max-content) minmax(132px, max-content) auto; column-gap: 14px; margin: 0; }
 .glance dl div { display: flex; gap: 7px; white-space: nowrap; }
 .glance dd { margin: 0; font: 600 .8rem/1.4 var(--font-mono); color: var(--space-text); }
 .glance p { margin: 0; font-size: .72rem; white-space: nowrap; }

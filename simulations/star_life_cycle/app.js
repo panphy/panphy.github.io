@@ -900,7 +900,8 @@ function setMass(mass, keepInput = false) {
   if (previous) {
     const same = state.life.stages.find(s => s.id === previous.stage.id)
       ?? state.life.stages.find(s => SIMILAR_STAGES.find(g => g.includes(previous.stage.id))?.includes(s.id));
-    state.position = same ? same.index + previous.p : 0;
+    // A star too light to have a planetary nebula or a supernova goes straight to what is left of it.
+    state.position = same ? same.index + previous.p : state.life.stages.length - 1;
   }
   if (!keepInput) $('mass-input').value = M;
   $('mass-slider').value = Math.log10(M);
@@ -1176,7 +1177,7 @@ function drawScale(st) {
   const km = st.R ? 2 * st.R * SUN_RADIUS_KM : null;
   // Trail: sample the star's own width from the start of its life to now, once per mass.
   const key = `${state.mass}`;
-  if (ladderTrail.key !== key || state.position < ladderTrail.upTo) ladderTrail = { key, lo: Infinity, hi: 0, upTo: 0 };
+  if (ladderTrail.key !== key || state.position < ladderTrail.upTo - 0.02) ladderTrail = { key, lo: Infinity, hi: 0, upTo: 0 };
   for (let t = ladderTrail.upTo; t <= state.position; t += 0.02) {
     const w = starWidthKm(lifeState(state.life, t));
     if (w) { ladderTrail.lo = Math.min(ladderTrail.lo, w); ladderTrail.hi = Math.max(ladderTrail.hi, w); }
@@ -1367,11 +1368,18 @@ $('mass-input').addEventListener('change', event => {
   const value = Number(event.target.value);
   setMass(Number.isFinite(value) && value > 0 ? value : state.mass);
 });
-$('mass-input').addEventListener('keydown', event => { if (event.key === 'Enter') event.target.blur(); });
 const massDown = () => [...MASS_STEPS].reverse().find(m => m < state.mass - 1e-9) ?? MASS_MIN;
 const massUp = () => MASS_STEPS.find(m => m > state.mass + 1e-9) ?? MASS_MAX;
 // Dragging snaps to two significant figures, so every readout shows the same tidy value.
 $('mass-slider').addEventListener('input', event => setMass(Number((10 ** Number(event.target.value)).toPrecision(2))));
+$('mass-input').addEventListener('keydown', event => {
+  if (event.key === 'Enter') event.target.blur();
+  // The arrow keys take the same steps as the buttons beside the box, from whatever has been typed.
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+  event.preventDefault();
+  if (Number(event.target.value) > 0) setMass(Number(event.target.value));
+  setMass(event.key === 'ArrowUp' ? massUp() : massDown());
+});
 // Arrow keys step through the same values as the − and + buttons.
 $('mass-slider').addEventListener('keydown', event => {
   const target = { ArrowRight: massUp, ArrowUp: massUp, PageUp: massUp, ArrowLeft: massDown, ArrowDown: massDown, PageDown: massDown,
@@ -1399,7 +1407,8 @@ $('prev').addEventListener('click', () => {
   const index = Math.floor(Math.min(state.position, state.life.stages.length - 0.001));
   setPosition(state.position - index > 0.05 ? index : Math.max(0, index - 1));
 });
-$('next').addEventListener('click', () => setPosition(Math.min(state.life.stages.length - 1, Math.floor(state.position) + 1)));
+// From the last stage this goes on to its end, never back to its start.
+$('next').addEventListener('click', () => setPosition(Math.floor(state.position) + 1));
 $('speed').addEventListener('click', () => setSpeed(SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length]));
 $('cutaway').addEventListener('click', () => setCutaway(!state.cutaway));
 $('gas').addEventListener('click', () => {
@@ -1411,6 +1420,10 @@ $('layers').addEventListener('click', event => {
   if (button) selectLayer(Number(button.dataset.layer));
 });
 function resetCamera() {
+  // A drag that is still coasting must not carry the view away again.
+  controls.enableDamping = false;
+  controls.update();
+  controls.enableDamping = true;
   camera.position.copy(CAMERA_HOME);
   controls.target.set(0, 0, 0);
   controls.update();
@@ -1505,6 +1518,23 @@ document.addEventListener('keydown', event => {
   if (event.key === ' ') { event.preventDefault(); $('play').click(); }
   else if (event.key === 'ArrowRight') { event.preventDefault(); setPosition(state.position + 0.02); }
   else if (event.key === 'ArrowLeft') { event.preventDefault(); setPosition(state.position - 0.02); }
+});
+// Keyboard control of the view, for people who cannot drag: Shift with an arrow key turns it, plus and minus zoom.
+viewer.addEventListener('keydown', event => {
+  if (event.target !== viewer || event.ctrlKey || event.metaKey || event.altKey) return;
+  const move = {
+    ...(event.shiftKey && { ArrowLeft: [-0.12, 0, 1], ArrowRight: [0.12, 0, 1], ArrowUp: [0, -0.12, 1], ArrowDown: [0, 0.12, 1] }),
+    '+': [0, 0, 0.88], '=': [0, 0, 0.88], '-': [0, 0, 1.14], _: [0, 0, 1.14]
+  }[event.key];
+  if (!move) return;
+  event.preventDefault();
+  controls.autoRotate = false;
+  const spherical = new THREE.Spherical().setFromVector3(camera.position);
+  spherical.theta += move[0];
+  spherical.phi = clamp(spherical.phi + move[1], 0.1, Math.PI - 0.1);
+  spherical.radius = clamp(spherical.radius * move[2], controls.minDistance, controls.maxDistance);
+  camera.position.setFromSpherical(spherical);
+  controls.update();
 });
 // The controls on the 3D view must not start a drag: the orbit controls would capture the pointer and swallow the click.
 document.querySelectorAll('#big-play, .view-tools').forEach(el =>
@@ -1623,7 +1653,8 @@ function showLayerNotes() {
 viewer.addEventListener('pointerdown', () => viewer.classList.add('is-pointed'), true);
 viewer.addEventListener('blur', () => viewer.classList.remove('is-pointed'));
 let downAt = null;
-viewer.addEventListener('pointerdown', event => { downAt = [event.clientX, event.clientY]; });
+// A second finger makes it a pinch, not a tap.
+viewer.addEventListener('pointerdown', event => { downAt = event.isPrimary ? [event.clientX, event.clientY] : null; });
 viewer.addEventListener('pointerup', event => {
   if (!downAt || Math.hypot(event.clientX - downAt[0], event.clientY - downAt[1]) > 6) return;
   const index = pickLayer(event);

@@ -22,8 +22,10 @@ function sci(x, digits = 2) {
 }
 
 // The model's times are estimates, so two significant figures is as much as they can support.
-function years(y) {
-  if (y === 0) return '0 years';
+function years(exact) {
+  if (exact === 0) return '0 years';
+  // Rounded before the unit is chosen, so 999 million years reads as 1 billion, not 1,000 million.
+  const y = Number(exact.toPrecision(2));
   if (y < 1 / 365 / 24 / 3600 * 60) return `${sig(y * 3.156e7)} s`;
   if (y < 1 / 365 / 24) return `${sig(y * 365 * 24 * 60)} minutes`;
   if (y < 2 / 365) return `${sig(y * 365 * 24)} hours`;
@@ -252,7 +254,9 @@ export const STAGES = {
       const [first, he, agb] = c.stage.phases;
       const start = `
       <p><b>Stefan–Boltzmann law.</b> \\(L = 4\\pi R^2\\sigma T^4\\). A star that is cool yet very luminous must be enormous.</p>
-      <p>The core is so dense that it is held up by <b>electron degeneracy pressure</b>, which does not depend on temperature. ${c.M < 2 && he ? 'So when helium ignites, the core cannot expand and cool to steady itself. Fusion runs away, briefly releasing \\(10^{11}\\) L<sub>☉</sub>: the <b>helium flash</b>. All of it goes into expanding the core, so nothing is seen from outside.' : ''}</p>
+      <p>${c.M < 2
+        ? `The core is so dense that it is held up by <b>electron degeneracy pressure</b>, which does not depend on temperature. ${he ? 'So when helium ignites, the core cannot expand and cool to steady itself. Fusion runs away, briefly releasing \\(10^{11}\\) L<sub>☉</sub>: the <b>helium flash</b>. All of it goes into expanding the core, so nothing is seen from outside.' : ''}`
+        : 'In a star of more than about 2 M<sub>☉</sub> the helium core is hot enough for ordinary gas pressure to matter, so helium ignites gently: there is no helium flash. Only the carbon–oxygen core left later is held up by <b>electron degeneracy pressure</b>, which does not depend on temperature.'}</p>
       <p>The convective envelope reaches deep enough to carry fusion products up to the surface (the first dredge-up).</p>`;
       if (!he) return start;
       return `
@@ -270,7 +274,7 @@ export const STAGES = {
     },
     layers: c => ({
       rgb: [
-        { name: 'Helium core (no fusion)', el: 'He', kind: 'inert', r: 0.11, info: 'Helium "ash" from the main sequence. It is contracting and heating up, held up by electron degeneracy pressure. In reality it is about the size of the Earth.' },
+        { name: 'Helium core (no fusion)', el: 'He', kind: 'inert', r: 0.11, info: `Helium "ash" from the main sequence. It is contracting and heating up${c.M < 2 ? ', held up by electron degeneracy pressure. In reality it is about the size of the Earth.' : '. In reality it is only a few times the size of the Earth.'}` },
         { name: 'Hydrogen-fusing shell', el: 'H', kind: 'fusion', r: 0.17, info: `Hydrogen fuses to helium in a thin shell at ${temp(Math.max(3e7, c.st.coreT * 0.5))}, adding more helium to the core below.` },
         { name: 'Convective envelope', el: 'H', kind: 'convective', r: 1, info: 'A vast, thin, churning envelope. Its average density is less than a thousandth of the density of air.' }
       ],
