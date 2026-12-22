@@ -296,7 +296,19 @@ export function createHandles(view) {
     return view.toScreen(item.origin.clone().addScaledVector(along, reach * view.wpp(item.origin)));
   }
 
-  return { set, setActive, pick, onPivot, tip, boxes, items: () => items };
+  // The knob of a turning arc on the screen, for the angle shown beside it, and the way out from the
+  // arc's middle there: { x, y, dx, dy, behind }.
+  function turnKnob(item) {
+    const [u, v] = quarter(item);
+    const reach = Math.SQRT1_2 * TURN.radius * view.wpp(item.origin);
+    const at = view.toScreen(item.origin.clone().addScaledVector(u, reach).addScaledVector(v, reach));
+    const middle = view.toScreen(item.origin);
+    const length = Math.hypot(at.x - middle.x, at.y - middle.y);
+    const [dx, dy] = length < 1 ? [1, 0] : [(at.x - middle.x) / length, (at.y - middle.y) / length];
+    return { x: at.x, y: at.y, dx, dy, behind: at.behind };
+  }
+
+  return { set, setActive, pick, onPivot, tip, turnKnob, boxes, items: () => items };
 }
 
 // How far along the line (origin, dir) the pointer ray comes closest, or null when the line

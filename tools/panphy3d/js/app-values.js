@@ -1,23 +1,24 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261222l';
-import * as G from './geom.js?v=20261222l';
-import * as O from './objects.js?v=20261222l';
-import * as U from './units.js?v=20261222l';
-import { createNumpad } from './numpad.js?v=20261222l';
+import './app-knobs.js?v=20261222m';
+import * as G from './geom.js?v=20261222m';
+import * as O from './objects.js?v=20261222m';
+import * as U from './units.js?v=20261222m';
+import { createNumpad } from './numpad.js?v=20261222m';
 import {
   $, V, body, canvas, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, translation, view, withSketch, isPart
-} from './app-state.js?v=20261222l';
-import { run, setFailText } from './app-kernel.js?v=20261222l';
-import { setDoc } from './app-document.js?v=20261222l';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261222l';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261222l';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261222l';
-import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261222l';
-import { hollowCheck } from './app-hollow.js?v=20261222l';
-import { cutGuide, fontReady } from './app-panels.js?v=20261222l';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261222l';
+} from './app-state.js?v=20261222m';
+import { run, setFailText } from './app-kernel.js?v=20261222m';
+import { refresh, setDoc } from './app-document.js?v=20261222m';
+import { scheduleSave } from './app-files.js?v=20261222m';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261222m';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261222m';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261222m';
+import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261222m';
+import { hollowCheck } from './app-hollow.js?v=20261222m';
+import { cutGuide, fontReady } from './app-panels.js?v=20261222m';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261222m';
 
 // ---------- Values on the canvas ----------
 
@@ -26,6 +27,7 @@ import { liveValue, renderInspector } from './app-inspector.js?v=20261222l';
 export const numpad = createNumpad($('numpad'), () => {
   if (!numpad.isOpen()) padHeld.name = null;
   placeValues();
+  view.invalidate(); // a turn's angle gives way to it
 });
 // A value asked for from the menu of a right-click (app-context.js) has no chip to stand by: the
 // pad stays up under its name, at the point of the canvas the menu was opened from.
@@ -372,6 +374,96 @@ function gapsHeld(ids) {
     && held.ids.length === ids.length && held.ids.every((id) => ids.includes(id)));
 }
 
+// ---------- The angle of a turn ----------
+
+// The angle stays by its curved arrow after a turn, or a tap on the arrow, to be typed (state.turnHeld),
+// while the same things are selected and nothing else has changed: { id: the arrow, base: the angle
+// there was before it, which shows with it, angle, done(angle): makes the turn from where it
+// began, plane(): the plane it turned, for a turn of a plane, which is no step of the document,
+// before: the document it turned, doc: the one it made, sel, landed }.
+const turnedNow = () => `${heldFor()} ${state.sel.part}`; // what is selected, down to a shape within a combined drawing
+export function holdTurn(turn, moving) {
+  const held = { ...turn, sel: turnedNow() };
+  state.turnHeld = held;
+  return landTurn(held, moving);
+}
+async function landTurn(held, moving) {
+  held.landed = false;
+  await moving;
+  // Undone, or followed by another change, before it landed: there is nothing to type any more.
+  const { history, at } = state;
+  held.made = !held.plane && state.doc !== held.before;
+  if (state.turnHeld !== held) return;
+  if (held.made && (history[at - 1] !== held.before || !held.angle)) return void dropTurn();
+  if (!held.made && !held.plane && held.angle) return void dropTurn();
+  Object.assign(held, { doc: state.doc, at: held.plane?.(), landed: true });
+  renderTurn();
+}
+const turnShown = (held) => (held.base ? G.tidyAngle(held.base + held.angle) : held.angle);
+export function renderTurn() {
+  const held = state.turnHeld;
+  if (!held) return;
+  if (held.sel !== turnedNow() || (held.landed && (state.doc !== held.doc || held.plane?.() !== held.at))) return void dropTurn();
+  const chip = $('turn-angle');
+  const text = `${G.fmt(turnShown(held))}°`;
+  chip.firstElementChild.textContent = text;
+  chip.setAttribute('aria-label', `Angle, ${text}`);
+  view.invalidate();
+}
+// Lets it go, and says whether there was one.
+export function dropTurn() {
+  if (!state.turnHeld) return false;
+  const typing = state.turnHeld.typing && heldPad();
+  state.turnHeld = null;
+  if (typing) numpad.close();
+  view.invalidate();
+  return true;
+}
+export function typeTurnAngle() {
+  const held = state.turnHeld;
+  if (!held) return;
+  const r = $('turn-angle').getBoundingClientRect();
+  const origin = canvas.getBoundingClientRect();
+  holdPad('Angle', { x: r.right - origin.left, y: r.top - origin.top });
+  const value = turnShown(held);
+  const most = Math.max(360, Math.ceil(Math.abs(value)));
+  held.typing = true;
+  numpad.open({ name: 'Angle', unit: '°', value, min: -most, max: most, apply: unlessSame({ value, apply: (typed) => turnTo(held, typed - held.base) }) });
+}
+// The turn made again by another angle, from where it began, so that both are one step to undo.
+async function turnTo(held, angle) {
+  if (state.turnHeld !== held) return;
+  if (held.plane) {
+    held.angle = angle;
+    held.landed = false;
+    return void landTurn(held, held.done(angle));
+  }
+  let back = null; // the document as the turn had left it
+  let ready = false;
+  await run(async () => {
+    if (state.turnHeld !== held || !held.landed || state.doc !== held.doc) return;
+    ready = true;
+    held.angle = angle;
+    held.landed = false;
+    if (!held.made) return;
+    back = state.doc;
+    state.at--;
+    state.doc = state.history[state.at];
+    if (angle) return;
+    scheduleSave();
+    refresh();
+  });
+  if (!ready) return;
+  const moving = Promise.resolve(angle ? held.done(angle) : null).then(() => {
+    // It could not be made: the turn there was comes back.
+    if (!angle || !back || state.doc !== held.before || state.history[state.at + 1] !== back) return;
+    state.at++;
+    state.doc = back;
+    refresh();
+  });
+  await landTurn(held, moving);
+}
+
 // A drawing slid across its own plane by (du, dv).
 export function shiftedSketch(sketch, [du, dv]) {
   const moved = ([u, v]) => [u + du, v + dv];
@@ -455,6 +547,7 @@ export function renderDists() {
 }
 
 export function renderDims() {
+  renderTurn();
   dims = dimList();
   const root = $('dims');
   if (root.children.length !== dims.length || staleChips(root) || [...root.children].some((chip, i) => chip.dataset.name !== dims[i].name)) {
