@@ -1,9 +1,9 @@
 /* PanPhy3D kernel: the shapes kept under their keys, helpers every other part uses, and whether a
    solid is sound, its volume and its box. Part of kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261222p';
-import { FINE } from './sweep.js?v=20261222p';
-import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261222p';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261222q';
+import { FINE } from './sweep.js?v=20261222q';
+import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261222q';
 
 export const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 export const FREE_FACES = ['BSPLINE_SURFACE', 'BEZIER_SURFACE', 'OFFSET_SURFACE', 'OTHER_SURFACE']; // whose solids the kernel's volume can be far out on

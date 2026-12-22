@@ -1,44 +1,44 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261222p';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261222p';
-import * as U from './units.js?v=20261222p';
-import { AXIS_COLORS } from './handles.js?v=20261222p';
-import { autosave, fontStore } from './files.js?v=20261222p';
-import { icon, shapeArt, picArt } from './icons.js?v=20261222p';
-import { createTips } from './tips.js?v=20261222p';
+import './app-context.js?v=20261222q';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261222q';
+import * as U from './units.js?v=20261222q';
+import { AXIS_COLORS } from './handles.js?v=20261222q';
+import { autosave, fontStore } from './files.js?v=20261222q';
+import { icon, shapeArt, picArt } from './icons.js?v=20261222q';
+import { createTips } from './tips.js?v=20261222q';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, thinnest, toast, view
-} from './app-state.js?v=20261222p';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222p';
-import { objectsBox, refresh, select } from './app-document.js?v=20261222p';
-import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222p';
-import { updateHandles } from './app-knobs.js?v=20261222p';
-import { dropGaps, dropDrag, numpad, typeDragValue } from './app-values.js?v=20261222p';
+} from './app-state.js?v=20261222q';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222q';
+import { objectsBox, refresh, select } from './app-document.js?v=20261222q';
+import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222q';
+import { updateHandles } from './app-knobs.js?v=20261222q';
+import { dropGaps, dropDrag, numpad, typeDragValue } from './app-values.js?v=20261222q';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261222p';
+} from './app-commands.js?v=20261222q';
 import {
   importFile, importPicture, nudge, openPickers, step, thinWalls, unsupported
-} from './app-import.js?v=20261222p';
-import { closeBoard, setTool } from './app-tools.js?v=20261222p';
-import { revolveAll, useSection } from './app-commands.js?v=20261222p';
-import { clearOutline, polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222p';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222p';
-import { closePeek, noteButton } from './app-notes.js?v=20261222p';
+} from './app-import.js?v=20261222q';
+import { closeBoard, setTool } from './app-tools.js?v=20261222q';
+import { revolveAll, useSection } from './app-commands.js?v=20261222q';
+import { clearOutline, polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222q';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222q';
+import { closePeek, noteButton } from './app-notes.js?v=20261222q';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261222p';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222p';
+} from './app-panels.js?v=20261222q';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222q';
 import {
   buildCube, buildShapes, fitView, say, scrollHints, setIntroHidden, updateChrome, whyOff
-} from './app-chrome.js?v=20261222p';
+} from './app-chrome.js?v=20261222q';
 import {
   checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
-} from './app-files.js?v=20261222p';
+} from './app-files.js?v=20261222q';
 
 // ---------- Wiring ----------
 
