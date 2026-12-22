@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: flat drawings made into areas and wires, and the solids that go up from them:
    turned, twisted, tapered and lofted. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261222r';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261222r';
-import { how } from './kernel-engine.js?v=20261222r';
-import { distanceTo, movedOutline } from './wall.js?v=20261222r';
+import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261222s';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261222s';
+import { how } from './kernel-engine.js?v=20261222s';
+import { distanceTo, movedOutline } from './wall.js?v=20261222s';
 
 const TWIST_STEEP = 40; // how many times as far round as up a twisted solid's rim may go
 
@@ -103,7 +103,7 @@ export function outlineParts(kernel) {
     if (profile.kind === 'rect') return set(r.drawRectangle(profile.w, profile.h));
     if (profile.kind === 'circle') {
       const round = !profile.ry || Math.abs(profile.ry - profile.r) < TIGHT;
-      return set(round ? r.drawSingleCircle(profile.r) : r.drawEllipse(profile.r, profile.ry));
+      return set(round ? r.drawSingleCircle(profile.r) : r.drawSingleEllipse(profile.r, profile.ry));
     }
     const { pts, bulges = [] } = profile;
     const pen = r.draw(pts[0]);

@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: low-poly solids: curved faces remeshed as facets (low-poly.js), all of them or
    some. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261222r';
-import { DETAIL, INTO, lowPoly, lowPolyFace } from './low-poly.js?v=20261222r';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222r';
-import { TIGHT, tuple } from './kernel-base.js?v=20261222r';
+import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261222s';
+import { DETAIL, INTO, lowPoly, lowPolyFace } from './low-poly.js?v=20261222s';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222s';
+import { TIGHT, tuple } from './kernel-base.js?v=20261222s';
 
 // The settings a solid's mesh is made at for its low-poly version, until one is closed: coarser than
 // an export's, as its facets are far larger. tolerance: for an object 100 mm across.
@@ -38,7 +38,9 @@ export function lowPolyParts(kernel) {
         else {
           // As a solid it can have a face or two more or fewer than as a mesh, where triangles are
           // just about in one plane: it is then asked for as many fewer or more.
-          let mesh = facetedMesh(smooth);
+          const sides = sidesOf(smooth);
+          const whole = (mesh) => ({ ...mesh, faceOf: mesh.faceOf.map((f) => sides[f]) });
+          let mesh = whole(facetedMesh(smooth));
           let fine = 1;
           const want = Math.max(DETAIL.least, Math.min(DETAIL.most, detail));
           let best = null;
@@ -51,7 +53,7 @@ export function lowPolyParts(kernel) {
                 // More strips than the mesh of a rounded side has sides.
                 if (error?.message !== 'FINER' || fine > 20) throw error;
                 fine *= 1.3 * error.by;
-                mesh = uncollapsed(finerOn(smooth, facetedSize(smooth), new Map(smooth.faces.flatMap((face, f) => (['CYLINDRE', 'CONE', 'EXTRUSION_SURFACE'].includes(String(face.geomType)) ? [[f, fine]] : [])))));
+                mesh = whole(uncollapsed(finerOn(smooth, facetedSize(smooth), new Map(smooth.faces.flatMap((face, f) => (['CYLINDRE', 'CONE', 'EXTRUSION_SURFACE'].includes(String(face.geomType)) ? [[f, fine]] : []))))));
               }
             }
             const { positions, indices, faces } = made;
@@ -71,6 +73,20 @@ export function lowPolyParts(kernel) {
       }
     }
     return k === 1 ? made : made.scale(k, [0, 0, 0]);
+  }
+
+  // For each face of a solid, the first of those it is one side with, joined at seams alone, as the
+  // two halves of an ellipse that was cut and merged again: how far round a side goes is how far they go together.
+  function sidesOf(solid) {
+    const faces = solid.faces;
+    const up = faces.map((_, f) => f);
+    const root = (f) => { while (up[f] !== f) f = up[f]; return f; };
+    const curved = new Set(up.filter((f) => String(faces[f].geomType) !== 'PLANE'));
+    for (const { edge, on } of sharedEdges(faces)) {
+      const [a, b] = [...on];
+      if (curved.has(a) && curved.has(b) && kernel.isJoin(edge, faces[a], faces[b])) up[Math.max(root(a), root(b))] = Math.min(root(a), root(b));
+    }
+    return up.map((_, f) => root(f));
   }
 
   // The mesh of a solid that its facets are made from, with faceOf.
@@ -302,9 +318,8 @@ export function lowPolyParts(kernel) {
     });
   }
 
-  // The edges round some of a solid's faces (only, a Map or Set), and between them, each with the
-  // faces it is between (on), as curveAlong reads it.
-  function edgesRound(faces, only) {
+  // The edges that lie between two faces, each with those (on).
+  function sharedEdges(faces) {
     const oc = r.getOC();
     const edges = new Map(); // its hash code -> { edge, on, ... }
     faces.forEach((face, f) => {
@@ -316,7 +331,13 @@ export function lowPolyParts(kernel) {
         else edges.set(edge.hashCode, [...alike, { edge, on: new Set([f]) }]);
       }
     });
-    const borders = [...edges.values()].flat().filter(({ on }) => on.size === 2 && [...on].some((f) => only.has(f)));
+    return [...edges.values()].flat().filter(({ on }) => on.size === 2);
+  }
+
+  // The edges round some of a solid's faces (only, a Map or Set), and between them, each with the
+  // faces it is between (on), as curveAlong reads it.
+  function edgesRound(faces, only) {
+    const borders = sharedEdges(faces).filter(({ on }) => [...on].some((f) => only.has(f)));
     for (const one of borders) Object.assign(one, curveAlong(one.edge), { corners: [] });
     return borders;
   }

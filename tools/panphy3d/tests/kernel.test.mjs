@@ -1762,14 +1762,47 @@ kernelTest('an ellipse pulled up has no edge along its side, and a corner of a d
   for (const profile of [circle(0, 0, 20, 12), circle(3, 4, 12, 20), { ...circle(0, 0, 20, 12), angle: 30 }]) {
     const post = await pull(profile);
     assert.equal(upright(post), 0);
-    assert.equal(shown(post).length, 4); // its two rims, each drawn in halves
+    assert.equal(shown(post).length, 2); // its two rims
+    assert.equal(post.faceGroups.length / 2, 3); // and one side, as a circle's has
     // Cut along its length, it has the edges of the cut and no more.
     for (const half of (await run('split', { key: post.key, o: [profile.cx, profile.cy, 15], n: [1, 0, 0] })).flat()) assert.equal(upright(half), 2);
   }
+  // Merged again, its side is two faces, which meet at no edge.
+  const post = await pull(circle(0, 0, 20, 12));
+  const halves = (await run('split', { key: post.key, o: [0, 0, 15], n: [1, 0, 0] })).flat();
+  const merged = await run('bool', { op: 'fuse', keys: halves.map(({ key }) => key) });
+  assert.equal(merged.faceGroups.length / 2, 4);
+  assert.equal(upright(merged), 0);
   // Two arcs of ellipses that cross make a lens, whose two corners are real.
   const lens = await pull(combo('intersect', circle(-8, 0, 20, 12), circle(8, 0, 20, 12)));
   assert.equal(upright(lens), 2);
   assert.equal(upright(await pull(rect(0, 0, 20, 10))), 4);
+});
+
+kernelTest('an ellipse pulled up is made low poly in triangles, as a cylinder is, and not in strips', async () => {
+  const post = await run('extrude', { plane: FLAT, profile: circle(0, 0, 20, 12), dist: 30 });
+  const halves = (await run('split', { key: post.key, o: [0, 0, 15], n: [1, 0, 0] })).flat();
+  const merged = await run('bool', { op: 'fuse', keys: halves.map(({ key }) => key) });
+  // Corners part of the way up, which strips from end to end have none of.
+  const between = (mesh) => mesh.positions.some((z, i) => i % 3 === 2 && z > 1 && z < 29);
+  for (const solid of [post, merged]) {
+    const [brep] = await run('brep', { keys: [solid.key] });
+    for (const detail of [60, 150]) {
+      const low = await run('prim', { kind: 'lowpoly', p: { brep, detail }, steps: [] });
+      assert.equal(low.faceGroups.length / 2, detail);
+      assert.ok(between(low));
+    }
+  }
+  // Its side alone, all the way round: only its two ends stay as they are.
+  const [brep] = await run('brep', { keys: [post.key] });
+  const side = post.facePlanar.findIndex((flat) => !flat);
+  const low = await run('prim', { kind: 'lowpoly', p: { brep, only: { [side]: 60 } }, steps: [] });
+  assert.equal(low.facets[side], 60);
+  assert.equal(low.faceGroups.length / 2, 62);
+  assert.ok(between(low));
+  // Half of it, which goes no further round than a rounded edge may, is in strips still.
+  const [half] = await run('brep', { keys: [halves[0].key] });
+  assert.ok(!between(await run('prim', { kind: 'lowpoly', p: { brep: half, detail: 60 }, steps: [] })));
 });
 
 kernelTest('a ring cut in two has no edge but round its cuts, wherever its seam was', async () => {

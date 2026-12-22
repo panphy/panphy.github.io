@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: display meshes: the triangles, faces and edges a shape is shown and picked by,
    evened where a curved face needs it, and the closed mesh of an export. Part of kernel-core.js. */
 
-import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222r';
-import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222r';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222r';
-import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222r';
+import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222s';
+import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222s';
+import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222s';
+import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222s';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 export const EXPORT = [
@@ -1087,15 +1087,17 @@ export function meshParts(kernel) {
   }
 
   const ROUND_KINDS = ['CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
-  // Two curved faces of one kind (a threaded rod's turns, or the halves an ellipse is drawn in, pulled
-  // up or revolved) that carry on into each other with no crease where they meet: the edge between
-  // them is a seam too.
+  // Two curved faces of one kind that carry on into each other with no crease where they meet: the
+  // edge between them is a seam too. So are a threaded rod's turns, and the halves of an ellipse
+  // pulled up, as one cut in two and merged again has, and every one in a file saved earlier.
   const FREE_KINDS = ['BSPLINE_SURFACE', 'EXTRUSION_SURFACE', 'REVOLUTION_SURFACE'];
   function smoothJoin(edge, a, b) {
     const kind = String(a.geomType);
     if (!FREE_KINDS.includes(kind) || String(b.geomType) !== kind) return false;
     return dot(unit(normalBeside(edge, a)), unit(normalBeside(edge, b))) > 1 - 1e-4;
   }
+  // Whether an edge between two faces is only a seam: they are one side of the shape.
+  const isJoin = (edge, a, b) => sameRound(roundOf(a), roundOf(b)) || smoothJoin(edge, a, b);
   // A face's normal halfway along one of its edges, found from where the edge runs on the face:
   // looking for the face's point nearest a point in space takes a hundred times longer.
   function normalBeside(edge, face) {
@@ -1183,6 +1185,6 @@ export function meshParts(kernel) {
 
   return {
     faceCache, edgeCache, shown, made, forget, reversedIn, placeOf, rowsOf, fineMesh, isHeavy, closedMesh, movedMesh, oneAfter, partsOf, normalBeside,
-    roundOf, drop, emit
+    roundOf, isJoin, drop, emit
   };
 }
