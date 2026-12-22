@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, edgeSides, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261222i';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261222i';
+import { cellsOf, edgeSides, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261222k';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261222k';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -181,7 +181,7 @@ export function createView(canvas) {
   // A corner's dot: a disc a fixed size on the screen, ringed in white so it shows on any color.
   // Made pixel by pixel, not on a 2D canvas, which Safari can speckle (see /assets/three-textures.js).
   const disc = rgbaTexture(THREE, 64, 64, (x, y) => [255, 255, 255, Math.round(255 * Math.min(1, Math.max(0, 30.5 - Math.hypot(x - 32, y - 32))))]);
-  const DOT = { ring: 15, fill: 10, hint: 8 }; // CSS pixels across
+  const DOT = { ring: 15, fill: 10, hint: 8, draft: 5, first: 9, core: 5 }; // CSS pixels across; the last three mark an outline being drawn
   const dotMaterial = (opacity = 1, depthTest = false) => new THREE.PointsMaterial({ map: disc, sizeAttenuation: false, transparent: true, opacity, alphaTest: 0.05, depthTest, depthWrite: false });
   // The corners of the selected object that can move are marked faintly, where in sight, so a finger
   // can find them; one under the pointer, or selected, has a full dot.
@@ -2134,9 +2134,11 @@ export function createView(canvas) {
     }
     stripe.value = 14 * renderer.getPixelRatio();
     mat.dotRing.size = DOT.ring * renderer.getPixelRatio();
-    mat.pickDot.size = mat.hoverDot.size = mat.draftCore.size = DOT.fill * renderer.getPixelRatio();
-    mat.draftFirst.size = DOT.ring * renderer.getPixelRatio();
-    mat.hintDot.size = mat.draftDot.size = DOT.hint * renderer.getPixelRatio();
+    mat.pickDot.size = mat.hoverDot.size = DOT.fill * renderer.getPixelRatio();
+    mat.hintDot.size = DOT.hint * renderer.getPixelRatio();
+    mat.draftDot.size = DOT.draft * renderer.getPixelRatio();
+    mat.draftFirst.size = DOT.first * renderer.getPixelRatio();
+    mat.draftCore.size = DOT.core * renderer.getPixelRatio();
     renderer.setSize(w, h, false);
     for (const material of lineMaterials) material.resolution.set(w, h);
     invalidate();

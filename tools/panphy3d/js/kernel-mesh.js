@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: display meshes: the triangles, faces and edges a shape is shown and picked by,
    evened where a curved face needs it, and the closed mesh of an export. Part of kernel-core.js. */
 
-import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222i';
-import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222i';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222i';
-import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222i';
+import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222k';
+import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222k';
+import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222k';
+import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222k';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 export const EXPORT = [

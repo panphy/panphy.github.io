@@ -1,37 +1,37 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261222i';
+import './app-draw.js?v=20261222k';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261222i';
-import * as G from './geom.js?v=20261222i';
-import * as O from './objects.js?v=20261222i';
-import * as U from './units.js?v=20261222i';
+import { axisParam } from './handles.js?v=20261222k';
+import * as G from './geom.js?v=20261222k';
+import * as O from './objects.js?v=20261222k';
+import * as U from './units.js?v=20261222k';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, boxOf, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261222i';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261222i';
+} from './app-state.js?v=20261222k';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261222k';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261222i';
-import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261222i';
-import { cornerGesture } from './app-sizes.js?v=20261222i';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261222i';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261222i';
-import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261222i';
+} from './app-knobs.js?v=20261222k';
+import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261222k';
+import { cornerGesture } from './app-sizes.js?v=20261222k';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261222k';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261222k';
+import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261222k';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261222i';
+} from './app-draw.js?v=20261222k';
 import {
   rulerAt, rulerEndAt, rulerEndGesture, rulerHover, rulerLabelAt, rulerShown
-} from './app-ruler.js?v=20261222i';
-import { noteTarget } from './app-notes.js?v=20261222i';
-import { openContextAt } from './app-context.js?v=20261222i';
+} from './app-ruler.js?v=20261222k';
+import { noteTarget } from './app-notes.js?v=20261222k';
+import { openContextAt } from './app-context.js?v=20261222k';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261222i';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261222i';
+} from './app-panels.js?v=20261222k';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261222k';
 
 // ---------- Pointer gestures ----------
 
@@ -433,13 +433,15 @@ function moveGesture(handle, start, touch = false) {
   };
 }
 
-// A turn dragged on the model goes in whole degrees, or in 5° steps while Shift is held, and
-// catches on every 45° (0°, 45°, 90°, 180° and so on) from 6° away.
+// A turn dragged on the model goes in whole degrees and catches on every 45° (0°, 45°, 90°, 180°
+// and so on) from 6° away. While Shift is held it is free: it catches on nothing, and goes by the
+// tenth of a degree that angles are shown to, so that what is shown is what the turn is.
 const TURN_KEY = 45;
 const TURN_CATCH = 6;
-function turnStep(raw, coarse) {
+function turnStep(raw, free) {
+  if (free) return G.snapTo(raw, 0.1);
   const key = Math.round(raw / TURN_KEY) * TURN_KEY;
-  return Math.abs(raw - key) <= TURN_CATCH ? key : G.snapTo(raw, coarse ? 5 : 1);
+  return Math.abs(raw - key) <= TURN_CATCH ? key : G.snapTo(raw, 1);
 }
 
 // base: the angle what is turned has already, which then shows and catches as a whole. show(angle,
@@ -468,7 +470,7 @@ function turnGesture(handle, start, { base = 0, flat = null, catchAt = null, sho
   let previous = wayTo(start);
   let swept = 0;
   let angle = 0;
-  let coarse = false;
+  let free = false; // Shift is held
   let reach = EDGE_CATCH;
   let held = null; // the catch the turn holds at, { turn, cue }
   handles.setActive(handle.id);
@@ -480,10 +482,10 @@ function turnGesture(handle, start, { base = 0, flat = null, catchAt = null, sho
   const show = () => {
     const raw = (swept * facing * 180) / Math.PI;
     const off = (turn) => Math.abs(raw - turn - 360 * Math.round((raw - turn) / 360));
-    if (!catchAt || coarse || (held && off(held.turn) > 2 * reach)) held = null;
-    const caught = held || (catchAt && !coarse ? catchAt(raw, reach) : null);
+    if (!catchAt || free || (held && off(held.turn) > 2 * reach)) held = null;
+    const caught = held || (catchAt && !free ? catchAt(raw, reach) : null);
     held = caught;
-    angle = caught ? caught.turn : turnStep(base + raw, coarse) - base;
+    angle = caught ? caught.turn : turnStep(base + raw, free) - base;
     view.setParallel(caught ? caught.cue : null, caught?.axis);
     preview(angle);
     setLabel(`${G.fmt(base ? G.tidyAngle(base + angle) : angle)}°${caught ? ' ∥' : ''}`, flat && (() => {
@@ -502,12 +504,12 @@ function turnGesture(handle, start, { base = 0, flat = null, catchAt = null, sho
       reach = Math.min(EDGE_CATCH_MOST, Math.max(EDGE_CATCH, (pixels / out) * (180 / Math.PI)));
       swept += Math.atan2(Math.sin(now - previous), Math.cos(now - previous));
       previous = now;
-      coarse = Boolean(event && event.shiftKey);
+      free = Boolean(event && event.shiftKey);
       show();
     },
-    // Pressing or letting go of Shift mid-turn changes the step at once.
+    // Pressing or letting go of Shift mid-turn frees the turn, or lets it catch again, at once.
     shiftKey(held) {
-      coarse = held;
+      free = held;
       show();
     },
     end() {
