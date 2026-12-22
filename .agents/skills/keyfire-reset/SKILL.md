@@ -5,7 +5,7 @@ description: Resetting the KeyFire High Scores leaderboard after a gameplay chan
 
 # Resetting the KeyFire leaderboard
 
-Any KeyFire gameplay change (speed, timing, damage, scoring, ranks, stages, bosses or the question bank) needs the leaderboard reset once the change is live, so old scores never compete with new rules.
+Any KeyFire gameplay change (speed, timing, damage, scoring, ranks, stages, bosses or the question bank) needs the leaderboard reset once the change is live, so old scores never compete with new rules. The exception is a small fairness fix (one that only makes unfair misses rarer): ask the user first, and offer keeping the scores as an option. If they keep them, skip the steps below.
 
 `fun/keyfire/README.md` (section "Leaderboard") holds the procedure and the details; follow it. In short:
 

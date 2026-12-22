@@ -51,7 +51,8 @@ Each file in `src/` says at its top what it does. The main ones:
 - `.github/workflows/supabase-keepalive.yml` queries this table and Asteroid Storm's twice a week, so the
   free-tier project is not paused. It has a copy of the public anon key: update it there too if that changes.
 - **Reset the board after any gameplay change** (speed, timing, damage, scoring, ranks, stages, bosses or the
-  question bank), so old scores never compete with new rules. In the same pull request, bump `CACHE_KEY` in
+  question bank), so old scores never compete with new rules; for a small fairness fix, ask first whether to
+  keep the scores instead. To reset: in the same pull request, bump `CACHE_KEY` in
   `src/leaderboard.js` and add the old key to `OLD_CACHE_KEYS`. Once the change is live, back the table up,
   check that the row counts match, then clear it:
 
