@@ -3,6 +3,8 @@
 // node_modules folder named by CDN_DIR. Without CDN_DIR every test here is skipped; with it, missing
 // packages fail the tests. .github/workflows/checks.yml installs them when these tests are chosen.
 //   CDN_DIR=/path/to/node_modules node --test tools/panphy3d/tests/kernel.test.mjs
+// KERNEL_PART=2/4 runs the second of four parts, every fourth test, so that the parts can run side by
+// side (.github/scripts/run-tests.mjs). Every test stands alone, whatever ran before it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,7 +43,12 @@ const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } 
 const combo = (op, ...parts) => ({ kind: 'combo', op, parts: parts.map((part) => (part.profile ? part : { profile: part })) });
 const close = (got, want, by = 1e-3) => assert.ok(Math.abs(got - want) <= by * Math.abs(want), `${got} is not ${want}`);
 const spin = (p) => run('prim', { kind: 'revolve', p: { angle: 360, ...p }, steps: [] });
-const kernelTest = (name, body) => test(name, { skip: !have && 'set CDN_DIR to run it' }, body);
+const [part, parts] = (process.env.KERNEL_PART || '1/1').split('/').map(Number);
+if (!(part >= 1 && part <= parts)) throw new Error(`KERNEL_PART is ${process.env.KERNEL_PART}, not a part such as 2/4`);
+let counted = 0;
+const kernelTest = (name, body) => {
+  if (counted++ % parts === part - 1) test(name, { skip: !have && 'set CDN_DIR to run it' }, body);
+};
 
 test('the sizes of a solid from a file keep an ISO thread, and nothing that is not a size', () => {
   const rod = { dia: 8, wire: 1.5, pitch: 1.25, turns: 12, shape: 'triangle', solid: true, iso: true };

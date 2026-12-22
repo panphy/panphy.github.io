@@ -14,6 +14,8 @@
        (a '../' path in the test, such as sw.js, index.html or assets/graph-range.js, or a
        repository path such as 'misc/panphyplotog/js/fit-core.js');
      - the accessibility check on its pages that are in sitemap.xml.
+   The slow tests, those that need the CAD engine (CDN_DIR in the test), run only when a file they load
+   changed, by more than the ?v= versions in it, which every PanPhy3D update changes everywhere.
    A changed check script runs only the checks that use it (CHECK_FILES). For app tests and pages,
    changes to assets/, the rest of .github/, manifest.json or any file not covered below run everything.
    Teaching decks (gcsephy/decks/, ibdpphy/decks/) get the deck check when their page or a file it
@@ -21,10 +23,10 @@
    checks the decks whose entries changed. deck-check.mjs, headless.mjs, this file and checks.yml
    check every deck, as do manual runs and the Monday run.
 
-   No dependencies. In GitHub Actions it writes `tests`, `a11y` (all, pages or none), `pages`,
+   No dependencies. In GitHub Actions it writes `tests`, `engine` (true when they need the CAD engine), `a11y` (all, pages or none), `pages`,
    and `decks` (all, none or a list) outputs. */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -118,6 +120,42 @@ function findExportLinks() {
 function changedFiles(base) {
   const fork = git("merge-base", base, "HEAD").trim();
   return { fork, files: [...new Set(lines(git("diff", "--name-only", "--no-renames", fork)))] };
+}
+
+// Whether a file differs from the base by more than the ?v= versions of the files it loads.
+const unversioned = (text) => text.replace(/\?v=\w+/g, "");
+function reallyChanged(file, fork) {
+  if (!fork || !/\.m?js$/.test(file)) return true;
+  try {
+    const before = execFileSync("git", ["show", `${fork}:${file}`], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    return unversioned(before) !== unversioned(read(file));
+  } catch {
+    return true; // added or removed
+  }
+}
+
+const needsEngine = (test) => read(test).includes("CDN_DIR");
+// The worker names the versions of the CAD packages that these tests are given (checks.yml).
+const ENGINE_WORKER = "tools/panphy3d/js/kernel.worker.js";
+// Every path a test names, itself or through the scripts it loads. One with a part filled in, such as
+// `../fonts/${name}`, stands for everything that begins the same.
+function loadedBy(test) {
+  const files = new Set([test, ENGINE_WORKER]);
+  const starts = new Set();
+  const queue = [test];
+  while (queue.length) {
+    const file = queue.pop();
+    for (const [, ref] of read(file).matchAll(/["'`](\.{1,2}\/[^"'`\n]*)["'`]/g)) {
+      const [named, filled] = ref.split("${");
+      const target = path.posix.join(path.posix.dirname(file), named.replace(/[?#].*$/, ""));
+      if (filled !== undefined || target.endsWith("/")) starts.add(target);
+      else if (!files.has(target)) {
+        files.add(target);
+        if (/\.m?js$/.test(target) && existsSync(path.join(ROOT, target))) queue.push(target);
+      }
+    }
+  }
+  return (file) => files.has(file) || [...starts].some((start) => file.startsWith(start));
 }
 
 // A local file named in a page, stylesheet or script: quoted, or in url(...).
@@ -217,8 +255,16 @@ export function selectChecks(files, { fork = null, all = false } = {}) {
   for (const [app, { why }] of chosen) reasons.push(`${app} tests: ${why}`);
   const a11yAll = checkScriptsNeed(files, "a11y");
   if (a11yAll) reasons.push("Every sitemap page: a page check script changed.");
+  let changed = null;
+  const tests = [...chosen.values()].flatMap((one) => one.tests).sort().filter((test) => {
+    if (!needsEngine(test)) return true;
+    changed ??= files.filter((file) => reallyChanged(file, fork));
+    if (changed.some(loadedBy(test))) return true;
+    reasons.push(`${test} is left out: nothing it loads changed`);
+    return false;
+  });
   return {
-    tests: [...chosen.values()].flatMap(({ tests }) => tests).sort(),
+    tests,
     a11y: a11yAll ? "all" : checkedPages.size ? "pages" : "none",
     pages: a11yAll ? [] : [...checkedPages].sort(),
     reasons
@@ -243,6 +289,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log(`Accessibility: ${result.a11y === "all" ? "every sitemap page" : result.pages.join(" ") || "none"}`);
   console.log(`Decks: ${decks === "all" ? "every deck" : decks === "none" ? "none" : decks.join(" ")}`);
   if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `tests=${result.tests.join(" ")}\na11y=${result.a11y}\npages=${result.pages.join(" ")}\ndecks=${Array.isArray(decks) ? decks.join(" ") : decks}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, `tests=${result.tests.join(" ")}\nengine=${result.tests.some(needsEngine)}\na11y=${result.a11y}\npages=${result.pages.join(" ")}\ndecks=${Array.isArray(decks) ? decks.join(" ") : decks}\n`);
   }
 }

@@ -46,7 +46,7 @@ jobs:
       # The PanPhy3D kernel tests need the CAD kernel packages at the versions kernel.worker.js loads.
       - name: PanPhy3D kernel versions
         id: cad
-        if: contains(steps.pick.outputs.tests, 'tools/panphy3d/tests/kernel.test.mjs')
+        if: steps.pick.outputs.engine == 'true'
         run: |
           worker=tools/panphy3d/js/kernel.worker.js
           rep=$(grep -o 'npm/replicad@[0-9.]*' "$worker" | head -1 | cut -d@ -f2)
@@ -72,7 +72,7 @@ jobs:
         env:
           TESTS: ${{ steps.pick.outputs.tests }}
           CDN_DIR: ${{ steps.cad.outputs.dir }}
-        run: node --test $TESTS
+        run: node .github/scripts/run-tests.mjs $TESTS
       - name: Accessibility smoke check
         if: steps.pick.outputs.a11y != 'none'
         env:
