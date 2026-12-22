@@ -808,7 +808,7 @@
 <details class="reference-more">
 <summary>Details and limits</summary>
 <ul>
-<li>Measurements follow the objects they touch, but are not saved with the model.</li>
+<li>Measurements follow the objects they touch and are saved with the model.</li>
 <li>Where the object at the second end is locked or shares a group with the first, the object at the first end moves instead.</li>
 <li>The Inspector’s <strong>Measurements</strong> list selects, hides and shows them.</li>
 </ul>
@@ -833,7 +833,8 @@
 <li>In <strong>Settings</strong>, choose your printer under <strong>Print bed</strong>, or type the bed’s size, and set your nozzle.</li>
 <li>The status bar and the Objects list warn when an object is off the bed, below it, floating or too tall.</li>
 <li><strong>Show overhangs</strong>, at the top right of the view, marks with gray stripes the faces that need support: those leaning more than 45° with nothing under them.</li>
-<li>Tap <strong>Export</strong> and choose a format. Preview the layers in your slicer first, because the app does not check wall thickness.</li>
+<li><strong>Show thin walls</strong>, below it, marks with red stripes the upright and sloping walls less than two nozzle widths thick, which may print badly or not at all.</li>
+<li>Tap <strong>Export</strong> and choose a format. On an iPad, <strong>Share…</strong> sends the file straight to another app or by AirDrop. Preview the layers in your slicer first.</li>
 </ul>
 <div class="reference-table" tabindex="0" role="region" aria-label="Printing: formats">
 <table>
@@ -851,6 +852,7 @@
 <summary>Details and limits</summary>
 <ul>
 <li>A <strong>Custom</strong> bed has no height limit.</li>
+<li>Show thin walls looks at walls with nearly parallel sides, not at sharp edges and points.</li>
 </ul>
 </details>
 </div>

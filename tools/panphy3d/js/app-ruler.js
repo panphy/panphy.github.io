@@ -1,19 +1,21 @@
 /* PanPhy3D app: the Measurement and Angle tools, and a length typed to move what is measured. One
    of the app's parts, which run in the order js/app.js lists. */
-import './app-gestures.js?v=20261222a';
+import './app-gestures.js?v=20261222b';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222a';
-import * as O from './objects.js?v=20261222a';
-import * as U from './units.js?v=20261222a';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, payloads, state, translation, view } from './app-state.js?v=20261222a';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261222a';
-import { refresh } from './app-document.js?v=20261222a';
-import { floatAt } from './app-sizes.js?v=20261222a';
-import { endLive } from './app-live.js?v=20261222a';
-import { setTool } from './app-tools.js?v=20261222a';
-import { updateChrome } from './app-chrome.js?v=20261222a';
-import { syncRulerCard } from './app-inspector.js?v=20261222a';
-import { transformEach } from './app-commands.js?v=20261222a';
+import * as G from './geom.js?v=20261222b';
+import * as O from './objects.js?v=20261222b';
+import * as U from './units.js?v=20261222b';
+import { rulerInUse } from './rulers.js?v=20261222b';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, newId, payloads, state, translation, view } from './app-state.js?v=20261222b';
+import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261222b';
+import { refresh } from './app-document.js?v=20261222b';
+import { floatAt } from './app-sizes.js?v=20261222b';
+import { endLive } from './app-live.js?v=20261222b';
+import { setTool } from './app-tools.js?v=20261222b';
+import { updateChrome } from './app-chrome.js?v=20261222b';
+import { scheduleSave } from './app-files.js?v=20261222b';
+import { syncRulerCard } from './app-inspector.js?v=20261222b';
+import { transformEach } from './app-commands.js?v=20261222b';
 
 // ---------- Measurement and Angle ----------
 
@@ -22,7 +24,6 @@ import { transformEach } from './app-commands.js?v=20261222a';
 // corner at v, and hidden: true once hidden from the Measurements list; state.rulerSel is the one
 // selected. state.ruler is the measurement being made with
 // the Measurement tool (the Ruler) or the Angle tool.
-let rulerCount = 0;
 export const savedRuler = (id) => state.rulers.find((r) => r.id === id) || null;
 const apart = (p, q) => G.vec.len(G.vec.sub(p.p, q.p)) >= 1e-6;
 const isAngle = (r) => r.kind === 'angle';
@@ -56,7 +57,7 @@ function onSurface(mesh, p) {
   return false;
 }
 
-function spotOn(end, key) {
+export function spotOn(end, key) {
   if (end.spots.has(key)) return end.spots.get(key);
   if (end.misses.has(key)) return null;
   // Through the moves between shapes, either way (Undo goes back to the shape moved from), to a
@@ -113,8 +114,8 @@ function placeRulerEnds() {
 
 function placeEnds(list) {
   for (const r of list) {
-    r.gone = false;
-    r.lost = false; // an end's object is gone, not hidden
+    r.lost = Boolean(r.among) && !r.among.some(body); // an end's object is gone, not hidden
+    r.gone = r.lost;
     for (const end of endsOf(r)) {
       if (end.bodyId == null) continue;
       const list = piecesOf(end.bodyId);
@@ -428,6 +429,7 @@ export function setRulerHidden(id, on) {
   if (!r) return;
   r.hidden = on;
   if (on && state.rulerSel === id) state.rulerSel = null;
+  scheduleSave();
   showRuler();
   updateChrome();
 }
@@ -499,14 +501,30 @@ export function selectRuler(id) {
 export function deleteRuler() {
   state.rulers = state.rulers.filter((r) => r.id !== state.rulerSel);
   state.rulerSel = null;
+  scheduleSave();
   refresh();
 }
 
-// Measurements are of the model they were made on: New model and opening a file clear them.
-export function clearRulers() {
-  state.rulers = [];
+// Measurements are of the model they were made on: New model and opening a file clear them. Where Undo can bring
+// that model back (undoable), they are only out of sight with its objects until then: one from the bed to
+// the bed, on none of them, is told whose company it keeps (among).
+export function clearRulers(undoable = false) {
+  if (undoable) for (const r of state.rulers) r.among ||= state.doc.bodies.map((b) => b.id);
+  else state.rulers = [];
   state.rulerSel = null;
   clearRuler();
+}
+
+// The measurements of a model just read from a file (list, see cleanRulers), on its bodies.
+export function loadRulers(list, bodies) {
+  state.rulers = [...state.rulers, ...list.map((r) => rulerInUse(r, bodies, newId()))];
+}
+
+// Those kept with the autosave's undo steps (stepRulersInUse) take the places of the model's own.
+export function takeRulers(kept) {
+  state.rulers = kept.rulers;
+  for (const [id, ids] of kept.pieces) pieces.set(id, ids);
+  refresh();
 }
 
 // A size kept: drawn across the round through its center, from the point tapped, or out from the
@@ -519,17 +537,19 @@ function keepSize(r) {
   const across = kind !== 'radius';
   const far = across ? G.vec.sub(G.vec.mul(center, 2), r.a.p) : center;
   const b = { p: far, kind: 'size', bodyId: r.a.bodyId, ...(across ? {} : { free: true }) };
-  state.rulers.push({ id: ++rulerCount, a: r.a, b, size: { kind, value, span: G.vec.len(G.vec.sub(r.a.p, far)) } });
+  state.rulers.push({ id: newId(), a: r.a, b, size: { kind, value, span: G.vec.len(G.vec.sub(r.a.p, far)) } });
   state.ruler = null;
   rulerShown = null;
+  scheduleSave();
   showRuler();
 }
 
 // A finished measurement joins those that stay.
 function keepRuler(r) {
-  state.rulers.push(isAngle(r) ? { id: ++rulerCount, kind: 'angle', a: r.a, v: r.v, b: r.b } : { id: ++rulerCount, a: r.a, b: r.b });
+  state.rulers.push(isAngle(r) ? { id: newId(), kind: 'angle', a: r.a, v: r.v, b: r.b } : { id: newId(), a: r.a, b: r.b });
   state.ruler = null;
   rulerShown = null;
+  scheduleSave();
   showRuler();
 }
 
@@ -674,6 +694,7 @@ export function rulerEndGesture(pending) {
     move: drag.move,
     end() {
       drag.now();
+      scheduleSave();
       updateChrome();
     },
     cancel() {

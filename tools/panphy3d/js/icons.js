@@ -54,6 +54,7 @@ const ICONS = {
   cut: '<path class="tint" stroke="none" d="M6 12h12v7a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 016 19z"/><rect x="6" y="3.5" width="12" height="17" rx="1.5"/><path d="M2.7 12h1.3M8.3 12h2.2M13.5 12h2.2M20 12h1.3"/>',
   section: '<path class="tint" stroke="none" d="M12 3.5a8.5 8.5 0 010 17z"/><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M12 8.6l5.4-2.5M12 12.8l7.6-3.5M12 17l7.9-3.6"/>',
   overhang: '<path class="tint" stroke="none" d="M11 3.5h9.5V10.5H11z"/><path d="M3.5 20.5v-17h17v7H11v10z"/><path d="M16.7 13.5v7M14 17.9l2.7 2.6 2.7-2.6"/>',
+  thinWall: '<path class="tint" d="M9.8 3.5h4.4v17H9.8z"/><path d="M2.5 12h5M5.2 9.3L7.9 12l-2.7 2.7M21.5 12h-5M18.8 9.3L16.1 12l2.7 2.7"/>',
   loft: '<path class="tint" stroke="none" d="M3.5 17.3L7 5.5h10l3.5 11.8L12 20.8z"/><path d="M3.5 17.3L12 14.2l8.5 3.1L12 20.5z"/><ellipse cx="12" cy="5.5" rx="5" ry="2"/><path d="M3.5 17.3L7 5.5M20.5 17.3L17 5.5"/>',
   swap: '<path d="M7.5 4v16M4 16.5L7.5 20l3.5-3.5M16.5 20V4M13 7.5L16.5 4 20 7.5"/>',
   offset: '<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><rect class="tint" x="7.8" y="7.8" width="8.4" height="8.4" rx=".5" stroke-dasharray="2 2"/>',

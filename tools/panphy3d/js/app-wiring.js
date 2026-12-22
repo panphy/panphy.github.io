@@ -1,42 +1,43 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261222a';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261222a';
-import { AXIS_COLORS } from './handles.js?v=20261222a';
-import { autosave, fontStore } from './files.js?v=20261222a';
-import { icon, shapeArt, picArt } from './icons.js?v=20261222a';
-import { createTips } from './tips.js?v=20261222a';
+import './app-context.js?v=20261222b';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261222b';
+import * as U from './units.js?v=20261222b';
+import { AXIS_COLORS } from './handles.js?v=20261222b';
+import { autosave, fontStore } from './files.js?v=20261222b';
+import { icon, shapeArt, picArt } from './icons.js?v=20261222b';
+import { createTips } from './tips.js?v=20261222b';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
-  canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, toast, view
-} from './app-state.js?v=20261222a';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222a';
-import { objectsBox, refresh, select } from './app-document.js?v=20261222a';
-import { updateHandles } from './app-knobs.js?v=20261222a';
-import { dropGaps, numpad } from './app-values.js?v=20261222a';
+  canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, thinnest, toast, view
+} from './app-state.js?v=20261222b';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222b';
+import { objectsBox, refresh, select } from './app-document.js?v=20261222b';
+import { updateHandles } from './app-knobs.js?v=20261222b';
+import { dropGaps, numpad } from './app-values.js?v=20261222b';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261222a';
+} from './app-commands.js?v=20261222b';
 import {
-  importFile, importPicture, nudge, openPickers, step, unsupported
-} from './app-import.js?v=20261222a';
-import { closeBoard, setTool } from './app-tools.js?v=20261222a';
-import { revolveAll, useSection } from './app-commands.js?v=20261222a';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222a';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222a';
-import { noteButton } from './app-notes.js?v=20261222a';
+  importFile, importPicture, nudge, openPickers, step, thinWalls, unsupported
+} from './app-import.js?v=20261222b';
+import { closeBoard, setTool } from './app-tools.js?v=20261222b';
+import { revolveAll, useSection } from './app-commands.js?v=20261222b';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222b';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222b';
+import { noteButton } from './app-notes.js?v=20261222b';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261222a';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222a';
+} from './app-panels.js?v=20261222b';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222b';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261222a';
+} from './app-chrome.js?v=20261222b';
 import {
   checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
-} from './app-files.js?v=20261222a';
+} from './app-files.js?v=20261222b';
 
 // ---------- Wiring ----------
 
@@ -259,6 +260,11 @@ function wireToolbar() {
     state.overhangs = !state.overhangs;
     refresh();
     if (state.overhangs && !unsupported().marks.size) toast('Nothing overhangs: every face can be printed without support.');
+  });
+  $('btn-thin').addEventListener('click', () => {
+    state.thinWalls = !state.thinWalls;
+    refresh();
+    if (state.thinWalls && !thinWalls().size) toast(`No thin walls: every wall is at least ${U.length(thinnest())} across, twice the nozzle.`);
   });
 
   // The inspector is a column on wide screens and slides over the model on tablets and narrow

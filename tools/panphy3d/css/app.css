@@ -394,7 +394,7 @@ button.dim::after { content: ''; position: absolute; inset: -4px; border-radius:
 .numpad-keys [data-key="ok"] { grid-row: span 2; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 
 /* View cube: tap a face to look at the model from that side. It sits in the canvas's bottom right
-   corner; Home view, Fit, Section view and Show overhangs stay in a column in its top right corner. */
+   corner; Home view, Fit, Section view, Show overhangs and Show thin walls stay in a column in its top right corner. */
 .viewcube { position: absolute; right: 10px; bottom: 10px; z-index: 6; }
 .view-tools { position: absolute; top: 10px; right: 10px; z-index: 6; display: flex; flex-direction: column; align-items: center; }
 .cube-stage { position: relative; width: 84px; height: 84px; }
@@ -775,6 +775,7 @@ button, label[title] { -webkit-touch-callout: none; -webkit-user-select: none; u
 html:has(#phone-dialog[open]), html:has(#phone-dialog[open]) body { overflow: hidden; }
 .confirm-title { margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; }
 .confirm-dialog p { margin: 0 0 12px; color: var(--ink-2); font-size: 0.9rem; line-height: 1.45; }
+.share-name { overflow-wrap: anywhere; }
 .confirm-skip { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.88rem; cursor: pointer; }
 .confirm-skip input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }

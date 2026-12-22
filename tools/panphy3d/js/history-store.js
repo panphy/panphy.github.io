@@ -1,7 +1,8 @@
 /* PanPhy3D: the last undo steps, kept with the autosave so that Undo still works after the page
    is reloaded, and so that the model and its steps can be brought back when the kernel has to be
    stopped. The autosave's `history` record is
-     { version: 1, shapes: { key: BREP text }, smooth: [BREP texts], steps: [the documents, oldest first] }
+     { version: 1, shapes: { key: BREP text }, smooth: [BREP texts], steps: [the documents, oldest first],
+       rulers: the measurements (stepRulers in rulers.js) }
    Each step is a document as a file holds it (modelData in app-files.js), with `#key` in place of each
    body's BREP text and the ids of its bodies and drawings beside it, so that an object is the
    same object from step to step. The last step is the document shown, whose shapes the `model`
@@ -69,7 +70,8 @@ const ints = (list, length) => Array.isArray(list) && list.length === length && 
 //   load(texts)    the shapes of those BREP texts, as new keys in the same order
 //   shown(sketch)  a drawing with what it looks like worked out
 //   newId()        an id no object has
-export async function restoredSteps(record, shownDoc, { clean, load, shown, newId }) {
+//   names(now)     told how what was saved is called now, once all is back: { idFor(id), keyFor(key) }
+export async function restoredSteps(record, shownDoc, { clean, load, shown, newId, names }) {
   if (!record || record.version !== 1 || !Array.isArray(record.steps) || record.steps.length < 2) return null;
   const steps = [];
   // A solid whose smooth text is not there has none to go back to.
@@ -117,5 +119,6 @@ export async function restoredSteps(record, shownDoc, { clean, load, shown, newI
     }
     docs.push({ bodies, sketches, bed: model.bed, name: model.name || shownDoc.name });
   }
+  names?.({ idFor, keyFor: (key) => keys.get(`#${key}`) });
   return docs;
 }
