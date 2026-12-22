@@ -309,7 +309,7 @@ export function createStoryteller(beat) {
       break;
     }
     case 'miner': {
-      // A hard hat with a lamp and goggles, a ponytail and a smudge of soot.
+      // A hard hat with a lamp and goggles, over hair cropped short at the back.
       drum(head, beat.hat, 0, 0.192, 0.038, 0.34, 0.35, 0.064);
       lump(head, beat.hat, 0, 0.222, -0.014, 0.283, 0.222, 0.255, 2);
       drum(head, ink, 0, 0.24, 0, 0.274, 0.28, 0.067);
@@ -317,8 +317,7 @@ export function createStoryteller(beat) {
       ring(head, brass, 0, 0.26, 0.258, 0.091, 0.021);
       const lamp = lump(head, 0xffda80, 0, 0.26, 0.26, 0.076, 0.077, 0.04);
       lamp.material.emissiveIntensity = 1.3;
-      lump(head, look.hair, 0, 0.02, -0.27, 0.07, 0.07, 0.07);
-      lump(head, look.hair, 0, -0.14, -0.29, 0.065, 0.16, 0.06);
+      lump(head, look.hair, 0, 0.0, -0.105, 0.235, 0.2, 0.165, 2);
       for (const side of [-1, 1]) {
         ring(head, ink, side * 0.19, 0.25, 0.24, 0.05, 0.016);
         lump(head, 0x85d7d0, side * 0.19, 0.25, 0.245, 0.042, 0.042, 0.012);

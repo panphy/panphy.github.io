@@ -11,10 +11,10 @@
 // of the land beside the route, the cover, the props and the landmark.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isDetailed } from './detail.js?v=63';
-import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=63';
-import { createStageKit } from './stage-kits.js?v=63';
-import { dressStage, DRESSING_MATERIALS } from './stage-dressing.js?v=63';
+import { isDetailed } from './detail.js?v=64';
+import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=64';
+import { createStageKit } from './stage-kits.js?v=64';
+import { dressStage, DRESSING_MATERIALS } from './stage-dressing.js?v=64';
 
 // The flat, clear ground each stop needs, in its own frame. Bosses walk in from far away.
 const ARENA = { halfWidth: 13, minZ: -30, maxZ: 16 };
@@ -258,7 +258,7 @@ function disposeTree(root, keepMaterials) {
 // burstCount ambush stops, then the boss arena. `materials` are the scene's shared
 // tree and rock materials, so the palette recolours the stage's trees as well. `kit`
 // chooses the scenery (chapters.js).
-export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName = 'meadow', dressed = true }) {
+export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName = 'meadow', storyStop = -1, dressed = true }) {
   const random = mulberry32(seed * 9973 + 17);
   const kit = createStageKit(kitName);
   const mats = kit.materials();
@@ -533,6 +533,8 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
     const part = stop.arc > lateArc ? 'late' : 'early';
     const covers = kit.covers.filter((cover) => !cover.where || cover.where === part);
     const narrowCovers = covers.filter((cover) => !cover.wide);
+    // A storyteller who hides from the myths waits behind a shelter on the left.
+    const shelter = stops.indexOf(stop) === storyStop ? covers.find((cover) => cover.shelter) : null;
     const sides = random() < 0.5 ? [-1, 1] : [1, -1];
     // Close enough that a monster stepping out is already in the player's face.
     const slots = [
@@ -543,6 +545,11 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
     for (const slot of slots) {
       let cover = covers[Math.floor(random() * covers.length)];
       if (Math.abs(slot.x) < 6 && cover.wide) cover = narrowCovers[Math.floor(random() * narrowCovers.length)];
+      const sheltered = shelter && slot.x < -6;
+      if (sheltered) {
+        cover = shelter;
+        stop.shelter = { x: slot.x, z: slot.z };
+      }
       const p = frameToStage(stop.pose, slot.x, slot.z);
       // A prop with a front faces the camera's stand point, so a monster can step out toward it.
       const faceYaw = stop.pose.yaw + Math.atan2(-slot.x, 10 - slot.z);
