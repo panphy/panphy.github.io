@@ -2263,6 +2263,14 @@ export function createKeyFireAudio({
     subDrop(130, 55, 0.18, 0.1);
   }
 
+  // A myth beating on what holds its captive: a dull boom, with a glassy ring after it.
+  function playCageBlowSound(targetX = 0) {
+    const pan = laneOf(targetX);
+    playTone(105, 0.24, { type: 'sine', gain: 0.07, endFrequency: 48, pan });
+    playNoise(0.05, { gain: 0.05, filterType: 'bandpass', filterFrequency: 700, q: 1.5, pan });
+    playTone(1240, 0.22, { type: 'triangle', gain: 0.012, endFrequency: 1180, delay: 0.01, pan });
+  }
+
   // The lid lifting: a hydraulic hiss and a servo whirring up.
   function playChestOpenSound() {
     playNoise(0.22, { gain: 0.05, filterType: 'highpass', filterFrequency: 3500, endFilterFrequency: 1500 });
@@ -3086,6 +3094,7 @@ export function createKeyFireAudio({
     playGameOverSound,
     playGoldOnSound,
     playGoldOffSound,
+    playCageBlowSound,
     playChestClackSound,
     playChestOpenSound,
     playChestLootSound,

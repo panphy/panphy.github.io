@@ -6,7 +6,7 @@
 // frame, while a myth holds them. free: once, as it dies. talk: each frame after that.
 // leave: each frame at the end, until they have walked out of view.
 import * as THREE from 'three';
-import { LEG_LENGTH, crouch, openBook } from './storyteller.js?v=58';
+import { LEG_LENGTH, crouch, holdBook } from './storyteller.js?v=59';
 
 // Every guarding myth is worth the same, whichever monster it is.
 export const GUARD_SCORE = 50;
@@ -76,21 +76,60 @@ function act(story, delta, { left, right, nod = 0, turn = 0, tilt = 0, sway = 0,
   easeFace(story, delta, face);
 }
 
-// Caught in mid-air or held to the spot: arms up, legs kicking, looking about for help.
-function struggle(npc, age, kick = 0.55) {
+// The myth goes for its captive again and again: it draws itself up (windup), strikes, and
+// steps back. The guard's own model plays the blow. Returns how close the blow is (dread)
+// and how hard the last one still shakes them (jolt), from 0 to 1. story.blow is set as it
+// lands, for main.js to show and sound.
+const RAISE = 0.85;
+const HIT = 0.16;
+const RECOVER = 0.5;
+function menace(story, { first = 0.6, every = 2.5 } = {}) {
+  const { guard, age } = story;
+  const last = story.menaceAge ?? age;
+  story.menaceAge = age;
+  if (!guard || guard.dying || guard.stunTimer > 0) return { dread: 0, jolt: 0 };
+  // Each word letter that hits it makes it falter.
+  if (!(guard.flinch > 0.3)) story.menaceClock = (story.menaceClock ?? -first) + age - last;
+  const beat = story.menaceClock < 0 ? every : story.menaceClock % every;
+  const raising = beat < RAISE;
+  const hitting = !raising && beat < RAISE + HIT;
+  guard.windup = raising ? beat / RAISE : hitting ? 1 : 0;
+  guard.strike = raising ? 0 : hitting ? (beat - RAISE) / HIT : Math.max(0, 1 - (beat - RAISE - HIT) / RECOVER);
+  if (story.hitting && !hitting && !raising) {
+    story.blow = true;
+    story.blowAt = age;
+  }
+  story.hitting = hitting;
+  return {
+    dread: raising ? ease(guard.windup * 1.2) : hitting ? 1 : 0,
+    jolt: story.blowAt === undefined ? 0 : Math.exp(-(age - story.blowAt) * 4.5),
+  };
+}
+
+// Caught in mid-air or held to the spot: arms up, legs kicking, looking about for help. As
+// a blow comes they duck away from it, arms over the head and knees drawn up.
+function struggle({ npc, age, guard }, kick = 0.55, { dread = 0, jolt = 0 } = {}) {
   const { figure, head, legs } = npc.userData.parts;
-  pose(npc, [2.45 + Math.sin(age * 9) * 0.3, 0, 0.3 + Math.sin(age * 9 + 1) * 0.3], [2.45 - Math.sin(age * 9) * 0.3, 0, 0.3 - Math.sin(age * 9 + 1) * 0.3]);
+  const { lerp } = THREE.MathUtils;
+  const cower = Math.max(dread, Math.min(1, jolt * 1.4));
+  const flail = [Math.sin(age * 9) * 0.3, Math.sin(age * 9 + 1) * 0.3];
+  const arm = (way) => [lerp(2.45 + way * flail[0], 1.75, cower), lerp(0, -0.55, cower), lerp(0.3 + way * flail[1], 0.25, cower), lerp(0, 2.05, cower)];
+  pose(npc, arm(1), arm(-1));
   for (const { rotation, userData: { side, knee, foot } } of legs) {
     const beat = Math.sin(age * 8) * side;
-    rotation.x = (beat * 0.7 - 0.35) * kick;
-    knee.rotation.x = (1 - beat) * kick;
+    rotation.x = lerp((beat * 0.7 - 0.35) * kick, -1.5 * kick, cower);
+    knee.rotation.x = lerp((1 - beat) * kick, 2.6 * kick, cower);
     foot.rotation.x = 0.4 * kick;
   }
-  head.rotation.set(-0.1, Math.sin(age * 2.3) * 0.35, Math.sin(age * 3.1) * 0.1);
-  figure.rotation.z = Math.sin(age * 5) * 0.05;
+  // Eyes on the myth, but for a glance round now and then.
+  const toward = guard ? Math.sign(guard.group.position.x - npc.position.x) : 0;
+  const glance = Math.sin(age * 1.1) > 0.75 ? -0.3 : 0.5;
+  head.rotation.set(lerp(-0.1, 0.28, cower), toward * glance + Math.sin(age * 2.3) * 0.12, Math.sin(age * 3.1) * 0.1 * (1 - cower));
+  figure.rotation.z = Math.sin(age * 5) * 0.05 * (1 - cower) + toward * cower * 0.16;
 }
 
 function stand(npc) {
+  npc.userData.parts.skirt?.rotation.set(0, 0, 0);
   crouch(npc.userData.parts, 0.03);
 }
 
@@ -100,9 +139,12 @@ const nodding = (t) => 0.05 + Math.max(0, wave(t, 5)) * 0.12;
 const HAND_ON_HEART = [0.35, -0.45, 0.9, -1.3];
 const GESTURES = {
   professor: [
-    // Relieved, a hand on her heart; then a lesson, one finger up; then a warning.
-    (t) => ({ right: HAND_ON_HEART, nod: 0.04 + wave(t, 2.4) * 0.05, tilt: 0.12, face: RELIEVED }),
-    (t) => ({ right: [0.35, -0.5 + wave(t, 5) * 0.12, 1.75 + wave(t, 5) * 0.2], nod: nodding(t), sway: 0.02, face: EARNEST }),
+    // Relieved, a hand held out; then a lesson, looked up in her book and told with one
+    // finger raised; then a warning.
+    (t) => ({ right: [0.45, -0.5 + wave(t, 2.4) * 0.08, 0.95, 0.3], nod: 0.04 + wave(t, 2.4) * 0.05, tilt: 0.12, face: RELIEVED }),
+    (t) => (t < 1.7
+      ? { right: [0.2, -0.62, 0.95 + wave(t, 6) * 0.06, -0.75], nod: 0.34, turn: wave(t, 3) * 0.08, face: EARNEST }
+      : { right: [0.42, -0.5 + wave(t, 5) * 0.12, 1.75 + wave(t, 5) * 0.2], nod: nodding(t), sway: 0.02, face: EARNEST }),
     (t) => (t < 1.6
       ? { right: [1.45, -0.1 + wave(t, 4) * 0.05, 0.12], turn: 0.45, nod: -0.05, face: ANXIOUS }
       : { right: [0.55, -0.2, 1.2, 0.4], turn: wave(t, 4.5) * 0.28 * Math.exp(-Math.max(0, t - 5)), tilt: -0.08, face: GRAVE }),
@@ -148,7 +190,6 @@ const GESTURES = {
 };
 // What each carries in the left hand is held clear of the body.
 const CARRY = {
-  professor: [0.34, -0.5, 0.95],
   miner: [0.35, -1.05, 0.55],
   stargazer: [0.5, -0.3, 0.5],
 };
@@ -182,7 +223,8 @@ function walk(story, floor, heading, speed, delta, { swing = 0.55, arms = 0.6 } 
   // A full cycle is two steps, each as long as the spread of the legs.
   const legLength = LEG_LENGTH * npc.scale.y;
   const phase = (story.walked / (4 * legLength * Math.sin(swing))) * Math.PI * 2;
-  const { figure, head, legs } = npc.userData.parts;
+  const { figure, head, legs, skirt } = npc.userData.parts;
+  skirt?.rotation.set(Math.cos(phase * 2) * 0.03 - 0.05, 0, Math.sin(phase) * 0.05);
   // Each knee folds as its leg comes forward.
   for (const { rotation, userData: { side, knee, foot } } of legs) {
     rotation.x = -side * Math.sin(phase) * swing;
@@ -206,20 +248,19 @@ const RUN = { swing: 0.85, arms: 0.95 };
 const TO_THE_LEFT = -0.95;
 const TO_THE_RIGHT = 0.85;
 
-// The professor's book, opening or closing in her left hand: held up to talk, and carried
-// low at her side as she walks, where the arm that has it swings a little.
-function carryBook(story, open, delta, walking = false) {
-  const { parts } = story.npc.userData;
-  const { damp, lerp } = THREE.MathUtils;
-  // Skipped with the book open, she snaps it shut before it goes down.
-  story.bookOpen = damp(story.bookOpen || 0, open, walking ? 20 : 7, delta);
-  story.bookDown = damp(story.bookDown ?? 1, walking && story.bookOpen < 0.08 ? 1 : 0, 9, delta);
-  openBook(parts, story.bookOpen, story.bookDown);
-  const [out, forward, elbow] = CARRY.professor;
-  const [arm] = parts.arms;
-  const swing = walking ? arm.rotation.x * 0.4 : 0;
-  arm.rotation.set(lerp(forward, swing, story.bookDown), 0, arm.userData.side * lerp(out, 0.45, story.bookDown));
-  parts.forearms[0].rotation.set(-lerp(elbow, 0.12, story.bookDown), 0, 0);
+// The professor's book: hugged to her chest, but for the lesson she reads from it. It and
+// the arm that has it do not swing as she walks.
+function carryBook(story, read, delta) {
+  // Skipped with the book open, she snaps it shut as she goes.
+  story.bookRead = THREE.MathUtils.damp(story.bookRead || 0, read, story.leaving > 0 ? 12 : 5, delta);
+  holdBook(story.npc.userData.parts, story.bookRead);
+}
+
+// The bubble rings and flares as a blow lands on it.
+function shakeDome(npc, jolt) {
+  const { dome } = npc.userData.parts;
+  dome.scale.setScalar(1 - jolt * 0.14);
+  dome.material.opacity = 0.28 + jolt * 0.55;
 }
 
 export const STORY_SCENES = {
@@ -228,14 +269,14 @@ export const STORY_SCENES = {
     spot: [-2.5, 0, -4.2],
     enter(story) {
       story.npc.position.x -= 9;
-      openBook(story.npc.userData.parts, 0, 1);
+      holdBook(story.npc.userData.parts, 0);
     },
     ready: (story) => story.arrived,
     talk(story, floor, delta) {
       const { npc } = story;
       if (npc.position.x < -2.5) {
         walk(story, floor, Math.PI / 2, 6, delta);
-        carryBook(story, 0, delta, true);
+        carryBook(story, 0, delta);
         return;
       }
       if (story.walkFrom !== undefined) {
@@ -250,19 +291,26 @@ export const STORY_SCENES = {
     },
     leave(story, floor, delta) {
       walk(story, floor, TO_THE_LEFT, 5.5, delta);
-      carryBook(story, 0, delta, true);
+      carryBook(story, 0, delta);
     },
   },
 
-  // The miller hangs in the air on the left, caught in the myth's bubble. Freed, he drops
-  // with a bump, and runs off past the player.
+  // The miller is caught in the myth's bubble, and the myth beats on it with both fists.
+  // Freed, he drops with a bump, and runs off past the player.
   miller: {
-    spot: [-2.4, 0, -4.8],
-    guard: { name: 'Ash Oaf', at: [1.9, 0, -5.6] },
-    hold({ npc, age }, floor) {
-      npc.position.y = floor + 1.5 + Math.sin(age * 1.8) * 0.18;
-      npc.rotation.z = Math.sin(age * 1.3) * 0.22;
-      struggle(npc, age);
+    spot: [-2.2, 0, -4.8],
+    guard: { name: 'Ash Oaf', at: [0.65, 0, -5.3] },
+    hold(story, floor) {
+      const { npc, age, guard } = story;
+      const threat = menace(story);
+      // Each blow knocks the bubble down and away, and it swings back.
+      const swing = threat.jolt * Math.cos((age - (story.blowAt || 0)) * 9);
+      npc.position.x = -2.2 - swing * 0.4;
+      npc.position.y = floor + 0.75 + Math.sin(age * 1.8) * 0.12 - swing * 0.3;
+      npc.rotation.z = Math.sin(age * 1.3) * 0.12 + swing * 0.35;
+      struggle(story, 0.55, threat);
+      shakeDome(npc, threat.jolt);
+      if (guard) guard.rail.look = npc.position;
     },
     free(story) { story.dropFrom = story.npc.position.y; },
     talk(story, floor, delta) {
@@ -281,16 +329,25 @@ export const STORY_SCENES = {
     },
   },
 
-  // A myth prowls round and round the miner. Freed, she holds up her lantern to talk and
+  // A myth prowls round the miner, and pounces at her. Freed, she holds up her lantern to talk and
   // to light her way off to the right.
   miner: {
-    spot: [1.0, 0, -6.6],
-    guard: { name: 'Cinder Imp', at: [-1.2, 0, -6.2] },
-    hold({ npc, age, guard }, floor) {
-      npc.position.y = floor + Math.abs(Math.sin(age * 9)) * 0.05;
-      struggle(npc, age, 0.12);
+    spot: [0.8, 0, -5.8],
+    guard: { name: 'Cinder Imp', at: [-1.6, 0, -5.2] },
+    hold(story, floor) {
+      const { npc, age, guard } = story;
+      const threat = menace(story, { every: 2.2 });
+      npc.position.y = floor + Math.abs(Math.sin(age * 9)) * 0.05 * (1 - threat.dread);
+      struggle(story, 0.12, threat);
+      shakeDome(npc, threat.jolt);
       if (!guard) return;
-      guard.rail.to.set(npc.position.x + Math.cos(age * 0.8 + Math.PI) * 2.4, 0, npc.position.z + 1.2 + Math.sin(age * 0.8 + Math.PI) * 1.1);
+      // To and fro in front of her, still while it strikes, and in close for the blow.
+      story.prowl = (story.prowl || 0) + (guard.windup || guard.strike ? 0 : age - (story.prowlAge ?? age));
+      story.prowlAge = age;
+      const angle = Math.PI / 2 + Math.cos(story.prowl * 1.5) * 1.3;
+      const reach = 2.35 - (guard.strike || 0) * 0.55;
+      guard.rail.to.set(npc.position.x + Math.cos(angle) * reach, guard.baseY, npc.position.z + Math.sin(angle) * reach * 0.75);
+      guard.rail.look = npc.position;
     },
     talk(story, floor, delta) {
       story.npc.position.y = floor;
@@ -304,11 +361,11 @@ export const STORY_SCENES = {
     },
   },
 
-  // The captain is frozen in a block of ice, with a myth hovering over him. Freed, he
+  // The captain is frozen in a block of ice, with a myth on the wing that dives to bite at it. Freed, he
   // salutes, and marches off to the left.
   captain: {
     spot: [0.3, 0, -5.4],
-    guard: { name: 'Glowmite', at: [2.9, 2.0, -5.8] },
+    guard: { name: 'Glowmite', at: [2.3, 0.85, -5.0], flies: true },
     enter(story) {
       const ice = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 0), new THREE.MeshStandardMaterial({
         color: 0xbfe8ff, emissive: 0x3a90c0, emissiveIntensity: 0.35, roughness: 0.15,
@@ -322,10 +379,18 @@ export const STORY_SCENES = {
       story.ice = ice;
     },
     // He can barely shiver.
-    hold({ npc, age }, floor) {
+    hold(story, floor) {
+      const { npc, age, guard } = story;
+      const { dread, jolt } = menace(story);
       npc.position.y = floor;
-      npc.rotation.z = Math.sin(age * 38) * 0.012;
-      pose(npc, [0.5, -0.6], [1.1, -0.5]);
+      npc.rotation.z = Math.sin(age * 38) * (0.012 + dread * 0.012) + jolt * Math.sin(age * 26) * 0.09;
+      pose(npc, [0.5, -0.6], [1.1 + dread * 0.3, -0.5]);
+      if (!guard) return;
+      npc.userData.parts.head.rotation.set(0, 0.35 + dread * 0.15, -dread * 0.08);
+      const dive = guard.strike || 0;
+      const back = ease(guard.windup || 0) * (1 - dive);
+      guard.rail.to.set(2.3 + back * 0.5 - dive * 1.05, guard.baseY + back * 0.45 - dive * 0.55 + Math.sin(age * 2.4) * 0.12, -5.0 - dive * 0.1);
+      guard.rail.look = npc.position;
     },
     free({ ice, npc }) {
       ice.visible = false;
@@ -342,11 +407,11 @@ export const STORY_SCENES = {
     },
   },
 
-  // The stargazer floats far back on a leash of dark light, with the myth that holds it in
-  // front. Freed, she sinks gently to the ground, points at the stars, and walks off waving.
+  // The stargazer floats on a leash of dark light, and the myth that holds it in front hauls
+  // her in. Freed, she sinks gently to the ground, points at the stars, and walks off waving.
   stargazer: {
-    spot: [2.2, 0, -7.6],
-    guard: { name: 'Bog Shambler', at: [-2.3, 0, -3.8] },
+    spot: [2.1, 0, -6.6],
+    guard: { name: 'Bog Shambler', at: [-1.7, 0, -4.6] },
     enter(story) {
       // Unit length along +z; hold() stretches it from the myth to its captive.
       const geometry = new THREE.CylinderGeometry(0.05, 0.05, 1, 5, 1, true);
@@ -358,22 +423,35 @@ export const STORY_SCENES = {
       }));
       story.npc.parent.add(story.leash);
     },
-    hold({ npc, age, guard, leash }, floor) {
-      npc.position.y = floor + 1.3 + Math.sin(age * 1.6) * 0.25;
-      struggle(npc, age);
+    hold(story, floor) {
+      const { npc, age, guard, leash } = story;
+      const threat = menace(story, { every: 2.8 });
+      // Hauled in with each heave, she drifts back to the end of the leash.
+      const pull = guard?.strike || 0;
+      npc.position.x = 2.1 - pull * 1.35;
+      npc.position.z = -6.6 + pull * 0.7;
+      npc.position.y = floor + 0.95 + Math.sin(age * 1.6) * 0.2 - pull * 0.3;
+      npc.rotation.z = pull * 0.3;
+      struggle(story, 0.55, threat);
+      shakeDome(npc, threat.jolt);
       if (!guard) return;
+      guard.rail.look = npc.position;
       leash.position.copy(guard.group.position);
       leash.position.y += 1.5;
       const to = npc.position.clone();
       to.y += 1.1;
       leash.lookAt(to);
-      const thick = 1 + Math.sin(age * 11) * 0.3;
+      const thick = 1 + Math.sin(age * 11) * 0.3 + threat.dread * 1.2;
       leash.scale.set(thick, thick, leash.position.distanceTo(to));
     },
-    free(story) { story.leash.visible = false; },
+    free(story) {
+      story.leash.visible = false;
+      story.dropFrom = story.npc.position.y;
+    },
     talk(story, floor, delta) {
       const settle = ease((story.age - story.freedAt) / 1.2);
-      story.npc.position.y = floor + 1.3 * (1 - settle);
+      story.npc.position.y = floor + (story.dropFrom - floor) * (1 - settle);
+      story.npc.rotation.z *= 1 - settle;
       gesture(story, delta);
     },
     leave(story, floor, delta) {

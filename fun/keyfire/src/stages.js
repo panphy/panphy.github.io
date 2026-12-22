@@ -11,10 +11,10 @@
 // of the land beside the route, the cover, the props and the landmark.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isDetailed } from './detail.js?v=58';
-import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=58';
-import { createStageKit } from './stage-kits.js?v=58';
-import { dressStage, DRESSING_MATERIALS } from './stage-dressing.js?v=58';
+import { isDetailed } from './detail.js?v=59';
+import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=59';
+import { createStageKit } from './stage-kits.js?v=59';
+import { dressStage, DRESSING_MATERIALS } from './stage-dressing.js?v=59';
 
 // The flat, clear ground each stop needs, in its own frame. Bosses walk in from far away.
 const ARENA = { halfWidth: 13, minZ: -30, maxZ: 16 };
