@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: display meshes: the triangles, faces and edges a shape is shown and picked by,
    evened where a curved face needs it, and the closed mesh of an export. Part of kernel-core.js. */
 
-import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222q';
-import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222q';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222q';
-import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222q';
+import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222r';
+import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222r';
+import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222r';
+import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222r';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 export const EXPORT = [
@@ -1087,10 +1087,13 @@ export function meshParts(kernel) {
   }
 
   const ROUND_KINDS = ['CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
-  // Two curved faces (as a threaded rod's turns) that carry on into each other with no crease
-  // where they meet: the edge between them is a seam too.
+  // Two curved faces of one kind (a threaded rod's turns, or the halves an ellipse is drawn in, pulled
+  // up or revolved) that carry on into each other with no crease where they meet: the edge between
+  // them is a seam too.
+  const FREE_KINDS = ['BSPLINE_SURFACE', 'EXTRUSION_SURFACE', 'REVOLUTION_SURFACE'];
   function smoothJoin(edge, a, b) {
-    if (String(a.geomType) !== 'BSPLINE_SURFACE' || String(b.geomType) !== 'BSPLINE_SURFACE') return false;
+    const kind = String(a.geomType);
+    if (!FREE_KINDS.includes(kind) || String(b.geomType) !== kind) return false;
     return dot(unit(normalBeside(edge, a)), unit(normalBeside(edge, b))) > 1 - 1e-4;
   }
   // A face's normal halfway along one of its edges, found from where the edge runs on the face:

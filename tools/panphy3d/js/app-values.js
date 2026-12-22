@@ -1,24 +1,24 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261222q';
-import * as G from './geom.js?v=20261222q';
-import * as O from './objects.js?v=20261222q';
-import * as U from './units.js?v=20261222q';
-import { createNumpad } from './numpad.js?v=20261222q';
+import './app-knobs.js?v=20261222r';
+import * as G from './geom.js?v=20261222r';
+import * as O from './objects.js?v=20261222r';
+import * as U from './units.js?v=20261222r';
+import { createNumpad } from './numpad.js?v=20261222r';
 import {
   $, V, body, canvas, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, translation, view, withSketch, isPart
-} from './app-state.js?v=20261222q';
-import { run, setFailText } from './app-kernel.js?v=20261222q';
-import { refresh, setDoc } from './app-document.js?v=20261222q';
-import { scheduleSave } from './app-files.js?v=20261222q';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261222q';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261222q';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261222q';
-import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261222q';
-import { hollowCheck } from './app-hollow.js?v=20261222q';
-import { cutGuide, fontReady } from './app-panels.js?v=20261222q';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261222q';
+} from './app-state.js?v=20261222r';
+import { run, setFailText } from './app-kernel.js?v=20261222r';
+import { refresh, setDoc } from './app-document.js?v=20261222r';
+import { scheduleSave } from './app-files.js?v=20261222r';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261222r';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261222r';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261222r';
+import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261222r';
+import { hollowCheck } from './app-hollow.js?v=20261222r';
+import { cutGuide, fontReady } from './app-panels.js?v=20261222r';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261222r';
 
 // ---------- Values on the canvas ----------
 
