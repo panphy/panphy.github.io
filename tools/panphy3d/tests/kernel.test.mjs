@@ -3639,3 +3639,47 @@ kernelTest('a low-poly solid is hollowed with walls as thick as asked at the ope
     }
   }
 });
+
+// Boxes given as [w, d, h, x, y, z], z where each one's foot is.
+async function boxesAt(list) {
+  const keys = [];
+  for (const [w, d, h, x, y, z = 0] of list) {
+    const box = await run('prim', { kind: 'box', p: { w, d, h }, steps: [] });
+    keys.push((await run('xform', { key: box.key, steps: [{ t: [x, y, z - box.bbox[2]] }] })).key);
+  }
+  return keys;
+}
+
+kernelTest('boxes that overlap in thin strips merge and cut at once', async () => {
+  const grid = (n, step) => Array.from({ length: n * n }, (_, i) => [20, 20, 20, (i % n) * step, Math.floor(i / n) * step]);
+  for (const [n, step] of [[2, 18], [2, 15], [3, 18], [4, 18], [6, 18], [10, 16.3]]) {
+    const whole = await run('bool', { op: 'fuse', keys: await boxesAt(grid(n, step)) });
+    close(whole.volume, ((n - 1) * step + 20) ** 2 * 20, 1e-6);
+    assert.equal(whole.faceGroups.length / 2, 6, `${n} by ${n}`);
+  }
+  // Each at its own height, where no two faces but the sides lie in one plane.
+  const steps = await run('bool', { op: 'fuse', keys: await boxesAt([[20, 20, 20, -9, -9], [20, 20, 20, 9, -9, 3], [20, 20, 20, -9, 9, 5], [20, 20, 20, 9, 9, 8]]) });
+  assert.ok(steps.volume > 28000 && steps.volume < 32000, `${steps.volume}`);
+  // Slots that cross: 2 of 40 by 2 and one of 80 by 2, less the two places they cross, 6 mm deep.
+  const slotted = await run('bool', { op: 'cut', keys: await boxesAt([[100, 60, 6, 0, 0], [2, 40, 20, -20, 0, -5], [2, 40, 20, 20, 0, -5], [80, 2, 20, 0, 0, -5]]) });
+  close(slotted.volume, (6000 - 80 - 80 - 160 + 8) * 6, 1e-6);
+});
+
+kernelTest('an object with many small rounds is exported closed and true, with no more triangles than it needs', async () => {
+  const holes = Array.from({ length: 25 }, (_, i) => [(i % 5) * 10 - 20, Math.floor(i / 5) * 10 - 20]);
+  const plate = engine.makeBox([-30, -30, 0], [30, 30, 4]);
+  const cut = holes.reduce((left, [x, y]) => left.cut(engine.makeCylinder(2.5, 10, [x, y, -3])), plate).fillet(0.5);
+  const [{ key, volume, indices }] = await run('load', { breps: [cut.serialize()] });
+  assert.ok(indices.length / 3 > 20000, `${indices.length / 3} shown`);
+  const [mesh] = await run('fine', { keys: [key] });
+  assert.equal(mesh.open || 0, 0);
+  assert.equal(openSides(mesh), 0);
+  assert.ok(mesh.indices.length / 3 < 150000, `${mesh.indices.length / 3} triangles`); // 425,000 before
+  const p = mesh.positions;
+  let six = 0;
+  for (let i = 0; i < mesh.indices.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => Array.from(p.subarray(mesh.indices[i + k] * 3, mesh.indices[i + k] * 3 + 3)));
+    six += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  close(six / 6, volume, 1e-3);
+});

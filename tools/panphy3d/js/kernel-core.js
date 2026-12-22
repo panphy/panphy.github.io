@@ -5,22 +5,22 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261221o';
-import { scaled } from './sweep.js?v=20261221o';
-import { readThreeMf } from './files.js?v=20261221o';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261221o';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261221o';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261221o';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261221o';
-import { meshParts } from './kernel-mesh.js?v=20261221o';
-import { cornerParts } from './kernel-corners.js?v=20261221o';
-import { outlineParts } from './kernel-outline.js?v=20261221o';
-import { sweepParts } from './kernel-sweep.js?v=20261221o';
-import { readParts } from './kernel-read.js?v=20261221o';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261221o';
-import { primParts } from './kernel-prims.js?v=20261221o';
-import { pullParts } from './kernel-pull.js?v=20261221o';
-import { shellParts } from './kernel-shell.js?v=20261221o';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261222a';
+import { scaled } from './sweep.js?v=20261222a';
+import { readThreeMf } from './files.js?v=20261222a';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261222a';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261222a';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261222a';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261222a';
+import { meshParts } from './kernel-mesh.js?v=20261222a';
+import { cornerParts } from './kernel-corners.js?v=20261222a';
+import { outlineParts } from './kernel-outline.js?v=20261222a';
+import { sweepParts } from './kernel-sweep.js?v=20261222a';
+import { readParts } from './kernel-read.js?v=20261222a';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261222a';
+import { primParts } from './kernel-prims.js?v=20261222a';
+import { pullParts } from './kernel-pull.js?v=20261222a';
+import { shellParts } from './kernel-shell.js?v=20261222a';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
@@ -58,7 +58,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
     AXIS_PLANE, axisAreas, raised, compoundOf, HOME, middleOf, holesJoined, loftJoin, frameOf, spineStart, sectionShape, pipedAlong, edgeSpine,
     sweepableEdges, spineUp, pulled, FACE_LAP, onFace, loopOf, weighed, isValid, eatenAway, roundable, sound, firm, exactFrame, solidsBool, textOf,
     hollowed, hollowable, circleThrough, resizeLine, taperLine, resizeCircle, wrappedInto, movableCorners, followPreview, foldsIn, sharedMesh,
-    movedCorners, boundsOf, faceCache, edgeCache, shown, made, placeOf, rowsOf, fineMesh, meshAt, movedMesh, wayBack, oneAfter, twistedBeside,
+    movedCorners, boundsOf, faceCache, edgeCache, shown, made, placeOf, rowsOf, fineMesh, isHeavy, meshAt, movedMesh, wayBack, oneAfter, twistedBeside,
     sidesParallelTo, pulledStraight, rejoined, sewnOn, exactNormal, drop, emit, pulledRight, pulledInto, standsMoved, moveBetween, digest, emitAll, solidsIn,
     solidsOf, solidOf, ontoBed
   } = kernel;
@@ -972,7 +972,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
           const local = placed.Located(kernel.nowhere, false);
           let done = meshed.find((one) => one.local.IsSame(local) && one.local.Orientation() === local.Orientation());
           if (done) local.delete();
-          else meshed.push((done = { local, ...fineMesh(local, shown.get(key)?.volume, faces) }));
+          else meshed.push((done = { local, ...fineMesh(local, shown.get(key)?.volume, faces, isHeavy(key)) }));
           const { positions, indices } = movedMesh(done, placeOf(placed));
           const faceOf = done.faceOf ? done.faceOf.slice() : null;
           // open: how many sides of triangles no other meets, where no setting closed the mesh.
