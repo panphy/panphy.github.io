@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261222f';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261222f';
+import { cellsOf, edgeSides, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261222i';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261222i';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -115,10 +115,32 @@ export function createView(canvas) {
   const rulerSets = { length: rulerSet(), angle: rulerSet(), size: rulerSet(), aligned: rulerSet() };
   // The glow of an aligned length, where it is in sight: a wide, faint band of its color.
   const rulerGlow = { line: rulerMaterial({ linewidth: 16, opacity: 0.32 }), selected: rulerMaterial({ linewidth: 19, opacity: 0.36 }) };
+  // An edge of a body that the body itself hides, right there, is not drawn: an outside corner whose
+  // faces both look away, or an inside corner with either one looking away. The depth cannot be left
+  // to hide those: faces are set back (setBack), so where such an edge runs down behind the far rim
+  // of a face, its first few pixels showed through as a tick. The sides come from edgeSides; lines
+  // without them have zeros there, and are drawn whole.
+  const hidesBehind = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('attribute vec3 instanceEnd;', '$&\n\t\tattribute vec4 sideA;\n\t\tattribute vec3 sideB;')
+      .replace('vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );', `$&
+\t\t\tvec3 toEye = - normalize( start.xyz );
+\t\t\tbool awayA = dot( normalMatrix * sideA.xyz, toEye ) < - 0.002;
+\t\t\tbool awayB = dot( normalMatrix * sideB, toEye ) < - 0.002;
+\t\t\tif ( sideA.w < 0.0 ? ( awayA || awayB ) : ( awayA && awayB ) ) {
+\t\t\t\tgl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+\t\t\t\treturn;
+\t\t\t}`);
+  };
+  function edgeMaterial(options) {
+    const material = lineMaterial(options);
+    material.onBeforeCompile = hidesBehind;
+    return material;
+  }
   const mat = {
-    edge: lineMaterial({ linewidth: 1.3 }),
-    edgeSelected: lineMaterial({ linewidth: 2.4 }),
-    edgeHover: lineMaterial({ linewidth: 2 }),
+    edge: edgeMaterial({ linewidth: 1.3 }),
+    edgeSelected: edgeMaterial({ linewidth: 2.4 }),
+    edgeHover: edgeMaterial({ linewidth: 2 }),
     bounds: lineMaterial({ linewidth: 1.1, transparent: true, opacity: 0.55 }),
     flashEdge: lineMaterial({ linewidth: 1.1, transparent: true, depthTest: false, depthWrite: false }),
     ghostEdge: lineMaterial({ linewidth: 1.2, transparent: true, opacity: 0.55, depthWrite: false }),
@@ -163,8 +185,9 @@ export function createView(canvas) {
   const dotMaterial = (opacity = 1, depthTest = false) => new THREE.PointsMaterial({ map: disc, sizeAttenuation: false, transparent: true, opacity, alphaTest: 0.05, depthTest, depthWrite: false });
   // The corners of the selected object that can move are marked faintly, where in sight, so a finger
   // can find them; one under the pointer, or selected, has a full dot.
-  Object.assign(mat, { dotRing: dotMaterial(), pickDot: dotMaterial(), hoverDot: dotMaterial(0.65), hintDot: dotMaterial(0.55, true) });
+  Object.assign(mat, { dotRing: dotMaterial(), pickDot: dotMaterial(), hoverDot: dotMaterial(0.65), hintDot: dotMaterial(0.55, true), draftDot: dotMaterial(), draftFirst: dotMaterial(), draftCore: dotMaterial() });
   mat.dotRing.color.set(0xffffff);
+  mat.draftCore.color.set(0xffffff);
 
   // Overhangs are hatched in dark and light gray stripes, which show on an object of any color.
   // The stripes are a fixed width on the screen. Thin walls' lean the other way, in red and white.
@@ -199,7 +222,7 @@ export function createView(canvas) {
       for (const key of ['halo', 'selectedHalo', 'hiddenHalo', 'hiddenSelectedHalo']) set[key].color.set(colors['ruler-halo']);
     }
     for (const material of Object.values(rulerGlow)) material.color.set(colors.ruler);
-    for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'board', 'boardGrid', 'boardMajor']) mat[key].color.set(colors.sketch);
+    for (const key of ['sketch', 'sketchSelected', 'guide', 'sketchFill', 'sketchFillSelected', 'draftDot', 'draftFirst', 'board', 'boardGrid', 'boardMajor']) mat[key].color.set(colors.sketch);
     mat.parallel.color.set(colors.parallel);
     mat.sheet.color.set(colors.bed);
     mat.sheetGrid.color.set(colors.grid);
@@ -424,11 +447,15 @@ export function createView(canvas) {
     return out;
   }
 
-  function setLines(lines, positions) {
+  // sides: which way the solid faces beside each segment (edgeSides), for the edges of a body.
+  function setLines(lines, positions, sides = null) {
     lines.visible = positions.length >= 6;
     if (!lines.visible) return;
     lines.geometry.dispose();
     lines.geometry = new LineSegmentsGeometry().setPositions(positions);
+    if (!sides) return;
+    lines.geometry.setAttribute('sideA', new THREE.InstancedBufferAttribute(sides.a, 4));
+    lines.geometry.setAttribute('sideB', new THREE.InstancedBufferAttribute(sides.b, 3));
   }
 
   // Flat faces of two objects in one plane would fight over each pixel and flicker as the view
@@ -657,7 +684,8 @@ export function createView(canvas) {
         geometry.setIndex(new THREE.BufferAttribute(payload.indices, 1));
         body.mesh.geometry = geometry;
         body.soft = item.soft;
-        setLines(body.lines, visibleEdgeLines(payload, item.soft));
+        const edges = visibleEdgeLines(payload, item.soft);
+        setLines(body.lines, edges, edgeSides(payload.positions, payload.indices, edges));
         body.bounds.geometry.dispose();
         body.bounds.geometry = new LineSegmentsGeometry().setPositions(boxLines(payload.bbox));
         body.payload = payload;
@@ -908,7 +936,7 @@ export function createView(canvas) {
       if (body.payload === payload) {
         body.mesh.geometry.dispose();
         body.mesh.geometry = geometry;
-        setLines(body.lines, lines);
+        setLines(body.lines, lines, edgeSides(payload.positions, payload.indices, lines));
         sectionTakes(body);
       } else geometry.dispose(); // a new mesh came meanwhile
       invalidate();
@@ -944,7 +972,7 @@ export function createView(canvas) {
     body.mesh.geometry = geometry;
     const moved = Float32Array.from(lines);
     for (const [i, share] of shares) for (let c = 0; c < 3; c++) moved[i + c] += by[c] * share;
-    setLines(body.lines, moved);
+    setLines(body.lines, moved, edgeSides(preview.positions, preview.indices, moved));
     sectionTakes(body);
     // What a pick finds on the preview is a triangle of the preview, not of the body's mesh.
     cornerPreview.shown = preview;
@@ -1464,12 +1492,18 @@ export function createView(canvas) {
         group.add(ghost);
       }
     }
-    // The first corner of a polygon in progress: tapping it closes the shape.
+    // The corners of an outline in progress, a fixed size on the screen; the first, which closes the
+    // shape, is a larger ring.
     if (closes && sketch.profile.kind === 'path' && open.length) {
-      const dot = new THREE.Mesh(new THREE.CircleGeometry(sketch.profile.dot || 1, 20), mat.sketchFillSelected);
-      dot.position.set(open[0][0], open[0][1], 0);
-      dot.userData.dot = true;
-      group.add(dot);
+      const dots = (points, material, order) => {
+        const one = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points.flatMap(([u, v]) => [u, v, 0]), 3)), material);
+        one.renderOrder = order;
+        group.add(one);
+      };
+      const corners = sketch.profile.corners || [];
+      if (corners.length) dots(corners, mat.draftDot, 4);
+      dots([open[0]], mat.draftFirst, 5);
+      dots([open[0]], mat.draftCore, 6);
     }
     // A line is tapped along its length (pickSketch): its points, in the plane's coordinates.
     return { group, fill, path: lined && sketch.id != null && open.length >= 2 ? { points: open, closed: sketch.profile.closed === true } : null };
@@ -2100,8 +2134,9 @@ export function createView(canvas) {
     }
     stripe.value = 14 * renderer.getPixelRatio();
     mat.dotRing.size = DOT.ring * renderer.getPixelRatio();
-    mat.pickDot.size = mat.hoverDot.size = DOT.fill * renderer.getPixelRatio();
-    mat.hintDot.size = DOT.hint * renderer.getPixelRatio();
+    mat.pickDot.size = mat.hoverDot.size = mat.draftCore.size = DOT.fill * renderer.getPixelRatio();
+    mat.draftFirst.size = DOT.ring * renderer.getPixelRatio();
+    mat.hintDot.size = mat.draftDot.size = DOT.hint * renderer.getPixelRatio();
     renderer.setSize(w, h, false);
     for (const material of lineMaterials) material.resolution.set(w, h);
     invalidate();

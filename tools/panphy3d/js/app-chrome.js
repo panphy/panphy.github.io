@@ -1,31 +1,31 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261222f';
+import './app-inspector.js?v=20261222i';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222f';
-import * as O from './objects.js?v=20261222f';
-import { shapeArt } from './icons.js?v=20261222f';
-import { problemSummary } from './beds.js?v=20261222f';
+import * as G from './geom.js?v=20261222i';
+import * as O from './objects.js?v=20261222i';
+import { shapeArt } from './icons.js?v=20261222i';
+import { problemSummary } from './beds.js?v=20261222i';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261222f';
-import { workText } from './app-kernel.js?v=20261222f';
-import { objectsBox, refresh } from './app-document.js?v=20261222f';
-import { activeSketch } from './app-knobs.js?v=20261222f';
-import { endLive } from './app-live.js?v=20261222f';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222f';
-import { canDome, canHollow, canOffset, hollowPending } from './app-hollow.js?v=20261222f';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222f';
-import { cursor } from './app-gestures.js?v=20261222f';
-import { printIssues } from './app-import.js?v=20261222f';
-import { canNote, syncNotes } from './app-notes.js?v=20261222f';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222f';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222f';
-import { isBlank } from './app-files.js?v=20261222f';
-import { changeSketch } from './app-values.js?v=20261222f';
-import { strokeHistory } from './app-draw.js?v=20261222f';
+} from './app-state.js?v=20261222i';
+import { workText } from './app-kernel.js?v=20261222i';
+import { objectsBox, refresh } from './app-document.js?v=20261222i';
+import { activeSketch } from './app-knobs.js?v=20261222i';
+import { endLive } from './app-live.js?v=20261222i';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222i';
+import { canDome, canHollow, canOffset, hollowPending } from './app-hollow.js?v=20261222i';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222i';
+import { cursor } from './app-gestures.js?v=20261222i';
+import { printIssues } from './app-import.js?v=20261222i';
+import { canNote, syncNotes } from './app-notes.js?v=20261222i';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222i';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222i';
+import { isBlank } from './app-files.js?v=20261222i';
+import { changeSketch } from './app-values.js?v=20261222i';
+import { outlineAway, strokeHistory } from './app-draw.js?v=20261222i';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -63,7 +63,7 @@ function toolHint() {
       if (state.sweepBoard.shape === 'ellipse') return 'Drag from the center to a corner';
       if (state.sweepBoard.shape === 'poly') {
         if (!state.poly) return 'Tap each corner of the section';
-        return state.poly.pts.length >= 3 ? 'Tap the first or last corner to close' : 'Tap the next corner';
+        return state.poly.pts.length >= 3 ? 'Tap the next corner, or the first to close' : 'Tap the next corner';
       }
       return state.poly ? 'Draw on, or end on the first point to close' : 'Draw the shape of the section on the board';
     case 'line':
@@ -77,7 +77,7 @@ function toolHint() {
     case 'ellipse': return 'Drag from the center to a corner';
     case 'poly':
       if (!state.poly) return 'Tap each corner on the bed or a flat face';
-      return state.poly.pts.length >= 3 ? 'Tap the first or last corner to close' : 'Tap the next corner';
+      return state.poly.pts.length >= 3 ? 'Tap the next corner, or the first to close' : 'Tap the next corner';
     case 'free': return state.poly ? 'Draw on, or end on the first point to close' : 'Draw the outline on the bed or a flat face';
     case 'revolve':
       if (state.revolve.shape === 'rect') return 'Drag a rectangle beside the axis';
@@ -85,13 +85,13 @@ function toolHint() {
       if (state.revolve.shape === 'ellipse') return 'Drag from the center to a corner';
       if (state.revolve.shape === 'poly') {
         if (!state.poly) return 'Tap each corner of half the outline';
-        return state.poly.pts.length >= 2 ? 'Tap the last corner again to finish' : 'Tap the next corner';
+        return state.poly.pts.length >= 2 ? 'Tap the next corner, or the last again to finish' : 'Tap the next corner';
       }
       if (state.poly && state.poly.pts.length >= 2) return 'Draw on, or tap the last point to finish';
       return state.poly ? 'Draw on, or tap the next corner' : 'Draw half the outline beside the axis';
     case 'pick-hollow': return 'Tap the face to leave open';
     case 'select':
-      if (state.resume === 'revolve' && state.sel.type === 'none') return 'Choose a Draw tool to draw beside the axis';
+      if (state.resume === 'revolve' && state.sel.type === 'none') return revolveDrawings().length ? 'Tap Revolve, or draw more with a Draw tool' : 'Choose a Draw tool to draw beside the axis';
       if (state.multi && !state.cut && !state.sweepBoard && selectedIds().length + selectedSketches().length < 2) return 'Tap each object or drawing to select';
       break;
     case 'pick-offset': return 'Tap the flat face to offset';
@@ -226,7 +226,7 @@ export function updateChrome() {
   const ids = selectedIds();
   // While an outline or a Sweep's line is drawn, they take back and put back its sections.
   const strokes = strokeHistory();
-  $('btn-undo').disabled = !state.ready || (strokes && state.poly ? !strokes.undo : !state.ruler && state.at <= historyFloor());
+  $('btn-undo').disabled = !state.ready || (strokes && state.poly ? !strokes.undo : !state.ruler && !outlineAway() && state.at <= historyFloor());
   $('btn-redo').disabled = !state.ready || (strokes ? !strokes.redo : state.at >= state.history.length - 1);
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
   // Two objects or more are combined, or two drawings or more.

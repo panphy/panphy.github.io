@@ -362,7 +362,9 @@ button.dim::after { content: ''; position: absolute; inset: -4px; border-radius:
 .dim-spin .dim-name { color: var(--accent-ink); }
 .dim-go { position: absolute; left: 0; top: 0; z-index: 5; min-height: 36px; padding: 6px 16px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 0.82rem; font-weight: 650; }
 /* The Revolve button, at the top of the view while the Revolve board is up. */
-.dim-go.make-go { position: static; min-height: 40px; padding: 6px 20px; font-size: 0.86rem; }
+/* Relative, not static: a button's larger touch area (.dim::before) is placed by the button. */
+.prompt-row .dim-go { position: relative; flex: none; }
+.dim-go.make-go { position: relative; min-height: 40px; padding: 6px 20px; font-size: 0.86rem; }
 .dim-go.make-go[hidden] { display: none; }
 .dim-go.make-go:disabled { background: var(--surface); border-color: var(--line-strong); color: color-mix(in srgb, var(--ink-2) 45%, transparent); cursor: default; }
 .busy-label {

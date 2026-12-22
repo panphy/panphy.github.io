@@ -1,16 +1,17 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261222f';
-import * as G from './geom.js?v=20261222f';
-import * as U from './units.js?v=20261222f';
+import './app-tools.js?v=20261222i';
+import * as G from './geom.js?v=20261222i';
+import * as U from './units.js?v=20261222i';
 import {
-  DRAW_TOOLS, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261222f';
-import { setLabel } from './app-knobs.js?v=20261222f';
-import { addSketch, sweepLine } from './app-commands.js?v=20261222f';
-import { drawTool, revolveHalf, setTool } from './app-tools.js?v=20261222f';
-import { orbitGesture } from './app-gestures.js?v=20261222f';
-import { updateChrome } from './app-chrome.js?v=20261222f';
+  DRAW_TOOLS, NONE, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
+} from './app-state.js?v=20261222i';
+import { label, setLabel } from './app-knobs.js?v=20261222i';
+import { refresh } from './app-document.js?v=20261222i';
+import { addSketch, sweepLine } from './app-commands.js?v=20261222i';
+import { drawTool, revolveHalf, setRevolveSpot, setTool } from './app-tools.js?v=20261222i';
+import { orbitGesture } from './app-gestures.js?v=20261222i';
+import { updateChrome } from './app-chrome.js?v=20261222i';
 
 // ---------- Drawing flat shapes ----------
 
@@ -77,6 +78,7 @@ export function faceUpright() {
 export function setDrawOn(where) {
   const had = state.upright;
   const back = had ? had.back : view.pose();
+  keepOutline();
   state.drawOn = state.drawOn === where ? null : where;
   state.poly = null;
   dropStrokes();
@@ -286,8 +288,10 @@ export const HOLD_MS = 400; // how long a stroke rests at its end before it is t
 // middle, to the right of the way along it; runs are the [first, last] points of each curve; marks
 // are how many points there were before each section, so that the last can be taken back. Beside
 // the Revolve axis the points are [distance from the axis, height].
+// from: the tool and the board it is drawn with, for Undo to bring it back (keepOutline).
 // line: it is drawn with the Line tool, and becomes a line, not the outline of an area.
-const newOutline = ({ plane, host }) => ({ plane, host, hostKey: host != null ? body(host)?.key : null, pts: [], bulges: [], runs: [], marks: [], revolve: Boolean(state.revolve), line: drawTool() === 'line' });
+const newOutline = ({ plane, host }) => ({ plane, host, hostKey: host != null ? body(host)?.key : null, pts: [], bulges: [], runs: [], marks: [], revolve: Boolean(state.revolve), line: drawTool() === 'line',
+  from: { tool: state.tool, drawOn: state.drawOn, shape: state.revolve?.shape, at: state.revolve?.at, board: state.sweepBoard, boardShape: state.sweepBoard?.shape } });
 const polyBulge = (poly, i) => poly.bulges[i] || 0;
 const polyOutline = (poly) => G.mixedPoints(poly.pts, poly.runs, poly.bulges, false);
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -383,7 +387,7 @@ export function strokeGesture(start, touch) {
       ink = [...G.sidePoints(from, to, bulge), to];
       text = arc ? `R ${U.length(arc.radius)}` : `${U.length(gap(from, to))}`;
     }
-    view.setDraft({ plane, profile: { kind: 'path', pts: [...(poly ? polyOutline(poly) : []), ...ink], dot: px * (poly ? 7 : 5) }, mirror: Boolean(revolve) });
+    view.setDraft({ plane, profile: { kind: 'path', pts: [...(poly ? polyOutline(poly) : []), ...ink], corners: poly ? cornersOf(poly) : [] }, mirror: Boolean(revolve) });
     setLabel(text, () => ({ x: last.x, y: last.y - 34 }));
   };
   const adjust = (at) => {
@@ -547,8 +551,32 @@ export function polyDraft(hover) {
   const poly = state.poly;
   if (!poly) return;
   const pts = hover ? [...polyOutline(poly), hover] : polyOutline(poly);
-  const first = V(G.fromPlane(poly.plane, ...poly.pts[0]));
-  view.setDraft({ plane: poly.plane, profile: { kind: 'path', pts, dot: view.wpp(first) * 7 }, mirror: poly.revolve });
+  view.setDraft({ plane: poly.plane, profile: { kind: 'path', pts, corners: cornersOf(poly) }, mirror: poly.revolve });
+  // How long the side to the pointer is or, with none (a finger), the side just drawn.
+  const n = poly.pts.length;
+  const [a, b] = hover ? [poly.pts[n - 1], hover] : [poly.pts[n - 2], poly.pts[n - 1]];
+  const curved = !hover && (polyBulge(poly, n - 2) || poly.runs.some((run) => run[1] === n - 1));
+  if (!a || curved || gap(a, b) < 1e-6) return setLabel(null);
+  setLabel(U.length(gap(a, b)), () => {
+    if (state.poly !== poly) return null;
+    const [p, q] = [a, b].map((one) => view.toScreen(V(G.fromPlane(poly.plane, ...one))));
+    if (hover) return { x: q.x, y: q.y - 34 };
+    // Beside the middle of the side, clear of it whichever way it runs: the label is wider than tall.
+    const long = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+    const [nx, ny] = [(q.y - p.y) / long, (p.x - q.x) / long];
+    const up = ny > 0 ? -1 : 1;
+    return { x: (p.x + q.x) / 2 + up * nx * 46, y: (p.y + q.y) / 2 + up * ny * 24 };
+  });
+  label.draft = true;
+}
+// The outline's points that are corners or ends, not the points along a freehand curve.
+const cornersOf = (poly) => poly.pts.filter((_, i) => !poly.runs.some(([a, b]) => i > a && i < b));
+
+// Whether the outline in progress can be closed now: the Close shape button is there then. Beside
+// the Revolve axis, the Revolve button finishes it.
+export function closable() {
+  const poly = state.poly;
+  return Boolean(poly) && !poly.line && !poly.revolve && poly.pts.length >= (poly.bulges.some(Boolean) || poly.runs.length ? 2 : 3);
 }
 
 export function polyTap(pos, touch) {
@@ -678,8 +706,40 @@ export const dropStrokes = forgetRedo;
 const redoable = () => Boolean(redo && redo.kept.length
   && (state.poly ? state.poly === redo.poly : state.tool === redo.tool && state.doc === redo.doc));
 export const strokeHistory = () => (state.poly || redoable() ? { undo: Boolean(state.poly?.pts.length), redo: redoable() } : null);
+
+// An outline put away half drawn (another tile, another plane, Esc) comes back with Undo, on the board
+// and with the tool it was drawn with, until the model changes.
+let away = null; // { poly, doc }
+export function keepOutline() {
+  if (state.poly?.pts.length >= 2) away = { poly: state.poly, doc: state.doc };
+}
+export function outlineAway() {
+  if (away && (away.doc !== state.doc || away.poly.from.board !== state.sweepBoard)) away = null;
+  return Boolean(away) && !state.poly && !state.ruler;
+}
+function outlineBack() {
+  const { poly } = away;
+  const { tool, drawOn, shape, at, board, boardShape } = poly.from;
+  away = null;
+  forgetRedo();
+  state.sel = NONE;
+  if (board) board.shape = boardShape;
+  state.drawOn = drawOn;
+  setRevolveSpot(at || null);
+  setTool(tool, false);
+  setRevolveSpot(null);
+  if (state.revolve) state.revolve.shape = shape;
+  state.lineShape = null;
+  state.poly = poly;
+  polyDraft(null);
+  refresh();
+}
 // Undo (by -1) or Redo (by 1) of a section; false where the model's history is meant.
 export function strokeStep(by) {
+  if (by < 0 && outlineAway()) {
+    outlineBack();
+    return true;
+  }
   const strokes = strokeHistory();
   if (!strokes) return false;
   if (by < 0 && strokes.undo) polyBack();
