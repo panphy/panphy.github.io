@@ -5,9 +5,9 @@
 // Nothing here adds a light: glows are emissive materials, so the light count never
 // changes between stages. A kit's own materials are made per stage and disposed with it.
 import * as THREE from 'three';
-import { firCrown } from './lowpoly.js?v=61';
-import { roundSides, polyDetail, roughen } from './detail.js?v=61';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=61';
+import { firCrown } from './lowpoly.js?v=62';
+import { roundSides, polyDetail, roughen } from './detail.js?v=62';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=62';
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true, ...extra });
 const lit = (color, intensity = 1.6, extra = {}) => flat(color, { emissive: color, emissiveIntensity: intensity, roughness: 0.5, ...extra });
@@ -327,7 +327,8 @@ export function createWatermill(mats) {
   }
   const front = depth / 2 + 0.05;
   for (const x of [-3.12, -1.32, 1.3, 3.12]) house.add(box(mats.timber, 0.18, 4.05, 0.2, x, 3.1, front));
-  for (const y of [1.15, 3.05, eave]) house.add(box(mats.timber, width + 0.18, 0.2, 0.25, 0, y, front));
+  // Deep enough to stand proud of the stone base: level with it, the two flickered.
+  for (const y of [1.15, 3.05, eave]) house.add(box(mats.timber, width + 0.18, 0.2, 0.29, 0, y, front));
   for (const side of [-1, 1]) {
     const brace = box(mats.timber, 0.16, 2.5, 0.18, side * 2.18, 4.09, front);
     brace.rotation.z = -side * 0.72;

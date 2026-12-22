@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=61';
-import { createSeasonalEffects } from './seasonal-effects.js?v=61';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=61';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=61';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=61';
-import { createLeaderboard } from './leaderboard.js?v=61';
-import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=61';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=61';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=61';
-import { createLowPolyCloud } from './lowpoly.js?v=61';
-import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=61';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=61';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=61';
-import { createWordDeck } from './word-decks.js?v=61';
-import { createStage } from './stages.js?v=61';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=61';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=61';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=61';
-import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=61';
-import { createPlasmaCannon } from './plasma-cannon.js?v=61';
-import { createRideCart } from './ride-cart.js?v=61';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=61';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=61';
+import { createKeyFireAudio } from './audio.js?v=62';
+import { createSeasonalEffects } from './seasonal-effects.js?v=62';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=62';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=62';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=62';
+import { createLeaderboard } from './leaderboard.js?v=62';
+import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=62';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=62';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=62';
+import { createLowPolyCloud } from './lowpoly.js?v=62';
+import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=62';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=62';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=62';
+import { createWordDeck } from './word-decks.js?v=62';
+import { createStage } from './stages.js?v=62';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=62';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=62';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=62';
+import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=62';
+import { createPlasmaCannon } from './plasma-cannon.js?v=62';
+import { createRideCart } from './ride-cart.js?v=62';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=62';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=62';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -1440,11 +1440,11 @@ function updateCasterBolts(delta) {
 
 // Damage that arrives without a monster reaching the player.
 function strikePlayer(damage) {
-  if (golden) return;
   if (powerUps.isShieldActive() && powerUps.blockLeak()) {
     powerUps.triggerShieldHitVisual();
     return;
   }
+  if (golden) return;
   health = Math.max(0, health - damage);
   streak = 0;
   playDamageSound();
@@ -1495,7 +1495,7 @@ function leakEnemy(enemy) {
 
   const wasActiveTarget = activeTarget === enemy;
   let wasBlocked = false;
-  if (!golden && enemy.damage > 0 && powerUps.isShieldActive()) {
+  if (enemy.damage > 0 && powerUps.isShieldActive()) {
     wasBlocked = powerUps.blockLeak();
   }
 

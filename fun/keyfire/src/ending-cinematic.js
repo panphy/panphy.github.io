@@ -9,15 +9,15 @@
 // Everything on screen is a pure function of the cinematic's clock, so Skip only
 // moves the clock. The music in audio.js is scored to the same timeline.
 import * as THREE from 'three';
-import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=61';
-import { buildStellarDreadnought } from './lowpoly-creatures.js?v=61';
-import { createWatermill, createWindmill } from './stage-kits.js?v=61';
-import { createAstrolabe, createStoryteller, holdBook, setFace, settleLantern } from './storyteller.js?v=61';
-import { endingScene, endingSkyline, endingTufts } from './stage-dressing.js?v=61';
-import { STORY_BEATS } from './story.js?v=61';
-import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=61';
-import { buildCannon } from './plasma-cannon.js?v=61';
-import { keepInSky, skyDepth } from './sky-layers.js?v=61';
+import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=62';
+import { buildStellarDreadnought } from './lowpoly-creatures.js?v=62';
+import { createWatermill, createWindmill } from './stage-kits.js?v=62';
+import { createAstrolabe, createStoryteller, holdBook, setFace, settleLantern } from './storyteller.js?v=62';
+import { endingScene, endingSkyline, endingTufts } from './stage-dressing.js?v=62';
+import { STORY_BEATS } from './story.js?v=62';
+import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=62';
+import { buildCannon } from './plasma-cannon.js?v=62';
+import { keepInSky, skyDepth } from './sky-layers.js?v=62';
 import { radialTexture, rgbaTexture } from '../../../assets/three-textures.js';
 
 const BEAT = 60 / 144;
@@ -1106,9 +1106,10 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
     // In the sky's own layer, so it rises from behind the skyline rather than in front of it.
     sunDisc = add(dawnSet, new THREE.CircleGeometry(11, 24), keepInSky(new THREE.MeshBasicMaterial({ color: 0xfff1c9, fog: false, toneMapped: false }), 'heavens'), 26, -12, -190);
     sunGlow = glowSprite(dawnSet, 0xffc27a, 120);
-    // The glow too: a sprite has its own shader, so it is moved into the layer here.
+    // The glow too: a sprite has its own shader, so it is moved into the layer here. It takes
+    // the layer's front, because this far off the disc and the glow would share one depth.
     sunGlow.material.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>\n  ${skyDepth('heavens', '-mvPosition.z')}`);
+      shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>\n  ${skyDepth('heavens')}`);
     };
     sunGlow.material.customProgramCacheKey = () => 'keyfire-sky-sprite-heavens';
     const cloudMaterial = flat(0xffffff, { emissive: 0xffb6a0, emissiveIntensity: 0.45 });
