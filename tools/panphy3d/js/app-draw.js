@@ -1,17 +1,20 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261222n';
-import * as G from './geom.js?v=20261222n';
-import * as U from './units.js?v=20261222n';
+import './app-tools.js?v=20261222o';
+import * as G from './geom.js?v=20261222o';
+import * as U from './units.js?v=20261222o';
 import {
-  DRAW_TOOLS, NONE, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261222n';
-import { label, setLabel } from './app-knobs.js?v=20261222n';
-import { refresh } from './app-document.js?v=20261222n';
-import { addSketch, sweepLine } from './app-commands.js?v=20261222n';
-import { drawTool, revolveHalf, setRevolveSpot, setTool } from './app-tools.js?v=20261222n';
-import { orbitGesture } from './app-gestures.js?v=20261222n';
-import { updateChrome } from './app-chrome.js?v=20261222n';
+  DRAW_TOOLS, NONE, STROKE_STEP, TAP_SLOP, V, body, drawnOutlines, historyFloor, meshOf, modelBox, state, toast, view
+} from './app-state.js?v=20261222o';
+import { label, setLabel } from './app-knobs.js?v=20261222o';
+import { run } from './app-kernel.js?v=20261222o';
+import { endLive } from './app-live.js?v=20261222o';
+import { scheduleSave } from './app-files.js?v=20261222o';
+import { refresh, showSelection } from './app-document.js?v=20261222o';
+import { addSketch, sweepLine } from './app-commands.js?v=20261222o';
+import { drawTool, revolveHalf, setRevolveSpot, setTool } from './app-tools.js?v=20261222o';
+import { orbitGesture } from './app-gestures.js?v=20261222o';
+import { updateChrome } from './app-chrome.js?v=20261222o';
 
 // ---------- Drawing flat shapes ----------
 
@@ -483,6 +486,7 @@ export function strokeGesture(start, touch) {
         section = null;
       }
       if (!section) return void polyDraft(null);
+      const was = polyCopy(outline);
       addSection(outline, section, section.closes);
       state.poly = outline;
       const { pts } = outline;
@@ -490,7 +494,7 @@ export function strokeGesture(start, touch) {
       const spun = revolve && !section.closes && pts[0][0] === 0 && pts[pts.length - 1][0] === 0 && (pts.length > 2 || outline.bulges.some(Boolean));
       if (section.closes || spun) {
         // A section that cannot close the outline is taken back.
-        if (!polyClose(section.closes)) {
+        if (!polyClose(section.closes, false, was)) {
           polyBack();
           forgetRedo(); // a section refused is not one to put back
           updateChrome();
@@ -617,7 +621,7 @@ export function polyTap(pos, touch) {
 
 // The Line tool's outline becomes a line: with two ends, or closed where it ends on its first
 // point (ring). Returns whether it could. sweep: it is swept at once, with the section last chosen.
-function lineClose(poly, ring, sweep) {
+function lineClose(poly, ring, sweep, drawn) {
   const refuse = (text) => {
     toast(text);
     return false;
@@ -633,18 +637,21 @@ function lineClose(poly, ring, sweep) {
   // The outline goes at once, so a second tap or key cannot finish it twice.
   state.poly = null;
   view.setDraft(null);
-  addSketch(poly.plane, profile, poly.host);
+  addSketch(poly.plane, profile, poly.host, {}, drawn);
   if (sweep) sweepLine();
   return true;
 }
 
 // Closes the outline into a drawing; returns whether it could. Beside the Revolve axis an outline
 // that does not end on its first point (ring false) is joined to the axis and closed along it.
-// A line is finished, and spin sweeps it at once.
-export function polyClose(ring = false, spin = false) {
+// A line is finished, and spin sweeps it at once. was: the sections there were before the stroke that
+// closes it, which are what Undo goes back to; with none, all of them.
+export function polyClose(ring = false, spin = false, was = null) {
   const poly = state.poly;
   if (!poly) return false;
-  if (poly.line) return lineClose(poly, ring, spin);
+  const left = was || polyCopy(poly);
+  const drawn = left.pts.length ? { ...poly, ...left } : null;
+  if (poly.line) return lineClose(poly, ring, spin, drawn);
   const open = poly.revolve && !ring;
   if (open && poly.pts.length < 2) return false;
   const { pts, runs, bulges } = open ? G.joinedToAxis(poly) : { pts: poly.pts, runs: poly.runs, bulges: poly.pts.map((_, i) => polyBulge(poly, i)) };
@@ -665,7 +672,7 @@ export function polyClose(ring = false, spin = false) {
   // The outline goes at once, so a second tap or key cannot close it twice.
   state.poly = null;
   view.setDraft(null);
-  addSketch(poly.plane, profile, poly.host, poly.revolve ? { axis: true } : {});
+  addSketch(poly.plane, profile, poly.host, poly.revolve ? { axis: true } : {}, drawn);
   return true;
 }
 
@@ -699,17 +706,21 @@ export function polyBack() {
 }
 
 // While an outline or a Sweep's line is being drawn, Undo takes back its last section and Redo puts back the
-// sections it took, one at a time; once the outline or line is made, they work on the model again.
+// sections it took, one at a time. Once it is made, Undo opens it again as it was before it was
+// closed (reopen), and Redo closes it.
 // (Polygon and Freehand too: there Undo took back the step before them, with the outline still up.)
 let redo = null; // { poly, kept: copies of the outline before each section went, tool, doc }
 const polyCopy = (poly) => ({ pts: poly.pts.map((p) => p.slice()), runs: poly.runs.map((run) => run.slice()), bulges: poly.bulges.slice(), marks: poly.marks.slice() });
-const forgetRedo = () => void (redo = null);
+let reopened = null; // the outline Undo opened again, unchanged since: { poly, count: its sections, sketch: the drawing it made }
+const forgetRedo = () => void (redo = reopened = null);
 // An outline put away (another shape tile, another plane, a shape finished) cannot come back.
 export const dropStrokes = forgetRedo;
 // With the first section taken back the outline is gone, but can still come back until anything else is done.
 const redoable = () => Boolean(redo && redo.kept.length
   && (state.poly ? state.poly === redo.poly : state.tool === redo.tool && state.doc === redo.doc));
-export const strokeHistory = () => (state.poly || redoable() ? { undo: Boolean(state.poly?.pts.length), redo: redoable() } : null);
+const closesAgain = () => Boolean(reopened && state.poly === reopened.poly && state.poly.marks.length === reopened.count
+  && state.history[state.at + 1]?.sketches.includes(reopened.sketch));
+export const strokeHistory = () => (state.poly || redoable() ? { undo: Boolean(state.poly?.pts.length), redo: redoable() || closesAgain() } : null);
 
 // An outline put away half drawn (another tile, another plane, Esc) comes back with Undo, on the board
 // and with the tool it was drawn with, until the model changes.
@@ -721,11 +732,10 @@ export function outlineAway() {
   if (away && (away.doc !== state.doc || away.poly.from.board !== state.sweepBoard)) away = null;
   return Boolean(away) && !state.poly && !state.ruler;
 }
-function outlineBack() {
-  const { poly } = away;
+function outlineBack(poly) {
   const { tool, drawOn, shape, at, board, boardShape } = poly.from;
   away = null;
-  forgetRedo();
+  redo = null;
   state.sel = NONE;
   if (board) board.shape = boardShape;
   state.drawOn = drawOn;
@@ -738,16 +748,68 @@ function outlineBack() {
   polyDraft(null);
   refresh();
 }
+
+// The drawing the last step of the model made by closing an outline, and that outline: { sketch, poly }.
+function lastClosed() {
+  if (state.poly || state.ruler || state.at <= historyFloor()) return null;
+  const { sketches } = state.history[state.at - 1];
+  const made = state.doc.sketches.filter((k) => !sketches.includes(k));
+  if (made.length !== 1 || state.doc.sketches.length !== sketches.length + 1) return null;
+  const poly = drawnOutlines.get(made[0]);
+  return poly && poly.from.board === state.sweepBoard ? { sketch: made[0], poly } : null;
+}
+// Undo of the step that closed an outline: the drawing goes, and the outline is there to be drawn
+// on, or taken back a section at a time.
+function reopen() {
+  return run(async () => {
+    endLive();
+    const closed = lastClosed();
+    if (!closed) return void refresh(); // a pull may have ended
+    state.at--;
+    state.doc = state.history[state.at];
+    scheduleSave();
+    const poly = { ...closed.poly, ...polyCopy(closed.poly), hostKey: closed.poly.host != null ? body(closed.poly.host)?.key : null };
+    outlineBack(poly);
+    reopened = { poly, count: poly.marks.length, sketch: closed.sketch };
+    updateChrome();
+  });
+}
+// Redo then makes the same drawing again, selected as when it was made (addSketch).
+function closeAgain() {
+  return run(async () => {
+    endLive();
+    if (!closesAgain()) return;
+    const { sketch } = reopened;
+    forgetRedo();
+    state.poly = null;
+    view.setDraft(null);
+    setLabel(null);
+    state.at++;
+    state.doc = state.history[state.at];
+    state.sel = { type: 'sketch', id: sketch.id };
+    scheduleSave();
+    refresh();
+    if (state.upright) state.upright.kept = true;
+    setTool('select', false, state.tool === 'revolve' ? 'revolve' : null);
+    showSelection();
+  });
+}
+
 // Undo (by -1) or Redo (by 1) of a section; false where the model's history is meant.
 export function strokeStep(by) {
   if (by < 0 && outlineAway()) {
-    outlineBack();
+    outlineBack(away.poly);
     return true;
   }
   const strokes = strokeHistory();
+  if (by < 0 && !state.poly && lastClosed()) {
+    reopen();
+    return true;
+  }
   if (!strokes) return false;
   if (by < 0 && strokes.undo) polyBack();
   else if (by < 0 && !state.poly) return false; // the outline already gone: Undo goes back through the model
+  else if (by > 0 && !redoable() && closesAgain()) closeAgain();
   else if (by > 0 && strokes.redo) {
     const { poly, kept } = redo;
     Object.assign(poly, kept.pop());

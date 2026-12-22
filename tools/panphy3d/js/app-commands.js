@@ -1,37 +1,37 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261222n';
+import './app-live.js?v=20261222o';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261222n';
-import { DETAIL } from './low-poly.js?v=20261222n';
-import * as G from './geom.js?v=20261222n';
-import * as O from './objects.js?v=20261222n';
-import * as U from './units.js?v=20261222n';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261222n';
+import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261222o';
+import { DETAIL } from './low-poly.js?v=20261222o';
+import * as G from './geom.js?v=20261222o';
+import * as O from './objects.js?v=20261222o';
+import * as U from './units.js?v=20261222o';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261222o';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
-  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
+  boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, drawnOutlines, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
-} from './app-state.js?v=20261222n';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261222n';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261222n';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261222n';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261222n';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261222n';
-import { endLive } from './app-live.js?v=20261222n';
-import { combined, framedAlong } from './app-hollow.js?v=20261222n';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261222n';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261222n';
-import { hover, hoverPos } from './app-gestures.js?v=20261222n';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261222n';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261222n';
+} from './app-state.js?v=20261222o';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261222o';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261222o';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261222o';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261222o';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261222o';
+import { endLive } from './app-live.js?v=20261222o';
+import { combined, framedAlong } from './app-hollow.js?v=20261222o';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261222o';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261222o';
+import { hover, hoverPos } from './app-gestures.js?v=20261222o';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261222o';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261222o';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261222n';
+} from './app-panels.js?v=20261222o';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261222n';
+} from './app-inspector.js?v=20261222o';
 
 // ---------- Commands ----------
 
@@ -178,12 +178,14 @@ export function addText(words = lastWords) {
   });
 }
 
-// more: what else the drawing has, such as `axis` for one beside the Revolve axis.
-export function addSketch(plane, profile, host, more = {}) {
+// more: what else the drawing has, such as `axis` for one beside the Revolve axis. outline: what it
+// was closed from (drawnOutlines).
+export function addSketch(plane, profile, host, more = {}, outline = null) {
   return run(async () => {
     endLive();
     setFailText('That drawing could not be made.');
     const sketch = await withShown({ id: newId(), plane, profile, host, ...more });
+    if (outline) drawnOutlines.set(sketch, outline);
     state.sel = { type: 'sketch', id: sketch.id };
     // The drawing is in the document before the tool is put down, so that the Revolve board it
     // may be on stays up.
