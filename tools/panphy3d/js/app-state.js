@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261222n';
-import { createHandles } from './handles.js?v=20261222n';
-import { createKernelClient } from './kernel.js?v=20261222n';
-import { STL_LIMIT } from './kernel-sizes.js?v=20261222n';
-import * as G from './geom.js?v=20261222n';
-import * as O from './objects.js?v=20261222n';
-import * as U from './units.js?v=20261222n';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261222n';
-import { failText } from './app-kernel.js?v=20261222n';
-import { numpad } from './app-values.js?v=20261222n';
+import { createView } from './view.js?v=20261222o';
+import { createHandles } from './handles.js?v=20261222o';
+import { createKernelClient } from './kernel.js?v=20261222o';
+import { STL_LIMIT } from './kernel-sizes.js?v=20261222o';
+import * as G from './geom.js?v=20261222o';
+import * as O from './objects.js?v=20261222o';
+import * as U from './units.js?v=20261222o';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261222o';
+import { failText } from './app-kernel.js?v=20261222o';
+import { numpad } from './app-values.js?v=20261222o';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -435,6 +435,9 @@ export function faceLoft() {
 export const onBoard = (k) => Boolean(state.sweepBoard && k && !state.sweepBoard.old.has(k.id));
 export const boardDrawings = () => (state.sweepBoard ? state.doc.sketches.filter(onBoard) : []);
 // Undo goes back no further than the step the board came up on.
+// The outline or line each drawing was closed from, as it was before that (polyClose), so that Undo
+// can open it again. Kept until the page is reloaded.
+export const drawnOutlines = new WeakMap();
 export const historyFloor = () => (state.sweepBoard ? Math.max(0, state.history.indexOf(state.sweepBoard.from)) : 0);
 
 // 'revolve' while Revolve is on, with a tool drawing on its board or not; else null.
