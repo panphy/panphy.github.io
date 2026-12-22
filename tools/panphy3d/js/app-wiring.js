@@ -1,43 +1,44 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261222b';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261222b';
-import * as U from './units.js?v=20261222b';
-import { AXIS_COLORS } from './handles.js?v=20261222b';
-import { autosave, fontStore } from './files.js?v=20261222b';
-import { icon, shapeArt, picArt } from './icons.js?v=20261222b';
-import { createTips } from './tips.js?v=20261222b';
+import './app-context.js?v=20261222c';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261222c';
+import * as U from './units.js?v=20261222c';
+import { AXIS_COLORS } from './handles.js?v=20261222c';
+import { autosave, fontStore } from './files.js?v=20261222c';
+import { icon, shapeArt, picArt } from './icons.js?v=20261222c';
+import { createTips } from './tips.js?v=20261222c';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, thinnest, toast, view
-} from './app-state.js?v=20261222b';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222b';
-import { objectsBox, refresh, select } from './app-document.js?v=20261222b';
-import { updateHandles } from './app-knobs.js?v=20261222b';
-import { dropGaps, numpad } from './app-values.js?v=20261222b';
+} from './app-state.js?v=20261222c';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222c';
+import { objectsBox, refresh, select } from './app-document.js?v=20261222c';
+import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222c';
+import { updateHandles } from './app-knobs.js?v=20261222c';
+import { dropGaps, numpad } from './app-values.js?v=20261222c';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261222b';
+} from './app-commands.js?v=20261222c';
 import {
   importFile, importPicture, nudge, openPickers, step, thinWalls, unsupported
-} from './app-import.js?v=20261222b';
-import { closeBoard, setTool } from './app-tools.js?v=20261222b';
-import { revolveAll, useSection } from './app-commands.js?v=20261222b';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222b';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222b';
-import { noteButton } from './app-notes.js?v=20261222b';
+} from './app-import.js?v=20261222c';
+import { closeBoard, setTool } from './app-tools.js?v=20261222c';
+import { revolveAll, useSection } from './app-commands.js?v=20261222c';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222c';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222c';
+import { noteButton } from './app-notes.js?v=20261222c';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261222b';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222b';
+} from './app-panels.js?v=20261222c';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222c';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261222b';
+} from './app-chrome.js?v=20261222c';
 import {
   checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
-} from './app-files.js?v=20261222b';
+} from './app-files.js?v=20261222c';
 
 // ---------- Wiring ----------
 
@@ -196,8 +197,16 @@ function wireMenus() {
   });
 }
 
-// Undo and Redo: the sections of an outline or a Sweep's line being drawn, else the model.
-const undoRedo = (by) => strokeStep(by) || step(by);
+// Undo and Redo: the sections of an outline or a Sweep's line being drawn, or the points of a
+// measurement being made, else the model.
+const undoRedo = (by) => strokeStep(by) || (by < 0 && rulerBack()) || step(by);
+
+// A measuring tool selects nothing but measurements, so that Delete never takes the object measured.
+function toggleMeasure(tool) {
+  if (state.tool === tool) return void setTool('select');
+  if (state.sel.type !== 'none') select(NONE);
+  setTool(tool);
+}
 
 function wireToolbar() {
   $('btn-hide-intro').addEventListener('click', () => {
@@ -243,8 +252,9 @@ function wireToolbar() {
   });
   $('btn-home').addEventListener('click', () => view.setView('home')); // the bed framed from the starting angle, as the app opens
   $('btn-fit').addEventListener('click', fitView);
-  $('btn-ruler').addEventListener('click', () => setTool(state.tool === 'ruler' ? 'select' : 'ruler'));
-  $('btn-angle').addEventListener('click', () => setTool(state.tool === 'angle' ? 'select' : 'angle'));
+  $('btn-ruler').addEventListener('click', () => toggleMeasure('ruler'));
+  $('ruler-label').addEventListener('click', keepShownSize);
+  $('btn-angle').addEventListener('click', () => toggleMeasure('angle'));
   // Revolve, at the top of the view, makes a solid of every drawing on the Revolve board.
   $('btn-make-go').addEventListener('click', revolveAll);
   // The one beside a line being drawn finishes it and sweeps it at once.

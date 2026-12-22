@@ -1,37 +1,37 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261222b';
+import './app-draw.js?v=20261222c';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261222b';
-import * as G from './geom.js?v=20261222b';
-import * as O from './objects.js?v=20261222b';
-import * as U from './units.js?v=20261222b';
+import { axisParam } from './handles.js?v=20261222c';
+import * as G from './geom.js?v=20261222c';
+import * as O from './objects.js?v=20261222c';
+import * as U from './units.js?v=20261222c';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, boxOf, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261222b';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261222b';
+} from './app-state.js?v=20261222c';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261222c';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261222b';
-import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261222b';
-import { cornerGesture } from './app-sizes.js?v=20261222b';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261222b';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261222b';
-import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261222b';
+} from './app-knobs.js?v=20261222c';
+import { holdGaps, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261222c';
+import { cornerGesture } from './app-sizes.js?v=20261222c';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261222c';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261222c';
+import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261222c';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261222b';
+} from './app-draw.js?v=20261222c';
 import {
-  rulerAt, rulerDragGesture, rulerEndAt, rulerEndGesture, rulerHover, rulerPillAt, rulerShown
-} from './app-ruler.js?v=20261222b';
-import { noteTarget } from './app-notes.js?v=20261222b';
-import { openContextAt } from './app-context.js?v=20261222b';
+  rulerAt, rulerEndAt, rulerEndGesture, rulerHover, rulerLabelAt, rulerShown
+} from './app-ruler.js?v=20261222c';
+import { noteTarget } from './app-notes.js?v=20261222c';
+import { openContextAt } from './app-context.js?v=20261222c';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261222b';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261222b';
+} from './app-panels.js?v=20261222c';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261222c';
 
 // ---------- Pointer gestures ----------
 
@@ -935,7 +935,7 @@ function startGesture(pos, event) {
   if (pencilOnly && event.pointerType === 'touch') return { type: 'pending', start: pos, touch, shift: false, finger: true };
   if (['rect', 'circle', 'ellipse'].includes(drawTool())) return drawGesture(pos, touch);
   const selecting = state.tool === 'select';
-  const rulerEnd = !state.cut ? rulerEndAt(pos, touch) : null; // with the Measurement or Angle tool
+  const rulerEnd = !state.cut ? rulerEndAt(pos, touch) : null;
   const handle = selecting ? handles.pick(pos.x, pos.y, touch, onCornerPlane(pos.x, pos.y, false)) : null;
   const sectionFrame = !rulerEnd && !handle && !event.shiftKey ? sectionFrameAt(pos, touch) : null;
   const pending = { type: 'pending', start: pos, touch, shift: event.shiftKey, rulerEnd, handle, sectionFrame, pivot: selecting && handles.onPivot(pos.x, pos.y, touch) };
@@ -947,7 +947,7 @@ function startGesture(pos, event) {
   // A finger or a pen that rests on the model opens the menu of what it is on: the press is over
   // then, and lifting it does nothing more. Also on a handle, which stands over much of a small
   // object, but for a knob that a rest makes even.
-  if (touch && selecting && !even && !rulerEnd && !sectionFrame) {
+  if (touch && selecting && !even && !sectionFrame) {
     pending.menu = setTimeout(() => {
       if (gesture !== pending) return;
       gesture = idleGesture();
@@ -990,11 +990,6 @@ function promote(pending) {
   if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start, pending.touch);
   // While a cut is set up, a drag away from its handles looks around.
   if (state.cut) return orbitGesture(pending.start, pending.shift);
-  // With the Measurement or Angle tool, a drag from the model draws the measurement.
-  if (MEASURE_TOOLS.includes(state.tool) && !pending.shift) {
-    const ruler = rulerDragGesture(pending);
-    if (ruler) return ruler;
-  }
   // With the Freehand and Line tools, and beside the Revolve axis, a drag draws a section of the
   // outline.
   const tool = drawTool();
@@ -1246,7 +1241,7 @@ function showHover() {
   if (overFrame) {
     shape = 'grab';
     if (rulerShown) rulerHover(null);
-  } else if (MEASURE_TOOLS.includes(state.tool) && !state.cut && rulerPillAt(hoverPos, false)) {
+  } else if (overRuler && rulerLabelAt(hoverPos, false)) {
     shape = 'pointer';
     if (rulerShown) rulerHover(null);
   } else if (overRuler && rulerEndAt(hoverPos, false)) {

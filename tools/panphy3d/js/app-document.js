@@ -1,26 +1,26 @@
 /* PanPhy3D app: the document and its history, and showing what changed. One of the app's parts,
    which run in the order js/app.js lists. */
-import './app-kernel.js?v=20261222b';
-import * as O from './objects.js?v=20261222b';
-import * as G from './geom.js?v=20261222b';
+import './app-kernel.js?v=20261222c';
+import * as O from './objects.js?v=20261222c';
+import * as G from './geom.js?v=20261222c';
 import {
   HISTORY_LIMIT, MEASURE_TOOLS, MOST_OBJECTS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
   state, toast, view, noteGroups
-} from './app-state.js?v=20261222b';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261222b';
-import { renderDims } from './app-values.js?v=20261222b';
-import { endLive } from './app-live.js?v=20261222b';
-import { checkMate } from './app-commands.js?v=20261222b';
-import { checkFlatFaces } from './app-hollow.js?v=20261222b';
-import { thinWalls, unsupported } from './app-import.js?v=20261222b';
-import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261222b';
-import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261222b';
-import { savedRuler, showRuler } from './app-ruler.js?v=20261222b';
-import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261222b';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261222b';
-import { updateChrome } from './app-chrome.js?v=20261222b';
-import { scheduleSave } from './app-files.js?v=20261222b';
-import { closeStaleContext } from './app-context.js?v=20261222b';
+} from './app-state.js?v=20261222c';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261222c';
+import { renderDims } from './app-values.js?v=20261222c';
+import { endLive } from './app-live.js?v=20261222c';
+import { checkMate } from './app-commands.js?v=20261222c';
+import { checkFlatFaces } from './app-hollow.js?v=20261222c';
+import { thinWalls, unsupported } from './app-import.js?v=20261222c';
+import { setTool, showBoard, syncBoards, showCornerHints } from './app-tools.js?v=20261222c';
+import { faceUpright, showUprightBoard, syncOutline } from './app-draw.js?v=20261222c';
+import { savedRuler, showRuler } from './app-ruler.js?v=20261222c';
+import { drawSectionPanel, sectionSync, syncCut } from './app-panels.js?v=20261222c';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261222c';
+import { updateChrome } from './app-chrome.js?v=20261222c';
+import { scheduleSave } from './app-files.js?v=20261222c';
+import { closeStaleContext } from './app-context.js?v=20261222c';
 
 // ---------- Document and history ----------
 
@@ -52,7 +52,9 @@ export function leaveBoard() {
   return board;
 }
 
-export function setDoc(next, record = true) {
+// The measurements stay as they are now, whatever document next was made from, unless rulers says
+// otherwise: one can be made while a command is still at work.
+export function setDoc(next, record = true, rulers = state.rulers) {
   // No more objects than can be read back (MOST_OBJECTS): the command fails, and says so (run).
   // What it had selected to show as made is let go.
   if (next.bodies.length > MOST_OBJECTS && next.bodies.length > state.doc.bodies.length) {
@@ -71,7 +73,7 @@ export function setDoc(next, record = true) {
     if (state.tool === 'section') setTool('select', false); // its tool goes with it
     view.look(board.back);
   }
-  const doc = withFaceColors(state.doc, O.tidied(next)); // a group left with one object is no group
+  const doc = { ...withFaceColors(state.doc, O.tidied(next)), rulers }; // a group left with one object is no group
   if (record) tellReshaped(state.doc, doc);
   state.doc = doc;
   noteGroups(doc);

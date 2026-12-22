@@ -1,23 +1,23 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261222b';
-import * as G from './geom.js?v=20261222b';
-import * as O from './objects.js?v=20261222b';
-import * as U from './units.js?v=20261222b';
-import { createNumpad } from './numpad.js?v=20261222b';
+import './app-knobs.js?v=20261222c';
+import * as G from './geom.js?v=20261222c';
+import * as O from './objects.js?v=20261222c';
+import * as U from './units.js?v=20261222c';
+import { createNumpad } from './numpad.js?v=20261222c';
 import {
   $, V, body, canvas, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, translation, view, withSketch, isPart
-} from './app-state.js?v=20261222b';
-import { run, setFailText } from './app-kernel.js?v=20261222b';
-import { setDoc } from './app-document.js?v=20261222b';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261222b';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261222b';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261222b';
-import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261222b';
-import { hollowCheck } from './app-hollow.js?v=20261222b';
-import { cutGuide, fontReady } from './app-panels.js?v=20261222b';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261222b';
+} from './app-state.js?v=20261222c';
+import { run, setFailText } from './app-kernel.js?v=20261222c';
+import { setDoc } from './app-document.js?v=20261222c';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261222c';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261222c';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261222c';
+import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261222c';
+import { hollowCheck } from './app-hollow.js?v=20261222c';
+import { cutGuide, fontReady } from './app-panels.js?v=20261222c';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261222c';
 
 // ---------- Values on the canvas ----------
 

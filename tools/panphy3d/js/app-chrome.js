@@ -1,33 +1,42 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261222b';
+import './app-inspector.js?v=20261222c';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222b';
-import * as O from './objects.js?v=20261222b';
-import { shapeArt } from './icons.js?v=20261222b';
-import { problemSummary } from './beds.js?v=20261222b';
+import * as G from './geom.js?v=20261222c';
+import * as O from './objects.js?v=20261222c';
+import { shapeArt } from './icons.js?v=20261222c';
+import { problemSummary } from './beds.js?v=20261222c';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261222b';
-import { workText } from './app-kernel.js?v=20261222b';
-import { objectsBox, refresh } from './app-document.js?v=20261222b';
-import { activeSketch } from './app-knobs.js?v=20261222b';
-import { endLive } from './app-live.js?v=20261222b';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222b';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261222b';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222b';
-import { cursor } from './app-gestures.js?v=20261222b';
-import { printIssues } from './app-import.js?v=20261222b';
-import { canNote, syncNotes } from './app-notes.js?v=20261222b';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222b';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222b';
-import { isBlank } from './app-files.js?v=20261222b';
-import { changeSketch } from './app-values.js?v=20261222b';
-import { strokeHistory } from './app-draw.js?v=20261222b';
+} from './app-state.js?v=20261222c';
+import { workText } from './app-kernel.js?v=20261222c';
+import { objectsBox, refresh } from './app-document.js?v=20261222c';
+import { activeSketch } from './app-knobs.js?v=20261222c';
+import { endLive } from './app-live.js?v=20261222c';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222c';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261222c';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222c';
+import { cursor } from './app-gestures.js?v=20261222c';
+import { printIssues } from './app-import.js?v=20261222c';
+import { canNote, syncNotes } from './app-notes.js?v=20261222c';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222c';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222c';
+import { isBlank } from './app-files.js?v=20261222c';
+import { changeSketch } from './app-values.js?v=20261222c';
+import { strokeHistory } from './app-draw.js?v=20261222c';
 
 // ---------- Toolbar, shapes rail and status ----------
+
+// What a measuring tool waits for, said at the top of the canvas, near where the taps go.
+function measurePrompt() {
+  if (!state.ready) return '';
+  if (state.tool === 'ruler') return state.ruler ? 'Tap the second point' : 'Tap two points to measure';
+  if (state.tool !== 'angle') return '';
+  if (state.ruler) return state.ruler.v ? 'Tap the third point' : 'Tap the corner';
+  return 'Tap a point, the corner, then a third point';
+}
 
 // Status-bar text: the next tap an action is waiting for, or what is selected. Empty otherwise.
 function hintText() {
@@ -81,11 +90,7 @@ function toolHint() {
     case 'pick-dome': return 'Tap the flat face to dome';
     case 'pick-mate': return state.mate && state.mate.from ? 'Tap the face to meet' : 'Tap the face to move';
     case 'ruler':
-      if (state.ruler && !state.ruler.b) return state.ruler.size && state.ruler.size.center ? 'Tap it again to keep its size' : 'Tap the second point';
-      return 'Tap two points to measure';
-    case 'angle':
-      if (state.ruler) return state.ruler.v ? 'Tap the third point' : 'Tap the corner';
-      return 'Tap a point, the corner, then a third point';
+    case 'angle': return ''; // said on the canvas (measurePrompt)
     default:
   }
   if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
@@ -140,7 +145,7 @@ export function updateChrome() {
   const ids = selectedIds();
   // While an outline or a Sweep's line is drawn, they take back and put back its sections.
   const strokes = strokeHistory();
-  $('btn-undo').disabled = !state.ready || (strokes && state.poly ? !strokes.undo : state.at <= historyFloor());
+  $('btn-undo').disabled = !state.ready || (strokes && state.poly ? !strokes.undo : !state.ruler && state.at <= historyFloor());
   $('btn-redo').disabled = !state.ready || (strokes ? !strokes.redo : state.at >= state.history.length - 1);
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
   // Two objects or more are combined, or two drawings or more.
@@ -226,6 +231,7 @@ export function updateChrome() {
   }
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
   $('hint').textContent = hintText();
+  $('measure-prompt').textContent = measurePrompt();
   showWarnings();
   // With Don't show again ticked, the card stays away once a shape is started, even if that is undone.
   const started = !!(state.doc.bodies.length || state.doc.sketches.length || state.tool !== 'select');

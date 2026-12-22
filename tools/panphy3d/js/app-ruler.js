@@ -1,29 +1,30 @@
 /* PanPhy3D app: the Measurement and Angle tools, and a length typed to move what is measured. One
    of the app's parts, which run in the order js/app.js lists. */
-import './app-gestures.js?v=20261222b';
+import './app-gestures.js?v=20261222c';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222b';
-import * as O from './objects.js?v=20261222b';
-import * as U from './units.js?v=20261222b';
-import { rulerInUse } from './rulers.js?v=20261222b';
-import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, newId, payloads, state, translation, view } from './app-state.js?v=20261222b';
-import { keyMovedTo, keyMoves, pieces } from './app-kernel.js?v=20261222b';
-import { refresh } from './app-document.js?v=20261222b';
-import { floatAt } from './app-sizes.js?v=20261222b';
-import { endLive } from './app-live.js?v=20261222b';
-import { setTool } from './app-tools.js?v=20261222b';
-import { updateChrome } from './app-chrome.js?v=20261222b';
-import { scheduleSave } from './app-files.js?v=20261222b';
-import { syncRulerCard } from './app-inspector.js?v=20261222b';
-import { transformEach } from './app-commands.js?v=20261222b';
+import * as G from './geom.js?v=20261222c';
+import * as O from './objects.js?v=20261222c';
+import * as U from './units.js?v=20261222c';
+import { rulerInUse } from './rulers.js?v=20261222c';
+import { $, MEASURE_TOOLS, NONE, V, body, h, kernel, meshOf, newId, payloads, state, translation, view } from './app-state.js?v=20261222c';
+import { keyMovedTo, keyMoves, pieces, run } from './app-kernel.js?v=20261222c';
+import { refresh, setDoc } from './app-document.js?v=20261222c';
+import { floatAt } from './app-sizes.js?v=20261222c';
+import { endLive } from './app-live.js?v=20261222c';
+import { setTool } from './app-tools.js?v=20261222c';
+import { updateChrome } from './app-chrome.js?v=20261222c';
+import { syncRulerCard } from './app-inspector.js?v=20261222c';
+import { transformEach } from './app-commands.js?v=20261222c';
 
 // ---------- Measurement and Angle ----------
 
-// Measurements stay on the model until they are deleted: state.rulers holds them, as { id, a, b }
+// Measurements stay on the model until they are deleted. They belong to the document (state.rulers),
+// which holds them as { id, a, b }
 // for a length or a size (see keepSize) and { id, kind: 'angle', a, v, b } for an angle, with its
 // corner at v, and hidden: true once hidden from the Measurements list; state.rulerSel is the one
-// selected. state.ruler is the measurement being made with
-// the Measurement tool (the Ruler) or the Angle tool.
+// selected. Undo steps share them, so one is changed by putting another in its place
+// (changeRulers); only where its ends are now (placeEnds) is kept in it. state.ruler is the
+// measurement being made with the Measurement tool (the Ruler) or the Angle tool.
 export const savedRuler = (id) => state.rulers.find((r) => r.id === id) || null;
 const apart = (p, q) => G.vec.len(G.vec.sub(p.p, q.p)) >= 1e-6;
 const isAngle = (r) => r.kind === 'angle';
@@ -114,8 +115,8 @@ function placeRulerEnds() {
 
 function placeEnds(list) {
   for (const r of list) {
-    r.lost = Boolean(r.among) && !r.among.some(body); // an end's object is gone, not hidden
-    r.gone = r.lost;
+    r.lost = false; // an end's object is gone, not hidden
+    r.gone = false;
     for (const end of endsOf(r)) {
       if (end.bodyId == null) continue;
       const list = piecesOf(end.bodyId);
@@ -262,11 +263,11 @@ function endUnder(pos, touch, skip = null) {
 // Where a new end goes for a press at (x, y): on an end of a measurement made there, else where
 // rulerPoint puts it, read straight across from fixed for a length (see across). null off the
 // model and off the bed.
-function pointAt(pos, touch, fixed = null, skip = null) {
+function pointAt(pos, touch, fixed = null, skip = null, angle = state.tool === 'angle') {
   const shared = endUnder(pos, touch, skip);
   if (shared) return shared;
   const point = rulerPoint(pos.x, pos.y, touch);
-  if (state.tool === 'angle') return point;
+  if (angle) return point;
   const straight = across(fixed, point, touch);
   return straight !== point ? straight : lineUp(fixed, point, touch) || point;
 }
@@ -379,15 +380,15 @@ function stillOn(point, q) {
   return Boolean(mesh) && onSurface(mesh, q);
 }
 
-// The end of a measurement that the tool in use makes under (x, y), to be dragged: { id, end }
-// (end: 'a', 'b', or 'v' for an angle's corner), or null. Ends move only while their tool is in
-// use and no measurement is being made; once it is put away they stay where they are.
+// The end of a measurement under (x, y), to be dragged: { id, end } (end: 'a', 'b', or 'v' for an
+// angle's corner), or null. The ends of the one selected can be, and with the Measurement or Angle
+// tool those of all it makes, while no measurement is being made.
 export function rulerEndAt(pos, touch) {
-  if (!measuring() || state.ruler) return null;
+  if (state.ruler || !(measuring() || state.tool === 'select')) return null;
   const reach = touch ? 24 : 12;
   let best = null;
   for (const r of shownRulers()) {
-    if (!ofTool(r)) continue;
+    if (r.id !== state.rulerSel && !(measuring() && ofTool(r))) continue;
     for (const end of endKeys(r)) {
       const near = endNear(r[end].p, pos, reach);
       if (!near) continue;
@@ -403,35 +404,15 @@ export function rulerEndAt(pos, touch) {
 // can share a corner.
 const inPill = (box, pos, pad = 0) => Boolean(box && !box.hidden && box.place && pos.x >= box.place.x - pad && pos.x <= box.place.x + box.place.w + pad && pos.y >= box.place.y - pad && pos.y <= box.place.y + box.place.h + pad);
 const onLabel = (r, pos, pad = 0) => inPill(labels.get(r.id), pos, pad);
+// The measurement whose label is under (x, y), or null.
+export const rulerLabelAt = (pos, touch) => {
+  const list = [...shownRulers()].reverse();
+  return list.find((r) => onLabel(r, pos)) || (touch && list.find((r) => onLabel(r, pos, 10))) || null;
+};
 
-// Whether (x, y) is on the size showing for the measurement being made, or, with none being made,
-// on the value of a measurement the tool in use made: a tap there keeps it and puts the tool away
-// (settleRuler), as a tap off the model does.
-export function rulerPillAt(pos, touch) {
-  if (!measuring()) return false;
-  const pad = touch ? 6 : 0;
-  const r = state.ruler;
-  if (r) return Boolean(r.size && r.size.center) && inPill($('ruler-label'), pos, pad);
-  return shownRulers().some((one) => ofTool(one) && onLabel(one, pos, pad));
-}
-export function settleRuler() {
-  const r = state.ruler;
-  if (r && r.size && r.size.center) keepSize(r);
-  state.rulerSel = null;
-  setTool('select');
-  showRuler();
-}
-
-// Hides a measurement, or shows it again, from the Measurements list. Like the measurements
-// themselves, this is outside the document: Undo passes over it.
+// Hides a measurement, or shows it again, from the Measurements list.
 export function setRulerHidden(id, on) {
-  const r = savedRuler(id);
-  if (!r) return;
-  r.hidden = on;
-  if (on && state.rulerSel === id) state.rulerSel = null;
-  scheduleSave();
-  showRuler();
-  updateChrome();
+  return changeRulers((list) => list.map((r) => (r.id === id ? { ...r, hidden: on } : r)));
 }
 
 // The rows of the Measurements list: each measurement made, except those on an object that is
@@ -450,15 +431,13 @@ export function rulerRows() {
   });
 }
 
-// The measurement whose label or end is under (x, y), or null: a tap there with the Select tool
-// takes up the measurement's own tool (rulerToolOf), so that it can be adjusted.
+// The measurement whose label or end is under (x, y), or null.
 export function rulerGripAt(pos, touch) {
   const reach = touch ? 24 : 12;
-  const list = [...shownRulers()].reverse();
-  const label = list.find((r) => onLabel(r, pos));
+  const label = rulerLabelAt(pos, touch);
   if (label) return label;
   let best = null;
-  for (const r of list) {
+  for (const r of [...shownRulers()].reverse()) {
     for (const end of endsOf(r)) {
       const near = endNear(end.p, pos, reach);
       if (near && (!best || near.d < best.d)) best = { d: near.d, r };
@@ -466,7 +445,6 @@ export function rulerGripAt(pos, touch) {
   }
   return best && best.r;
 }
-export const rulerToolOf = (r) => (isAngle(r) ? 'angle' : 'ruler');
 
 export function rulerAt(pos, touch) {
   const reach = touch ? 14 : 7;
@@ -499,30 +477,41 @@ export function selectRuler(id) {
 }
 
 export function deleteRuler() {
-  state.rulers = state.rulers.filter((r) => r.id !== state.rulerSel);
-  state.rulerSel = null;
-  scheduleSave();
-  refresh();
+  const id = state.rulerSel;
+  return changeRulers((list) => list.filter((r) => r.id !== id));
 }
 
-// Measurements are of the model they were made on: New model and opening a file clear them. Where Undo can bring
-// that model back (undoable), they are only out of sight with its objects until then: one from the bed to
-// the bed, on none of them, is told whose company it keeps (among).
-export function clearRulers(undoable = false) {
-  if (undoable) for (const r of state.rulers) r.among ||= state.doc.bodies.map((b) => b.id);
-  else state.rulers = [];
-  state.rulerSel = null;
-  clearRuler();
+// One change to the measurements, as a step of its own that Undo takes back. It waits its turn
+// among the commands, and is made to the measurements as they are by then: change(list) gives them.
+function changeRulers(change, then = null) {
+  return run(async () => {
+    endLive();
+    if (then) then();
+    setDoc(state.doc, true, change(state.rulers));
+  });
+}
+
+// Adds a finished measurement and selects it, in place of whatever was selected.
+function addRuler(r) {
+  placeEnds([r]); // on the shapes as they are now, which a command at work may change before it is added
+  state.ruler = null;
+  rulerShown = null;
+  const { sel } = state;
+  showRuler();
+  return changeRulers((list) => [...list, r], () => {
+    if (state.sel === sel) state.sel = NONE;
+    if (!state.ruler && state.sel.type === 'none') state.rulerSel = r.id;
+  });
 }
 
 // The measurements of a model just read from a file (list, see cleanRulers), on its bodies.
-export function loadRulers(list, bodies) {
-  state.rulers = [...state.rulers, ...list.map((r) => rulerInUse(r, bodies, newId()))];
-}
+export const rulersFrom = (list, bodies) => list.map((r) => rulerInUse(r, bodies, newId()));
 
 // Those kept with the autosave's undo steps (stepRulersInUse) take the places of the model's own.
 export function takeRulers(kept) {
-  state.rulers = kept.rulers;
+  const last = state.history.length - 1;
+  state.history = state.history.map((doc, i) => ({ ...doc, rulers: kept.stepOf(last - i) }));
+  state.doc = state.history[state.at];
   for (const [id, ids] of kept.pieces) pieces.set(id, ids);
   refresh();
 }
@@ -537,21 +526,31 @@ function keepSize(r) {
   const across = kind !== 'radius';
   const far = across ? G.vec.sub(G.vec.mul(center, 2), r.a.p) : center;
   const b = { p: far, kind: 'size', bodyId: r.a.bodyId, ...(across ? {} : { free: true }) };
-  state.rulers.push({ id: newId(), a: r.a, b, size: { kind, value, span: G.vec.len(G.vec.sub(r.a.p, far)) } });
-  state.ruler = null;
+  return addRuler({ id: newId(), a: r.a, b, size: { kind, value, span: G.vec.len(G.vec.sub(r.a.p, far)) } });
+}
+
+// The size showing for the measurement being made is kept by a tap on its label.
+export function keepShownSize() {
+  const r = state.ruler;
+  if (!r?.size?.center) return;
+  keepSize(r);
+  updateChrome();
+}
+
+// Undo while a measurement is being made takes back its last point: whether there was one.
+export function rulerBack() {
+  const r = state.ruler;
+  if (!r) return false;
+  if (r.v) r.v = null;
+  else state.ruler = null;
   rulerShown = null;
-  scheduleSave();
   showRuler();
+  updateChrome();
+  return true;
 }
 
 // A finished measurement joins those that stay.
-function keepRuler(r) {
-  state.rulers.push(isAngle(r) ? { id: newId(), kind: 'angle', a: r.a, v: r.v, b: r.b } : { id: newId(), a: r.a, b: r.b });
-  state.ruler = null;
-  rulerShown = null;
-  scheduleSave();
-  showRuler();
-}
+const keepRuler = (r) => addRuler(isAngle(r) ? { id: newId(), kind: 'angle', a: r.a, v: r.v, b: r.b } : { id: newId(), a: r.a, b: r.b });
 
 // A tap puts the next point of the measurement being made, or starts a new one: two points make a
 // length, and three an angle, its corner the second. A round edge or a curved face tapped first
@@ -625,56 +624,12 @@ function eachFrame(work) {
   };
 }
 
-// A drag from the model puts the first point where it starts and the next where it is let go: a
-// length, or an angle's first side, whose third point is then tapped. It starts only on the model,
-// so a drag from the bed or from empty space still looks around, as does one while an angle waits
-// for its last point.
-export function rulerDragGesture(pending) {
-  const angle = state.tool === 'angle';
-  if (angle && state.ruler) return null;
-  const shared = endUnder(pending.start, pending.touch);
-  const a = shared || rulerPoint(pending.start.x, pending.start.y, pending.touch);
-  if (!a || (a.kind === 'bed' && !shared)) return null;
-  const r = angle ? { kind: 'angle', a, v: null, b: null } : { a, b: null, size: null };
-  state.ruler = r;
-  const drag = eachFrame((pos) => {
-    if (state.ruler !== r) return;
-    rulerShown = pointAt(pos, pending.touch, angle ? null : a);
-    showRuler();
-  });
-  return {
-    type: 'ruler',
-    move: drag.move,
-    end() {
-      drag.now();
-      const end = rulerShown;
-      rulerShown = null;
-      if (state.ruler !== r) return;
-      if (end && apart(end, a)) {
-        if (angle) {
-          r.v = end;
-          showRuler();
-        } else {
-          r.b = end;
-          keepRuler(r);
-        }
-      } else clearRuler();
-      updateChrome();
-    },
-    cancel() {
-      drag.stop();
-      if (state.ruler === r) clearRuler();
-      updateChrome();
-    }
-  };
-}
-
-// Dragging an end or an angle's corner, with its tool in use, moves it, snapping as a new point
-// does, and selects the measurement.
+// Dragging an end or an angle's corner moves it, snapping as a new point does, and selects the
+// measurement.
 export function rulerEndGesture(pending) {
   const { id, end } = pending.rulerEnd;
   const r = savedRuler(id);
-  selectRuler(id);
+  if (state.rulerSel !== id) selectRuler(id);
   const was = r[end];
   const size = r.size;
   const angle = isAngle(r);
@@ -682,25 +637,33 @@ export function rulerEndGesture(pending) {
   // both its ends, for the corner).
   const others = angle ? (end === 'v' ? ['a', 'b'] : ['v']) : [end === 'a' ? 'b' : 'a'];
   const drag = eachFrame((pos) => {
-    const point = pointAt(pos, pending.touch, angle ? null : r[others[0]], r);
+    const point = pointAt(pos, pending.touch, angle ? null : r[others[0]], r, angle);
     if (point && others.every((k) => apart(point, r[k]))) {
       r[end] = point;
       delete r.size; // a size whose end is moved is a length
     }
     showRuler();
   });
+  // The measurement itself is an undo step's: it goes back as it was, and one with the end moved
+  // takes its place.
+  const restore = () => {
+    r[end] = was;
+    if (size) r.size = size;
+  };
   return {
     type: 'ruler',
     move: drag.move,
     end() {
       drag.now();
-      scheduleSave();
-      updateChrome();
+      if (r[end] === was) return;
+      const next = { ...r };
+      restore();
+      placeEnds([next]);
+      changeRulers((list) => list.map((one) => (one.id === id ? next : one)));
     },
     cancel() {
       drag.stop();
-      r[end] = was;
-      if (size) r.size = size;
+      restore();
       showRuler();
     }
   };
@@ -853,7 +816,13 @@ export function showRuler() {
   const label = $('ruler-label');
   const length = r && !isAngle(r) && live.lines[0];
   label.classList.toggle('is-size', Boolean(r && r.size));
-  if (r && r.size) label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, U.len(r.size.value)), ' ', h('span', { class: 'dim-unit' }, U.unitName()));
+  // Drawn again only when it changes, so that a press on it is not lost.
+  const sized = r && r.size ? `${r.size.name} ${U.len(r.size.value)} ${U.unitName()} ${Boolean(r.size.center)}` : '';
+  const same = sized && label.dataset.size === sized;
+  label.dataset.size = sized;
+  label.classList.toggle('can-keep', Boolean(sized && r.size.center));
+  if (same) { /* as it is */ }
+  else if (sized) label.replaceChildren(h('span', { class: 'dim-name' }, r.size.name), ' ', h('span', { class: 'dim-value' }, U.len(r.size.value)), ' ', h('span', { class: 'dim-unit' }, U.unitName()), ...(r.size.center ? [h('button', { type: 'button', class: 'ruler-keep' }, 'Keep')] : []));
   else if (length) label.replaceChildren(...lengthLabel(length));
   else label.replaceChildren();
   // The labels and ends of the measurements made.

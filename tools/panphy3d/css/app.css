@@ -307,6 +307,12 @@ button, input, select { font: inherit; color: inherit; }
 .dim.ruler-label .dim-value { font-size: 0.72rem; }
 .dim.ruler-label .dim-unit { font-size: 0.62rem; }
 :where(:root:not(.pen-pointer)) .dim.ruler-label:hover { border-color: var(--rc); }
+/* The size of the round tapped, which a tap keeps. */
+.dim.ruler-label.can-keep { min-height: 40px; padding: 3px 4px 3px 12px; pointer-events: auto; cursor: pointer; }
+.ruler-keep { min-height: 32px; margin-left: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--rc); color: var(--p3-ruler-halo); font: 650 0.8rem/1 var(--font-body); cursor: pointer; }
+/* What the tool waits for, at the top of the canvas. */
+.measure-prompt { position: absolute; left: 50%; top: 14px; z-index: 6; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink); font-size: 0.86rem; font-weight: 600; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
+.measure-prompt:empty { visibility: hidden; }
 /* The selected measurement: a filled length and ends big enough to grab. */
 .dim.ruler-label.is-selected { background: var(--rc); color: var(--p3-ruler-halo); }
 .dim.ruler-label.is-selected .dim-unit, .dim.ruler-label.is-selected .dim-name { color: inherit; }

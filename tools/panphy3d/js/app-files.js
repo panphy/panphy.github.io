@@ -1,29 +1,29 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261222b';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-sizes.js?v=20261222b';
-import { DETAIL } from './low-poly.js?v=20261222b';
-import * as G from './geom.js?v=20261222b';
-import { stlBinary, threeMf, download, autosave, onOtherSave } from './files.js?v=20261222b';
-import * as O from './objects.js?v=20261222b';
-import * as U from './units.js?v=20261222b';
-import { cleanBed } from './beds.js?v=20261222b';
-import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261222b';
-import { cleanRulers, savedRulers, stepRulers, stepRulersInUse } from './rulers.js?v=20261222b';
-import { cleanSweep } from './sweep-path.js?v=20261222b';
+import './app-chrome.js?v=20261222c';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-sizes.js?v=20261222c';
+import { DETAIL } from './low-poly.js?v=20261222c';
+import * as G from './geom.js?v=20261222c';
+import { stlBinary, threeMf, download, autosave, onOtherSave } from './files.js?v=20261222c';
+import * as O from './objects.js?v=20261222c';
+import * as U from './units.js?v=20261222c';
+import { cleanBed } from './beds.js?v=20261222c';
+import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261222c';
+import { cleanRulers, savedRulers, stepRulers, stepRulersInUse } from './rulers.js?v=20261222c';
+import { cleanSweep } from './sweep-path.js?v=20261222c';
 import {
   $, BOOL_OPS, MODEL_NAME, canvas, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261222b';
-import { keep, loadShapes, pieces, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261222b';
-import { refresh, setDoc } from './app-document.js?v=20261222b';
-import { withShown } from './app-values.js?v=20261222b';
-import { endLive } from './app-live.js?v=20261222b';
-import { setTool } from './app-tools.js?v=20261222b';
-import { clearRulers, loadRulers, spotOn, takeRulers } from './app-ruler.js?v=20261222b';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261222b';
-import { fitView, updateChrome } from './app-chrome.js?v=20261222b';
-import { closeMenus } from './app-wiring.js?v=20261222b';
+} from './app-state.js?v=20261222c';
+import { keep, loadShapes, pieces, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261222c';
+import { refresh, setDoc } from './app-document.js?v=20261222c';
+import { withShown } from './app-values.js?v=20261222c';
+import { endLive } from './app-live.js?v=20261222c';
+import { setTool } from './app-tools.js?v=20261222c';
+import { clearRuler, rulersFrom, spotOn, takeRulers } from './app-ruler.js?v=20261222c';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261222c';
+import { fitView, updateChrome } from './app-chrome.js?v=20261222c';
+import { closeMenus } from './app-wiring.js?v=20261222c';
 
 // ---------- Files ----------
 
@@ -91,7 +91,7 @@ async function historyData() {
     version: 1,
     shapes: Object.fromEntries(extraKeys(steps).map((key) => [key, brepTexts.get(key)])),
     smooth: texts,
-    rulers: stepRulers(state.rulers, steps, pieces, spotOn),
+    rulers: stepRulers(steps, pieces, spotOn),
     steps: steps.map((doc) => ({ ...docData(doc, (b) => `#${b.key}`, nameOf), ids: { bodies: doc.bodies.map((b) => b.id), sketches: doc.sketches.map((k) => k.id) } }))
   };
 }
@@ -310,7 +310,7 @@ function cleanModel(data) {
 export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   const model = cleanModel(data);
   const meshes = await loadShapes(model.bodies.map((b) => b.brep));
-  clearRulers(record); // only once the file has opened
+  clearRuler(); // only once the file has opened
   const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: textKept(keep(meshes[i]).key, b.brep), prim: b.prim, ...O.cleanMarks(b) }));
   // What a drawing with a wall, or one of text, looks like is worked out again. Text in a font
   // that is not on this device is drawn in the built-in one; a drawing that still cannot be
@@ -334,9 +334,8 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   state.notesFolded = notesFolded;
   state.sel = NONE;
   setInspectorKey(null);
-  loadRulers(model.rulers, bodies);
   // A model never named, saved under a name chosen for its file, is called by that name.
-  setDoc({ bodies, sketches, bed: model.bed, name: (model.name !== MODEL_NAME && model.name) || fallbackName }, record);
+  setDoc({ bodies, sketches, bed: model.bed, name: (model.name !== MODEL_NAME && model.name) || fallbackName }, record, rulersFrom(model.rulers, bodies));
   remeshFromPrims(); // once the model is up, its threads and the like are made lighter
 }
 
@@ -566,11 +565,10 @@ export function newModel() {
     state.drawOn = null; // a plane left up after drawing goes too
     setTool('select', false);
     state.sel = NONE;
-    clearRulers(true);
     forgetNames();
     forgetFileName();
     setColorCount(0);
-    setDoc({ ...emptyDoc(), bed: state.doc.bed });
+    setDoc({ ...emptyDoc(), bed: state.doc.bed }, true, []);
     view.setView('home');
     toast('New model. Undo brings the old one back.');
   });

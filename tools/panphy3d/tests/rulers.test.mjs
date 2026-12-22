@@ -51,15 +51,29 @@ test('the undo steps keep where each end was on the shapes of each step', () => 
     { id: 2, a: end(3, [9, 9, 9]), b: bed([0, 0, 0]) }, // comes back with its object on Undo
     { id: 3, a: end(77, [0, 0, 0]), b: bed([0, 0, 0]) } // on an object no step has
   ];
-  const record = through(stepRulers(rulers, steps, new Map([[1, [2]]]), spotOn));
+  const [first, gone, lost] = rulers;
+  const longer = { ...first, b: bed([1, 0, 0]) }; // the first one, its end moved in the last step
+  steps[0].rulers = [gone];
+  steps[1].rulers = [first, gone, lost];
+  steps[2].rulers = [longer, gone];
+  const record = through(stepRulers(steps, new Map([[1, [2]]]), spotOn));
   let id = 100;
   const now = stepRulersInUse(record, { idFor: (old) => old + 1000, keyFor: (key) => key + 500, newId: () => id++ });
-  assert.equal(now.rulers.length, 2);
-  const [one, two] = now.rulers;
+  const [one, two] = now.stepOf(1);
+  assert.deepEqual([2, 1, 0].map((i) => now.stepOf(i).length), [1, 2, 2]);
+  assert.equal(now.stepOf(2)[0], two);
+  // Changed, it is the same measurement still.
+  assert.equal(now.stepOf(0)[0].id, one.id);
+  assert.deepEqual([one.b.p, now.stepOf(0)[0].b.p], [[0, 0, 0], [1, 0, 0]]);
+  assert.deepEqual(now.stepOf(9), []);
   assert.deepEqual([one.a.bodyId, one.a.on], [1001, 1002]);
   assert.deepEqual([...one.a.spots].map(([key, { p }]) => [key, p]), [[510, [0, 0, 0]], [511, [5, 0, 0]], [513, [5, 0, 0]]]);
   assert.deepEqual([...one.a.misses], [512]);
   assert.equal(two.a.bodyId, 1003);
   assert.deepEqual(now.pieces, [[1001, [1002]]]);
   assert.equal(stepRulersInUse(undefined, {}), null); // an older save
+  // One from before each step had its own: all of them at every step.
+  const { steps: _, ...older } = record;
+  const all = stepRulersInUse(older, { idFor: (old) => old, keyFor: (key) => key, newId: () => id++ });
+  assert.deepEqual([all.stepOf(0).length, all.stepOf(5).length], [3, 3]);
 });

@@ -62,10 +62,11 @@ export function rulerInUse(r, bodies, id) {
   return { id, ...r, ...Object.fromEntries(endKeys(r).map((k) => [k, end(r[k])])) };
 }
 
-// The measurements as the kept undo steps (documents, the one shown last) need them, those on objects only an earlier
-// step has among them: { list, pieces }. pieces: the objects cut from each object, by id.
-// spotOn(end, key): the end's place on a shape, or null.
-export function stepRulers(rulers, steps, pieces, spotOn) {
+// The measurements of the kept undo steps (documents, the one shown last): { list, steps, pieces }.
+// steps: which of the list each step has. One changed from step to step is in the list once for each way it
+// was, with the same id. pieces: the objects cut from each object, by id. spotOn(end, key): the end's place on a
+// shape, or null.
+export function stepRulers(steps, pieces, spotOn) {
   const keys = new Map(); // a body's id -> its shapes in these steps
   for (const doc of steps) for (const b of doc.bodies) keys.set(b.id, (keys.get(b.id) || new Set()).add(b.key));
   const cut = new Map();
@@ -74,8 +75,8 @@ export function stepRulers(rulers, steps, pieces, spotOn) {
     for (let i = 0; i < ids.length; i++) ids.push(...(pieces.get(ids[i]) || []));
     return ids;
   };
-  const onBed = (r) => endsOf(r).every((end) => end.bodyId == null);
-  const list = rulers.filter((r) => !(r.lost && onBed(r)) && endsOf(r).every((end) => end.bodyId == null || family(end.bodyId).some((id) => keys.has(id)))).map((r) => rulerData(r, (end) => {
+  const kept = [...new Set(steps.flatMap((doc) => doc.rulers || []))].filter((r) => endsOf(r).every((end) => end.bodyId == null || family(end.bodyId).some((id) => keys.has(id))));
+  const list = kept.map((r) => ({ id: r.id, ...rulerData(r, (end) => {
     if (end.bodyId == null) return endData(end);
     const spots = [];
     const misses = [];
@@ -88,12 +89,13 @@ export function stepRulers(rulers, steps, pieces, spotOn) {
       }
     }
     return { ...endData(end), body: end.bodyId, on: end.on ?? end.bodyId, spots, misses };
-  }));
-  return { list, pieces: [...cut] };
+  }) }));
+  return { list, steps: steps.map((doc) => (doc.rulers || []).map((r) => kept.indexOf(r)).filter((i) => i >= 0)), pieces: [...cut] };
 }
 
-// Those measurements in use again: { rulers, pieces }, or null where the save has none of them (an
-// older one). idFor(id) and keyFor(key): an object's id and a shape's key now, from those saved.
+// Those measurements in use again: { stepOf(i), pieces }, or null where the save has none of them (an
+// older one). stepOf(i): those of a step, counted back from the one shown (0); a save from before each step had its
+// own has the same for all. idFor(id) and keyFor(key): an object's id and a shape's key now, from those saved.
 export function stepRulersInUse(record, { idFor, keyFor, newId }) {
   if (!record || !Array.isArray(record.list) || !Array.isArray(record.pieces)) return null;
   const isId = Number.isInteger;
@@ -108,10 +110,20 @@ export function stepRulersInUse(record, { idFor, keyFor, newId }) {
       misses: new Set((Array.isArray(was.misses) ? was.misses : []).filter(known).map(keyFor))
     };
   };
-  const rulers = record.list.flatMap((r) => {
+  const ids = new Map();
+  const idOf = (id) => {
+    if (!isId(id)) return newId();
+    if (!ids.has(id)) ids.set(id, newId());
+    return ids.get(id);
+  };
+  const rulers = record.list.map((r) => {
     const [clean] = cleanRulers([r], isId);
-    return clean ? [{ id: newId(), ...clean, ...Object.fromEntries(endKeys(clean).map((k) => [k, end(clean[k], r[k])])) }] : [];
+    return clean ? { id: idOf(r.id), ...clean, ...Object.fromEntries(endKeys(clean).map((k) => [k, end(clean[k], r[k])])) } : null;
   });
   const pieces = record.pieces.filter((one) => Array.isArray(one) && isId(one[0]) && Array.isArray(one[1]) && one[1].every(isId));
-  return { rulers, pieces: pieces.map(([id, ids]) => [idFor(id), ids.map(idFor)]) };
+  const stepOf = (i) => {
+    const own = Array.isArray(record.steps) ? record.steps.at(-1 - i) : rulers.keys();
+    return (own ? [...own] : []).map((at) => rulers[at]).filter(Boolean);
+  };
+  return { stepOf, pieces: pieces.map(([id, ids]) => [idFor(id), ids.map(idFor)]) };
 }
