@@ -1,44 +1,44 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261222e';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261222e';
-import * as U from './units.js?v=20261222e';
-import { AXIS_COLORS } from './handles.js?v=20261222e';
-import { autosave, fontStore } from './files.js?v=20261222e';
-import { icon, shapeArt, picArt } from './icons.js?v=20261222e';
-import { createTips } from './tips.js?v=20261222e';
+import './app-context.js?v=20261222f';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261222f';
+import * as U from './units.js?v=20261222f';
+import { AXIS_COLORS } from './handles.js?v=20261222f';
+import { autosave, fontStore } from './files.js?v=20261222f';
+import { icon, shapeArt, picArt } from './icons.js?v=20261222f';
+import { createTips } from './tips.js?v=20261222f';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, thinnest, toast, view
-} from './app-state.js?v=20261222e';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222e';
-import { objectsBox, refresh, select } from './app-document.js?v=20261222e';
-import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222e';
-import { updateHandles } from './app-knobs.js?v=20261222e';
-import { dropGaps, numpad } from './app-values.js?v=20261222e';
+} from './app-state.js?v=20261222f';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222f';
+import { objectsBox, refresh, select } from './app-document.js?v=20261222f';
+import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222f';
+import { updateHandles } from './app-knobs.js?v=20261222f';
+import { dropGaps, numpad } from './app-values.js?v=20261222f';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261222e';
+} from './app-commands.js?v=20261222f';
 import {
   importFile, importPicture, nudge, openPickers, step, thinWalls, unsupported
-} from './app-import.js?v=20261222e';
-import { closeBoard, setTool } from './app-tools.js?v=20261222e';
-import { revolveAll, useSection } from './app-commands.js?v=20261222e';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222e';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222e';
-import { closePeek, noteButton } from './app-notes.js?v=20261222e';
+} from './app-import.js?v=20261222f';
+import { closeBoard, setTool } from './app-tools.js?v=20261222f';
+import { revolveAll, useSection } from './app-commands.js?v=20261222f';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222f';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222f';
+import { closePeek, noteButton } from './app-notes.js?v=20261222f';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261222e';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222e';
+} from './app-panels.js?v=20261222f';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222f';
 import {
-  buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261222e';
+  buildCube, buildShapes, fitView, say, scrollHints, setIntroHidden, updateChrome, whyOff
+} from './app-chrome.js?v=20261222f';
 import {
   checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
-} from './app-files.js?v=20261222e';
+} from './app-files.js?v=20261222f';
 
 // ---------- Wiring ----------
 
@@ -206,6 +206,36 @@ function toggleMeasure(tool) {
   if (state.tool === tool) return void setTool('select');
   if (state.sel.type !== 'none') select(NONE);
   setTool(tool);
+}
+
+// A tap on a tool that is off says what it needs (whyOff), at the top of the canvas; a long press
+// shows its name as ever (tips.js). A disabled button gets no click, and on a touch screen no
+// pointer events either, so it is found by where the press is. The press goes no further: a
+// button on the canvas would otherwise pass it on to the drawing or the model behind.
+function wireOffTools() {
+  const offAt = (event) => [...document.querySelectorAll('.toolbar button:disabled, .workspace button:disabled, .part:disabled')].find((el) => {
+    const r = el.getBoundingClientRect();
+    return r.width && event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
+  });
+  let press = null; // { id, x, y, at, el }
+  document.addEventListener('pointerdown', (event) => {
+    press = null;
+    if (!event.isPrimary || event.button || !(event.target instanceof Element)) return;
+    const el = offAt(event);
+    // What lies over the button (a dialog, an open menu) takes the press itself.
+    if (!el || !(el.contains(event.target) || event.target === canvas || event.target.contains(el))) return;
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, el };
+    if (event.target === canvas) event.stopPropagation();
+  }, true);
+  document.addEventListener('pointerup', (event) => {
+    const done = press;
+    press = null;
+    if (!done || event.pointerId !== done.id || event.timeStamp - done.at > 450 || Math.hypot(event.clientX - done.x, event.clientY - done.y) > TAP_SLOP) return;
+    const why = done.el.disabled && whyOff(done.el.dataset.source || done.el.id || (done.el.matches('.part') ? 'part' : ''));
+    if (!why) return;
+    closeMenus(); // More would cover it
+    say(why);
+  }, true);
 }
 
 function wireToolbar() {
@@ -400,6 +430,7 @@ export async function start() {
   buildCube();
   wireMenus();
   wireToolbar();
+  wireOffTools();
   wireKeys();
   wireChipTaps();
   createTips();

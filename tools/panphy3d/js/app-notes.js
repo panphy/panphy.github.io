@@ -1,15 +1,15 @@
 /* PanPhy3D app: the Note tool, and the notes on objects and drawings, each a marker while it is off.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261222e';
-import * as G from './geom.js?v=20261222e';
-import * as O from './objects.js?v=20261222e';
-import { icon } from './icons.js?v=20261222e';
-import { $, NONE, V, body, canvas, h, handles, meshOf, sketchOf, state, view } from './app-state.js?v=20261222e';
-import { run } from './app-kernel.js?v=20261222e';
-import { refresh, setDoc, shownSketches } from './app-document.js?v=20261222e';
-import { endLive } from './app-live.js?v=20261222e';
-import { setTool } from './app-tools.js?v=20261222e';
-import { scheduleSave } from './app-files.js?v=20261222e';
+import './app-ruler.js?v=20261222f';
+import * as G from './geom.js?v=20261222f';
+import * as O from './objects.js?v=20261222f';
+import { icon } from './icons.js?v=20261222f';
+import { $, NONE, V, body, canvas, h, handles, meshOf, sketchOf, state, view } from './app-state.js?v=20261222f';
+import { run } from './app-kernel.js?v=20261222f';
+import { refresh, setDoc, shownSketches } from './app-document.js?v=20261222f';
+import { endLive } from './app-live.js?v=20261222f';
+import { setTool } from './app-tools.js?v=20261222f';
+import { scheduleSave } from './app-files.js?v=20261222f';
 
 // ---------- Notes ----------
 
@@ -227,7 +227,7 @@ const EDGE = 8;
 const REACH = 12; // round a handle, for a finger
 const screenLeft = window.visualViewport; // what an on-screen keyboard leaves of the page
 const MOST_AROUND = 60; // with more objects than this, notes keep clear of none of them
-const BUTTONS = '.history, #view-tools, #section-panel, #cut-panel, #viewcube, #btn-note, #btn-delete, #tool-prompt:not(:empty), .workspace .dim';
+const BUTTONS = '.history, #view-tools, #section-panel, #cut-panel, #viewcube, #btn-note, #btn-delete, #draw-on, #board-actions, #tool-prompt:not(:empty), .workspace .dim';
 function placeNotes() {
   if (root.hidden) {
     if (lines.firstChild) lines.replaceChildren();

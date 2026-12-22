@@ -1,27 +1,27 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261222e';
+import './app-values.js?v=20261222f';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222e';
-import * as O from './objects.js?v=20261222e';
-import * as U from './units.js?v=20261222e';
+import * as G from './geom.js?v=20261222f';
+import * as O from './objects.js?v=20261222f';
+import * as U from './units.js?v=20261222f';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261222e';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261222e';
-import { setDoc } from './app-document.js?v=20261222e';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261222e';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261222e';
-import { endLive } from './app-live.js?v=20261222e';
+} from './app-state.js?v=20261222f';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261222f';
+import { setDoc } from './app-document.js?v=20261222f';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261222f';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261222f';
+import { endLive } from './app-live.js?v=20261222f';
 import {
   detailOf, endPreview, grownLowPoly, ownSizes, pickedFace, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261222e';
-import { cursor, idleGesture } from './app-gestures.js?v=20261222e';
-import { placeRuler } from './app-ruler.js?v=20261222e';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261222e';
-import { sizesLinked } from './app-inspector.js?v=20261222e';
+} from './app-commands.js?v=20261222f';
+import { cursor, idleGesture } from './app-gestures.js?v=20261222f';
+import { placeRuler } from './app-ruler.js?v=20261222f';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261222f';
+import { sizesLinked } from './app-inspector.js?v=20261222f';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -420,8 +420,10 @@ export function placeValues() {
   // The button that sweeps a line that is being drawn sits by its last point.
   const poly = state.poly;
   $('btn-back').hidden = !poly;
-  // The tick and the cross of the board for a sweep's section give way to it, while an outline is half drawn.
-  $('board-actions').hidden = !state.sweepBoard || Boolean(poly);
+  // The tick and the cross of the board for a sweep's section go while an outline is half drawn; their
+  // place stays, so that what is under them does not jump.
+  $('board-actions').hidden = !state.sweepBoard;
+  $('board-actions').classList.toggle('is-away', Boolean(poly));
   const go = $('btn-sweep');
   go.hidden = !(poly && poly.line && poly.pts.length >= 2);
   if (!go.hidden) {

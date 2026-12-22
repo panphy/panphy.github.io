@@ -1,16 +1,16 @@
 /* PanPhy3D app: the second kernel, which tries Shell and combining ahead of the main one. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-commands.js?v=20261222e';
-import { createKernelClient } from './kernel.js?v=20261222e';
-import * as G from './geom.js?v=20261222e';
-import { body, isPart, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261222e';
-import { keep, op, run, setFailText } from './app-kernel.js?v=20261222e';
-import { isLowPoly, partOf } from './app-commands.js?v=20261222e';
-import { bodyForFeature, setDoc } from './app-document.js?v=20261222e';
-import { renderDims } from './app-values.js?v=20261222e';
-import { endLive } from './app-live.js?v=20261222e';
-import { hollowWall } from './app-import.js?v=20261222e';
-import { updateChrome } from './app-chrome.js?v=20261222e';
+import './app-commands.js?v=20261222f';
+import { createKernelClient } from './kernel.js?v=20261222f';
+import * as G from './geom.js?v=20261222f';
+import { body, isPart, kernel, payloads, selectedIds, state, toast, withBody } from './app-state.js?v=20261222f';
+import { keep, op, run, setFailText } from './app-kernel.js?v=20261222f';
+import { isLowPoly, partOf } from './app-commands.js?v=20261222f';
+import { bodyForFeature, setDoc } from './app-document.js?v=20261222f';
+import { renderDims } from './app-values.js?v=20261222f';
+import { endLive } from './app-live.js?v=20261222f';
+import { hollowWall } from './app-import.js?v=20261222f';
+import { updateChrome } from './app-chrome.js?v=20261222f';
 
 // ---------- Shell checks ----------
 
@@ -306,6 +306,15 @@ export function canHollow() {
   if (b.facets) return true;
   const faces = (b && payloads.get(b.key)?.facePlanar.length) || 0;
   return Array.from({ length: faces }, (_, face) => face).some((face) => ok(b.key, face));
+}
+
+// Whether a face Shell could be offered for (canHollow) is still to be asked about.
+export function hollowPending() {
+  const s = state.sel;
+  const b = body(s.type === 'face' ? s.bodyId : selectedIds()[0]);
+  const count = (b && payloads.get(b.key)?.facePlanar.length) || 0;
+  const faces = s.type === 'face' ? [s.face] : Array.from({ length: count }, (_, face) => face);
+  return faces.some((face) => hollowChecks.get(`${b.key}:${face}`)?.open === undefined);
 }
 
 // The face is one found to open, so the walls are made on the checker, which is stopped if they

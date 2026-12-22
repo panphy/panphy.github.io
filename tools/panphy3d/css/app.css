@@ -164,19 +164,25 @@ button, input, select { font: inherit; color: inherit; }
 .tool-more, .toolbar .is-folded { display: none; }
 .toolbar.is-compact .tool-more { display: block; }
 .menu-left { left: 0; right: auto; }
-.draw-on { position: absolute; left: 50%; top: 12px; z-index: 5; width: 240px; transform: translateX(-50%); box-shadow: var(--shadow-1); }
+/* What stands at the top of the canvas, in the middle: the switch or buttons of a board, and under
+   them what the tool waits for (toolPrompt), with Clear last while an outline is drawn. */
+.canvas-top { position: absolute; left: 50%; top: 12px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 10px; transform: translateX(-50%); pointer-events: none; }
+.canvas-top > *, .prompt-row > * { pointer-events: auto; }
+.prompt-row { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.canvas-top > .prompt-row, .prompt-row > .tool-prompt { pointer-events: none; }
+.draw-on { width: 240px; box-shadow: var(--shadow-1); }
 .draw-on[hidden] { display: none; }
-/* Takes back the last section of an outline being drawn: under the Draw on switch, clear of the bed. */
-.board-actions { position: absolute; left: 50%; top: 12px; z-index: 5; display: flex; gap: 12px; transform: translateX(-50%); }
+.board-actions { display: flex; gap: 12px; }
 .board-actions[hidden] { display: none; }
+.board-actions.is-away { visibility: hidden; }
 .tool.board-btn { width: 48px; height: 48px; border-radius: 50%; background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-1); }
 .tool.board-btn:disabled { opacity: 1; color: color-mix(in srgb, var(--ink-2) 35%, transparent); }
 .tool.board-use:not(:disabled), :where(:root:not(.pen-pointer)) .tool.board-use:hover:not(:disabled) { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
 :where(:root:not(.pen-pointer)) .tool.board-use:hover:not(:disabled) { filter: brightness(1.06); }
-.draw-back { position: absolute; left: 50%; top: 12px; z-index: 5; transform: translateX(-50%); min-height: 36px; padding: 6px 14px; font-weight: 650; }
+/* Takes back the last section of an outline being drawn. */
+.draw-back { flex: none; min-height: 36px; padding: 6px 14px; font-weight: 650; }
 .draw-back[hidden] { display: none; }
 .draw-back .icon { width: 16px; height: 16px; color: var(--danger); }
-.workspace:has(.draw-on:not([hidden])) .draw-back { top: 66px; }
 /* A tall panel (Repeat's grid) scrolls in a short window instead of running off its foot. */
 .menu-panel { width: 280px; padding: 10px 12px; display: grid; gap: 4px; max-height: calc(100dvh - 128px - var(--standalone-top, 0px)); overflow-y: auto; overscroll-behavior: contain; }
 .menu-panel .seg { margin: 4px 0; }
@@ -311,8 +317,9 @@ button, input, select { font: inherit; color: inherit; }
 .dim.ruler-label.can-keep { min-height: 40px; padding: 3px 4px 3px 12px; pointer-events: auto; cursor: pointer; }
 .ruler-keep { min-height: 32px; margin-left: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--rc); color: var(--p3-ruler-halo); font: 650 0.8rem/1 var(--font-body); cursor: pointer; }
 /* What the tool waits for, at the top of the canvas. */
-.tool-prompt { position: absolute; left: 50%; top: 14px; z-index: 6; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink); font-size: 0.86rem; font-weight: 600; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
-.tool-prompt:empty, .workspace:has(.note-text:focus) .tool-prompt { visibility: hidden; }
+.tool-prompt { padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink); font-size: 0.86rem; font-weight: 600; white-space: nowrap; }
+.tool-prompt:empty { display: none; }
+.workspace:has(.note-text:focus) .tool-prompt { visibility: hidden; }
 /* The selected measurement: a filled length and ends big enough to grab. */
 .dim.ruler-label.is-selected { background: var(--rc); color: var(--p3-ruler-halo); }
 .dim.ruler-label.is-selected .dim-unit, .dim.ruler-label.is-selected .dim-name { color: inherit; }
@@ -355,10 +362,9 @@ button.dim::after { content: ''; position: absolute; inset: -4px; border-radius:
 .dim-spin .dim-name { color: var(--accent-ink); }
 .dim-go { position: absolute; left: 0; top: 0; z-index: 5; min-height: 36px; padding: 6px 16px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 0.82rem; font-weight: 650; }
 /* The Revolve button, at the top of the view while the Revolve board is up. */
-.dim-go.make-go { left: 50%; top: 12px; min-height: 40px; padding: 6px 20px; font-size: 0.86rem; transform: translateX(-50%); }
+.dim-go.make-go { position: static; min-height: 40px; padding: 6px 20px; font-size: 0.86rem; }
 .dim-go.make-go[hidden] { display: none; }
 .dim-go.make-go:disabled { background: var(--surface); border-color: var(--line-strong); color: color-mix(in srgb, var(--ink-2) 45%, transparent); cursor: default; }
-.workspace:has(.make-go:not([hidden])) .draw-back { top: 66px; }
 .busy-label {
   position: absolute; left: 0; top: 0; z-index: 6; display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px;
   pointer-events: none; white-space: nowrap; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-2);
@@ -468,7 +474,8 @@ button.dim::after { content: ''; position: absolute; inset: -4px; border-radius:
 .cut-panel { left: 114px; right: auto; } /* beside Undo and Redo */
 @media (max-width: 800px) { .section-panel, .cut-panel { width: 206px; } } /* so that both fit, side by side */
 /* Below the choice of where to draw, while a drawing tool is in use or a plane drawn on is left up. */
-.workspace:has(.draw-on:not([hidden])) :is(.section-panel, .cut-panel) { top: 66px; }
+.workspace:has(.draw-on:not([hidden]), .tool-prompt:not(:empty)) :is(.section-panel, .cut-panel) { top: 66px; }
+.workspace:has(.draw-on:not([hidden])):has(.tool-prompt:not(:empty)) :is(.section-panel, .cut-panel) { top: 112px; }
 
 .empty-state {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(570px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow-y: auto; padding: 22px 24px;

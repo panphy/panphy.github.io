@@ -1,54 +1,61 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261222e';
+import './app-inspector.js?v=20261222f';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222e';
-import * as O from './objects.js?v=20261222e';
-import { shapeArt } from './icons.js?v=20261222e';
-import { problemSummary } from './beds.js?v=20261222e';
+import * as G from './geom.js?v=20261222f';
+import * as O from './objects.js?v=20261222f';
+import { shapeArt } from './icons.js?v=20261222f';
+import { problemSummary } from './beds.js?v=20261222f';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261222e';
-import { workText } from './app-kernel.js?v=20261222e';
-import { objectsBox, refresh } from './app-document.js?v=20261222e';
-import { activeSketch } from './app-knobs.js?v=20261222e';
-import { endLive } from './app-live.js?v=20261222e';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222e';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261222e';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222e';
-import { cursor } from './app-gestures.js?v=20261222e';
-import { printIssues } from './app-import.js?v=20261222e';
-import { canNote, syncNotes } from './app-notes.js?v=20261222e';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222e';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222e';
-import { isBlank } from './app-files.js?v=20261222e';
-import { changeSketch } from './app-values.js?v=20261222e';
-import { strokeHistory } from './app-draw.js?v=20261222e';
+} from './app-state.js?v=20261222f';
+import { workText } from './app-kernel.js?v=20261222f';
+import { objectsBox, refresh } from './app-document.js?v=20261222f';
+import { activeSketch } from './app-knobs.js?v=20261222f';
+import { endLive } from './app-live.js?v=20261222f';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222f';
+import { canDome, canHollow, canOffset, hollowPending } from './app-hollow.js?v=20261222f';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222f';
+import { cursor } from './app-gestures.js?v=20261222f';
+import { printIssues } from './app-import.js?v=20261222f';
+import { canNote, syncNotes } from './app-notes.js?v=20261222f';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222f';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222f';
+import { isBlank } from './app-files.js?v=20261222f';
+import { changeSketch } from './app-values.js?v=20261222f';
+import { strokeHistory } from './app-draw.js?v=20261222f';
 
 // ---------- Toolbar, shapes rail and status ----------
 
-// What a measuring tool or the Note tool waits for, said at the top of the canvas, near where the taps go.
+// What a tool waits for, said at the top of the canvas, near where the taps go; or, for a moment, what
+// a tool that is off needs (say).
 function toolPrompt() {
-  if (!state.ready) return '';
-  if (state.tool === 'note') return 'Tap an object or a drawing';
-  if (state.tool === 'ruler') return state.ruler ? 'Tap the second point' : 'Tap two points to measure';
-  if (state.tool !== 'angle') return '';
-  if (state.ruler) return state.ruler.v ? 'Tap the third point' : 'Tap the corner';
-  return 'Tap a point, the corner, then a third point';
-}
-
-// Status-bar text: the next tap an action is waiting for, or what is selected. Empty otherwise.
-function hintText() {
-  if (!state.ready) return '';
-  if (state.busy) return workText();
+  if (!state.ready || state.busy) return '';
+  if (said && (said.tool !== state.tool || said.sel !== state.sel || said.points !== (state.poly?.pts.length ?? 0))) said = null;
+  if (said) return said.text;
   // On an upright board the drawing tools draw on the board alone.
   return state.upright?.plane ? toolHint().replace('on the bed or a flat face', 'on the board') : toolHint();
 }
 
+const SAY = 4000; // milliseconds
+let said = null; // { text, tool, sel, points }: until the tool, the selection or the outline being drawn changes
+let sayTimer = 0;
+export function say(text) {
+  said = { text, tool: state.tool, sel: state.sel, points: state.poly?.pts.length ?? 0 };
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => { said = null; showPrompt(); }, SAY);
+  showPrompt();
+}
+function showPrompt() {
+  const text = toolPrompt();
+  if ($('tool-prompt').textContent === text) return;
+  $('tool-prompt').textContent = text;
+  view.invalidate(); // notes keep clear of it
+}
+
 function toolHint() {
-  const s = state.sel;
   switch (state.tool) {
     case 'section':
       if (state.sweepBoard.shape === 'rect') return 'Drag a rectangle on the board';
@@ -84,16 +91,27 @@ function toolHint() {
       return state.poly ? 'Draw on, or tap the next corner' : 'Draw half the outline beside the axis';
     case 'pick-hollow': return 'Tap the face to leave open';
     case 'select':
-      if (state.resume === 'revolve' && s.type === 'none') return 'Choose a Draw tool to draw beside the axis';
+      if (state.resume === 'revolve' && state.sel.type === 'none') return 'Choose a Draw tool to draw beside the axis';
+      if (state.multi && !state.cut && !state.sweepBoard && selectedIds().length + selectedSketches().length < 2) return 'Tap each object or drawing to select';
       break;
     case 'pick-offset': return 'Tap the flat face to offset';
     case 'pick-dome': return 'Tap the flat face to dome';
     case 'pick-mate': return state.mate && state.mate.from ? 'Tap the face to meet' : 'Tap the face to move';
-    case 'note':
-    case 'ruler':
-    case 'angle': return ''; // said on the canvas (toolPrompt)
+    case 'note': return 'Tap an object or a drawing';
+    case 'ruler': return state.ruler ? 'Tap the second point' : 'Tap two points to measure';
+    case 'angle':
+      if (state.ruler) return state.ruler.v ? 'Tap the third point' : 'Tap the corner';
+      return 'Tap a point, the corner, then a third point';
     default:
   }
+  return '';
+}
+
+// Status-bar text: what is selected. Empty otherwise.
+function hintText() {
+  if (!state.ready) return '';
+  if (state.busy) return workText();
+  const s = state.sel;
   if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
   if (s.type === 'bodies' && O.wholeGroup(state.doc, s.ids)) return `Group ${body(s.ids[0]).group} · ${s.ids.length} objects`;
   if (s.type === 'bodies') return `${s.ids.length} objects selected`;
@@ -108,6 +126,68 @@ function toolHint() {
     if (isLine(k)) return `Line · ${G.profileLabel(k.profile)}`;
     return k.profile.kind === 'combo' ? 'Combined drawing' : `Drawing${k.axis ? ' beside the axis' : ''}`;
   }
+  return '';
+}
+
+// What a tool that is off needs before it can be used, by its button's id ('part' for a tile
+// of the shapes rail), or '' where its icon says
+// enough. A tap on the button says it (wireOffTools in app-wiring.js).
+const ON_ONE = {
+  'btn-duplicate': 'duplicate', 'btn-mirror': 'mirror', 'btn-repeat': 'repeat', 'btn-drop': 'place on the bed', 'btn-round': 'round',
+  'btn-dome': 'dome', 'btn-hollow': 'shell', 'btn-lowpoly': 'make low poly', 'btn-offset': 'offset', 'btn-cut': 'cut in two', 'btn-delete': 'delete'
+};
+const ON_SEVERAL = { 'btn-merge': 'merge', 'btn-subtract': 'subtract', 'btn-intersect': 'intersect', 'btn-group': 'group' };
+const ON_OTHERS = ['btn-loft', 'btn-align', 'btn-note', 'btn-ruler', 'btn-angle'];
+const TAKES_MANY = ['btn-duplicate', 'btn-mirror', 'btn-drop', 'btn-round', 'btn-lowpoly', 'btn-delete'];
+export function whyOff(id) {
+  if (!state.ready) return '';
+  const ids = selectedIds();
+  const drawings = selectedSketches();
+  if (state.sweepBoard && !(drawings.length && Object.hasOwn(ON_SEVERAL, id) && id !== 'btn-group')) {
+    if (id === 'btn-board-use') return 'Draw the shape of the section first';
+    return id === 'part' || Object.hasOwn(ON_ONE, id) || Object.hasOwn(ON_SEVERAL, id) || ON_OTHERS.includes(id) ? 'Finish the section first' : '';
+  }
+  if (id === 'btn-make-go') return 'Draw half the outline first';
+  const shown = O.shownBodies(state.doc).length;
+  if (!shown && state.doc.bodies.length && !state.doc.sketches.length) return Object.hasOwn(ON_ONE, id) || ['btn-note', 'btn-ruler', 'btn-angle'].includes(id) ? 'Every object is hidden' : '';
+  if (!shown && !state.doc.sketches.length) return Object.hasOwn(ON_ONE, id) || Object.hasOwn(ON_SEVERAL, id) || ON_OTHERS.includes(id) ? 'Add a shape first' : '';
+  // One of two is selected: how to add the other.
+  const another = (what) => (state.multi ? `Tap another ${what}` : matchMedia('(hover: hover)').matches ? `Shift-click another ${what}` : `Tap Select several, then another ${what}`);
+  const verb = ON_SEVERAL[id];
+  if (verb) {
+    if (id !== 'btn-group') {
+      if (drawings.some((one) => isLine(sketchOf(one)))) return 'A line bounds no area, so it cannot be combined';
+      if (ids.length >= 2) return id === 'btn-merge' ? 'These objects do not touch' : 'These objects do not overlap';
+      if (drawings.length === 1) return another('drawing');
+    }
+    if (ids.length === 1) return another('object');
+    return id === 'btn-subtract' ? 'Select what to keep, then what to cut away' : id === 'btn-group' ? 'Select two objects to group' : `Select two objects or drawings to ${verb}`;
+  }
+  if (id === 'btn-loft') {
+    if (drawings.some((one) => isLine(sketchOf(one)))) return 'A line cannot be lofted';
+    if (drawings.length > 2) return 'Loft joins two drawings, not more';
+    if (drawings.length === 2 || drawings.some((one) => sketchOf(one)?.axis || sketchOf(one)?.wrap)) return `${drawings.length === 2 ? 'These drawings' : 'This drawing'} cannot be lofted`;
+    return drawings.length ? another('drawing') : 'Select two drawings to loft';
+  }
+  if (id === 'btn-align') return 'Align needs two objects or drawings';
+  if (id === 'btn-ruler' || id === 'btn-angle') return 'Add an object to measure';
+  if (id === 'btn-match') return 'Select a threaded rod or a threaded hole';
+  const use = ON_ONE[id];
+  if (!use) return '';
+  const face = state.sel.type === 'face';
+  const list = (state.sel.bodyId != null ? [state.sel.bodyId] : ids).map((one) => body(one)).filter(Boolean);
+  if (!list.length) return id === 'btn-mirror' || id === 'btn-duplicate' ? (drawings.length ? 'Text round a face stays on it' : `Select an object or a drawing to ${use}`) : `Select an object to ${use}`;
+  if (list.length > 1 && !TAKES_MANY.includes(id)) return `Select one object${id === 'btn-repeat' ? ' or a whole group' : ''} to ${use}`;
+  const name = { 'btn-round': 'Round edges', 'btn-dome': 'Dome', 'btn-hollow': 'Shell', 'btn-lowpoly': 'Low poly', 'btn-offset': 'Offset' }[id];
+  if (name && list.some(isPart)) return `${name} is ${PART_NOT.replace(/\.$/, '')}`;
+  if (name && list.some((b) => b.mesh)) return `${name} is not for an imported mesh`;
+  // An object has to be selected as a whole, not by a face or an edge of it.
+  if (!ids.length && !['btn-dome', 'btn-offset', 'btn-hollow', 'btn-lowpoly'].includes(id)) return `Select the whole object to ${use}`;
+  if (id === 'btn-dome') return face && state.sel.planar ? 'This face cannot be domed' : 'This object has no face to dome';
+  if (id === 'btn-offset') return 'This object has no flat face to offset';
+  if (id === 'btn-hollow' && hollowPending()) return 'Still checking which faces can be left open';
+  if (id === 'btn-hollow') return face ? 'This face cannot be left open' : 'No face of this object can be left open';
+  if (id === 'btn-lowpoly') return `This ${face ? 'face' : 'object'} has no curves to make low poly`;
   return '';
 }
 
@@ -232,7 +312,7 @@ export function updateChrome() {
   }
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
   $('hint').textContent = hintText();
-  $('tool-prompt').textContent = toolPrompt();
+  showPrompt();
   showWarnings();
   // With Don't show again ticked, the card stays away once a shape is started, even if that is undone.
   const started = !!(state.doc.bodies.length || state.doc.sketches.length || state.tool !== 'select');
