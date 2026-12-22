@@ -1,44 +1,44 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261222o';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261222o';
-import * as U from './units.js?v=20261222o';
-import { AXIS_COLORS } from './handles.js?v=20261222o';
-import { autosave, fontStore } from './files.js?v=20261222o';
-import { icon, shapeArt, picArt } from './icons.js?v=20261222o';
-import { createTips } from './tips.js?v=20261222o';
+import './app-context.js?v=20261222p';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261222p';
+import * as U from './units.js?v=20261222p';
+import { AXIS_COLORS } from './handles.js?v=20261222p';
+import { autosave, fontStore } from './files.js?v=20261222p';
+import { icon, shapeArt, picArt } from './icons.js?v=20261222p';
+import { createTips } from './tips.js?v=20261222p';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, thinnest, toast, view
-} from './app-state.js?v=20261222o';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222o';
-import { objectsBox, refresh, select } from './app-document.js?v=20261222o';
-import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222o';
-import { updateHandles } from './app-knobs.js?v=20261222o';
-import { dropGaps, dropDrag, numpad, typeDragValue } from './app-values.js?v=20261222o';
+} from './app-state.js?v=20261222p';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222p';
+import { objectsBox, refresh, select } from './app-document.js?v=20261222p';
+import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222p';
+import { updateHandles } from './app-knobs.js?v=20261222p';
+import { dropGaps, dropDrag, numpad, typeDragValue } from './app-values.js?v=20261222p';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261222o';
+} from './app-commands.js?v=20261222p';
 import {
   importFile, importPicture, nudge, openPickers, step, thinWalls, unsupported
-} from './app-import.js?v=20261222o';
-import { closeBoard, setTool } from './app-tools.js?v=20261222o';
-import { revolveAll, useSection } from './app-commands.js?v=20261222o';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222o';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222o';
-import { closePeek, noteButton } from './app-notes.js?v=20261222o';
+} from './app-import.js?v=20261222p';
+import { closeBoard, setTool } from './app-tools.js?v=20261222p';
+import { revolveAll, useSection } from './app-commands.js?v=20261222p';
+import { clearOutline, polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222p';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222p';
+import { closePeek, noteButton } from './app-notes.js?v=20261222p';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261222o';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222o';
+} from './app-panels.js?v=20261222p';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222p';
 import {
   buildCube, buildShapes, fitView, say, scrollHints, setIntroHidden, updateChrome, whyOff
-} from './app-chrome.js?v=20261222o';
+} from './app-chrome.js?v=20261222p';
 import {
   checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
-} from './app-files.js?v=20261222o';
+} from './app-files.js?v=20261222p';
 
 // ---------- Wiring ----------
 
@@ -275,7 +275,7 @@ function wireToolbar() {
   refit();
   $('btn-drop').addEventListener('click', placeOnBed);
   $('btn-match').addEventListener('click', () => addMatching());
-  $('btn-delete').addEventListener('click', remove);
+  $('btn-delete').addEventListener('click', () => clearOutline() || remove());
   $('btn-note').addEventListener('click', noteButton);
   $('btn-new').addEventListener('click', newButton);
   watchOtherTabs();
@@ -414,8 +414,8 @@ function wireKeys() {
     // Enter on a button, as the one that sweeps the line, presses it.
     } else if (key === 'Enter' && state.poly && !(event.target instanceof HTMLButtonElement)) polyClose();
     else if (key === 'Delete' || key === 'Backspace') {
-      if (state.poly) polyBack();
-      else remove();
+      if (state.poly && key === 'Backspace') polyBack();
+      else if (!clearOutline()) remove();
     } else if (key === 'f') fitView();
     else if (key === 'ArrowLeft') nudge(-1, 0, 0);
     else if (key === 'ArrowRight') nudge(1, 0, 0);
