@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=59';
-import { createSeasonalEffects } from './seasonal-effects.js?v=59';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=59';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=59';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=59';
-import { createLeaderboard } from './leaderboard.js?v=59';
-import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=59';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=59';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=59';
-import { createLowPolyCloud } from './lowpoly.js?v=59';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=59';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=59';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=59';
-import { createWordDeck } from './word-decks.js?v=59';
-import { createStage } from './stages.js?v=59';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=59';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=59';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=59';
-import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=59';
-import { createPlasmaCannon } from './plasma-cannon.js?v=59';
-import { createRideCart } from './ride-cart.js?v=59';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=59';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=59';
+import { createKeyFireAudio } from './audio.js?v=60';
+import { createSeasonalEffects } from './seasonal-effects.js?v=60';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=60';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=60';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=60';
+import { createLeaderboard } from './leaderboard.js?v=60';
+import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=60';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=60';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=60';
+import { createLowPolyCloud } from './lowpoly.js?v=60';
+import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=60';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=60';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=60';
+import { createWordDeck } from './word-decks.js?v=60';
+import { createStage } from './stages.js?v=60';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=60';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=60';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=60';
+import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=60';
+import { createPlasmaCannon } from './plasma-cannon.js?v=60';
+import { createRideCart } from './ride-cart.js?v=60';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=60';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=60';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -273,8 +273,8 @@ const FLYING_SHADOW_OPACITY = 0.22;
 const MOON_SHADOW_FADE_IN_RATE = 1.45;
 const MOON_SHADOW_FADE_OUT_RATE = 4.8;
 const INITIAL_MOON_ANGLE = Math.random() * Math.PI;
-const CLOUD_WRAP_X = 46;
-const CLOUD_RESET_X = -46;
+// Clouds drift round the player, a full ring of them, since the sky turns as the player does.
+const CLOUD_QUARTERS = 4;
 // How far clouds take on the sky colour, so they dim at dusk and at night.
 const CLOUD_SKY_TINT = 0.42;
 
@@ -493,6 +493,12 @@ scene.add(world);
 // The current stage hangs here; moving and turning this group is how the camera travels.
 const stageRig = new THREE.Group();
 scene.add(stageRig);
+// The sky turns with the stage but never comes nearer: clouds, stars, planets, shooting stars.
+// The moon is turned the same way in positionMoonOnArc, since its light hangs from the scene.
+const UP = new THREE.Vector3(0, 1, 0);
+const heavens = new THREE.Group();
+scene.add(heavens);
+heavens.add(visuals.sky.dome, visuals.stars.points);
 
 const enemyGroup = new THREE.Group();
 scene.add(enemyGroup);
@@ -2601,6 +2607,7 @@ function buildStageFor(stage) {
   rail.encounter = null;
   rail.t = 0;
   setRailPose(rail.stage.travelPose(null, rail.stage.stops[0], 0));
+  layDrifters();
 }
 
 // The run starts in the stage behind the title, so that stage goes on waiting for it.
@@ -2683,9 +2690,10 @@ function rebuildSceneryDetail() {
     fresh.position.copy(cloud.group.position);
     fresh.scale.copy(cloud.group.scale);
     fresh.visible = cloud.group.visible;
-    scene.remove(cloud.group);
+    fresh.rotation.copy(cloud.group.rotation);
+    heavens.remove(cloud.group);
     cloud.group.traverse((child) => { if (child.isMesh) child.geometry.dispose(); });
-    scene.add(fresh);
+    heavens.add(fresh);
     cloud.group = fresh;
   }
   // Put what moves, and the skyline, in their places: no frame does it while paused.
@@ -2695,11 +2703,27 @@ function rebuildSceneryDetail() {
 }
 
 // Place the stage so the given route pose sits at the game's origin, facing −z.
+const railMotion = new THREE.Matrix4();
 function setRailPose(pose) {
   const c = Math.cos(pose.yaw);
   const sn = Math.sin(pose.yaw);
   stageRig.rotation.set(0, -pose.yaw, 0);
   stageRig.position.set(-(pose.x * c - pose.z * sn), 0, -(pose.x * sn + pose.z * c));
+  heavens.rotation.y = rail.stage.middleYaw - pose.yaw;
+  placeHaze(pose);
+}
+
+// Walk on to a pose. What hangs in the air or lies where it fell stays there as the player goes by.
+function walkTo(pose) {
+  stageRig.updateMatrix();
+  railMotion.copy(stageRig.matrix).invert();
+  setRailPose(pose);
+  stageRig.updateMatrix();
+  railMotion.premultiply(stageRig.matrix);
+  visuals.motes.carry(railMotion);
+  fx.carry(railMotion);
+  seasonalEffects.carry(railMotion);
+  for (const object of effectsGroup.children) if (!object.userData.withPlayer) object.applyMatrix4(railMotion);
 }
 
 function railBeginTravel(targetIndex) {
@@ -2723,7 +2747,7 @@ function updateRail(delta) {
     rail.t = Math.min(1, rail.t + delta / rail.duration);
     rail.walkPhase += delta * 7.2;
     const pose = rail.stage.travelPose(rail.from, rail.to, rail.t);
-    setRailPose(pose);
+    walkTo(pose);
     enterLatePart(pose.arc);
     if (updateSetPieceTravel(pose, delta)) return;
     if (rail.t >= 1) arriveAtStop();
@@ -4115,7 +4139,7 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
       if (moonWaitTimer <= 0) moonAngle = 0;
       moon.visible = false;
       moon.material.opacity = 0;
-      moonLight.position.set(0, 14, -22);
+      moonLight.position.set(0, 14, -22).applyAxisAngle(UP, heavens.rotation.y);
       targetMoonShadowStrength = 0;
     } else {
       // Underground there is no sky to hang it in.
@@ -4200,8 +4224,8 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
 function positionMoonOnArc() {
   const moonX = -24 * Math.cos(moonAngle);
   const moonY = 4 + 24 * Math.sin(moonAngle);
-  if (moon) moon.position.set(moonX, moonY, -42);
-  moonLight.position.set(moonX * 0.55, Math.max(7, moonY * 0.55), -22);
+  if (moon) moon.position.set(moonX, moonY, -42).applyAxisAngle(UP, heavens.rotation.y);
+  moonLight.position.set(moonX * 0.55, Math.max(7, moonY * 0.55), -22).applyAxisAngle(UP, heavens.rotation.y);
 }
 
 function updateMoonHaze() {
@@ -4211,6 +4235,10 @@ function updateMoonHaze() {
   }
 
   moonScreenVector.copy(moon.position).project(camera);
+  if (moonScreenVector.z > 1) { // behind the player
+    moonHaze.style.opacity = '0';
+    return;
+  }
   const x = (moonScreenVector.x * 0.5 + 0.5) * 100;
   const y = (-moonScreenVector.y * 0.5 + 0.5) * 100;
   const opacity = THREE.MathUtils.clamp(moon.material.opacity || 0, 0, 1);
@@ -4895,9 +4923,12 @@ function createMeteors() {
     group.add(tail, core, glow);
     group.rotation.z = -0.16;
     group.visible = false;
-    scene.add(group);
+    const course = new THREE.Group();
+    course.add(group);
+    heavens.add(course);
     meteors.push({
       group,
+      course,
       materials: [tailMaterial, coreMaterial, glowMaterial],
       baseOpacities: [0.45, 0.95, 0.26],
       start: new THREE.Vector3(),
@@ -4934,6 +4965,8 @@ function updateMeteors(delta) {
 
     if (meteor.delay > 0) {
       meteor.delay -= delta;
+      // It sets out in front of the player, then keeps its course through the sky.
+      meteor.course.rotation.y = -heavens.rotation.y;
       meteor.group.visible = false;
       continue;
     }
@@ -4973,38 +5006,53 @@ function createClouds() {
     opacity: 0,
     flatShading: true,
   }), 'clouds');
-  const configs = [
-    { x: -38, y: 17.5, z: -50, scale: 1.05, speed: 0.55, t: 0 },
-    { x: -18, y: 19.0, z: -58, scale: 0.80, speed: 0.40, t: 1 },
-    { x:  -2, y: 15.5, z: -40, scale: 1.20, speed: 0.70, t: 2 },
-    { x:  14, y: 18.0, z: -54, scale: 0.90, speed: 0.48, t: 0 },
-    { x:  28, y: 16.5, z: -44, scale: 1.10, speed: 0.62, t: 1 },
-    { x: -30, y: 20.0, z: -62, scale: 0.70, speed: 0.35, t: 2 },
-    { x:   8, y: 21.0, z: -60, scale: 0.85, speed: 0.42, t: 0 },
-    { x:  38, y: 17.0, z: -46, scale: 1.00, speed: 0.58, t: 1 },
-    { x: -44, y: 15.0, z: -38, scale: 1.30, speed: 0.50, t: 2, weatherOnly: true },
-    { x: -26, y: 16.2, z: -52, scale: 1.10, speed: 0.44, t: 0, weatherOnly: true },
-    { x: -10, y: 18.4, z: -63, scale: 0.95, speed: 0.37, t: 1, weatherOnly: true },
-    { x:   6, y: 14.6, z: -36, scale: 1.35, speed: 0.61, t: 2, weatherOnly: true },
-    { x:  21, y: 19.2, z: -59, scale: 1.05, speed: 0.43, t: 0, weatherOnly: true },
-    { x:  35, y: 15.8, z: -42, scale: 1.25, speed: 0.56, t: 1, weatherOnly: true },
-    { x:  47, y: 20.5, z: -66, scale: 0.92, speed: 0.34, t: 2, weatherOnly: true },
+  // A quarter of the ring: where each cloud is (radians), how high and how far off.
+  const quarter = [
+    { at: 0.02, y: 17.5, far: 62, scale: 1.05, speed: 0.55, t: 0 },
+    { at: 0.25, y: 19.0, far: 60, scale: 0.80, speed: 0.40, t: 1 },
+    { at: 0.46, y: 15.5, far: 41, scale: 1.20, speed: 0.70, t: 2 },
+    { at: 0.70, y: 18.0, far: 56, scale: 0.90, speed: 0.48, t: 0 },
+    { at: 0.88, y: 16.5, far: 50, scale: 1.10, speed: 0.62, t: 1 },
+    { at: 1.08, y: 20.0, far: 68, scale: 0.70, speed: 0.35, t: 2 },
+    { at: 1.28, y: 21.0, far: 61, scale: 0.85, speed: 0.42, t: 0 },
+    { at: 1.44, y: 17.0, far: 58, scale: 1.00, speed: 0.58, t: 1 },
+    { at: 0.12, y: 15.0, far: 58, scale: 1.30, speed: 0.50, t: 2, weatherOnly: true },
+    { at: 0.36, y: 16.2, far: 58, scale: 1.10, speed: 0.44, t: 0, weatherOnly: true },
+    { at: 0.58, y: 18.4, far: 64, scale: 0.95, speed: 0.37, t: 1, weatherOnly: true },
+    { at: 0.80, y: 14.6, far: 40, scale: 1.35, speed: 0.61, t: 2, weatherOnly: true },
+    { at: 1.00, y: 19.2, far: 62, scale: 1.05, speed: 0.43, t: 0, weatherOnly: true },
+    { at: 1.20, y: 15.8, far: 52, scale: 1.25, speed: 0.56, t: 1, weatherOnly: true },
+    { at: 1.40, y: 20.5, far: 70, scale: 0.92, speed: 0.34, t: 2, weatherOnly: true },
   ];
-  for (const cfg of configs) {
+  for (let turn = 0; turn < CLOUD_QUARTERS; turn += 1) for (const cfg of quarter) {
     const material = cfg.weatherOnly ? weatherCloudMaterial : baseCloudMaterial;
-    const group = createLowPolyCloud(material, cfg.t);
-    group.position.set(cfg.x, cfg.y, cfg.z);
-    group.scale.setScalar(cfg.scale);
-    group.visible = !cfg.weatherOnly;
-    scene.add(group);
-    clouds.push({
+    const template = (cfg.t + turn) % 3;
+    const group = createLowPolyCloud(material, template);
+    const cloud = {
       group,
+      angle: turn * Math.PI / 2 + cfg.at + (Math.random() - 0.5) * 0.16,
+      far: cfg.far + (Math.random() - 0.5) * 6,
       speed: cfg.speed,
       baseScale: cfg.scale,
-      template: cfg.t,
+      template,
       weatherOnly: Boolean(cfg.weatherOnly),
-    });
+    };
+    group.position.y = cfg.y + (Math.random() - 0.5) * 2;
+    group.scale.setScalar(cfg.scale);
+    group.visible = !cfg.weatherOnly;
+    driftCloud(cloud, 0);
+    heavens.add(group);
+    clouds.push(cloud);
   }
+}
+
+// Along the ring, keeping its broad side to the player.
+function driftCloud(cloud, distance) {
+  const { group, far } = cloud;
+  cloud.angle = (cloud.angle + distance / far) % (Math.PI * 2);
+  group.position.x = Math.sin(cloud.angle) * far;
+  group.position.z = -Math.cos(cloud.angle) * far;
+  group.rotation.y = -cloud.angle;
 }
 
 function updateClouds(delta) {
@@ -5034,10 +5082,7 @@ function updateClouds(delta) {
   }
 
   for (const cloud of clouds) {
-    cloud.group.position.x += cloud.speed * delta;
-    if (cloud.group.position.x > CLOUD_WRAP_X) {
-      cloud.group.position.x = CLOUD_RESET_X;
-    }
+    driftCloud(cloud, cloud.speed * delta);
 
     if (cloud.weatherOnly) {
       cloud.group.visible = cloudWeatherBlend > 0.02;
@@ -6158,7 +6203,9 @@ function startFinalStage() {
 }
 
 function setFinalStageScenery(active) {
-  if (finalStageScenery) finalStageScenery.group.visible = active;
+  if (!finalStageScenery) return;
+  finalStageScenery.group.visible = active;
+  finalStageScenery.rocks.visible = active;
 }
 
 // Faceted moons hung in the sky and a scatter of slowly tumbling rocks above the verges.
@@ -6185,19 +6232,36 @@ function createFinalStageScenery() {
   }
   const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x5a4a9a, roughness: 1, flatShading: true });
   const crystalMaterial = new THREE.MeshStandardMaterial({ color: 0xe040fb, emissive: 0xe040fb, emissiveIntensity: 1.2, roughness: 0.4, flatShading: true });
+  const rocks = new THREE.Group();
+  rocks.visible = false;
   const drifters = [];
-  for (let index = 0; index < 18; index += 1) {
-    const side = index % 2 === 0 ? -1 : 1;
+  for (let index = 0; index < 72; index += 1) {
     const isCrystal = index % 6 === 5;
     const geometry = isCrystal ? new THREE.OctahedronGeometry(0.35, 0) : new THREE.DodecahedronGeometry(0.5 + Math.random() * 0.9, 0);
     const rock = new THREE.Mesh(geometry, isCrystal ? crystalMaterial : rockMaterial);
-    rock.position.set(side * (9 + Math.random() * 12), 3 + Math.random() * 9, -62 + Math.random() * 66);
+    rock.position.y = 3 + Math.random() * 9;
     if (isCrystal) rock.scale.set(1, 2, 1);
-    group.add(rock);
+    rocks.add(rock);
     drifters.push({ rock, baseY: rock.position.y, phase: Math.random() * Math.PI * 2, spin: 0.1 + Math.random() * 0.3 });
   }
-  scene.add(group);
-  return { group, drifters };
+  heavens.add(group);
+  stageRig.add(rocks);
+  return { group, rocks, drifters };
+}
+
+// The rocks float beside the whole route, so the player passes them.
+function layDrifters() {
+  if (!finalStageScenery) return;
+  const { stage } = rail;
+  const { drifters } = finalStageScenery;
+  const from = stage.startArc - 5;
+  const spacing = (stage.length - from) / drifters.length;
+  drifters.forEach(({ rock }, index) => {
+    const pose = stage.poseAtArc(from + (index + Math.random()) * spacing);
+    const across = (index % 2 === 0 ? -1 : 1) * (9 + Math.random() * 12);
+    rock.position.x = pose.x + Math.cos(pose.yaw) * across;
+    rock.position.z = pose.z - Math.sin(pose.yaw) * across;
+  });
 }
 
 function updateFinalStageScenery(seconds, delta) {

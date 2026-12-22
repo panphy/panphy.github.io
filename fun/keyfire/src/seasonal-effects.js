@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+const fallingPoint = new THREE.Vector3();
+
 export function createSeasonalEffects({
   scene,
   lightningFlash,
@@ -88,6 +90,25 @@ export function createSeasonalEffects({
       }
     }
     snowField.geometry.attributes.position.needsUpdate = true;
+  }
+
+  // The player has moved: `motion` takes a point from where it was in view to where it is now.
+  // What is falling keeps its place over the land, and comes back in on the far side.
+  function carry(motion) {
+    if (snowField && snowField.visible) {
+      for (let offset = 0; offset < snowPositions.length; offset += 3) {
+        fallingPoint.fromArray(snowPositions, offset).applyMatrix4(motion);
+        snowPositions[offset] = THREE.MathUtils.euclideanModulo(fallingPoint.x + 15, 30) - 15;
+        snowPositions[offset + 2] = 14 - THREE.MathUtils.euclideanModulo(14 - fallingPoint.z, 72);
+      }
+    }
+    if (rainField && rainField.visible) {
+      for (let offset = 0; offset < rainPositions.length; offset += 6) {
+        fallingPoint.fromArray(rainPositions, offset).applyMatrix4(motion);
+        rainPositions[offset] = THREE.MathUtils.euclideanModulo(fallingPoint.x + 17, 34) - 17;
+        rainPositions[offset + 2] = 14 - THREE.MathUtils.euclideanModulo(14 - fallingPoint.z, 72);
+      }
+    }
   }
 
   function updateSummerStorm(delta) {
@@ -285,6 +306,7 @@ export function createSeasonalEffects({
   return {
     create,
     update,
+    carry,
     setSeason,
     stopWeather,
     getWeatherState,
