@@ -1,21 +1,21 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261222b';
+import './app-state.js?v=20261222c';
 import * as THREE from 'three';
-import { autosave, fontStore } from './files.js?v=20261222b';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261222b';
+import { autosave, fontStore } from './files.js?v=20261222c';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261222c';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261222b';
-import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261222b';
-import { placeBusy } from './app-sizes.js?v=20261222b';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261222b';
-import { endPreview } from './app-commands.js?v=20261222b';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261222b';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261222b';
-import { setTool } from './app-tools.js?v=20261222b';
-import { updateChrome } from './app-chrome.js?v=20261222b';
-import { brepsOf, loadModel, resumeSave, shownAsSaved } from './app-files.js?v=20261222b';
+} from './app-state.js?v=20261222c';
+import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261222c';
+import { placeBusy } from './app-sizes.js?v=20261222c';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261222c';
+import { endPreview } from './app-commands.js?v=20261222c';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261222c';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261222c';
+import { setTool } from './app-tools.js?v=20261222c';
+import { updateChrome } from './app-chrome.js?v=20261222c';
+import { brepsOf, loadModel, resumeSave, shownAsSaved } from './app-files.js?v=20261222c';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -336,12 +336,12 @@ function remapShapes(now, all = false) {
   for (const [at, { from, matrix }] of moves) moved({ key: to(at) }, to(from), matrix);
   // An outline half drawn on a face goes on (syncOutline).
   if (known(state.poly?.hostKey)) state.poly.hostKey = to(state.poly.hostKey);
-  for (const r of state.rulers) {
-    for (const end of [r.a, r.v, r.b]) {
-      if (!end || !end.spots) continue;
-      end.spots = new Map([...end.spots].filter(([key]) => !all || known(key)).map(([key, spot]) => [to(key), spot]));
-      end.misses = new Set([...end.misses].filter((key) => !all || known(key)).map(to));
-    }
+  // Steps share measurements, and those changed share ends: each end is seen to once.
+  const rulers = [...state.history, state.doc].flatMap((doc) => doc.rulers || []);
+  for (const end of new Set([...rulers, ...(state.ruler ? [state.ruler] : [])].flatMap((r) => [r.a, r.v, r.b]))) {
+    if (!end || !end.spots) continue;
+    end.spots = new Map([...end.spots].filter(([key]) => !all || known(key)).map(([key, spot]) => [to(key), spot]));
+    end.misses = new Set([...end.misses].filter((key) => !all || known(key)).map(to));
   }
 }
 

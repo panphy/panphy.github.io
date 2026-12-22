@@ -2,8 +2,8 @@
    freehand strokes.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261222b';
-import { fromPlane, planeShift, snapTo, vec } from './geom-base.js?v=20261222b';
+import * as U from './units.js?v=20261222c';
+import { fromPlane, planeShift, snapTo, vec } from './geom-base.js?v=20261222c';
 
 // ---------- Flat outlines ----------
 
