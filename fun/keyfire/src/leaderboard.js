@@ -69,7 +69,7 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
 
   function saveCache(scores) {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ scores: scores || [], savedAt: Date.now() }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ scores: scores || [] }));
     } catch {}
   }
 
