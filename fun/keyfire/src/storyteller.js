@@ -70,7 +70,6 @@ function batchRigidParts(parent) {
 }
 
 const SMILE_ARC = Math.PI * 0.66;
-const BROW_Y = 0.104;
 
 const shadeOf = (hex, f) => new THREE.Color(hex).multiplyScalar(f).getHex();
 
@@ -123,6 +122,12 @@ export function createStoryteller(beat) {
     mesh.scale.z = depth;
     return mesh;
   };
+  // Cloth that wraps round the front of the body, `half` radians to each side.
+  const wrap = (p, c, y, top, base, h, half) => {
+    const mesh = part(p, new THREE.CylinderGeometry(top, base, h, 8, 1, true, -half, half * 2), c, 0, y, 0);
+    mesh.scale.z = 0.8;
+    return mesh;
+  };
   const star = (p, c, x, y, z, r) => {
     const mesh = part(p, new THREE.OctahedronGeometry(r), c, x, y, z);
     mesh.scale.z = 0.4;
@@ -164,9 +169,12 @@ export function createStoryteller(beat) {
   for (const side of [-1, 1]) {
     lump(head, look.skin, side * 0.245, -0.01, 0.01, 0.054, 0.078, 0.05);
   }
-  // The moving face: eyes that blink, brows, and a smile that opens to speak. A beard
+  // The moving face: eyes that blink, brows, and a mouth that curves and opens. The brows
+  // clear the professor's glasses and stand out from the captain's cap. A beard
   // stands proud of the skin, so the captain's mouth sits further out.
   const [mouthY, mouthZ] = look === LOOKS.captain ? [-0.095, 0.252] : [-0.142, 0.213];
+  const [browY, browZ, browH, browColor] = look === LOOKS.professor ? [0.158, 0.206, 0.026, 0x8d7a60]
+    : look === LOOKS.captain ? [0.106, 0.232, 0.036, look.hair] : [0.104, 0.212, 0.024, look.hair];
   const eyes = [];
   const brows = [];
   for (const side of [-1, 1]) {
@@ -174,12 +182,13 @@ export function createStoryteller(beat) {
     lump(eye, ink, 0, 0, 0, 0.031, 0.042, 0.02);
     lump(eye, 0xffffff, 0.009, 0.015, 0.017, 0.009, 0.011, 0.006, 0);
     eyes.push(eye);
-    const brow = pivot(head, side * 0.109, BROW_Y, 0.212);
-    brow.userData.side = side;
-    box(brow, look.hair, 0, 0, 0, 0.092, 0.024, 0.029);
+    const brow = pivot(head, side * 0.109, browY, browZ);
+    Object.assign(brow.userData, { side, y: browY });
+    box(brow, browColor, 0, 0, 0, 0.092, browH, 0.029);
     brows.push(brow);
   }
-  const smile = pivot(head, 0, mouthY + 0.052, mouthZ + 0.006);
+  const smile = pivot(head, 0, mouthY, mouthZ + 0.006);
+  smile.userData.y = mouthY;
   ring(smile, 0x774d48, 0, 0, 0, 0.066, 0.0095, SMILE_ARC).rotation.z = -(Math.PI + SMILE_ARC) / 2;
   const mouth = pivot(head, 0, mouthY, mouthZ + 0.003);
   lump(mouth, 0x5a2626, 0, 0, 0, 0.052, 0.046, 0.017);
@@ -198,12 +207,16 @@ export function createStoryteller(beat) {
     return elbow;
   });
   const left = forearms[0];
+  // What hangs from the left hand, or is held level in it; settleLantern keeps it upright.
   let lanternHandle;
+  let book;
   switch (role) {
     case 'professor': {
-      // Hair in a bun with a pencil through it, and round glasses.
-      lump(head, look.hair, -0.04, 0.19, -0.205, 0.15, 0.14, 0.13, 2);
-      drum(head, 0xf2c14e, -0.04, 0.2, -0.205, 0.012, 0.012, 0.36, 6).rotation.z = 1.2;
+      // Hair swept back from a parting into a bun with a pencil through it, and round glasses.
+      lump(head, look.hair, 0, 0.33, -0.09, 0.125, 0.115, 0.12, 2);
+      drum(head, 0xf2c14e, 0, 0.34, -0.09, 0.013, 0.013, 0.4, 6).rotation.z = 1.2;
+      lump(head, look.hair, -0.105, 0.235, 0.06, 0.15, 0.06, 0.12, 2).rotation.z = 0.5;
+      lump(head, look.hair, 0.085, 0.243, 0.065, 0.17, 0.058, 0.12, 2).rotation.z = -0.42;
       for (const side of [-1, 1]) {
         lump(head, look.hair, side * 0.21, 0.04, -0.06, 0.07, 0.15, 0.13);
         ring(head, beat.hat, side * 0.109, 0.047, 0.253, 0.082, 0.014);
@@ -224,13 +237,34 @@ export function createStoryteller(beat) {
       for (const y of [0.96, 0.82, 0.68]) lump(figure, ivory, 0.02, y, 0.275, 0.02, 0.02, 0.012, 0);
       lathe(figure, beat.coat, [[0.31, 0.9], [0.35, 0.76], [0.38, 0.6], [0.42, 0.4], [0.44, 0.33], [0.4, 0.32], [0, 0.32]], 0.76);
       box(figure, coatDark, 0.02, 0.56, 0.33, 0.012, 0.46, 0.02);
-      const book = pivot(left, -0.055, -0.21, 0.115);
-      book.rotation.z = 0.16;
-      box(book, look.cloth, 0, 0, 0, 0.245, 0.33, 0.075);
-      box(book, ivory, 0.02, 0, -0.006, 0.224, 0.30, 0.053);
-      box(book, brass, 0, 0.05, 0.042, 0.14, 0.025, 0.01);
-      box(book, brass, 0, -0.05, 0.042, 0.1, 0.015, 0.01);
-      box(book, red, 0.06, 0.18, 0.0, 0.03, 0.06, 0.012);
+      // A thick book, held by the spine from below. Its two halves are hinged there, so
+      // that openBook can show the pages or close it on them.
+      lanternHandle = pivot(left, 0, -0.3, 0.03);
+      const held = pivot(lanternHandle, 0, 0.13, 0.08);
+      drum(held, shadeOf(look.cloth, 0.8), 0, 0, -0.012, 0.03, 0.03, 0.38, 8);
+      const halves = [-1, 1].map(side => {
+        const half = pivot(held, 0, 0, 0);
+        half.userData.side = side;
+        box(half, look.cloth, side * 0.142, 0, -0.018, 0.284, 0.38, 0.02);
+        box(half, ivory, side * 0.133, 0, 0.018, 0.25, 0.345, 0.052);
+        // A page of print with the title on its cover, facing a picture.
+        if (side > 0) {
+          for (const [x, y] of [[0.08, 0.05], [0.18, 0.05]]) {
+            lump(half, x < 0.1 ? 0x3f6fa8 : red, x, y, 0.045, 0.032, 0.032, 0.006);
+            box(half, ink, x, -0.035, 0.045, 0.009, 0.075, 0.004);
+          }
+          box(half, ink, 0.13, -0.105, 0.045, 0.19, 0.011, 0.004);
+        } else {
+          box(half, brass, -0.142, 0.08, -0.03, 0.17, 0.034, 0.008);
+          box(half, brass, -0.142, 0.025, -0.03, 0.11, 0.02, 0.008);
+          for (let i = 0; i < 6; i++) box(half, 0x6b6258, -0.133 - (i === 5 ? -0.035 : 0), 0.11 - i * 0.044, 0.045, i === 5 ? 0.11 : 0.18, 0.013, 0.004);
+        }
+        return half;
+      });
+      box(held, red, 0.012, -0.2, 0.03, 0.022, 0.09, 0.008);
+      // Her thumb over the front of it.
+      lump(lanternHandle, hand, -0.01, 0.035, 0.155, 0.036, 0.06, 0.034);
+      book = { held, halves };
       break;
     }
     case 'miller': {
@@ -247,13 +281,13 @@ export function createStoryteller(beat) {
       cone(figure, red, 0, 1.24, 0.22, 0.09, 0.14, 3).rotation.set(Math.PI, 0, 0);
       lump(figure, red, 0, 1.3, 0.15, 0.15, 0.04, 0.1);
       // The flour-dusted apron, with a pocket and a scoop in it, over a belt.
-      drum(figure, leather, 0, 0.62, 0, 0.345, 0.35, 0.06);
+      drum(figure, leather, 0, 0.62, 0, 0.352, 0.357, 0.06).scale.z = 0.8;
       box(figure, brass, 0, 0.62, 0.285, 0.07, 0.055, 0.02);
-      box(figure, 0xdbc7a3, 0, 0.83, 0.323, 0.48, 0.70, 0.057);
-      box(figure, 0xa88e6a, 0, 0.72, 0.359, 0.27, 0.155, 0.023);
-      drum(figure, 0x8a6a44, 0.07, 0.8, 0.365, 0.04, 0.03, 0.12, 6);
+      wrap(figure, 0xdbc7a3, 0.83, 0.372, 0.41, 0.70, 0.8);
+      wrap(figure, 0xa88e6a, 0.72, 0.406, 0.414, 0.155, 0.36);
+      drum(figure, 0x8a6a44, 0.07, 0.8, 0.31, 0.04, 0.03, 0.12, 6);
       for (const [x, y, size] of [[-0.12, 0.82, 0.06], [0.075, 0.64, 0.043], [-0.09, 0.95, 0.034], [0.14, 1.0, 0.03], [-0.17, 0.6, 0.04]]) {
-        lump(figure, ivory, x, y, 0.374, size, 0.025, 0.014);
+        lump(figure, ivory, x, y, 0.8 * Math.sqrt(0.4 ** 2 - x * x), size, 0.025, 0.014);
       }
       break;
     }
@@ -273,8 +307,9 @@ export function createStoryteller(beat) {
         lump(head, 0x85d7d0, side * 0.19, 0.25, 0.245, 0.042, 0.042, 0.012);
       }
       // Dungarees with brass buttons, a tool belt and a hammer.
-      box(figure, look.cloth, 0, 0.90, 0.245, 0.42, 0.46, 0.065);
-      box(figure, shadeOf(look.cloth, 0.8), 0, 0.92, 0.28, 0.18, 0.12, 0.015);
+      lathe(figure, look.cloth, [[0.3, 0.55], [0.352, 0.64], [0.347, 0.77], [0.3, 0.79]], 0.78);
+      wrap(figure, look.cloth, 0.93, 0.354, 0.358, 0.42, 0.68);
+      wrap(figure, shadeOf(look.cloth, 0.8), 0.95, 0.363, 0.365, 0.12, 0.27);
       for (const side of [-1, 1]) {
         box(figure, look.cloth, side * 0.166, 1.17, 0.215, 0.08, 0.24, 0.075);
         box(figure, look.cloth, side * 0.166, 1.17, -0.215, 0.08, 0.24, 0.075);
@@ -307,10 +342,10 @@ export function createStoryteller(beat) {
       // A double-breasted greatcoat with a turned-up collar, epaulettes and a belt.
       lathe(figure, beat.coat, [[0.32, 0.9], [0.36, 0.76], [0.4, 0.58], [0.45, 0.34], [0.46, 0.3], [0.41, 0.29], [0, 0.29]], 0.8);
       drum(figure, beat.coat, 0, 1.34, 0, 0.16, 0.2, 0.12).scale.z = 0.9;
-      drum(figure, ink, 0, 0.72, 0, 0.345, 0.35, 0.06).scale.z = 0.82;
-      box(figure, brass, 0, 0.72, 0.29, 0.08, 0.065, 0.02);
+      drum(figure, ink, 0, 0.72, 0, 0.383, 0.39, 0.06).scale.z = 0.8;
+      box(figure, brass, 0, 0.72, 0.308, 0.08, 0.065, 0.02);
       for (const side of [-1, 1]) {
-        box(figure, look.cloth, side * 0.155, 1.19, 0.257, 0.163, 0.29, 0.079).rotation.z = -side * 0.51;
+        box(figure, look.cloth, side * 0.135, 1.175, 0.25, 0.13, 0.29, 0.03).rotation.set(-0.12, side * 0.42, -side * 0.5);
         for (let i = 0; i < 3; i++) lump(figure, brass, side * 0.128, 0.84 + i * 0.12, 0.281, 0.029, 0.033, 0.022);
         lump(figure, brass, side * 0.128, 0.55, 0.36, 0.025, 0.028, 0.02);
         drum(figure, brass, side * (look.shoulders - 0.02), 1.31, 0, 0.08, 0.08, 0.03).scale.z = 0.7;
@@ -333,9 +368,9 @@ export function createStoryteller(beat) {
       for (const [x, y, z, r] of [[0.07, 0.33, 0.215, 0.045], [-0.1, 0.4, 0.172, 0.032], [0.02, 0.53, 0.125, 0.034], [-0.17, 0.3, 0.175, 0.026], [0.17, 0.42, 0.105, 0.026]]) {
         star(head, 0xfff1b8, x, y, z, r);
       }
-      lathe(figure, look.cloth, [[0.31, 0.9], [0.34, 0.72], [0.39, 0.5], [0.44, 0.26], [0.46, 0.22], [0.4, 0.21], [0, 0.21]], 0.78);
+      lathe(figure, look.cloth, [[0.33, 0.92], [0.365, 0.76], [0.4, 0.5], [0.44, 0.26], [0.46, 0.22], [0.4, 0.21], [0, 0.21]], 0.8);
       lathe(figure, beat.coat, [[0, 0.86], [0.36, 0.87], [0.44, 0.95], [0.4, 1.1], [S + 0.05, 1.22], [S * 0.8, 1.3], [0.14, 1.34], [0, 1.34]], 0.76);
-      drum(figure, shadeOf(beat.hat, 0.9), 0, 0.85, -0.13, 0.3, 0.46, 0.9, 10).scale.z = 0.5;
+      drum(figure, night, 0, 0.85, -0.13, 0.3, 0.46, 0.9, 10).scale.z = 0.5;
       for (const [x, y] of [[-0.19, 1.14], [0.15, 1.05], [0.05, 1.19]]) {
         lump(figure, brass, x, y, 0.254, 0.028, 0.039, 0.018);
       }
@@ -345,37 +380,58 @@ export function createStoryteller(beat) {
       }
       const dial = createAstrolabe(paint(brass), paint(0x85d7d0));
       dial.scale.setScalar(0.225);
-      dial.position.set(-0.095, -0.51, 0.112);
-      dial.rotation.y = -0.18;
-      left.add(dial);
+      // It hangs by its ring from her hand.
+      lanternHandle = pivot(left, 0, -0.33, 0.06);
+      dial.position.set(0, -0.29, 0.03);
+      dial.rotation.y = 0.12;
+      lanternHandle.add(dial);
       break;
     }
   }
   const joints = legs.flatMap(({ userData: { knee, foot } }) => [knee, foot]);
-  for (const p of [figure, head, mouth, ...eyes, ...arms, ...forearms, ...legs, ...joints]) batchRigidParts(p);
+  for (const p of [figure, head, mouth, ...eyes, ...arms, ...forearms, ...legs, ...joints, ...(book ? [book.held, ...book.halves] : [])]) batchRigidParts(p);
   const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 1),
     new THREE.MeshBasicMaterial({ color: 0x9a5cff, transparent: true, opacity: 0.28, depthWrite: false, wireframe: true }));
   dome.position.y = 0.95;
   dome.visible = false;
   group.add(dome);
-  group.userData.parts = { figure, eyes, brows, smile, mouth, head, arms, forearms, legs, dome, lanternHandle };
+  group.userData.parts = { figure, eyes, brows, smile, mouth, head, arms, forearms, legs, dome, lanternHandle, book };
+  openBook(group.userData.parts, 1);
   return group;
 }
 
-// The face at a moment: `open` how wide the mouth is, `worry` and `joy` from 0 to 1.
-export function setFace({ eyes, brows, smile, mouth }, seconds, { open = 0, worry = 0, joy = 0 } = {}) {
+// The face at a moment: `open` how wide the mouth is; `worry`, `stern` and `joy` from 0 to 1.
+// With none of them the mouth is level. Worry lifts the inner ends of the brows, and being
+// stern lowers them; both turn the mouth down.
+export function setFace({ eyes, brows, smile, mouth }, seconds, { open = 0, worry = 0, stern = 0, joy = 0 } = {}) {
   // A blink every few seconds, now and then a double one.
   const beat = seconds % 3.7;
   const blink = beat < 0.13 || (seconds % 11.1 > 3.7 && beat > 0.26 && beat < 0.38);
-  for (const eye of eyes) eye.scale.y = blink ? 0.12 : 1 + worry * 0.14 - joy * 0.08;
-  for (const brow of brows) {
-    brow.rotation.z = -brow.userData.side * (0.07 + worry * 0.36 + joy * 0.08);
-    brow.position.y = BROW_Y + worry * 0.012 + joy * 0.014;
+  for (const eye of eyes) eye.scale.y = blink ? 0.12 : 1 + worry * 0.14 - joy * 0.08 - stern * 0.16;
+  for (const { rotation, position, userData: { side, y } } of brows) {
+    rotation.z = side * (stern * 0.42 - worry * 0.42 - joy * 0.08 - 0.05);
+    position.y = y + worry * 0.012 + joy * 0.014 - stern * 0.01;
   }
   mouth.visible = open > 0.12;
   smile.visible = !mouth.visible;
   mouth.scale.set(1 - open * 0.2, Math.max(0.2, open), 1);
-  smile.scale.x = 0.85 + joy * 0.3;
+  // The curve flattens and turns over about the middle of the mouth.
+  const curve = THREE.MathUtils.clamp(joy - worry * 0.75 - stern * 0.55, -0.7, 1);
+  smile.scale.set(0.85 + Math.max(0, joy) * 0.2, (curve < 0 ? -1 : 1) * Math.max(0.28, Math.abs(curve)), 1);
+  smile.position.y = smile.userData.y + 0.052 * curve;
+}
+
+// The professor's book: 0 is closed, with its cover to the front, and 1 is open, with its
+// pages turned to the listener.
+export function openBook({ book }, open) {
+  if (!book) return;
+  const shut = 1 - open;
+  for (const { rotation, position, userData: { side } } of book.halves) {
+    rotation.y = -side * (0.24 + shut * (Math.PI / 2 - 0.24));
+    // Room for the pages between the covers.
+    position.x = side * shut * 0.045;
+  }
+  book.held.rotation.set(-0.1 - 0.32 * open, shut * 1.2, 0);
 }
 
 // Bends both knees by the same angle, with the feet flat and still on the ground.
@@ -388,7 +444,8 @@ export function crouch({ figure, legs }, bend) {
   figure.position.y = -2 * SHIN * figure.scale.y * (1 - Math.cos(bend));
 }
 
-// The miner holds the handle at its hinge. Gravity keeps the lamp below her hand.
+// What hangs from the left hand hangs straight down, and the book stays level, however the
+// arm is turned.
 export function settleLantern({ arms, forearms, lanternHandle }) {
   if (lanternHandle) lanternHandle.quaternion.copy(arms[0].quaternion).multiply(forearms[0].quaternion).invert();
 }

@@ -6,7 +6,7 @@
 // frame, while a myth holds them. free: once, as it dies. talk: each frame after that.
 // leave: each frame at the end, until they have walked out of view.
 import * as THREE from 'three';
-import { LEG_LENGTH, crouch } from './storyteller.js?v=56';
+import { LEG_LENGTH, crouch, openBook } from './storyteller.js?v=57';
 
 // Every guarding myth is worth the same, whichever monster it is.
 export const GUARD_SCORE = 50;
@@ -30,8 +30,32 @@ function pose(npc, left, right) {
   });
 }
 
+// What a face shows, for setFace. The land is overrun, so nobody is merely cheerful: each
+// line of the story has its own, held while the player reads it.
+const CALM = {};
+const SCARED = { worry: 1 };
+const ANXIOUS = { worry: 0.7 };
+const RELIEVED = { worry: 0.55, joy: 0.95 };
+const EARNEST = { stern: 0.3, joy: 0.35 };
+const GRAVE = { worry: 0.45, stern: 0.25 };
+const CROSS = { stern: 1 };
+const WRY = { stern: 0.25, joy: 0.6 };
+const HOPEFUL = { worry: 0.2, joy: 0.6 };
+// Off they go, with the boss still ahead.
+const RESOLUTE = { stern: 0.45, joy: 0.45 };
+
+// story.face is what main.js gives to setFace.
+function easeFace(story, delta, face) {
+  story.face ||= { ...SCARED };
+  const reach = 1 - Math.exp(-7 * delta);
+  for (const key of ['worry', 'stern', 'joy']) {
+    const now = story.face[key] || 0;
+    story.face[key] = now + ((face[key] || 0) - now) * reach;
+  }
+}
+
 // Eases every joint toward a gesture, so that one runs into the next.
-function act(story, delta, { left, right, nod = 0, turn = 0, tilt = 0, sway = 0, bend = 0.03 }) {
+function act(story, delta, { left, right, nod = 0, turn = 0, tilt = 0, sway = 0, bend = 0.03, face = CALM }) {
   const { figure, head, arms, forearms } = story.npc.userData.parts;
   const reach = 1 - Math.exp(-9 * delta);
   const move = (rotation, axis, to) => { rotation[axis] += (to - rotation[axis]) * reach; };
@@ -49,6 +73,7 @@ function act(story, delta, { left, right, nod = 0, turn = 0, tilt = 0, sway = 0,
   move(figure.rotation, 'x', 0);
   move(figure.rotation, 'z', sway);
   crouch(story.npc.userData.parts, bend);
+  easeFace(story, delta, face);
 }
 
 // Caught in mid-air or held to the spot: arms up, legs kicking, looking about for help.
@@ -76,58 +101,58 @@ const HAND_ON_HEART = [0.35, -0.45, 0.9, -1.3];
 const GESTURES = {
   professor: [
     // Relieved, a hand on her heart; then a lesson, one finger up; then a warning.
-    (t) => ({ right: HAND_ON_HEART, nod: 0.04 + wave(t, 2.4) * 0.05, tilt: 0.12 }),
-    (t) => ({ right: [0.35, -0.5 + wave(t, 5) * 0.12, 1.75 + wave(t, 5) * 0.2], nod: nodding(t), sway: 0.02 }),
+    (t) => ({ right: HAND_ON_HEART, nod: 0.04 + wave(t, 2.4) * 0.05, tilt: 0.12, face: RELIEVED }),
+    (t) => ({ right: [0.35, -0.5 + wave(t, 5) * 0.12, 1.75 + wave(t, 5) * 0.2], nod: nodding(t), sway: 0.02, face: EARNEST }),
     (t) => (t < 1.6
-      ? { right: [1.45, -0.1 + wave(t, 4) * 0.05, 0.12], turn: 0.45, nod: -0.05 }
-      : { right: [0.55, -0.2, 1.2, 0.4], turn: wave(t, 4.5) * 0.28, tilt: -0.08 }),
+      ? { right: [1.45, -0.1 + wave(t, 4) * 0.05, 0.12], turn: 0.45, nod: -0.05, face: ANXIOUS }
+      : { right: [0.55, -0.2, 1.2, 0.4], turn: wave(t, 4.5) * 0.28 * Math.exp(-Math.max(0, t - 5)), tilt: -0.08, face: GRAVE }),
   ],
   miller: [
     // Wipes his brow, shrugs at the thought of it, and shakes his fist.
     (t) => (t < 1.5
-      ? { left: [0.2, -0.1], right: [1.75, -0.5, 0.2, 2.15 + wave(t, 7) * 0.14], tilt: -0.14, nod: 0.1 }
-      : { left: [0.4, -0.3, 1.0, 0.3], right: [0.4, -0.3, 1.0 + wave(t, 6) * 0.25, 0.3], turn: wave(t, 3) * 0.15 }),
-    (t) => ({ left: [0.6, -0.2, 1.15 + wave(t, 3) * 0.12, 0.55], right: [0.6, -0.2, 1.15 + wave(t, 3) * 0.12, 0.55], tilt: wave(t, 1.6) * 0.16, nod: nodding(t) }),
+      ? { left: [0.2, -0.1], right: [1.75, -0.5, 0.2, 2.15 + wave(t, 7) * 0.14], tilt: -0.14, nod: 0.1, face: RELIEVED }
+      : { left: [0.4, -0.3, 1.0, 0.3], right: [0.4, -0.3, 1.0 + wave(t, 6) * 0.25, 0.3], turn: wave(t, 3) * 0.15, face: GRAVE }),
+    (t) => ({ left: [0.6, -0.2, 1.15 + wave(t, 3) * 0.12, 0.55], right: [0.6, -0.2, 1.15 + wave(t, 3) * 0.12, 0.55], tilt: wave(t, 1.6) * 0.16, nod: nodding(t), face: EARNEST }),
     (t) => (t < 1.7
-      ? { left: [0.25, 0.1, 0.5], right: [1.5, -0.1, 0.12], turn: 0.4 }
-      : { left: [0.35, 0.1, 1.3], right: [0.25, -1.35 + wave(t, 8) * 0.22, 1.35], nod: 0.08, bend: 0.12 }),
+      ? { left: [0.25, 0.1, 0.5], right: [1.5, -0.1, 0.12], turn: 0.4, face: GRAVE }
+      : { left: [0.35, 0.1, 1.3], right: [0.25, -1.35 + wave(t, 8) * 0.22, 1.35], nod: 0.08, bend: 0.12, face: CROSS }),
   ],
   miner: [
     // Rubs a cold arm, shows the heat moving along, and points a thumb down the tunnel.
     (t) => (t < 2.2
-      ? { right: [0.3, -0.75, 0.6 + wave(t, 11) * 0.18, -1.35], tilt: wave(t, 24) * 0.02, nod: 0.08 }
-      : { right: [0.5, -0.4, 0.9, 0.3], turn: wave(t, 5) * 0.26 }),
-    (t) => ({ right: [0.55 + wave(t, 2.2) * 0.6, -0.95, 0.35], turn: wave(t, 2.2) * 0.22, nod: 0.04 }),
+      ? { right: [0.3, -0.75, 0.6 + wave(t, 11) * 0.18, -1.35], tilt: wave(t, 24) * 0.02, nod: 0.08, face: RELIEVED }
+      : { right: [0.5, -0.4, 0.9, 0.3], turn: wave(t, 5) * 0.26, face: CROSS }),
+    (t) => ({ right: [0.55 + wave(t, 2.2) * 0.6, -0.95, 0.35], turn: wave(t, 2.2) * 0.22, nod: 0.04, face: EARNEST }),
     (t) => (t < 1.6
-      ? { right: [1.5, -0.1, 0.15 + wave(t, 6) * 0.1], turn: 0.4 }
-      : { right: [0.3, -1.1 + wave(t, 6) * 0.2, 1.2], nod: nodding(t) }),
+      ? { right: [1.5, -0.1, 0.15 + wave(t, 6) * 0.1], turn: 0.4, face: GRAVE }
+      : { right: [0.3, -1.1 + wave(t, 6) * 0.2, 1.2], nod: nodding(t), face: CROSS }),
   ],
   captain: [
     // Salutes; weighs things up in both hands; points out over the lake and laughs.
     (t) => (t < 1.7
-      ? { left: [0.1, 0, 0.12], right: [1.85, -0.3, 0.1, 2.05], nod: -0.05 }
-      : { left: [0.35, -0.6, 0.9], right: [0.35, -0.6, 0.9], nod: nodding(t) }),
-    (t) => ({ left: [0.4, -0.5 + wave(t, 2.6) * 0.28, 1.1], right: [0.4, -0.5 - wave(t, 2.6) * 0.28, 1.1], tilt: wave(t, 2.6) * 0.1 }),
+      ? { left: [0.1, 0, 0.12], right: [1.85, -0.3, 0.1, 2.05], nod: -0.05, face: EARNEST }
+      : { left: [0.35, -0.6, 0.9], right: [0.35, -0.6, 0.9], nod: nodding(t), face: WRY }),
+    (t) => ({ left: [0.4, -0.5 + wave(t, 2.6) * 0.28, 1.1], right: [0.4, -0.5 - wave(t, 2.6) * 0.28, 1.1], tilt: wave(t, 2.6) * 0.1, face: EARNEST }),
     (t) => (t < 2
-      ? { left: [0.15, 0, 0.3], right: [1.5, -0.12, 0.1], turn: 0.42 }
-      : { left: HAND_ON_HEART, right: [0.5, -0.2, 1.1, 0.4], nod: -0.1 + wave(t, 12) * 0.05, sway: wave(t, 12) * 0.012 }),
+      ? { left: [0.15, 0, 0.3], right: [1.5, -0.12, 0.1], turn: 0.42, face: GRAVE }
+      : { left: HAND_ON_HEART, right: [0.5, -0.2, 1.1, 0.4], nod: -0.1 + wave(t, 12) * 0.05, sway: wave(t, 12) * 0.012, face: WRY }),
   ],
   stargazer: [
     // Traces the curve of the Earth, counts one on a raised hand, and reaches for the stars.
-    (t) => ({ right: [1.7 + wave(t, 1.9) * 0.55, -0.45, 0.2], turn: 0.1 + wave(t, 1.9) * 0.14, nod: -0.06 }),
+    (t) => ({ right: [1.7 + wave(t, 1.9) * 0.55, -0.45, 0.2], turn: 0.1 + wave(t, 1.9) * 0.14, nod: -0.06, face: RELIEVED }),
     (t) => (t < 2
-      ? { right: [0.4, -0.55, 1.85 + wave(t, 5) * 0.14], nod: nodding(t) }
-      : { right: [0.6, -0.2, 1.15, 0.5], turn: wave(t, 4.5) * 0.24, tilt: 0.1 }),
-    (t) => ({ right: t < 1.4 ? HAND_ON_HEART : [2.4 + wave(t, 1.4) * 0.16, -0.25, 0.15], nod: t < 1.4 ? 0.05 : -0.2, turn: t < 1.4 ? wave(t, 5) * 0.2 : 0.15 }),
+      ? { right: [0.4, -0.55, 1.85 + wave(t, 5) * 0.14], nod: nodding(t), face: GRAVE }
+      : { right: [0.6, -0.2, 1.15, 0.5], turn: wave(t, 4.5) * 0.24, tilt: 0.1, face: ANXIOUS }),
+    (t) => ({ right: t < 1.4 ? HAND_ON_HEART : [2.4 + wave(t, 1.4) * 0.16, -0.25, 0.15], nod: t < 1.4 ? 0.05 : -0.2, turn: t < 1.4 ? wave(t, 5) * 0.2 : 0.15, face: HOPEFUL }),
   ],
 };
 // What each carries in the left hand is held clear of the body.
 const CARRY = {
-  professor: [0.15, -0.6, 0.62],
+  professor: [0.34, -0.5, 0.95],
   miner: [0.35, -1.05, 0.55],
   stargazer: [0.5, -0.3, 0.5],
 };
-const AT_REST = { right: [0.15, -0.1] };
+const AT_REST = { right: [0.15, -0.1], face: ANXIOUS };
 
 function gesture(story, delta) {
   const { role } = story.beat;
@@ -171,6 +196,7 @@ function walk(story, floor, heading, speed, delta, { swing = 0.55, arms = 0.6 } 
   // Skipped in mid-air, they come down as they set off.
   story.walkHeight = Math.max(0, story.walkHeight - 5 * delta);
   npc.position.y = floor + story.walkHeight - legLength * (1 - Math.cos(Math.sin(phase) * swing)) * 0.8 + Math.max(0, swing - 0.6) * 0.3 * Math.abs(Math.cos(phase));
+  easeFace(story, delta, story.leaving > 0 ? RESOLUTE : ANXIOUS);
   const elbow = swing > 0.7 ? 1.35 : 0.6;
   pose(npc, [0.2, -Math.sin(phase) * arms, elbow], [0.2, Math.sin(phase) * arms, elbow]);
 }
@@ -180,16 +206,32 @@ const RUN = { swing: 0.85, arms: 0.95 };
 const TO_THE_LEFT = -0.95;
 const TO_THE_RIGHT = 0.85;
 
+// The professor's book, opening or closing in her left hand. The arm that has it does not
+// swing as she walks.
+function carryBook(story, open, delta) {
+  const { parts } = story.npc.userData;
+  story.bookOpen = THREE.MathUtils.damp(story.bookOpen || 0, open, 7, delta);
+  openBook(parts, story.bookOpen);
+  const [out, forward, elbow] = CARRY.professor;
+  const [arm] = parts.arms;
+  arm.rotation.set(forward, 0, arm.userData.side * out);
+  parts.forearms[0].rotation.set(-elbow, 0, 0);
+}
+
 export const STORY_SCENES = {
   // Nobody holds the professor: she walks in from the left with her book, and back out.
   professor: {
     spot: [-2.5, 0, -4.2],
-    enter(story) { story.npc.position.x -= 9; },
+    enter(story) {
+      story.npc.position.x -= 9;
+      openBook(story.npc.userData.parts, 0);
+    },
     ready: (story) => story.arrived,
     talk(story, floor, delta) {
       const { npc } = story;
       if (npc.position.x < -2.5) {
         walk(story, floor, Math.PI / 2, 6, delta);
+        carryBook(story, 0, delta);
         return;
       }
       if (story.walkFrom !== undefined) {
@@ -199,9 +241,12 @@ export const STORY_SCENES = {
         stand(npc);
       }
       gesture(story, delta);
+      // It is shut on her arrival, and she opens it for the lesson.
+      carryBook(story, story.line === 1 ? 1 : 0, delta);
     },
     leave(story, floor, delta) {
       walk(story, floor, TO_THE_LEFT, 5.5, delta);
+      carryBook(story, 0, delta);
     },
   },
 
