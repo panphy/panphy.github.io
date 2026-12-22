@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { makeHero } from './lighting.js?v=59';
-import { GLOW_GAIN } from './visuals.js?v=59';
-import { LOW_POLY_CREATURES, buildPulseHeart, buildMimicChest, buildLootPiece } from './lowpoly-creatures.js?v=59';
+import { makeHero } from './lighting.js?v=60';
+import { GLOW_GAIN } from './visuals.js?v=60';
+import { LOW_POLY_CREATURES, buildPulseHeart, buildMimicChest, buildLootPiece } from './lowpoly-creatures.js?v=60';
 
 const materialCache = new Map();
 

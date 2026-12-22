@@ -2,8 +2,8 @@
 // the gradient sky, stars, drifting motes, and the pooled hit effects
 // (sparks, rings, glow flashes, light pulses).
 import * as THREE from 'three';
-import { OPEN_SKY, SKY_ORDER, skyDepth } from './sky-layers.js?v=59';
-import { setLightingActive } from './lighting.js?v=59';
+import { OPEN_SKY, SKY_ORDER, skyDepth } from './sky-layers.js?v=60';
+import { setLightingActive } from './lighting.js?v=60';
 
 // Anything brighter than 1.0 in the linear frame blooms, so glowing things are
 // drawn with colours multiplied by one of these gains and nothing else glows.
@@ -58,8 +58,10 @@ function createSky(scene) {
     },
     vertexShader: `
       varying vec3 vDir;
+      varying vec3 vToward;
       void main() {
         vDir = position;
+        vToward = mat3(modelMatrix) * position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
@@ -73,7 +75,8 @@ function createSky(scene) {
       uniform vec3 uGlow;
       uniform float uSkyGlow;
       uniform float uNebula;
-      varying vec3 vDir;
+      varying vec3 vDir; // in the sky, which turns as the player does
+      varying vec3 vToward; // in the game's frame, where the moon is given
       float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float noise3(vec3 p) {
         vec3 i = floor(p);
@@ -89,7 +92,7 @@ function createSky(scene) {
         float h = clamp(dir.y, 0.0, 1.0);
         vec3 color = mix(uHorizon, uMid, smoothstep(0.0, 0.2, h));
         color = mix(color, uTop, smoothstep(0.12, 0.62, h));
-        float toMoon = max(dot(dir, uMoonDir), 0.0);
+        float toMoon = max(dot(normalize(vToward), uMoonDir), 0.0);
         if (uNebula > 0.0) {
           float n = noise3(dir * 5.0 + noise3(dir * 7.0) * 1.2) * 0.42 + noise3(dir * 13.0) * 0.26
             + noise3(dir * 29.0) * 0.18 + noise3(dir * 61.0) * 0.14;
@@ -114,7 +117,7 @@ function createSky(scene) {
   scene.add(dome);
 
   function sync(camera, look, mid, top, moon) {
-    dome.position.copy(camera.position);
+    dome.parent.worldToLocal(dome.position.copy(camera.position));
     material.uniforms.uHorizon.value.copy(look.horizon);
     material.uniforms.uGlow.value.copy(look.glow);
     material.uniforms.uNebula.value = look.nebula;
@@ -151,16 +154,19 @@ function createSky(scene) {
     return texture;
   }
 
-  return { sync, bakeEnvironment };
+  return { dome, sync, bakeEnvironment };
 }
 
-function createStars(scene, count = 420) {
+// All the way round, since the sky turns with the player.
+function createStars(scene, count = 1100) {
   const positions = new Float32Array(count * 3);
   const seeds = new Float32Array(count * 2);
   for (let index = 0; index < count; index += 1) {
-    positions[index * 3] = (Math.random() - 0.5) * 130;
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 28 + Math.random() * 70;
+    positions[index * 3] = Math.sin(angle) * distance;
     positions[index * 3 + 1] = Math.random() * 44 + 6;
-    positions[index * 3 + 2] = -Math.random() * 70 - 28;
+    positions[index * 3 + 2] = Math.cos(angle) * distance;
     seeds[index * 2] = Math.random();
     seeds[index * 2 + 1] = Math.pow(Math.random(), 3);
   }
@@ -208,6 +214,7 @@ function createStars(scene, count = 420) {
   scene.add(points);
 
   return {
+    points,
     get opacity() { return material.uniforms.uOpacity.value; },
     set opacity(value) { material.uniforms.uOpacity.value = value; },
     set size(value) { material.uniforms.uSize.value = value; },
@@ -272,13 +279,16 @@ function createGlowPoints(scene, max, glowTexture) {
   return { points, positions, colors, sizes, alphas, geometry, material };
 }
 
+// The air the motes hang in. One that is left behind comes back in on the far side.
+const AIR = { width: 30, front: 8, depth: 52 };
+const motePoint = new THREE.Vector3();
 function createMotes(scene, glowTexture, count = 110) {
   const glow = createGlowPoints(scene, count, glowTexture);
   const seeds = new Float32Array(count * 4);
   for (let index = 0; index < count; index += 1) {
-    seeds[index * 4] = (Math.random() - 0.5) * 30;
+    seeds[index * 4] = (Math.random() - 0.5) * AIR.width;
     seeds[index * 4 + 1] = 0.4 + Math.random() * 6.5;
-    seeds[index * 4 + 2] = -44 + Math.random() * 52;
+    seeds[index * 4 + 2] = AIR.front - Math.random() * AIR.depth;
     seeds[index * 4 + 3] = Math.random() * Math.PI * 2;
     glow.sizes[index] = 0.08 + Math.random() * 0.12;
   }
@@ -296,14 +306,25 @@ function createMotes(scene, glowTexture, count = 110) {
       glow.colors[i3] = tint.r;
       glow.colors[i3 + 1] = tint.g;
       glow.colors[i3 + 2] = tint.b;
-      glow.alphas[index] = 0.08 + 0.26 * (0.5 + 0.5 * Math.sin(seconds * 1.3 + phase * 3.1));
+      const inside = Math.min(AIR.width / 2 - Math.abs(seeds[index * 4]), seeds[index * 4 + 2] - AIR.front + AIR.depth);
+      glow.alphas[index] = (0.08 + 0.26 * (0.5 + 0.5 * Math.sin(seconds * 1.3 + phase * 3.1))) * Math.min(1, inside / 2);
     }
     glow.geometry.attributes.position.needsUpdate = true;
     glow.geometry.attributes.color.needsUpdate = true;
     glow.geometry.attributes.alpha.needsUpdate = true;
   }
 
-  return { points: glow.points, material: glow.material, update };
+  // The player has moved: `motion` takes a point from where it was in view to where it is now.
+  function carry(motion) {
+    for (let index = 0; index < count; index += 1) {
+      const i4 = index * 4;
+      motePoint.set(seeds[i4], 0, seeds[i4 + 2]).applyMatrix4(motion);
+      seeds[i4] = THREE.MathUtils.euclideanModulo(motePoint.x + AIR.width / 2, AIR.width) - AIR.width / 2;
+      seeds[i4 + 2] = AIR.front - THREE.MathUtils.euclideanModulo(AIR.front - motePoint.z, AIR.depth);
+    }
+  }
+
+  return { points: glow.points, material: glow.material, update, carry };
 }
 
 const WHITE = new THREE.Color(0xffffff);
@@ -523,6 +544,18 @@ function createBurstEffects(scene, glowTexture) {
     }
   }
 
+  // What has burst stays where it burst while the player moves on (see createMotes).
+  function carry(motion) {
+    if (liveSparks > 0) {
+      for (let slot = 0; slot < MAX_SPARKS; slot += 1) {
+        if (lives[slot] > 0) motePoint.fromArray(sparks.positions, slot * 3).applyMatrix4(motion).toArray(sparks.positions, slot * 3);
+      }
+    }
+    for (const { life, sprite } of flashes) if (life > 0) sprite.position.applyMatrix4(motion);
+    for (const { life, mesh } of rings) if (life > 0) mesh.position.applyMatrix4(motion);
+    for (const { life, light } of pulses) if (life > 0) light.position.applyMatrix4(motion);
+  }
+
   function clear() {
     lives.fill(0);
     sparks.alphas.fill(0);
@@ -536,7 +569,7 @@ function createBurstEffects(scene, glowTexture) {
   }
 
   return {
-    burst, flash, ring, lightPulse, update, clear,
+    burst, flash, ring, lightPulse, update, carry, clear,
     material: sparks.material,
     setSparkScale(value) { sparkScale = value; },
   };
@@ -789,7 +822,7 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
     if (!shaftPass) return;
     sunOnScreen.copy(moon.position).project(camera);
     const away = Math.max(Math.abs(sunOnScreen.x), Math.abs(sunOnScreen.y));
-    const strength = look.rays * share * look.skyGlow * (1 - THREE.MathUtils.smoothstep(away, 1, 1.7));
+    const strength = look.rays * share * look.skyGlow * (1 - THREE.MathUtils.smoothstep(away, 1, 1.7)) * (sunOnScreen.z > 1 ? 0 : 1);
     shaftPass.enabled = quality === 'high' && strength > 0.005;
     shafts.uniforms.get('uStrength').value = strength;
     shafts.uniforms.get('uSunUv').value.set(sunOnScreen.x * 0.5 + 0.5, sunOnScreen.y * 0.5 + 0.5);

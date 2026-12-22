@@ -11,10 +11,10 @@
 // of the land beside the route, the cover, the props and the landmark.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isDetailed } from './detail.js?v=59';
-import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=59';
-import { createStageKit } from './stage-kits.js?v=59';
-import { dressStage, DRESSING_MATERIALS } from './stage-dressing.js?v=59';
+import { isDetailed } from './detail.js?v=60';
+import { createLowPolyTree, createLowPolyRock } from './lowpoly.js?v=60';
+import { createStageKit } from './stage-kits.js?v=60';
+import { dressStage, DRESSING_MATERIALS } from './stage-dressing.js?v=60';
 
 // The flat, clear ground each stop needs, in its own frame. Bosses walk in from far away.
 const ARENA = { halfWidth: 13, minZ: -30, maxZ: 16 };
@@ -326,6 +326,10 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
   }
   const startArc = arcOfPoint(1);
   const startPose = poseAtArc(startArc);
+  // The middle of all the ways the camera faces along the route: the sky's centre is hung here.
+  const yaws = stops.map((stop) => stop.pose.yaw);
+  for (let arc = startArc; arc < stops[stops.length - 1].arc; arc += 2) yaws.push(poseAtArc(arc).yaw);
+  const middleYaw = (Math.min(...yaws) + Math.max(...yaws)) / 2;
 
   const arenaOf = (stop) => (stop.isBoss ? BOSS_ARENA : ARENA);
   // How far a stage point lies outside every arena (0 inside one).
@@ -599,6 +603,7 @@ export function createStage({ seed = 1, burstCount = 4, materials, kit: kitName 
     terrain,
     stops,
     startArc,
+    middleYaw,
     length,
     crossing,
     // Where the stage's late part begins (Infinity if it has none).

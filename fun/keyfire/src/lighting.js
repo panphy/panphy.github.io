@@ -105,6 +105,7 @@ function sharedVector() {
 const hazeAir = sharedVector(); // density, mist, time, on or off
 const hazeGlow = sharedVector(); // colour, strength
 const hazeSun = sharedVector(); // direction
+const hazePlace = sharedVector().set(0, 0, 1, 0); // where the player stands on the route, and the cos and sin of their heading
 const heroLight = { value: new THREE.Vector4() }; // edge colour, strength
 const heroFill = { value: 0 };
 const wind = { value: 0 };
@@ -113,7 +114,7 @@ const HERO_EDGE = 0.2;
 const WHITE = new THREE.Color(0xffffff);
 const edgeColour = new THREE.Color();
 
-const SHARED = { uHazeAir: hazeAir, uHazeGlow: hazeGlow, uHazeSun: hazeSun };
+const SHARED = { uHazeAir: hazeAir, uHazeGlow: hazeGlow, uHazeSun: hazeSun, uHazePlace: hazePlace };
 for (const name of ['basic', 'lambert', 'standard', 'physical', 'phong', 'points', 'dashed', 'sprite']) {
   for (const [key, value] of Object.entries(SHARED)) THREE.ShaderLib[name].uniforms[key] = { value };
 }
@@ -139,6 +140,7 @@ THREE.ShaderChunk.fog_pars_fragment = `
   uniform vec4 uHazeAir;
   uniform vec4 uHazeGlow;
   uniform vec4 uHazeSun;
+  uniform vec4 uHazePlace;
   float hazeHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float hazeNoise(vec2 p) {
     vec2 i = floor(p);
@@ -160,8 +162,10 @@ THREE.ShaderChunk.fog_fragment = `
     vec3 hazeAt = cameraPosition + vHazeRay;
     float hazeLow = exp(-max(hazeAt.y + 0.1, 0.0) * 0.5) * smoothstep(13.0, 42.0, hazeDist) * uHazeAir.y;
     if (hazeLow > 0.004) {
-      float drift = hazeNoise(hazeAt.xz * 0.11 + uHazeAir.z * vec2(0.12, 0.05)) * 0.65
-        + hazeNoise(hazeAt.xz * 0.27 - uHazeAir.z * 0.1) * 0.35;
+      // The banks of mist lie on the land, so they pass by as the player moves.
+      vec2 bank = uHazePlace.xy + vec2(hazeAt.x * uHazePlace.z + hazeAt.z * uHazePlace.w, hazeAt.z * uHazePlace.z - hazeAt.x * uHazePlace.w);
+      float drift = hazeNoise(bank * 0.11 + uHazeAir.z * vec2(0.12, 0.05)) * 0.65
+        + hazeNoise(bank * 0.27 - uHazeAir.z * 0.1) * 0.35;
       haze = 1.0 - (1.0 - haze) * (1.0 - min(hazeLow * (0.35 + 1.3 * drift), 0.85));
     }
     #ifdef HERO_HAZE
@@ -182,6 +186,10 @@ export function updateLighting(look, seconds, moonDirection, moonShare) {
   edgeColour.copy(look.rim).lerp(WHITE, 0.35);
   heroLight.value.set(edgeColour.r, edgeColour.g, edgeColour.b, HERO_EDGE);
   wind.value = seconds % 3600;
+}
+
+export function placeHaze({ x, z, yaw }) {
+  hazePlace.set(x, z, Math.cos(yaw), Math.sin(yaw));
 }
 
 export function setLightingActive(on) {

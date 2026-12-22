@@ -261,6 +261,7 @@ export function createPowerUpSystem({
         }
 
         shieldGroup = new THREE.Group();
+        shieldGroup.userData.withPlayer = true; // it walks on with them (walkTo in main.js)
         shieldGroup.position.set(0, 2.0, WALL_Z - 0.5);
 
         // Build a flat-top octagon by rotating the group Math.PI/8
