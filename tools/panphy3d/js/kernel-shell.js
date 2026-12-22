@@ -1,7 +1,7 @@
 /* PanPhy3D kernel: Shell, with the ways tried where the engine's own fails, and booleans that go
    on to other ways. Part of kernel-core.js. */
 
-import { add, cross, dot, faceTurns, flatness, len, loopOrder, mul, sub, unit } from './geom.js?v=20261222t';
+import { add, cross, dot, len, loopOrder, mul, sub, unit } from './geom.js?v=20261222t';
 import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261222t';
 import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222t';
 import { passed } from './kernel-engine.js?v=20261222t';

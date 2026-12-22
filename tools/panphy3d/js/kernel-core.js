@@ -56,7 +56,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
   const {
     spares, shapes, get, PULLS_SHARED, pulls, facePrism, prismOn, fresh, unified, lineEdge, tidy, primitive, lowPolyOf, facetedSize, threadedRod, threadRim,
     loadFont, transformed, readBrep, totalOf, relocated, placeOn, straightened, inradius, offsetWire, loopCurves, areasOf, faceBool, areasIn, changedBy,
-    AXIS_PLANE, axisAreas, raised, compoundOf, HOME, middleOf, holesJoined, loftJoin, frameOf, spineStart, sectionShape, pipedAlong, edgeSpine,
+    AXIS_PLANE, axisAreas, raised, compoundOf, HOME, middleOf, holesJoined, loftJoin, frameOf, spineStart, edgeSpine,
     sweepableEdges, spineUp, pulled, FACE_LAP, onFace, loopOf, weighed, isValid, eatenAway, roundable, sound, firm, exactFrame, solidsBool, textOf,
     hollowed, hollowable, circleThrough, resizeLine, taperLine, resizeCircle, wrappedInto, movableCorners, followPreview, foldsIn, sharedMesh,
     movedCorners, boundsOf, faceCache, edgeCache, shown, made, placeOf, rowsOf, fineMesh, isHeavy, meshAt, movedMesh, wayBack, oneAfter, twistedBeside,

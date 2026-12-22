@@ -801,5 +801,5 @@ export function sweepParts(kernel) {
     }
   }
 
-  return { alongPath, frameOf, spineStart, sectionShape, pipedAlong, edgeSpine, sweepableEdges, spineUp, atOnce };
+  return { alongPath, frameOf, spineStart, edgeSpine, sweepableEdges, spineUp, atOnce };
 }
