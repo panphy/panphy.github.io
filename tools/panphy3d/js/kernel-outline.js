@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: flat drawings made into areas and wires, and the solids that go up from them:
    turned, twisted, tapered and lofted. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261222m';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261222m';
-import { how } from './kernel-engine.js?v=20261222m';
-import { distanceTo, movedOutline } from './wall.js?v=20261222m';
+import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261222n';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261222n';
+import { how } from './kernel-engine.js?v=20261222n';
+import { distanceTo, movedOutline } from './wall.js?v=20261222n';
 
 const TWIST_STEEP = 40; // how many times as far round as up a twisted solid's rim may go
 

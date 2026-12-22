@@ -1,28 +1,28 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261222m';
+import './app-values.js?v=20261222n';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222m';
-import * as O from './objects.js?v=20261222m';
-import * as U from './units.js?v=20261222m';
+import * as G from './geom.js?v=20261222n';
+import * as O from './objects.js?v=20261222n';
+import * as U from './units.js?v=20261222n';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261222m';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261222m';
-import { setDoc } from './app-document.js?v=20261222m';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261222m';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261222m';
-import { endLive } from './app-live.js?v=20261222m';
+} from './app-state.js?v=20261222n';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261222n';
+import { setDoc } from './app-document.js?v=20261222n';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261222n';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261222n';
+import { endLive } from './app-live.js?v=20261222n';
 import {
   detailOf, endPreview, grownLowPoly, ownSizes, pickedFace, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261222m';
-import { closable, sweepable } from './app-draw.js?v=20261222m';
-import { cursor, idleGesture } from './app-gestures.js?v=20261222m';
-import { placeRuler } from './app-ruler.js?v=20261222m';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261222m';
-import { sizesLinked } from './app-inspector.js?v=20261222m';
+} from './app-commands.js?v=20261222n';
+import { closable, sweepable } from './app-draw.js?v=20261222n';
+import { cursor, idleGesture } from './app-gestures.js?v=20261222n';
+import { placeRuler } from './app-ruler.js?v=20261222n';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261222n';
+import { sizesLinked } from './app-inspector.js?v=20261222n';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -412,21 +412,21 @@ function chipBox(el) {
   const origin = canvas.getBoundingClientRect();
   return [r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top];
 }
-// The angle of the turn just made (state.turnHeld) sits by the knob of its arrow: straight out from
+// The value of the turn or the move just made (state.dragHeld) sits by the knob or the head of its arrow: straight out from
 // it, or as near that as is clear of the handles, the sizes and the buttons. It keeps a place that is still
 // clear as the view turns, rather than hop between two.
-const TURN_SPOTS = [16, 32, 52, 76].flatMap((reach) => [0, 30, -30, 60, -60, 90, -90].map((way) => [reach, (way * Math.PI) / 180]));
-function placeTurn() {
-  const el = $('turn-angle');
-  const held = state.turnHeld;
+const VALUE_SPOTS = [16, 32, 52, 76].flatMap((reach) => [0, 30, -30, 60, -60, 90, -90].map((way) => [reach, (way * Math.PI) / 180]));
+function placeDragValue() {
+  const el = $('drag-value');
+  const held = state.dragHeld;
   const item = held && handles.items().find((it) => it.id === held.id && !it.hidden);
-  const at = item && handles.turnKnob(item);
+  const at = item && handles.valueSpot(item);
   el.hidden = !at || at.behind || Boolean(label.text) || numpad.isOpen();
   if (el.hidden) return;
   const [w, height] = [el.offsetWidth, el.offsetHeight];
   const chips = [...$('sizes').children, ...$('dims').children, ...$('dists').children, $('btn-cut-go')].filter((one) => one.getClientRects().length);
   const taken = [...handles.boxes(), ...chips.map(chipBox)];
-  const spots = TURN_SPOTS.map(([out, way]) => {
+  const spots = VALUE_SPOTS.map(([out, way]) => {
     const [dx, dy] = [at.dx * Math.cos(way) - at.dy * Math.sin(way), at.dx * Math.sin(way) + at.dy * Math.cos(way)];
     const reach = out + (Math.abs(dx) * w + Math.abs(dy) * height) / 2;
     return [at.x + dx * reach - w / 2, at.y + dy * reach - height / 2];
@@ -528,7 +528,7 @@ export function placeValues() {
   });
 }
 view.onBeforeRender(placeValues);
-view.onBeforeRender(placeTurn); // once the rest has its place
+view.onBeforeRender(placeDragValue); // once the rest has its place
 
 // Where the chips go for drawings that have no arrow, on the screen; null with none selected.
 function looseCorner() {
