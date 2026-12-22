@@ -1,44 +1,44 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261222c';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261222c';
-import * as U from './units.js?v=20261222c';
-import { AXIS_COLORS } from './handles.js?v=20261222c';
-import { autosave, fontStore } from './files.js?v=20261222c';
-import { icon, shapeArt, picArt } from './icons.js?v=20261222c';
-import { createTips } from './tips.js?v=20261222c';
+import './app-context.js?v=20261222e';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261222e';
+import * as U from './units.js?v=20261222e';
+import { AXIS_COLORS } from './handles.js?v=20261222e';
+import { autosave, fontStore } from './files.js?v=20261222e';
+import { icon, shapeArt, picArt } from './icons.js?v=20261222e';
+import { createTips } from './tips.js?v=20261222e';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, thinnest, toast, view
-} from './app-state.js?v=20261222c';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222c';
-import { objectsBox, refresh, select } from './app-document.js?v=20261222c';
-import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222c';
-import { updateHandles } from './app-knobs.js?v=20261222c';
-import { dropGaps, numpad } from './app-values.js?v=20261222c';
+} from './app-state.js?v=20261222e';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222e';
+import { objectsBox, refresh, select } from './app-document.js?v=20261222e';
+import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222e';
+import { updateHandles } from './app-knobs.js?v=20261222e';
+import { dropGaps, numpad } from './app-values.js?v=20261222e';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261222c';
+} from './app-commands.js?v=20261222e';
 import {
   importFile, importPicture, nudge, openPickers, step, thinWalls, unsupported
-} from './app-import.js?v=20261222c';
-import { closeBoard, setTool } from './app-tools.js?v=20261222c';
-import { revolveAll, useSection } from './app-commands.js?v=20261222c';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222c';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222c';
-import { noteButton } from './app-notes.js?v=20261222c';
+} from './app-import.js?v=20261222e';
+import { closeBoard, setTool } from './app-tools.js?v=20261222e';
+import { revolveAll, useSection } from './app-commands.js?v=20261222e';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222e';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222e';
+import { closePeek, noteButton } from './app-notes.js?v=20261222e';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261222c';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222c';
+} from './app-panels.js?v=20261222e';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222e';
 import {
   buildCube, buildShapes, fitView, scrollHints, setIntroHidden, updateChrome
-} from './app-chrome.js?v=20261222c';
+} from './app-chrome.js?v=20261222e';
 import {
   checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
-} from './app-files.js?v=20261222c';
+} from './app-files.js?v=20261222e';
 
 // ---------- Wiring ----------
 
@@ -366,6 +366,7 @@ function wireKeys() {
         cancelGesture();
         setGesture(idleGesture());
       } else if (dropGaps()) { /* the gaps of a drag are let go first, and the sizes come back */
+      } else if (closePeek()) { /* a note open without its tool is closed */
       } else if (state.tool === 'revolve') setTool('select', true, 'revolve'); // a tool drawing on the Revolve board is put down, and the board stays
       else if (state.tool !== 'select') setTool('select');
       else if (state.resume && state.sel.type !== 'none') select(NONE); // with Revolve on, the drawing selected is let go

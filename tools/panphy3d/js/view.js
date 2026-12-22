@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261222c';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261222c';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261222e';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261222e';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -71,6 +71,18 @@ export function createView(canvas) {
   function lineMaterial(options) {
     const material = new LineMaterial({ color: 0x000000, linewidth: 1, ...options });
     lineMaterials.push(material);
+    return material;
+  }
+  // An edge is a flat strip facing the viewer, and in a valley the faces on both sides rise in front
+  // of it. So faces are set back in depth by as much as they rise across half the widest edge (2.4,
+  // selected), slantwise at most, in the pixels of the screen: with less, edges break into dashes
+  // that flicker as the view turns. level: steps further back, behind what lies in the same plane.
+  const pixels = () => Math.min(window.devicePixelRatio || 1, 2);
+  function setBack(material, level = 0) {
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = 0.5 + 1.2 * Math.SQRT2 * pixels() + level;
+    material.polygonOffsetUnits = 4 + 2 * level;
+    material.userData.level = level;
     return material;
   }
   // A ruler often lies on the face it measures along, so it is drawn a little nearer the eye than
@@ -140,7 +152,7 @@ export function createView(canvas) {
     boardMajor: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false }),
     // A board that hides what is behind it: a sheet in the bed's color, set back a little in depth
     // so that its grid and what is drawn on it show on top.
-    sheet: new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }),
+    sheet: setBack(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 1),
     sheetGrid: new THREE.LineBasicMaterial(),
     sheetMajor: new THREE.LineBasicMaterial()
   };
@@ -580,8 +592,7 @@ export function createView(canvas) {
     if (cornerPreview && cornerPreview.body === body) return;
     body.mesh.material.forEach((back, i) => {
       if (i % 2 === 0) return;
-      back.polygonOffsetFactor = 1 + level;
-      back.polygonOffsetUnits = 1 + 2 * level;
+      setBack(back, level);
     });
     setFaceGroups(body, faces);
   }
@@ -624,7 +635,7 @@ export function createView(canvas) {
       seen.add(item.id);
       let body = bodies.get(item.id);
       if (!body) {
-        const material = new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+        const material = setBack(new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0, side: THREE.DoubleSide }));
         const mesh = new THREE.Mesh(new THREE.BufferGeometry(), [material, material.clone()]);
         mesh.userData.id = item.id;
         const lines = new LineSegments2(new LineSegmentsGeometry(), mat.edge);
@@ -1116,12 +1127,11 @@ export function createView(canvas) {
       edges.renderOrder = 2001;
       body.ghost = [shell, edges];
       body.group.add(shell, edges);
-      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1e4, 1e4), new THREE.MeshStandardMaterial({ color: new THREE.Color(body.color).multiplyScalar(0.72), roughness: 0.9, metalness: 0,
-        // Set back a little in depth, so that the faint cut-away half, whose faces can lie in the
-        // same plane, is drawn over it evenly from every angle.
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4,
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1e4, 1e4), setBack(new THREE.MeshStandardMaterial({ color: new THREE.Color(body.color).multiplyScalar(0.72), roughness: 0.9, metalness: 0,
+        // Set back in depth, so that the faint cut-away half, whose faces can lie in the same plane,
+        // is drawn over it evenly from every angle.
         side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc,
-        stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp }));
+        stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp }), 1));
       sheet.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
       sheet.position.setComponent(axis, at);
       sheet.renderOrder = order + 1;
@@ -2073,7 +2083,7 @@ export function createView(canvas) {
   // ---------- Rendering ----------
 
   let ratio = 0;
-  const sizeNow = () => [Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight), Math.min(window.devicePixelRatio || 1, 2)];
+  const sizeNow = () => [Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight), pixels()];
   function resized() {
     const [w, h, sharp] = sizeNow();
     return w !== size.w || h !== size.h || sharp !== ratio;
@@ -2085,6 +2095,9 @@ export function createView(canvas) {
     size.h = h;
     ratio = sharp;
     renderer.setPixelRatio(sharp);
+    for (const material of [mat.sheet, ...[...bodies.values()].flatMap((body) => [...body.mesh.material, ...(body.caps || []).map((cap) => cap.material)])]) {
+      if (material.userData.level != null) setBack(material, material.userData.level);
+    }
     stripe.value = 14 * renderer.getPixelRatio();
     mat.dotRing.size = DOT.ring * renderer.getPixelRatio();
     mat.pickDot.size = mat.hoverDot.size = DOT.fill * renderer.getPixelRatio();
