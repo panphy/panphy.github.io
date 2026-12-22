@@ -1,12 +1,12 @@
 /* PanPhy3D kernel: Shell, with the ways tried where the engine's own fails, and booleans that go
    on to other ways. Part of kernel-core.js. */
 
-import { add, cross, dot, faceTurns, flatness, len, loopOrder, mul, sub, unit } from './geom.js?v=20261221o';
-import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261221o';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261221o';
-import { passed } from './kernel-engine.js?v=20261221o';
-import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261221o';
-import { EXPORT } from './kernel-mesh.js?v=20261221o';
+import { add, cross, dot, faceTurns, flatness, len, loopOrder, mul, sub, unit } from './geom.js?v=20261222a';
+import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261222a';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222a';
+import { passed } from './kernel-engine.js?v=20261222a';
+import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261222a';
+import { EXPORT } from './kernel-mesh.js?v=20261222a';
 
 const SHELL_SEARCH_MS = 40000; // how long ways of hollowing a solid with facets on some of its faces are tried (partShell)
 
@@ -657,6 +657,10 @@ export function shellParts(kernel) {
   // enclose; or null where the triangles do not say (an
   // imported solid that runs through itself, or faces that do not meet).
   const SHARE_LINES = 64; // each way
+  // How far along its cell each row's line stands, a different way in each row: in straight rows, all of
+  // them fell on one side of an edge that runs along them, and a strip 2 mm wide where boxes overlap was
+  // measured as 2.4 mm. So spread (by the golden ratio), they fall on either side as often as they should.
+  const LINE_AT = Array.from({ length: SHARE_LINES }, (_, k) => (k * 0.6180339887498949 + 0.5137) % 1);
   function sharedBy(parts, keys, pairs, counted) {
     const boxes = parts.map((part, k) => shown.get(keys[k])?.bounds || boundsOf(part));
     const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
@@ -682,7 +686,7 @@ export function shellParts(kernel) {
         const from = [Math.max(0, Math.floor((Math.min(au, bu, cu) - box[0][u]) / du) - 1), Math.max(0, Math.floor((Math.min(av, bv, cv) - box[0][v]) / dv) - 1)];
         const to = [Math.min(SHARE_LINES - 1, (Math.max(au, bu, cu) - box[0][u]) / du), Math.min(SHARE_LINES - 1, (Math.max(av, bv, cv) - box[0][v]) / dv)];
         for (let x = from[0]; x <= to[0]; x++) for (let y = from[1]; y <= to[1]; y++) {
-          const [pu, pv] = [box[0][u] + (x + 0.5137) * du, box[0][v] + (y + 0.4871) * dv]; // off the middle, where edges run
+          const [pu, pv] = [box[0][u] + (x + LINE_AT[y]) * du, box[0][v] + (y + LINE_AT[x]) * dv];
           const e = ((bu - pu) * (cv - pv) - (cu - pu) * (bv - pv)) / twice;
           const f = ((cu - pu) * (av - pv) - (au - pu) * (cv - pv)) / twice;
           if (e >= 0 && f >= 0 && e + f <= 1) met[x * SHARE_LINES + y].push([e * p[a + h] + f * p[b + h] + (1 - e - f) * p[c + h], twice > 0 ? -1 : 1, k]);
@@ -690,25 +694,33 @@ export function shellParts(kernel) {
       }
     }));
     let [sum, crossed, bad] = [0, 0, 0];
-    for (const line of met) {
+    const found = new Float64Array(met.length); // what each line runs through that is shared
+    for (const [at, line] of met.entries()) {
       if (!line.length) continue;
       crossed++;
       line.sort((a, b) => a[0] - b[0]);
       const depth = parts.map(() => 0);
       let [own, last, whole] = [0, 0, true];
-      for (const [at, way, k] of line) {
-        own += (at - last) * counted(depth);
+      for (const [height, way, k] of line) {
+        own += (height - last) * counted(depth);
         depth[k] += way;
-        last = at;
+        last = height;
         whole &&= depth[k] === 0 || depth[k] === 1;
       }
-      if (whole && depth.every((one) => !one)) sum += own;
+      if (whole && depth.every((one) => !one)) sum += found[at] = own;
       else bad++;
     }
     if (bad > 0.05 * crossed) return null;
     const shared = (sum * du * dv * crossed) / Math.max(1, crossed - bad);
+    // An edge between two lines is anywhere between them: each such step is out by half of itself or
+    // less, either way, so together by the root of their squares.
+    let steps = 0;
+    for (let i = 0; i < found.length; i++) {
+      if (i >= SHARE_LINES) steps += (found[i] - found[i - SHARE_LINES]) ** 2;
+      if (i % SHARE_LINES) steps += (found[i] - found[i - 1]) ** 2;
+    }
     // The triangles of a round face lie up to their tolerance inside it.
-    return { shared, slack: 0.02 * shared + DISPLAY.tolerance * size[u] * size[v], sizes };
+    return { shared, slack: 0.02 * shared + DISPLAY.tolerance * size[u] * size[v] + 0.75 * Math.sqrt(steps) * du * dv, sizes };
   }
   // A shape's display triangles where it is: visit(positions, indices) for each lot of them.
   function throughFaces(part, key, visit) {

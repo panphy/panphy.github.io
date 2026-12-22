@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: display meshes: the triangles, faces and edges a shape is shown and picked by,
    evened where a curved face needs it, and the closed mesh of an export. Part of kernel-core.js. */
 
-import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261221o';
-import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261221o';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261221o';
-import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261221o';
+import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222a';
+import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222a';
+import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222a';
+import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222a';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 export const EXPORT = [
@@ -19,6 +19,10 @@ export const EXPORT = [
   { tolerance: 0.05, angularTolerance: 0.3 },
   { tolerance: 0.1, angularTolerance: 0.3 }
 ];
+
+// An object shown with more triangles than this starts at the third: its many small rounds or threads
+// would each be cut finer than the tolerance asks, as 225 rounded holes were into 3.7 million triangles.
+const HEAVY = 20000;
 
 export function meshParts(kernel) {
   const { r, shapes, get, tidy, volumeOf, meshVolume, rounded, exactBox, HASH_MAX, meshAt, movedPoint, turnedWay, wayBack, sampled } = kernel;
@@ -85,14 +89,15 @@ export function meshParts(kernel) {
   // a cone whose point had moved twice with a triangle through the inside, at every setting, as the
   // shape was made; the same shape read back meshed true. So triangles that enclose a volume far
   // from the one shown are made again from the shape read back, and the nearer kept.
-  function fineMesh(shape, want = null, faces = false) {
+  // heavy: whether it is shown with many triangles (HEAVY).
+  function fineMesh(shape, want = null, faces = false, heavy = false) {
     const free = r.cast(shape).faces.some((face) => FREE_FACES.includes(String(face.geomType)));
-    const mesh = closedMesh(shape, faces, free);
+    const mesh = closedMesh(shape, faces, free, heavy);
     const off = (one) => Math.abs(Math.abs(meshVolume(one.positions, one.indices)) - Math.abs(want));
     if (!(Math.abs(want) > TIGHT) || off(mesh) <= 0.015 * Math.abs(want)) return mesh;
     const copy = r.deserializeShape(r.cast(shape).serialize());
     try {
-      const again = closedMesh(copy.wrapped, faces);
+      const again = closedMesh(copy.wrapped, faces, false, heavy);
       return again.open <= mesh.open && off(again) < off(mesh) ? again : mesh;
     } finally {
       copy.delete();
@@ -104,10 +109,11 @@ export function meshParts(kernel) {
   const FINER = [{ tolerance: 0.01, angularTolerance: 0.1 }, { tolerance: 0.005, angularTolerance: 0.1 }];
   const WIDE = Math.cos(0.25);
   const MANY_TRIANGLES = 30000; // a mesh of more is fine all over, and takes seconds to make finer
-  function closedMesh(shape, faces = false, evenly = false) {
+  function closedMesh(shape, faces = false, evenly = false, heavy = false) {
     let best = null;
+    const settings = heavy ? [...EXPORT.slice(2), ...EXPORT.slice(0, 2)] : EXPORT;
     if (evenly) {
-      for (const setting of [EXPORT[0], ...FINER]) {
+      for (const setting of [settings[0], ...FINER]) {
         const raw = meshAt(shape, setting, faces, true);
         const mesh = uncollapsed(raw);
         if (!openSides(mesh) && (!best || raw.turn > best.turn + 0.003)) best = { ...mesh, open: 0, turn: raw.turn };
@@ -115,7 +121,7 @@ export function meshParts(kernel) {
       }
       if (best) return best;
     }
-    for (const setting of EXPORT) {
+    for (const setting of settings) {
       const mesh = uncollapsed(meshAt(shape, setting, faces));
       const open = openSides(mesh);
       if (!best || open < best.open) best = { ...mesh, open };
@@ -128,6 +134,11 @@ export function meshParts(kernel) {
     const open = openSides(filled);
     return open < best.open ? { ...filled, open } : best;
   }
+  const isHeavy = (key) => {
+    let sides = 0;
+    for (const { indices } of shown.get(key)?.entries || []) sides += indices?.length || 0;
+    return sides > 3 * HEAVY;
+  };
   // A mesh made where its shape was made, moved by m (placeOf); a mirror turns its triangles over.
   // Always new arrays, since each is handed over to the page.
   function movedMesh({ positions, indices }, m) {
@@ -1156,7 +1167,7 @@ export function meshParts(kernel) {
   }
 
   return {
-    faceCache, edgeCache, shown, made, forget, reversedIn, placeOf, rowsOf, fineMesh, closedMesh, movedMesh, oneAfter, partsOf, normalBeside,
+    faceCache, edgeCache, shown, made, forget, reversedIn, placeOf, rowsOf, fineMesh, isHeavy, closedMesh, movedMesh, oneAfter, partsOf, normalBeside,
     roundOf, drop, emit
   };
 }
