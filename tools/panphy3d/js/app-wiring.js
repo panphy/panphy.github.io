@@ -1,44 +1,44 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261222h';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261222h';
-import * as U from './units.js?v=20261222h';
-import { AXIS_COLORS } from './handles.js?v=20261222h';
-import { autosave, fontStore } from './files.js?v=20261222h';
-import { icon, shapeArt, picArt } from './icons.js?v=20261222h';
-import { createTips } from './tips.js?v=20261222h';
+import './app-context.js?v=20261222i';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261222i';
+import * as U from './units.js?v=20261222i';
+import { AXIS_COLORS } from './handles.js?v=20261222i';
+import { autosave, fontStore } from './files.js?v=20261222i';
+import { icon, shapeArt, picArt } from './icons.js?v=20261222i';
+import { createTips } from './tips.js?v=20261222i';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, thinnest, toast, view
-} from './app-state.js?v=20261222h';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222h';
-import { objectsBox, refresh, select } from './app-document.js?v=20261222h';
-import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222h';
-import { updateHandles } from './app-knobs.js?v=20261222h';
-import { dropGaps, numpad } from './app-values.js?v=20261222h';
+} from './app-state.js?v=20261222i';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261222i';
+import { objectsBox, refresh, select } from './app-document.js?v=20261222i';
+import { keepShownSize, rulerBack } from './app-ruler.js?v=20261222i';
+import { updateHandles } from './app-knobs.js?v=20261222i';
+import { dropGaps, numpad } from './app-values.js?v=20261222i';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261222h';
+} from './app-commands.js?v=20261222i';
 import {
   importFile, importPicture, nudge, openPickers, step, thinWalls, unsupported
-} from './app-import.js?v=20261222h';
-import { closeBoard, setTool } from './app-tools.js?v=20261222h';
-import { revolveAll, useSection } from './app-commands.js?v=20261222h';
-import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222h';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222h';
-import { closePeek, noteButton } from './app-notes.js?v=20261222h';
+} from './app-import.js?v=20261222i';
+import { closeBoard, setTool } from './app-tools.js?v=20261222i';
+import { revolveAll, useSection } from './app-commands.js?v=20261222i';
+import { polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261222i';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261222i';
+import { closePeek, noteButton } from './app-notes.js?v=20261222i';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261222h';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222h';
+} from './app-panels.js?v=20261222i';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261222i';
 import {
   buildCube, buildShapes, fitView, say, scrollHints, setIntroHidden, updateChrome, whyOff
-} from './app-chrome.js?v=20261222h';
+} from './app-chrome.js?v=20261222i';
 import {
   checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
-} from './app-files.js?v=20261222h';
+} from './app-files.js?v=20261222i';
 
 // ---------- Wiring ----------
 
@@ -46,13 +46,15 @@ const MENUS = [['btn-file', 'menu-file'], ['btn-export', 'menu-export'], ['btn-l
   ['btn-align', 'menu-align'], ['btn-round', 'menu-round'], ['btn-more', 'menu-more'],
   ['btn-settings', 'menu-settings'], ['btn-parts', 'menu-parts'], ['btn-text', 'menu-text']];
 const RAIL_MENUS = { 'menu-parts': 'btn-parts', 'menu-text': 'btn-text' }; // opened beside a tile of the rail
-// Beside its rail tile, its middle level with the tile's, kept on the screen.
+// Beside its rail tile, its middle level with the tile's, kept on the screen and above an on-screen keyboard.
 function placeRailMenu(id) {
   const tile = $(RAIL_MENUS[id]).getBoundingClientRect();
   const menu = $(id);
   const top = tile.top + tile.height / 2 - menu.offsetHeight / 2;
+  const seen = window.visualViewport;
+  const bottom = seen ? Math.min(window.innerHeight, seen.offsetTop + seen.height) : window.innerHeight;
   menu.style.left = `${tile.right + 10}px`;
-  menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menu.offsetHeight - 8, top))}px`;
+  menu.style.top = `${Math.max(8, Math.min(bottom - menu.offsetHeight - 8, top))}px`;
 }
 
 // Returns whether a menu was open. keep: whether a menu stays open, given its element.
@@ -128,6 +130,8 @@ function wireMenus() {
   };
   $('shape-list').addEventListener('scroll', follow, { passive: true });
   window.addEventListener('resize', follow);
+  window.visualViewport?.addEventListener('resize', follow);
+  window.visualViewport?.addEventListener('scroll', follow);
   for (const el of document.querySelectorAll('.axis[class*="axis-"]')) el.style.color = AXIS_COLORS[el.className.match(/axis-([xyz])/)[1]];
   for (const el of $('menu-mirror').querySelectorAll('[data-mirror]')) el.insertAdjacentHTML('afterbegin', picArt(`mirror${el.dataset.mirror.toUpperCase()}`));
   $('menu-mirror').addEventListener('click', (event) => {
