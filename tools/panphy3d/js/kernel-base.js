@@ -1,9 +1,9 @@
 /* PanPhy3D kernel: the shapes kept under their keys, helpers every other part uses, and whether a
    solid is sound, its volume and its box. Part of kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261222s';
-import { FINE } from './sweep.js?v=20261222s';
-import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261222s';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261222t';
+import { FINE } from './sweep.js?v=20261222t';
+import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261222t';
 
 export const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 export const FREE_FACES = ['BSPLINE_SURFACE', 'BEZIER_SURFACE', 'OFFSET_SURFACE', 'OTHER_SURFACE']; // whose solids the kernel's volume can be far out on
@@ -511,7 +511,11 @@ export function baseParts(kernel) {
     return least;
   }
   // turns: how far the surface turns across a triangle is wanted too (turn).
-  function meshAt(shape, { tolerance, angularTolerance }, faces = false, turns = false) {
+  // The sides of threads are made apart (kernel-thread.js), but not with plain set.
+  function meshAt(shape, setting, faces = false, turns = false) {
+    return (!setting.plain && kernel.threadMesh(shape, setting, faces, turns)) || kernelMesh(shape, setting, faces, turns);
+  }
+  function kernelMesh(shape, { tolerance, angularTolerance }, faces = false, turns = false) {
     const oc = r.getOC();
     const raw = oc.ReplicadMeshExtractor.extract(shape, tolerance, angularTolerance, false);
     let mesh;
@@ -616,6 +620,6 @@ export function baseParts(kernel) {
   return {
     spares, lent, shapes, get, PULLS_SHARED, pulls, facePrism, prismOn, fresh, shellSolid, welded, unified, lineEdge, shellsOf, tidy, curvesOf,
     transformed, readBrep, totalOf, relocated, volumeOf, meshVolume, weighed, changedBy, isValid, eatenAway, roundable, sound, firm, exactFrame, CORNER_FLAT,
-    straightEdge, rounded, boundsOf, exactBox, HASH_MAX, meshAt, movedPoint, turnedWay, wayBack, sampled
+    straightEdge, rounded, boundsOf, exactBox, HASH_MAX, meshAt, kernelMesh, widestTurn, movedPoint, turnedWay, wayBack, sampled
   };
 }

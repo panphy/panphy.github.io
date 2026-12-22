@@ -1,10 +1,11 @@
 /* PanPhy3D kernel: display meshes: the triangles, faces and edges a shape is shown and picked by,
    evened where a curved face needs it, and the closed mesh of an export. Part of kernel-core.js. */
 
-import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222s';
-import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222s';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222s';
-import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222s';
+import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222t';
+import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222t';
+import { threadStrip } from './kernel-thread.js?v=20261222t';
+import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222t';
+import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222t';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 export const EXPORT = [
@@ -24,8 +25,10 @@ export const EXPORT = [
 // would each be cut finer than the tolerance asks, as 225 rounded holes were into 3.7 million triangles.
 const HEAVY = 20000;
 
+const THREAD_STEPS = { tolerance: 0.02, angularTolerance: 0.2 }; // along the edges of a thread as shown, as a sweep's are
+
 export function meshParts(kernel) {
-  const { r, shapes, get, tidy, volumeOf, meshVolume, rounded, exactBox, HASH_MAX, meshAt, movedPoint, turnedWay, wayBack, sampled } = kernel;
+  const { r, shapes, get, tidy, volumeOf, meshVolume, rounded, exactBox, HASH_MAX, meshAt, movedPoint, turnedWay, wayBack, sampled, threadOf, threadNormal, lineRound, stepped, stepOf, widest } = kernel;
 
   const faceCache = new Map(); // hash -> [{ local, hash, refs, positions, normals, indices, reversed, reach }]
   const edgeCache = new Map(); // hash -> [{ local, hash, refs, points }]
@@ -950,13 +953,56 @@ export function meshParts(kernel) {
     });
     // A set, not a list looked through for each face: an imported solid has thousands of them.
     const rest = new Set();
+    const threads = new Map(); // entry -> [its part, the thread it is a side of]
     for (const part of parts) {
-      if (part.entry.positions || rest.has(part.entry)) continue;
+      if (part.entry.positions || rest.has(part.entry) || threads.has(part.entry)) continue;
+      const thread = threadOf(r.cast(part.entry.local));
+      if (thread) threads.set(part.entry, [part, thread]);
       if (drawn && drawFace(part, drawn, used)) continue;
-      if (!gridFace(part)) rest.add(part.entry);
+      if (!thread && !gridFace(part)) rest.add(part.entry);
     }
     triangulate([...rest], used);
+    // A thread's sides last, along the lines the faces beside them have.
+    const left = [];
+    const most = widest([...threads.values()].map((one) => one[1]), THREAD_STEPS);
+    for (const [entry, [part, thread]] of threads) if (!threadFace(entry, thread, most, used) && !entry.positions && !gridFace(part)) left.push(entry);
+    triangulate(left, used);
     return parts;
+  }
+
+  // Draws a side of a thread with the few triangles it needs (threadStrip), from the lines along its
+  // edges; what else is known of the face (its reach) stays. False where it cannot be.
+  function threadFace(entry, thread, most, used) {
+    const corners = [];
+    let step = 0;
+    const lines = [];
+    for (const edge of r.cast(entry.local).edges) {
+      const side = edgeEntry(edge.wrapped, used);
+      const at = placeOf(edge.wrapped);
+      // A sweep's own points are too far apart for a thread as deep as it is wide.
+      if (!side.fit || (side.fit === 2 && most < THREAD_STEPS.angularTolerance)) {
+        const back = wayBack(at);
+        Object.assign(side, { points: stepped(edge, thread, THREAD_STEPS, most).map((p) => movedPoint(back, p)), fit: 1 });
+      }
+      if (side.points.length < 2) return false;
+      const line = side.points.map((p) => movedPoint(at, p));
+      for (const i of [0, line.length - 1]) {
+        const known = corners.find((p) => len(sub(p, line[i])) < 2e-3);
+        if (known) line[i] = known;
+        else corners.push(line[i]);
+      }
+      lines.push(line);
+      step = Math.max(step, stepOf(thread, edge, THREAD_STEPS));
+    }
+    const line = lineRound(lines);
+    const strip = line && threadStrip(line, thread, step);
+    if (!strip) return false;
+    if (!entry.positions) made.drawn++;
+    Object.assign(entry, {
+      positions: Float32Array.from(line.flat()), normals: Float32Array.from(line.flatMap((p) => threadNormal(thread, p))),
+      indices: Uint32Array.from(strip), reversed: reversedIn(entry.local)
+    });
+    return true;
   }
 
   function meshOf(key, hint = null) {

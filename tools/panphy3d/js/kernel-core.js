@@ -5,22 +5,23 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261222s';
-import { scaled } from './sweep.js?v=20261222s';
-import { readThreeMf } from './files.js?v=20261222s';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261222s';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261222s';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261222s';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261222s';
-import { meshParts } from './kernel-mesh.js?v=20261222s';
-import { cornerParts } from './kernel-corners.js?v=20261222s';
-import { outlineParts } from './kernel-outline.js?v=20261222s';
-import { sweepParts } from './kernel-sweep.js?v=20261222s';
-import { readParts } from './kernel-read.js?v=20261222s';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261222s';
-import { primParts } from './kernel-prims.js?v=20261222s';
-import { pullParts } from './kernel-pull.js?v=20261222s';
-import { shellParts } from './kernel-shell.js?v=20261222s';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261222t';
+import { scaled } from './sweep.js?v=20261222t';
+import { readThreeMf } from './files.js?v=20261222t';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261222t';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261222t';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261222t';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261222t';
+import { meshParts } from './kernel-mesh.js?v=20261222t';
+import { cornerParts } from './kernel-corners.js?v=20261222t';
+import { outlineParts } from './kernel-outline.js?v=20261222t';
+import { sweepParts } from './kernel-sweep.js?v=20261222t';
+import { readParts } from './kernel-read.js?v=20261222t';
+import { threadParts } from './kernel-thread.js?v=20261222t';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261222t';
+import { primParts } from './kernel-prims.js?v=20261222t';
+import { pullParts } from './kernel-pull.js?v=20261222t';
+import { shellParts } from './kernel-shell.js?v=20261222t';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
@@ -30,7 +31,7 @@ const hasText = (profile) => Boolean(profile) && (profile.kind === 'text' || (pr
 const drawnIn = (p) => (p ? [p.profile, p.a && p.a.profile, p.b && p.b.profile] : []);
 
 // The parts of the kernel, in the order they are put together: each uses only those before it.
-const PARTS = [baseParts, meshParts, cornerParts, outlineParts, sweepParts, readParts, lowPolyParts, primParts, pullParts, shellParts];
+const PARTS = [baseParts, threadParts, meshParts, cornerParts, outlineParts, sweepParts, readParts, lowPolyParts, primParts, pullParts, shellParts];
 
 // font: the TTF used for text, as a URL or an ArrayBuffer. It is loaded the first time text is made.
 // firstKey: the number of the first shape kept.
@@ -53,7 +54,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
   };
   for (const part of PARTS) Object.assign(kernel, part(kernel));
   const {
-    spares, shapes, get, PULLS_SHARED, pulls, facePrism, prismOn, fresh, unified, lineEdge, tidy, primitive, lowPolyOf, facetedSize, threadedRod,
+    spares, shapes, get, PULLS_SHARED, pulls, facePrism, prismOn, fresh, unified, lineEdge, tidy, primitive, lowPolyOf, facetedSize, threadedRod, threadRim,
     loadFont, transformed, readBrep, totalOf, relocated, placeOn, straightened, inradius, offsetWire, loopCurves, areasOf, faceBool, areasIn, changedBy,
     AXIS_PLANE, axisAreas, raised, compoundOf, HOME, middleOf, holesJoined, loftJoin, frameOf, spineStart, sectionShape, pipedAlong, edgeSpine,
     sweepableEdges, spineUp, pulled, FACE_LAP, onFace, loopOf, weighed, isValid, eatenAway, roundable, sound, firm, exactFrame, solidsBool, textOf,
@@ -772,7 +773,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
     facets({ key, back, k = 1, from, faces: wanted }) {
       const moved = back.length ? transformed(get(key).clone(), back) : get(key).clone();
       const one = k === 1 ? moved : moved.scale(1 / k, [0, 0, 0]);
-      const mesh = uncollapsed(meshAt(one.wrapped, { tolerance: facetedSize(one), angularTolerance: 1 }, true));
+      const mesh = uncollapsed(meshAt(one.wrapped, { tolerance: facetedSize(one), angularTolerance: 1, plain: true }, true));
       const flat = one.faces.map((face) => String(face.geomType) === 'PLANE');
       const { positions, indices, faceOf } = mesh;
       return { result: Object.fromEntries(wanted.map((face) => {
@@ -826,12 +827,25 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       const grow = dist > 0;
       const by = Math.abs(dist);
       // No offset at all gives the face's own outline.
-      const moved = (wire, out) => (by > TIGHT ? offsetWire(wire, by, out, ['arc']) : wire);
+      // A thread's end winds in from its crest to its root, with a corner where they meet, and so would a
+      // hole pulled down from it. It moves as the round post or hole the thread is on: in from the root,
+      // out from the crest, so that nowhere is the wall left beside it thinner than asked.
+      const solid = get(key);
+      let filled = false; // whether a thread's end has closed up
+      const moved = (wire, out) => {
+        if (!(by > TIGHT)) return wire;
+        const rim = threadRim(solid, wire, target);
+        if (!rim) return offsetWire(wire, by, out, ['arc']);
+        const radius = out ? rim.high + by : rim.low - by;
+        const middle = add(rim.o, mul(rim.n, dot(sub(plane.o, rim.o), rim.n)));
+        filled = !(radius > TIGHT);
+        return !filled ? r.assembleWire([r.makeCircle(radius, middle, plane.n)]) : null;
+      };
       const outer = straightened(target.clone().outerWire());
       const rim = moved(outer, grow);
       // Shrunk by as much as the deepest point inside lies from its edge, nothing of the face is
       // left; any other failure is the kernel's.
-      if (!rim) throw new Error(!grow && by >= inradius(outer, tuple(target.normalAt())) * (1 - 1e-3) ? 'NO_OFFSET' : 'FAILED');
+      if (!rim) throw new Error(filled || (!grow && by >= inradius(outer, tuple(target.normalAt())) * (1 - 1e-3)) ? 'NO_OFFSET' : 'FAILED');
       let area = r.makeFace(rim);
       for (const hole of target.clone().innerWires()) {
         const gap = moved(straightened(hole), !grow);
