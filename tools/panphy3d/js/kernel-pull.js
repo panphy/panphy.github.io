@@ -1,9 +1,9 @@
 /* PanPhy3D kernel: a drawing or a face pulled, edges resized, and text wrapped round a cylinder.
    Part of kernel-core.js. */
 
-import { acrossOf, add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261222k';
-import { passed, tidied } from './kernel-engine.js?v=20261222k';
-import { FREE_FACES, TAU, TIGHT, tuple } from './kernel-base.js?v=20261222k';
+import { acrossOf, add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261222l';
+import { passed, tidied } from './kernel-engine.js?v=20261222l';
+import { FREE_FACES, TAU, TIGHT, tuple } from './kernel-base.js?v=20261222l';
 
 export function pullParts(kernel) {
   const {
