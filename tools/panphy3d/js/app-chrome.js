@@ -1,40 +1,43 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261222k';
+import './app-inspector.js?v=20261222l';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222k';
-import * as O from './objects.js?v=20261222k';
-import { shapeArt } from './icons.js?v=20261222k';
-import { problemSummary } from './beds.js?v=20261222k';
+import * as G from './geom.js?v=20261222l';
+import * as O from './objects.js?v=20261222l';
+import { shapeArt } from './icons.js?v=20261222l';
+import { problemSummary } from './beds.js?v=20261222l';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261222k';
-import { workText } from './app-kernel.js?v=20261222k';
-import { objectsBox, refresh } from './app-document.js?v=20261222k';
-import { activeSketch } from './app-knobs.js?v=20261222k';
-import { endLive } from './app-live.js?v=20261222k';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222k';
-import { canDome, canHollow, canOffset, hollowPending } from './app-hollow.js?v=20261222k';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222k';
-import { cursor } from './app-gestures.js?v=20261222k';
-import { printIssues } from './app-import.js?v=20261222k';
-import { canNote, syncNotes } from './app-notes.js?v=20261222k';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222k';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222k';
-import { isBlank } from './app-files.js?v=20261222k';
-import { changeSketch } from './app-values.js?v=20261222k';
-import { outlineAway, strokeHistory } from './app-draw.js?v=20261222k';
+} from './app-state.js?v=20261222l';
+import { workText } from './app-kernel.js?v=20261222l';
+import { objectsBox, refresh } from './app-document.js?v=20261222l';
+import { activeSketch } from './app-knobs.js?v=20261222l';
+import { endLive } from './app-live.js?v=20261222l';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222l';
+import { canDome, canHollow, canOffset, hollowPending } from './app-hollow.js?v=20261222l';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222l';
+import { cursor } from './app-gestures.js?v=20261222l';
+import { printIssues } from './app-import.js?v=20261222l';
+import { canNote, syncNotes } from './app-notes.js?v=20261222l';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222l';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222l';
+import { isBlank } from './app-files.js?v=20261222l';
+import { changeSketch } from './app-values.js?v=20261222l';
+import { closable, outlineAway, strokeHistory, sweepable } from './app-draw.js?v=20261222l';
 
 // ---------- Toolbar, shapes rail and status ----------
 
 // What a tool waits for, said at the top of the canvas, near where the taps go; or, for a moment, what
-// a tool that is off needs (say).
+// a tool that is off needs (say). Once what is drawn can be finished, the button that does it (Close
+// shape, Sweep or Revolve) stands there instead, so there is one pill at a time.
+const revolvable = () => Boolean(state.revolve) && (revolveDrawings().length > 0 || (Boolean(state.poly?.revolve) && state.poly.pts.length >= 2));
 function toolPrompt() {
   if (!state.ready || state.busy) return '';
   if (said && (said.tool !== state.tool || said.sel !== state.sel || said.points !== (state.poly?.pts.length ?? 0))) said = null;
   if (said) return said.text;
+  if (closable() || sweepable() || revolvable()) return '';
   // On an upright board the drawing tools draw on the board alone.
   return state.upright?.plane ? toolHint().replace('on the bed or a flat face', 'on the board') : toolHint();
 }
@@ -63,35 +66,33 @@ function toolHint() {
       if (state.sweepBoard.shape === 'ellipse') return 'Drag from the center to a corner';
       if (state.sweepBoard.shape === 'poly') {
         if (!state.poly) return 'Tap each corner of the section';
-        return state.poly.pts.length >= 3 ? 'Tap the next corner, or the first to close' : 'Tap the next corner';
+        return 'Tap the next corner';
       }
-      return state.poly ? 'Draw on, or end on the first point to close' : 'Draw the shape of the section on the board';
+      return state.poly ? 'Draw on, or tap the next corner' : 'Draw the shape of the section on the board';
     case 'line':
       if (state.lineShape === 'rect') return 'Drag on the bed or a flat face';
       if (state.lineShape === 'circle') return 'Drag out from the center';
       if (state.lineShape === 'ellipse') return 'Drag from the center to a corner';
       if (!state.poly) return 'Tap corners or draw curves on the bed or a flat face';
-      return state.poly.pts.length >= 2 ? 'Draw on, or tap the last point to finish' : 'Draw on, or tap the next corner';
+      return 'Draw on, or tap the next corner';
     case 'rect': return 'Drag on the bed or a flat face';
     case 'circle': return 'Drag out from the center';
     case 'ellipse': return 'Drag from the center to a corner';
     case 'poly':
       if (!state.poly) return 'Tap each corner on the bed or a flat face';
-      return state.poly.pts.length >= 3 ? 'Tap the next corner, or the first to close' : 'Tap the next corner';
-    case 'free': return state.poly ? 'Draw on, or end on the first point to close' : 'Draw the outline on the bed or a flat face';
+      return 'Tap the next corner';
+    case 'free': return state.poly ? 'Draw on, or tap the next corner' : 'Draw the outline on the bed or a flat face';
     case 'revolve':
       if (state.revolve.shape === 'rect') return 'Drag a rectangle beside the axis';
       if (state.revolve.shape === 'circle') return 'Drag out from the center';
       if (state.revolve.shape === 'ellipse') return 'Drag from the center to a corner';
       if (state.revolve.shape === 'poly') {
-        if (!state.poly) return 'Tap each corner of half the outline';
-        return state.poly.pts.length >= 2 ? 'Tap the next corner, or the last again to finish' : 'Tap the next corner';
+        return state.poly ? 'Tap the next corner' : 'Tap each corner of half the outline';
       }
-      if (state.poly && state.poly.pts.length >= 2) return 'Draw on, or tap the last point to finish';
       return state.poly ? 'Draw on, or tap the next corner' : 'Draw half the outline beside the axis';
     case 'pick-hollow': return 'Tap the face to leave open';
     case 'select':
-      if (state.resume === 'revolve' && state.sel.type === 'none') return revolveDrawings().length ? 'Tap Revolve, or draw more with a Draw tool' : 'Choose a Draw tool to draw beside the axis';
+      if (state.resume === 'revolve' && state.sel.type === 'none') return 'Choose a Draw tool to draw beside the axis';
       if (state.multi && !state.cut && !state.sweepBoard && selectedIds().length + selectedSketches().length < 2) return 'Tap each object or drawing to select';
       break;
     case 'pick-offset': return 'Tap the flat face to offset';
@@ -147,7 +148,6 @@ export function whyOff(id) {
     if (id === 'btn-board-use') return 'Draw the shape of the section first';
     return id === 'part' || Object.hasOwn(ON_ONE, id) || Object.hasOwn(ON_SEVERAL, id) || ON_OTHERS.includes(id) ? 'Finish the section first' : '';
   }
-  if (id === 'btn-make-go') return 'Draw half the outline first';
   const shown = O.shownBodies(state.doc).length;
   if (!shown && state.doc.bodies.length && !state.doc.sketches.length) return Object.hasOwn(ON_ONE, id) || ['btn-note', 'btn-ruler', 'btn-angle'].includes(id) ? 'Every object is hidden' : '';
   if (!shown && !state.doc.sketches.length) return Object.hasOwn(ON_ONE, id) || Object.hasOwn(ON_SEVERAL, id) || ON_OTHERS.includes(id) ? 'Add a shape first' : '';
@@ -227,6 +227,7 @@ export function updateChrome() {
   // While an outline or a Sweep's line is drawn, they take back and put back its sections.
   const strokes = strokeHistory();
   $('btn-undo').disabled = !state.ready || (strokes && state.poly ? !strokes.undo : !state.ruler && !outlineAway() && state.at <= historyFloor());
+  $('btn-undo').classList.toggle('is-lit', Boolean(strokes && state.poly && strokes.undo));
   $('btn-redo').disabled = !state.ready || (strokes ? !strokes.redo : state.at >= state.history.length - 1);
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
   // Two objects or more are combined, or two drawings or more.
@@ -293,11 +294,9 @@ export function updateChrome() {
   $('btn-note').setAttribute('aria-pressed', String(state.tool === 'note'));
   syncNotes();
   $('btn-board-use').disabled = !boardDrawings().length;
-  // Revolve, at the top of the view, is there whenever the Revolve board is, to make solids of
-  // what is drawn on it.
-  const go = $('btn-make-go');
-  go.hidden = !state.revolve;
-  go.disabled = !state.ready || state.busy || !(revolveDrawings().length || (state.poly && state.poly.revolve && state.poly.pts.length >= 2));
+  // Revolve, at the top of the view, makes solids of what is drawn on the Revolve board.
+  $('btn-make-go').hidden = !revolvable();
+  $('btn-make-go').disabled = !state.ready || state.busy;
   $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
   $('btn-angle').setAttribute('aria-pressed', String(state.tool === 'angle'));
   $('btn-new').disabled = isBlank();

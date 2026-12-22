@@ -63,7 +63,7 @@
   <link rel="stylesheet" href="/assets/theme-toggle.css">
   <link rel="stylesheet" href="/assets/fullscreen-button.css">
   <link rel="stylesheet" href="/assets/footer.css">
-  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261222k">
+  <link rel="stylesheet" href="panphy3d/css/app.css?v=20261222l">
   <script src="/assets/theme-toggle.js"></script>
   <script src="/assets/fullscreen-button.js"></script>
   <link rel="stylesheet" href="/assets/manual-overlay.css">
@@ -105,27 +105,27 @@
   </script>
   <!-- The app's parts, which js/app.js loads once it has seen that this is no phone: fetched
        from here on, so that they are not found one after another. -->
-  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-notes.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-context.js?v=20261222k">
-  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261222k">
+  <link rel="modulepreload" href="panphy3d/js/app-state.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-kernel.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-document.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-knobs.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-values.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-sizes.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-live.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-commands.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-hollow.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-import.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-tools.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-draw.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-gestures.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-ruler.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-notes.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-panels.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-inspector.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-chrome.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-files.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-context.js?v=20261222l">
+  <link rel="modulepreload" href="panphy3d/js/app-wiring.js?v=20261222l">
 </head>
 
 <body>
@@ -263,16 +263,15 @@
               <button type="button" data-on="front">Front</button>
               <button type="button" data-on="side">Side</button>
             </div>
-            <button type="button" id="btn-make-go" class="dim dim-go make-go" hidden>Revolve</button>
             <div id="board-actions" class="board-actions" role="group" aria-label="Section" hidden>
               <button type="button" id="btn-board-cancel" class="tool board-btn" data-icon="close" aria-label="Cancel" title="Cancel (Esc)"></button>
               <button type="button" id="btn-board-use" class="tool board-btn board-use" data-icon="check" aria-label="Use this shape" title="Use this shape"></button>
             </div>
             <div class="prompt-row">
               <div id="tool-prompt" class="tool-prompt" role="status"></div>
+              <button type="button" id="btn-make-go" class="dim dim-go" hidden>Revolve</button>
               <button type="button" id="btn-sweep" class="dim dim-go" hidden>Sweep</button>
               <button type="button" id="btn-close-shape" class="dim dim-go" hidden>Close shape</button>
-              <button type="button" id="btn-back" class="dim draw-back" data-icon="backspace" title="Clear last (Backspace)" hidden>Clear last</button>
             </div>
           </div>
           <div id="section-panel" class="section-panel menu-panel" role="group" aria-label="Section view" hidden></div>
@@ -402,7 +401,7 @@
   <input type="file" id="picture-input" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
   <input type="file" id="font-input" accept=".ttf,.otf,.woff,font/ttf,font/otf,font/woff" hidden>
 
-  <script type="module" src="panphy3d/js/app.js?v=20261222k"></script>
+  <script type="module" src="panphy3d/js/app.js?v=20261222l"></script>
 </body>
 
 </html>

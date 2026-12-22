@@ -1,17 +1,17 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261222k';
-import * as G from './geom.js?v=20261222k';
-import * as U from './units.js?v=20261222k';
+import './app-tools.js?v=20261222l';
+import * as G from './geom.js?v=20261222l';
+import * as U from './units.js?v=20261222l';
 import {
   DRAW_TOOLS, NONE, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261222k';
-import { label, setLabel } from './app-knobs.js?v=20261222k';
-import { refresh } from './app-document.js?v=20261222k';
-import { addSketch, sweepLine } from './app-commands.js?v=20261222k';
-import { drawTool, revolveHalf, setRevolveSpot, setTool } from './app-tools.js?v=20261222k';
-import { orbitGesture } from './app-gestures.js?v=20261222k';
-import { updateChrome } from './app-chrome.js?v=20261222k';
+} from './app-state.js?v=20261222l';
+import { label, setLabel } from './app-knobs.js?v=20261222l';
+import { refresh } from './app-document.js?v=20261222l';
+import { addSketch, sweepLine } from './app-commands.js?v=20261222l';
+import { drawTool, revolveHalf, setRevolveSpot, setTool } from './app-tools.js?v=20261222l';
+import { orbitGesture } from './app-gestures.js?v=20261222l';
+import { updateChrome } from './app-chrome.js?v=20261222l';
 
 // ---------- Drawing flat shapes ----------
 
@@ -580,6 +580,9 @@ export function closable() {
   return Boolean(poly) && !poly.line && !poly.revolve && poly.pts.length >= (poly.bulges.some(Boolean) || poly.runs.length ? 2 : 3);
 }
 
+// Whether the line in progress is long enough to sweep: the Sweep button is there then.
+export const sweepable = () => Boolean(state.poly?.line) && state.poly.pts.length >= 2;
+
 export function polyTap(pos, touch) {
   let poly = state.poly;
   if (!poly) {
@@ -677,7 +680,7 @@ export function syncOutline() {
   view.setDraft(null);
 }
 
-// The Clear last button, Backspace or a right-click: the last section goes, a corner or a whole
+// Undo, Backspace or a right-click: the last section goes, a corner or a whole
 // stroke with the side that joined it on. With the first one gone, the drawing starts afresh.
 export function polyBack() {
   const poly = state.poly;
@@ -695,7 +698,7 @@ export function polyBack() {
   updateChrome();
 }
 
-// While an outline or a Sweep's line is being drawn, Undo is Clear last and Redo puts back the
+// While an outline or a Sweep's line is being drawn, Undo takes back its last section and Redo puts back the
 // sections it took, one at a time; once the outline or line is made, they work on the model again.
 // (Polygon and Freehand too: there Undo took back the step before them, with the outline still up.)
 let redo = null; // { poly, kept: copies of the outline before each section went, tool, doc }

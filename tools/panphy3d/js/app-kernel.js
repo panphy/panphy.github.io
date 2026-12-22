@@ -1,21 +1,21 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261222k';
+import './app-state.js?v=20261222l';
 import * as THREE from 'three';
-import { autosave, fontStore } from './files.js?v=20261222k';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261222k';
+import { autosave, fontStore } from './files.js?v=20261222l';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261222l';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261222k';
-import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261222k';
-import { placeBusy } from './app-sizes.js?v=20261222k';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261222k';
-import { endPreview } from './app-commands.js?v=20261222k';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261222k';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261222k';
-import { setTool } from './app-tools.js?v=20261222k';
-import { updateChrome } from './app-chrome.js?v=20261222k';
-import { brepsOf, loadModel, resumeSave, shownAsSaved } from './app-files.js?v=20261222k';
+} from './app-state.js?v=20261222l';
+import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261222l';
+import { placeBusy } from './app-sizes.js?v=20261222l';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261222l';
+import { endPreview } from './app-commands.js?v=20261222l';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261222l';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261222l';
+import { setTool } from './app-tools.js?v=20261222l';
+import { updateChrome } from './app-chrome.js?v=20261222l';
+import { brepsOf, loadModel, resumeSave, shownAsSaved } from './app-files.js?v=20261222l';
 
 // ---------- Kernel calls and shape lifetime ----------
 
