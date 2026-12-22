@@ -1,29 +1,29 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261222f';
+import './app-import.js?v=20261222g';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222f';
-import * as O from './objects.js?v=20261222f';
+import * as G from './geom.js?v=20261222g';
+import * as O from './objects.js?v=20261222g';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, isPart,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261222f';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261222f';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261222f';
-import { dropGaps, partAt, renderDims } from './app-values.js?v=20261222f';
-import { endLive } from './app-live.js?v=20261222f';
-import { landingSpot, mateTap } from './app-commands.js?v=20261222f';
-import { MESH_TEXT } from './app-import.js?v=20261222f';
-import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261222f';
-import { setHoverKey } from './app-gestures.js?v=20261222f';
+} from './app-state.js?v=20261222g';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261222g';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261222g';
+import { dropGaps, partAt, renderDims } from './app-values.js?v=20261222g';
+import { endLive } from './app-live.js?v=20261222g';
+import { landingSpot, mateTap } from './app-commands.js?v=20261222g';
+import { MESH_TEXT } from './app-import.js?v=20261222g';
+import { dropStrokes, keepOutline, polyTap, showUpright } from './app-draw.js?v=20261222g';
+import { setHoverKey } from './app-gestures.js?v=20261222g';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerLabelAt, rulerTap, selectRuler, showRuler
-} from './app-ruler.js?v=20261222f';
-import { closePeek, noteTarget, openNote } from './app-notes.js?v=20261222f';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261222f';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261222f';
-import { updateChrome } from './app-chrome.js?v=20261222f';
-import { closeMenus } from './app-wiring.js?v=20261222f';
+} from './app-ruler.js?v=20261222g';
+import { closePeek, noteTarget, openNote } from './app-notes.js?v=20261222g';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261222g';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261222g';
+import { updateChrome } from './app-chrome.js?v=20261222g';
+import { closeMenus } from './app-wiring.js?v=20261222g';
 
 // ---------- Tools ----------
 
@@ -31,6 +31,7 @@ import { closeMenus } from './app-wiring.js?v=20261222f';
 // drawn there (see makeTool in app-state.js).
 export function setTool(tool, redraw = true, resume = null) {
   const was = state.tool;
+  keepOutline();
   state.tool = tool;
   state.resume = resume;
   if (tool !== 'line') state.lineShape = null;
@@ -58,7 +59,10 @@ export function setTool(tool, redraw = true, resume = null) {
 // is on, drawing on it or not, and while a drawing beside its axis is selected, so that the drawing can be
 // sized, combined with another and revolved where it was drawn. A new axis stands where a new
 // solid would land, but in front of everything on the bed, so nothing hides the board.
+let revolveSpot = null; // where it stood for an outline that is being brought back (outlineBack)
+export const setRevolveSpot = (at) => (revolveSpot = at);
 function boardSpot() {
+  if (revolveSpot) return revolveSpot;
   const k = selectedSketches().map(sketchOf).find((one) => one && one.axis);
   if (k) return [k.plane.o[0], k.plane.o[1]];
   if (makeTool() !== 'revolve') return null;
@@ -139,6 +143,7 @@ export const LINE_SHAPES = ['rect', 'circle', 'ellipse'];
 // One of those tiles tapped while Sweep is on: the line is drawn as that shape (G.lineOf), and
 // the tile that is lit puts its shape down, back to drawing the line by hand. Sweep stays on.
 export function lineTile(kind) {
+  keepOutline();
   state.lineShape = state.lineShape === kind ? null : kind;
   state.sel = NONE;
   state.poly = null;

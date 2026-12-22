@@ -3,10 +3,10 @@
 
 import {
   add, cross, dot, faceTurns, flatness, gridTurns, len, loopCrosses, loopOrder, loopsCross, loopTriangles, meshFolds, movedPoints, mul, sub, unit
-} from './geom.js?v=20261222f';
-import { planFace, polesThrough, sideMoves, SPANS, splineKnots, splineMiss } from './corners.js?v=20261222f';
-import { isWhole } from './kernel-engine.js?v=20261222f';
-import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261222f';
+} from './geom.js?v=20261222g';
+import { planFace, polesThrough, sideMoves, SPANS, splineKnots, splineMiss } from './corners.js?v=20261222g';
+import { isWhole } from './kernel-engine.js?v=20261222g';
+import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261222g';
 
 export function cornerParts(kernel) {
   const { r, lent, fresh, shellSolid, lineEdge, shellsOf, CORNER_FLAT, straightEdge, reversedIn } = kernel;
