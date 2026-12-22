@@ -9,15 +9,15 @@
 // Everything on screen is a pure function of the cinematic's clock, so Skip only
 // moves the clock. The music in audio.js is scored to the same timeline.
 import * as THREE from 'three';
-import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=55';
-import { buildStellarDreadnought } from './lowpoly-creatures.js?v=55';
-import { createWatermill, createWindmill } from './stage-kits.js?v=55';
-import { createAstrolabe, createStoryteller, settleLantern } from './storyteller.js?v=55';
-import { endingScene, endingSkyline, endingTufts } from './stage-dressing.js?v=55';
-import { STORY_BEATS } from './story.js?v=55';
-import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=55';
-import { buildCannon } from './plasma-cannon.js?v=55';
-import { keepInSky, skyDepth } from './sky-layers.js?v=55';
+import { createLowPolyTree, createLowPolyCloud, createLowPolyRock } from './lowpoly.js?v=56';
+import { buildStellarDreadnought } from './lowpoly-creatures.js?v=56';
+import { createWatermill, createWindmill } from './stage-kits.js?v=56';
+import { createAstrolabe, createStoryteller, setFace, settleLantern } from './storyteller.js?v=56';
+import { endingScene, endingSkyline, endingTufts } from './stage-dressing.js?v=56';
+import { STORY_BEATS } from './story.js?v=56';
+import { SEASON_PALETTES, FINAL_STAGE_PALETTE, MINE_PALETTE, GROUND_TONE } from './chapters.js?v=56';
+import { buildCannon } from './plasma-cannon.js?v=56';
+import { keepInSky, skyDepth } from './sky-layers.js?v=56';
 import { radialTexture, rgbaTexture } from '../../../assets/three-textures.js';
 
 const BEAT = 60 / 144;
@@ -408,6 +408,7 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
     arms[0].rotation.z = -rise * gesture.lift;
     arms[0].rotation.x = -rise * gesture.reach;
     forearms[1].rotation.z = rise * (npc.userData.role === 'captain' ? 1.74 : 0.53);
+    setFace(npc.userData.parts, t + phase * 1.7, { worry: 1 - rise, joy: rise });
     settleLantern(npc.userData.parts);
   }
 
@@ -602,6 +603,7 @@ export function createEndingCinematic(canvas, { flashEl = null, captionEl = null
       plate: lit(0x6f7c93, 0x1c2740, 0.8, { roughness: 0.4, metalness: 0.55 }),
       barrel: lit(0x8a94a6, 0x1a2233, 0.7, { roughness: 0.35, metalness: 0.7 }),
       dark: lit(0x1b2130, 0x080b14, 1, { roughness: 0.7, metalness: 0.3 }),
+      trim: lit(0xb98a4a, 0x3a2408, 0.8, { roughness: 0.5, metalness: 0.5 }),
       glow: new THREE.MeshBasicMaterial({ color: 0x7ff5e6 }),
       flash: new THREE.MeshBasicMaterial(additive({ color: 0xd8fff8, opacity: 0.8, side: THREE.DoubleSide })),
     };

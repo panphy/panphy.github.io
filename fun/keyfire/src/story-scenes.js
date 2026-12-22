@@ -6,7 +6,7 @@
 // frame, while a myth holds them. free: once, as it dies. talk: each frame after that.
 // leave: each frame at the end, until they have walked out of view.
 import * as THREE from 'three';
-import { LEG_LENGTH } from './storyteller.js?v=55';
+import { LEG_LENGTH, crouch } from './storyteller.js?v=56';
 
 // Every guarding myth is worth the same, whichever monster it is.
 export const GUARD_SCORE = 50;
@@ -14,20 +14,126 @@ const MYTH_COLOUR = 0x9a5cff;
 
 const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 
+// An arm is [out from the side, forward (negative), elbow bend, elbow turn]. A turn above
+// zero brings a raised hand to the head; one below zero brings a lowered hand to the chest.
+const ELBOW = 0.36;
+
 function pose(npc, left, right) {
-  for (const arm of npc.userData.parts.arms) {
-    const [out, forward] = arm.userData.side < 0 ? left : right;
-    arm.rotation.z = arm.userData.side * out;
+  const { arms, forearms } = npc.userData.parts;
+  arms.forEach((arm, index) => {
+    const { side } = arm.userData;
+    const [out, forward, bend = ELBOW, turn = 0] = side < 0 ? left : right;
+    arm.rotation.z = side * out;
     arm.rotation.x = forward;
-  }
+    forearms[index].rotation.x = -bend;
+    forearms[index].rotation.z = side * turn;
+  });
 }
 
-function struggle(npc, age) {
-  pose(npc, [2.6 + Math.sin(age * 14) * 0.2, 0], [2.6 - Math.sin(age * 14) * 0.2, 0]);
+// Eases every joint toward a gesture, so that one runs into the next.
+function act(story, delta, { left, right, nod = 0, turn = 0, tilt = 0, sway = 0, bend = 0.03 }) {
+  const { figure, head, arms, forearms } = story.npc.userData.parts;
+  const reach = 1 - Math.exp(-9 * delta);
+  const move = (rotation, axis, to) => { rotation[axis] += (to - rotation[axis]) * reach; };
+  arms.forEach((arm, index) => {
+    const { side } = arm.userData;
+    const [out, forward, elbow = ELBOW, twist = 0] = side < 0 ? left : right;
+    move(arm.rotation, 'z', side * out);
+    move(arm.rotation, 'x', forward);
+    move(forearms[index].rotation, 'x', -elbow);
+    move(forearms[index].rotation, 'z', side * twist);
+  });
+  move(head.rotation, 'x', nod);
+  move(head.rotation, 'y', turn);
+  move(head.rotation, 'z', tilt);
+  move(figure.rotation, 'x', 0);
+  move(figure.rotation, 'z', sway);
+  crouch(story.npc.userData.parts, bend);
+}
+
+// Caught in mid-air or held to the spot: arms up, legs kicking, looking about for help.
+function struggle(npc, age, kick = 0.55) {
+  const { figure, head, legs } = npc.userData.parts;
+  pose(npc, [2.45 + Math.sin(age * 9) * 0.3, 0, 0.3 + Math.sin(age * 9 + 1) * 0.3], [2.45 - Math.sin(age * 9) * 0.3, 0, 0.3 - Math.sin(age * 9 + 1) * 0.3]);
+  for (const { rotation, userData: { side, knee, foot } } of legs) {
+    const beat = Math.sin(age * 8) * side;
+    rotation.x = (beat * 0.7 - 0.35) * kick;
+    knee.rotation.x = (1 - beat) * kick;
+    foot.rotation.x = 0.4 * kick;
+  }
+  head.rotation.set(-0.1, Math.sin(age * 2.3) * 0.35, Math.sin(age * 3.1) * 0.1);
+  figure.rotation.z = Math.sin(age * 5) * 0.05;
 }
 
 function stand(npc) {
-  for (const leg of npc.userData.parts.legs) leg.rotation.x = 0;
+  crouch(npc.userData.parts, 0.03);
+}
+
+// How a storyteller moves with each line they say; `t` is seconds since it began.
+const wave = (t, speed) => Math.sin(t * speed);
+const nodding = (t) => 0.05 + Math.max(0, wave(t, 5)) * 0.12;
+const HAND_ON_HEART = [0.35, -0.45, 0.9, -1.3];
+const GESTURES = {
+  professor: [
+    // Relieved, a hand on her heart; then a lesson, one finger up; then a warning.
+    (t) => ({ right: HAND_ON_HEART, nod: 0.04 + wave(t, 2.4) * 0.05, tilt: 0.12 }),
+    (t) => ({ right: [0.35, -0.5 + wave(t, 5) * 0.12, 1.75 + wave(t, 5) * 0.2], nod: nodding(t), sway: 0.02 }),
+    (t) => (t < 1.6
+      ? { right: [1.45, -0.1 + wave(t, 4) * 0.05, 0.12], turn: 0.45, nod: -0.05 }
+      : { right: [0.55, -0.2, 1.2, 0.4], turn: wave(t, 4.5) * 0.28, tilt: -0.08 }),
+  ],
+  miller: [
+    // Wipes his brow, shrugs at the thought of it, and shakes his fist.
+    (t) => (t < 1.5
+      ? { left: [0.2, -0.1], right: [1.75, -0.5, 0.2, 2.15 + wave(t, 7) * 0.14], tilt: -0.14, nod: 0.1 }
+      : { left: [0.4, -0.3, 1.0, 0.3], right: [0.4, -0.3, 1.0 + wave(t, 6) * 0.25, 0.3], turn: wave(t, 3) * 0.15 }),
+    (t) => ({ left: [0.6, -0.2, 1.15 + wave(t, 3) * 0.12, 0.55], right: [0.6, -0.2, 1.15 + wave(t, 3) * 0.12, 0.55], tilt: wave(t, 1.6) * 0.16, nod: nodding(t) }),
+    (t) => (t < 1.7
+      ? { left: [0.25, 0.1, 0.5], right: [1.5, -0.1, 0.12], turn: 0.4 }
+      : { left: [0.35, 0.1, 1.3], right: [0.25, -1.35 + wave(t, 8) * 0.22, 1.35], nod: 0.08, bend: 0.12 }),
+  ],
+  miner: [
+    // Rubs a cold arm, shows the heat moving along, and points a thumb down the tunnel.
+    (t) => (t < 2.2
+      ? { right: [0.3, -0.75, 0.6 + wave(t, 11) * 0.18, -1.35], tilt: wave(t, 24) * 0.02, nod: 0.08 }
+      : { right: [0.5, -0.4, 0.9, 0.3], turn: wave(t, 5) * 0.26 }),
+    (t) => ({ right: [0.55 + wave(t, 2.2) * 0.6, -0.95, 0.35], turn: wave(t, 2.2) * 0.22, nod: 0.04 }),
+    (t) => (t < 1.6
+      ? { right: [1.5, -0.1, 0.15 + wave(t, 6) * 0.1], turn: 0.4 }
+      : { right: [0.3, -1.1 + wave(t, 6) * 0.2, 1.2], nod: nodding(t) }),
+  ],
+  captain: [
+    // Salutes; weighs things up in both hands; points out over the lake and laughs.
+    (t) => (t < 1.7
+      ? { left: [0.1, 0, 0.12], right: [1.85, -0.3, 0.1, 2.05], nod: -0.05 }
+      : { left: [0.35, -0.6, 0.9], right: [0.35, -0.6, 0.9], nod: nodding(t) }),
+    (t) => ({ left: [0.4, -0.5 + wave(t, 2.6) * 0.28, 1.1], right: [0.4, -0.5 - wave(t, 2.6) * 0.28, 1.1], tilt: wave(t, 2.6) * 0.1 }),
+    (t) => (t < 2
+      ? { left: [0.15, 0, 0.3], right: [1.5, -0.12, 0.1], turn: 0.42 }
+      : { left: HAND_ON_HEART, right: [0.5, -0.2, 1.1, 0.4], nod: -0.1 + wave(t, 12) * 0.05, sway: wave(t, 12) * 0.012 }),
+  ],
+  stargazer: [
+    // Traces the curve of the Earth, counts one on a raised hand, and reaches for the stars.
+    (t) => ({ right: [1.7 + wave(t, 1.9) * 0.55, -0.45, 0.2], turn: 0.1 + wave(t, 1.9) * 0.14, nod: -0.06 }),
+    (t) => (t < 2
+      ? { right: [0.4, -0.55, 1.85 + wave(t, 5) * 0.14], nod: nodding(t) }
+      : { right: [0.6, -0.2, 1.15, 0.5], turn: wave(t, 4.5) * 0.24, tilt: 0.1 }),
+    (t) => ({ right: t < 1.4 ? HAND_ON_HEART : [2.4 + wave(t, 1.4) * 0.16, -0.25, 0.15], nod: t < 1.4 ? 0.05 : -0.2, turn: t < 1.4 ? wave(t, 5) * 0.2 : 0.15 }),
+  ],
+};
+// What each carries in the left hand is held clear of the body.
+const CARRY = {
+  professor: [0.15, -0.6, 0.62],
+  miner: [0.35, -1.05, 0.55],
+  stargazer: [0.5, -0.3, 0.5],
+};
+const AT_REST = { right: [0.15, -0.1] };
+
+function gesture(story, delta) {
+  const { role } = story.beat;
+  const t = story.age - (story.lineAt || 0);
+  const goal = story.line < 0 ? AT_REST : GESTURES[role][Math.min(story.line, 2)](t);
+  act(story, delta, { left: CARRY[role] || [0.15, -0.1], bend: 0.05 + Math.sin(story.age * 2.1) * 0.03, sway: Math.sin(story.age * 1.05) * 0.018, ...goal });
 }
 
 // Walks along a heading. The legs are driven by the ground covered, so the feet never
@@ -51,11 +157,22 @@ function walk(story, floor, heading, speed, delta, { swing = 0.55, arms = 0.6 } 
   // A full cycle is two steps, each as long as the spread of the legs.
   const legLength = LEG_LENGTH * npc.scale.y;
   const phase = (story.walked / (4 * legLength * Math.sin(swing))) * Math.PI * 2;
-  for (const leg of npc.userData.parts.legs) leg.rotation.x = -leg.userData.side * Math.sin(phase) * swing;
+  const { figure, head, legs } = npc.userData.parts;
+  // Each knee folds as its leg comes forward.
+  for (const { rotation, userData: { side, knee, foot } } of legs) {
+    rotation.x = -side * Math.sin(phase) * swing;
+    knee.rotation.x = Math.max(0, side * Math.cos(phase)) * swing * 1.5;
+    foot.rotation.x = Math.max(0, -side * Math.sin(phase)) * -swing * 0.5;
+  }
+  // A lean into the run, and a level look ahead.
+  figure.position.y = 0;
+  figure.rotation.set(Math.max(0, swing - 0.5) * 0.4, 0, Math.sin(phase) * 0.03);
+  head.rotation.set(-figure.rotation.x, 0, 0);
   // Skipped in mid-air, they come down as they set off.
   story.walkHeight = Math.max(0, story.walkHeight - 5 * delta);
   npc.position.y = floor + story.walkHeight - legLength * (1 - Math.cos(Math.sin(phase) * swing)) * 0.8 + Math.max(0, swing - 0.6) * 0.3 * Math.abs(Math.cos(phase));
-  pose(npc, [0.2, -Math.sin(phase) * arms], [0.2, Math.sin(phase) * arms]);
+  const elbow = swing > 0.7 ? 1.35 : 0.6;
+  pose(npc, [0.2, -Math.sin(phase) * arms, elbow], [0.2, Math.sin(phase) * arms, elbow]);
 }
 
 const RUN = { swing: 0.85, arms: 0.95 };
@@ -70,7 +187,7 @@ export const STORY_SCENES = {
     enter(story) { story.npc.position.x -= 9; },
     ready: (story) => story.arrived,
     talk(story, floor, delta) {
-      const { npc, age } = story;
+      const { npc } = story;
       if (npc.position.x < -2.5) {
         walk(story, floor, Math.PI / 2, 6, delta);
         return;
@@ -81,7 +198,7 @@ export const STORY_SCENES = {
         npc.position.y = floor;
         stand(npc);
       }
-      pose(npc, [0.15, -0.65], [0.5 + Math.sin(age * 4) * 0.35, -0.3]);
+      gesture(story, delta);
     },
     leave(story, floor, delta) {
       walk(story, floor, TO_THE_LEFT, 5.5, delta);
@@ -99,16 +216,16 @@ export const STORY_SCENES = {
       struggle(npc, age);
     },
     free(story) { story.dropFrom = story.npc.position.y; },
-    talk({ npc, age, freedAt, dropFrom }, floor) {
-      const t = age - freedAt;
+    talk(story, floor, delta) {
+      const { npc, dropFrom } = story;
+      const t = story.age - story.freedAt;
+      gesture(story, delta);
       const fall = Math.max(floor, dropFrom - 4.9 * t * t * 1.6);
       npc.position.y = fall;
       npc.rotation.z = fall > floor ? npc.rotation.z * 0.9 : 0;
       // A knee-bend as he lands.
       const landed = t - Math.sqrt(Math.max(0, dropFrom - floor) / 7.84);
-      if (landed > 0 && landed < 0.3) npc.scale.y *= 1 - 0.22 * Math.sin((landed / 0.3) * Math.PI);
-      const shrug = 0.55 + Math.sin(age * 3.2) * 0.3;
-      pose(npc, [shrug, -0.5], [shrug, -0.5]);
+      if (landed > 0 && landed < 0.42) crouch(npc.userData.parts, 0.95 * Math.sin((landed / 0.42) * Math.PI));
     },
     leave(story, floor, delta) {
       walk(story, floor, -0.5, 9, delta, RUN);
@@ -122,13 +239,13 @@ export const STORY_SCENES = {
     guard: { name: 'Cinder Imp', at: [-1.2, 0, -6.2] },
     hold({ npc, age, guard }, floor) {
       npc.position.y = floor + Math.abs(Math.sin(age * 9)) * 0.05;
-      struggle(npc, age);
+      struggle(npc, age, 0.12);
       if (!guard) return;
       guard.rail.to.set(npc.position.x + Math.cos(age * 0.8 + Math.PI) * 2.4, 0, npc.position.z + 1.2 + Math.sin(age * 0.8 + Math.PI) * 1.1);
     },
-    talk({ npc, age }, floor) {
-      npc.position.y = floor + Math.abs(Math.sin(age * 3)) * 0.03;
-      pose(npc, [0.35, -1.5 + Math.sin(age * 2) * 0.12], [0.2 + Math.sin(age * 4.4) * 0.15, -0.4]);
+    talk(story, floor, delta) {
+      story.npc.position.y = floor;
+      gesture(story, delta);
     },
     leave(story, floor, delta) {
       walk(story, floor, TO_THE_RIGHT, 5.2, delta);
@@ -166,10 +283,9 @@ export const STORY_SCENES = {
       npc.rotation.z = 0;
     },
     burst: 0xbfe8ff,
-    talk({ npc, age, freedAt }, floor) {
-      npc.position.y = floor + Math.abs(Math.sin(age * 2.4)) * 0.02;
-      const salute = age - freedAt < 1.6;
-      pose(npc, [0.12, -0.15], salute ? [0.9, -2.1] : [0.35 + Math.sin(age * 2.6) * 0.2, -0.5]);
+    talk(story, floor, delta) {
+      story.npc.position.y = floor;
+      gesture(story, delta);
     },
     leave(story, floor, delta) {
       // A brisk march, arms swinging high.
@@ -206,17 +322,18 @@ export const STORY_SCENES = {
       leash.scale.set(thick, thick, leash.position.distanceTo(to));
     },
     free(story) { story.leash.visible = false; },
-    talk({ npc, age, freedAt }, floor) {
-      const settle = ease((age - freedAt) / 1.2);
-      npc.position.y = floor + 1.3 * (1 - settle);
-      // One arm stays pointing at the sky.
-      pose(npc, [0.5 + Math.sin(age * 2) * 0.15, -0.2], [2.45 + Math.sin(age * 1.4) * 0.12, -0.2]);
+    talk(story, floor, delta) {
+      const settle = ease((story.age - story.freedAt) / 1.2);
+      story.npc.position.y = floor + 1.3 * (1 - settle);
+      gesture(story, delta);
     },
     leave(story, floor, delta) {
       walk(story, floor, TO_THE_RIGHT, 5.5, delta);
       // A wave goodbye.
       const right = story.npc.userData.parts.arms[1];
-      right.rotation.set(0, 0, 2.5 + Math.sin(story.leaving * 9) * 0.3);
+      right.rotation.set(0, 0, 2.3);
+      const hand = story.npc.userData.parts.forearms[1];
+      hand.rotation.set(-0.2, 0, 0.3 + Math.sin(story.leaving * 9) * 0.5);
     },
   },
 };

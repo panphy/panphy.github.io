@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // From the hip to the ground, before the figure is scaled.
 export const LEG_LENGTH = 0.6;
+const SHIN = LEG_LENGTH / 2;
 
 const LOOKS = {
   professor: { skin: 0xcf9877, hair: 0xd4c6ae, cloth: 0x315b60, shoulders: 0.32, height: 1.04 },
@@ -67,6 +68,9 @@ function batchRigidParts(parent) {
     for (const geometry of geometries) geometry.dispose();
   }
 }
+
+const SMILE_ARC = Math.PI * 0.66;
+const BROW_Y = 0.104;
 
 const shadeOf = (hex, f) => new THREE.Color(hex).multiplyScalar(f).getHex();
 
@@ -135,10 +139,15 @@ export function createStoryteller(beat) {
   const legs = [-1, 1].map(side => {
     const leg = pivot(figure, side * 0.15, LEG_LENGTH, 0);
     leg.userData.side = side;
-    drum(leg, trousers, 0, 0.37 - LEG_LENGTH, 0, 0.118, 0.098, 0.55);
-    drum(leg, shadeOf(trousers, 0.82), 0, 0.12 - LEG_LENGTH + 0.07, 0, 0.104, 0.104, 0.05);
-    drum(leg, boots, 0, 0.115 - LEG_LENGTH, -0.005, 0.098, 0.106, 0.13);
-    lump(leg, boots, 0, 0.075 - LEG_LENGTH, 0.085, 0.105, 0.075, 0.14);
+    const knee = pivot(leg, 0, -SHIN, 0);
+    const foot = pivot(knee, 0, -SHIN + 0.1, 0);
+    drum(leg, trousers, 0, -0.1, 0, 0.12, 0.108, 0.42);
+    lump(knee, trousers, 0, 0, 0, 0.108, 0.1, 0.108);
+    drum(knee, trousers, 0, -0.08, 0, 0.107, 0.098, 0.17);
+    drum(knee, shadeOf(trousers, 0.82), 0, 0.19 - SHIN, 0, 0.104, 0.104, 0.05);
+    drum(foot, boots, 0, 0.015, -0.005, 0.098, 0.106, 0.13);
+    lump(foot, boots, 0, -0.025, 0.085, 0.105, 0.075, 0.14);
+    Object.assign(leg.userData, { knee, foot });
     return leg;
   });
 
@@ -152,12 +161,29 @@ export function createStoryteller(beat) {
   lump(head, look.skin, 0, 0, 0, 0.255, 0.288, 0.24, 2);
   lump(head, look.hair, 0, 0.12, -0.06, 0.257, 0.206, 0.209, 2);
   lump(head, look.skin, 0, -0.015, 0.225, 0.061, 0.071, 0.071);
-  box(head, 0x774d48, 0, -0.12, 0.214, 0.084, 0.019, 0.016);
   for (const side of [-1, 1]) {
     lump(head, look.skin, side * 0.245, -0.01, 0.01, 0.054, 0.078, 0.05);
-    lump(head, ink, side * 0.103, 0.044, 0.221, 0.029, 0.038, 0.02);
-    box(head, look.hair, side * 0.109, 0.099, 0.209, 0.092, 0.026, 0.029).rotation.z = side * 0.09;
   }
+  // The moving face: eyes that blink, brows, and a smile that opens to speak. A beard
+  // stands proud of the skin, so the captain's mouth sits further out.
+  const [mouthY, mouthZ] = look === LOOKS.captain ? [-0.095, 0.252] : [-0.142, 0.213];
+  const eyes = [];
+  const brows = [];
+  for (const side of [-1, 1]) {
+    const eye = pivot(head, side * 0.103, 0.044, 0.221);
+    lump(eye, ink, 0, 0, 0, 0.031, 0.042, 0.02);
+    lump(eye, 0xffffff, 0.009, 0.015, 0.017, 0.009, 0.011, 0.006, 0);
+    eyes.push(eye);
+    const brow = pivot(head, side * 0.109, BROW_Y, 0.212);
+    brow.userData.side = side;
+    box(brow, look.hair, 0, 0, 0, 0.092, 0.024, 0.029);
+    brows.push(brow);
+  }
+  const smile = pivot(head, 0, mouthY + 0.052, mouthZ + 0.006);
+  ring(smile, 0x774d48, 0, 0, 0, 0.066, 0.0095, SMILE_ARC).rotation.z = -(Math.PI + SMILE_ARC) / 2;
+  const mouth = pivot(head, 0, mouthY, mouthZ + 0.003);
+  lump(mouth, 0x5a2626, 0, 0, 0, 0.052, 0.046, 0.017);
+  lump(mouth, 0xc9605a, 0, -0.017, 0.007, 0.031, 0.02, 0.012);
 
   // Arms: a rounded shoulder, a sleeve that tapers to a cuff, and a low-poly round hand.
   const forearms = arms.map(arm => {
@@ -293,15 +319,18 @@ export function createStoryteller(beat) {
       break;
     }
     case 'stargazer': {
-      // Long hair, a starry pointed hat and a cape, with a star brooch.
+      // Long hair, a tall, bent hat the blue of night, and a cape, with a star brooch.
       lump(head, look.hair, -0.18, -0.07, -0.10, 0.14, 0.35, 0.17, 2);
       lump(head, look.hair, 0.18, -0.1, -0.08, 0.11, 0.28, 0.15, 2);
       lump(head, look.hair, 0, -0.05, -0.2, 0.22, 0.3, 0.1, 2);
-      drum(head, look.cloth, 0, 0.18, -0.01, 0.28, 0.32, 0.095);
-      drum(head, beat.coat, -0.05, 0.32, -0.015, 0.16, 0.27, 0.25).rotation.z = 0.27;
-      drum(head, beat.coat, -0.18, 0.42, -0.01, 0.025, 0.164, 0.26).rotation.z = 1.0;
-      lump(head, brass, -0.292, 0.485, 0, 0.041, 0.055, 0.041);
-      for (const [x, y, z, r] of [[0.08, 0.3, 0.13, 0.04], [-0.08, 0.36, 0.12, 0.03], [0.14, 0.22, 0.2, 0.025], [-0.17, 0.23, 0.18, 0.03]]) {
+      const night = 0x34479f;
+      drum(head, night, 0, 0.17, -0.01, 0.45, 0.48, 0.035, 14);
+      drum(head, brass, 0, 0.215, -0.01, 0.272, 0.285, 0.06);
+      drum(head, night, -0.012, 0.36, -0.015, 0.175, 0.268, 0.26).rotation.z = 0.08;
+      drum(head, night, -0.052, 0.58, -0.03, 0.09, 0.176, 0.22).rotation.z = 0.25;
+      drum(head, night, -0.138, 0.735, -0.05, 0.02, 0.092, 0.2).rotation.z = 0.75;
+      star(head, brass, -0.225, 0.81, -0.05, 0.062);
+      for (const [x, y, z, r] of [[0.07, 0.33, 0.215, 0.045], [-0.1, 0.4, 0.172, 0.032], [0.02, 0.53, 0.125, 0.034], [-0.17, 0.3, 0.175, 0.026], [0.17, 0.42, 0.105, 0.026]]) {
         star(head, 0xfff1b8, x, y, z, r);
       }
       lathe(figure, look.cloth, [[0.31, 0.9], [0.34, 0.72], [0.39, 0.5], [0.44, 0.26], [0.46, 0.22], [0.4, 0.21], [0, 0.21]], 0.78);
@@ -322,14 +351,41 @@ export function createStoryteller(beat) {
       break;
     }
   }
-  for (const p of [figure, head, ...arms, ...forearms, ...legs]) batchRigidParts(p);
+  const joints = legs.flatMap(({ userData: { knee, foot } }) => [knee, foot]);
+  for (const p of [figure, head, mouth, ...eyes, ...arms, ...forearms, ...legs, ...joints]) batchRigidParts(p);
   const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 1),
     new THREE.MeshBasicMaterial({ color: 0x9a5cff, transparent: true, opacity: 0.28, depthWrite: false, wireframe: true }));
   dome.position.y = 0.95;
   dome.visible = false;
   group.add(dome);
-  group.userData.parts = { head, arms, forearms, legs, dome, lanternHandle };
+  group.userData.parts = { figure, eyes, brows, smile, mouth, head, arms, forearms, legs, dome, lanternHandle };
   return group;
+}
+
+// The face at a moment: `open` how wide the mouth is, `worry` and `joy` from 0 to 1.
+export function setFace({ eyes, brows, smile, mouth }, seconds, { open = 0, worry = 0, joy = 0 } = {}) {
+  // A blink every few seconds, now and then a double one.
+  const beat = seconds % 3.7;
+  const blink = beat < 0.13 || (seconds % 11.1 > 3.7 && beat > 0.26 && beat < 0.38);
+  for (const eye of eyes) eye.scale.y = blink ? 0.12 : 1 + worry * 0.14 - joy * 0.08;
+  for (const brow of brows) {
+    brow.rotation.z = -brow.userData.side * (0.07 + worry * 0.36 + joy * 0.08);
+    brow.position.y = BROW_Y + worry * 0.012 + joy * 0.014;
+  }
+  mouth.visible = open > 0.12;
+  smile.visible = !mouth.visible;
+  mouth.scale.set(1 - open * 0.2, Math.max(0.2, open), 1);
+  smile.scale.x = 0.85 + joy * 0.3;
+}
+
+// Bends both knees by the same angle, with the feet flat and still on the ground.
+export function crouch({ figure, legs }, bend) {
+  for (const { rotation, userData: { knee, foot } } of legs) {
+    rotation.x = -bend;
+    knee.rotation.x = 2 * bend;
+    foot.rotation.x = -bend;
+  }
+  figure.position.y = -2 * SHIN * figure.scale.y * (1 - Math.cos(bend));
 }
 
 // The miner holds the handle at its hinge. Gravity keeps the lamp below her hand.
