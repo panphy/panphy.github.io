@@ -10,7 +10,7 @@
 export const STORY_BEATS = [
   {
     name: 'Professor Ada', role: 'professor',
-    coat: 0xf2f0e6, hat: 0x8a5a2b,
+    coat: 0xa23e57, hat: 0x6a3f1c,
     voice: 0,
     lines: [
       "Oh, thank goodness, someone who knows their physics! I was starting to think nobody would come.",

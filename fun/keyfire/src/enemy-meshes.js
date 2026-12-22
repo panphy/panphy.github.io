@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { makeHero } from './lighting.js?v=58';
-import { GLOW_GAIN } from './visuals.js?v=58';
-import { LOW_POLY_CREATURES, buildPulseHeart, buildMimicChest } from './lowpoly-creatures.js?v=58';
+import { makeHero } from './lighting.js?v=59';
+import { GLOW_GAIN } from './visuals.js?v=59';
+import { LOW_POLY_CREATURES, buildPulseHeart, buildMimicChest, buildLootPiece } from './lowpoly-creatures.js?v=59';
 
 const materialCache = new Map();
 
@@ -114,7 +114,7 @@ function finishBossGroup(group, type) {
 }
 
 function createMimicChestMesh(type) {
-  const { group: g, lid: lidGroup } = buildMimicChest(type, lowPolyKit);
+  const g = buildMimicChest(type, lowPolyKit);
 
   // Glow inside the chest (intensity driven each frame)
   const light = createGlowAnchor(type.eye, 0.5, 6.0);
@@ -131,13 +131,14 @@ function createMimicChestMesh(type) {
   const targetMarker = createTargetMarker(type);
   g.add(incomingBeacon, targetMarker);
 
-  g.userData.lidGroup = lidGroup;
   g.userData.chestLight = light;
   g.userData.incomingBeacon = incomingBeacon;
   g.userData.targetMarker = targetMarker;
 
   return g;
 }
+
+export const createLootPiece = (index) => buildLootPiece(lowPolyKit, index);
 
 function createSpecificBossMesh(type) {
   return finishBossGroup(LOW_POLY_CREATURES[type.name](type, lowPolyKit), type);

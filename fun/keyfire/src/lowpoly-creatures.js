@@ -1,7 +1,7 @@
 // lowpoly-creatures.js — faceted, flat-shaded monsters. Each is a handful of simple
 // solids on pivots, plus an animate(seconds, enemy) function that moves the pivots.
 import * as THREE from 'three';
-import { roundSides, polyDetail } from './detail.js?v=58';
+import { roundSides, polyDetail } from './detail.js?v=59';
 
 const BONE = 0xf3e6c8;
 
@@ -1896,60 +1896,166 @@ export function buildStellarDreadnought(type, kit) {
   return group;
 }
 
-// Mimic Chest — a toothy treasure chest. Returns the chest and its lid pivot, which the
-// game swings open; the base and lid meet in two rows of teeth.
+// Mimic Chest — a treasure chest that is alive: heaped with gold, with eyes in the dark
+// under its lid, a lolling tongue and four clawed paws. It gallops along in hops, its lid
+// clapping. `enemy.gape` holds the mouth open; enemy.lidOpenProgress is how open it is.
 export function buildMimicChest(type, kit) {
   const b = builder(kit);
-  const wood = kit.mat(mix(type.body, 0x65403a, 0.84));
-  const woodDark = kit.mat(mix(type.body, 0x5a3418, 0.7));
+  const plank = [0x9a5a33, 0x8a4e2c, 0xa5633a].map((color) => kit.mat(color));
+  const woodDark = kit.mat(0x5a3019);
   const gold = kit.mat(type.trim);
-  const inside = kit.mat(0x1a0a1c);
+  const goldDark = kit.mat(tone(type.body, 0.8));
+  const coin = kit.glow(0xffc93c, 0.35);
+  const inside = kit.mat(0x2a0f24);
   const bone = kit.mat(BONE);
+  const pink = kit.mat(0xd8567e);
   const eyeGlow = kit.glow(type.eye, 1.8);
-  const gem = kit.glow(type.eye, 1.4);
+  const gem = kit.glow(type.eye, 1.2);
+  const teal = kit.glow(0x58dfcf, 0.9);
   const group = new THREE.Group();
+  // Squash and stretch are about the ground; the hop lifts and tilts it all.
+  const body = pivot(group, 0, 0, 0);
+  const W = 1.24, D = 0.88, FLOOR = 0.12, RIM = 0.62;
 
-  // Four-sided tapered tubs, turned 45 degrees and squashed front to back, make the box.
-  const tub = (top, bottom, height) => b.cylinder(top, bottom, height, 4);
-  b.place(group, tub(0.86, 0.76, 0.56), wood, [0, 0.28, 0], [1, 1, 0.76], [0, Math.PI / 4, 0]);
-  b.place(group, tub(0.9, 0.9, 0.09), gold, [0, 0.045, 0], [1, 1, 0.76], [0, Math.PI / 4, 0]);
-  b.place(group, tub(0.89, 0.87, 0.08), gold, [0, 0.52, 0], [1, 1, 0.76], [0, Math.PI / 4, 0]);
-  b.place(group, b.box(0.98, 0.06, 0.74), inside, [0, 0.55, 0]);
-  for (const x of [-0.24, 0.24]) b.place(group, b.octa(0.11), eyeGlow, [x, 0.34, 0.46], [1.2, 1, 0.5]);
-  for (let index = 0; index < 5; index += 1) {
-    b.place(group, b.cone(0.055, 0.17, 4), bone, [-0.4 + index * 0.2, 0.62, 0.36], null, [0.25, 0, 0]);
+  // The box: three planks to a side, the upper ones set a little further out.
+  for (let row = 0; row < 3; row += 1) {
+    const y = FLOOR + 0.08 + row * 0.16;
+    const out = row * 0.025;
+    b.place(body, b.box(W - 0.08 + out, 0.15, D - 0.08 + out), plank[row], [0, y, 0]);
   }
-
-  for (const x of [-0.52, 0.52]) {
-    b.place(group, b.box(0.1, 0.42, 0.09), gold, [x, 0.28, 0.44]);
-    b.place(group, b.octa(0.045), woodDark, [x, 0.21, 0.498]);
-  }
-  const lid = pivot(group, 0, 0.58, -0.46);
-  // Half of a seven-sided drum, lying on its side, is the domed lid.
-  const dome = new THREE.CylinderGeometry(0.47, 0.47, 1.22, 7, 1, false, 0, Math.PI);
-  b.place(lid, dome, wood, [0, 0, 0.46], null, [0, 0, Math.PI / 2]);
-  for (const x of [-0.62, 0, 0.62]) {
-    const band = new THREE.CylinderGeometry(0.49, 0.49, 0.09, 7, 1, false, 0, Math.PI);
-    b.place(lid, band, x === 0 ? woodDark : gold, [x, 0, 0.46], null, [0, 0, Math.PI / 2]);
-  }
-  b.place(lid, b.box(1.2, 0.05, 0.9), inside, [0, 0.0, 0.46]);
-  b.place(lid, b.box(0.2, 0.26, 0.08), gold, [0, 0.03, 0.95]);
-  b.place(lid, b.octa(0.09), gem, [0, 0.2, 0.93], [1, 1.2, 0.6]);
-  for (let index = 0; index < 6; index += 1) {
-    b.place(lid, b.cone(0.05, 0.17, 4), bone, [-0.46 + index * 0.185, -0.06, 0.82], null, [Math.PI - 0.25, 0, 0]);
-  }
-  // Brass corner claws carry the coffer. Its eye-shaped lock moves with the jaw.
+  b.place(body, b.box(W, 0.07, D), goldDark, [0, FLOOR + 0.02, 0]);
+  // The rim is four rails, so that the treasure shows between them.
   for (const side of [-1, 1]) {
-    for (const z of [-0.3, 0.32]) {
-      b.place(group, cutFacet(SCUTE), woodDark, [side * 0.52, 0.13, z], [0.19, 0.18, 0.24], [0, side * 0.54, 0]);
-      b.place(group, b.octa(0.13), gold, [side * 0.62, 0.055, z + 0.08], [1.1, 0.48, 1.4]);
-    }
-    b.place(lid, cutFacet(LEAF), gold, [side * 0.29, 0.13, 0.86], [0.16, 0.32, 0.12], [0.3, side * 0.18, -side * 0.94]);
+    b.place(body, b.box(W + 0.05, 0.08, 0.08), gold, [0, RIM - 0.03, side * (D / 2 - 0.02)]);
+    b.place(body, b.box(0.08, 0.08, D), gold, [side * (W / 2 - 0.015), RIM - 0.03, 0]);
   }
-  b.place(lid, cutFacet(SCUTE), woodDark, [0, 0.03, 1.01], [0.19, 0.22, 0.11]);
-  b.place(lid, b.octa(0.12), gem, [0, 0.055, 1.08], [1.25, 0.53, 0.5]);
-  b.place(group, cutFacet(LEAF), kit.mat(0xa74870), [0.12, 0.58, 0.41], [0.18, 0.26, 0.14], [-1.18, 0, -0.25]);
-  return { group, lid };
+  b.place(body, b.box(W - 0.12, 0.04, D - 0.12), inside, [0, RIM - 0.05, 0]);
+  // Iron straps with studs, and corner caps.
+  for (const x of [-0.4, 0.4]) {
+    b.place(body, b.box(0.12, 0.44, 0.05), gold, [x, FLOOR + 0.24, D / 2 - 0.005]);
+    for (const y of [0.1, 0.36]) b.place(body, b.octa(0.032), goldDark, [x, FLOOR + y, D / 2 + 0.025]);
+  }
+  for (const side of [-1, 1]) {
+    for (const z of [-1, 1]) b.place(body, b.box(0.12, 0.17, 0.12), gold, [side * (W / 2 - 0.045), FLOOR + 0.07, z * (D / 2 - 0.045)]);
+  }
+  // The treasure: a heap of gold with coins and jewels standing out of it.
+  b.place(body, b.ico(0.46, 0), coin, [0, RIM - 0.09, -0.02], [1.12, 0.42, 0.75], [0, 0.4, 0]);
+  const coins = [[-0.38, 0.03, 0.12, 0.5], [-0.2, 0.1, 0.16, -0.4], [0.02, 0.1, 0.22, 1.1], [0.22, 0.09, 0.14, 0.3], [0.4, 0.03, 0.08, -0.7], [-0.3, 0.07, -0.12, 0.9], [0.32, 0.06, -0.12, -0.2]];
+  for (const [x, y, z, tilt] of coins) b.place(body, b.cylinder(0.1, 0.1, 0.03, 8), coin, [x, RIM + y, z], null, [0.7 + tilt * 0.4, 0, tilt]);
+  b.place(body, b.octa(0.095), teal, [-0.1, RIM + 0.12, 0.02], [1, 1.2, 1], [0.2, 0.4, 0.3]);
+  b.place(body, b.octa(0.08), gem, [0.3, RIM + 0.11, 0.02], [1, 1.2, 1], [0, 0.2, -0.4]);
+
+  // The lower teeth, long at the corners.
+  for (const [x, size] of [[-0.5, 1.5], [-0.3, 0.9], [-0.15, 0.8], [0.17, 0.8], [0.32, 0.9], [0.5, 1.5]]) {
+    b.place(body, b.cone(0.06 * Math.sqrt(size), 0.16 * size, 4), bone, [x, RIM + 0.07 * size, D / 2 - 0.03], null, [0.14, 0, 0]);
+  }
+  // The tongue comes out over the rim, in two joints.
+  const tongue = pivot(body, 0.02, RIM + 0.05, D / 2 - 0.16);
+  b.place(tongue, b.box(0.24, 0.05, 0.24), pink, [0, 0, 0.1]);
+  const tip = pivot(tongue, 0, 0, 0.21);
+  b.place(tip, b.box(0.22, 0.05, 0.2), pink, [0, 0, 0.09]);
+  b.place(tip, b.octa(0.12), pink, [0, 0, 0.19], [0.92, 0.24, 0.8]);
+
+  const lid = pivot(body, 0, RIM + 0.02, -D / 2 + 0.02);
+  const mid = D / 2 - 0.02;
+  // The domed lid: half a drum of planks, bound with gold.
+  const arch = (radius, width) => new THREE.CylinderGeometry(radius, radius, width, 8, 1, false, 0, Math.PI);
+  for (const [index, x] of [-0.4, 0, 0.4].entries()) {
+    b.place(lid, arch(0.435, 0.4), plank[index], [x, 0.03, mid], null, [0, 0, Math.PI / 2]);
+  }
+  for (const x of [-0.6, 0.6]) b.place(lid, arch(0.47, 0.1), gold, [x, 0.03, mid], null, [0, 0, Math.PI / 2]);
+  for (const x of [-0.2, 0.2]) b.place(lid, arch(0.453, 0.05), goldDark, [x, 0.03, mid], null, [0, 0, Math.PI / 2]);
+  b.place(lid, b.box(W + 0.05, 0.07, D), gold, [0, 0.02, mid]);
+  b.place(lid, b.box(W - 0.12, 0.05, D - 0.12), inside, [0, -0.012, mid]);
+  // The lock, with a jewel for a keyhole.
+  b.place(lid, b.box(0.27, 0.27, 0.07), gold, [0, 0.02, D - 0.015]);
+  b.place(lid, b.box(0.2, 0.2, 0.05), woodDark, [0, 0.02, D + 0.01]);
+  b.place(lid, b.octa(0.085), gem, [0, 0.03, D + 0.04], [0.9, 1.25, 0.6]);
+  for (const [x, size] of [[-0.42, 1.25], [-0.24, 0.9], [-0.08, 0.75], [0.09, 0.75], [0.25, 0.9], [0.42, 1.25]]) {
+    b.place(lid, b.cone(0.058 * Math.sqrt(size), 0.16 * size, 4), bone, [x, -0.07 * size, D - 0.09], null, [Math.PI - 0.12, 0, 0]);
+  }
+  // Two eyes in the dark behind the gold, under heavy lids.
+  const eyes = pivot(body, 0, RIM + 0.27, 0);
+  for (const side of [-1, 1]) {
+    b.place(eyes, b.octa(0.125), eyeGlow, [side * 0.24, 0, 0], [1.25, 0.85, 0.5], [0, 0, side * 0.35]);
+    b.place(eyes, b.octa(0.05), inside, [side * 0.22, -0.005, 0.055], [0.6, 1.4, 0.5]);
+    b.place(eyes, b.box(0.32, 0.08, 0.13), woodDark, [side * 0.24, 0.1, 0.01], null, [0, 0, side * 0.4]);
+  }
+
+  // Four stubby legs with clawed paws.
+  const paws = [];
+  for (const side of [-1, 1]) {
+    for (const z of [-1, 1]) {
+      const paw = pivot(body, side * 0.47, 0.16, z * 0.3);
+      b.place(paw, b.cylinder(0.1, 0.12, 0.16, 5), woodDark, [0, -0.04, 0]);
+      b.place(paw, b.dodeca(0.12), goldDark, [0, -0.1, 0.04], [1.05, 0.6, 1.3]);
+      for (const toe of [-1, 1]) b.place(paw, b.cone(0.03, 0.09, 4), bone, [toe * 0.05, -0.12, 0.2], null, [Math.PI / 2, 0, 0]);
+      paws.push({ paw, side, z });
+    }
+  }
+
+  // The ground covered by a hop, in world units, and the share of it spent on the ground.
+  const HOP = 1.7;
+  const GROUNDED = 0.32;
+  Object.assign(group.userData, { acts: true, pieces: bodyPieces(group), body, lid, eyes, tongue });
+  const pacer = gaitClock();
+  let gape = 0;
+  let last = 0;
+  group.userData.animate = (seconds, enemy) => {
+    const phase = enemy.phase || 0;
+    const delta = THREE.MathUtils.clamp(seconds - last, 0, 0.1);
+    last = seconds;
+    const { gait, windup, strike, flinch, landing, airborne } = pacer(seconds, enemy);
+    const beat = ((enemy.walked || 0) / HOP + phase) % 1;
+    const push = beat < GROUNDED ? beat / GROUNDED : 0;
+    const flight = beat < GROUNDED ? 0 : (beat - GROUNDED) / (1 - GROUNDED);
+    const air = Math.sin(flight * Math.PI) * gait;
+    const crouch = Math.max(Math.sin(push * Math.PI) * gait, landing, ease(0, 0.7, windup) * 0.8 * (1 - strike));
+    const spring = ease(0, 0.3, flight) * (1 - ease(0.3, 0.8, flight)) * gait;
+    const breath = Math.sin(seconds * 2.6 + phase);
+    const shake = ease(0.5, 1, windup) * (1 - strike) * Math.sin(seconds * 46) * 0.03;
+    // It rears for the bite, then throws itself forward.
+    const rear = ease(0.1, 0.8, windup) * (1 - ease(0, 0.5, strike));
+
+    const squash = 1 - crouch * 0.24 + spring * 0.14 + breath * 0.012 * (1 - gait);
+    body.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+    body.position.set(shake, air * 0.42 + Math.sin(strike * Math.PI) * 0.4 + rear * 0.15, -rear * 0.12);
+    body.rotation.set((flight > 0 ? (flight - 0.45) * 0.42 : -0.12 * push) * gait - rear * 0.4 + strike * 0.35 - flinch * 0.25,
+      0, Math.sin(((enemy.walked || 0) / HOP + phase) * Math.PI) * 0.07 * gait + flinch * 0.08);
+
+    // The lid flies up in the air and claps to on landing. Standing, it lifts to peep out.
+    const peep = Math.max(0, Math.sin(seconds * 1.7 + phase)) ** 4 * 0.35 * (1 - gait);
+    const bite = ease(0.45, 1, strike);
+    const want = Math.max(enemy.gape || 0, 0.16 + air * 0.55 + peep, airborne * 0.7, flinch * 0.6, ease(0, 0.6, windup) * 1.15) * (1 - bite * 0.95);
+    gape += (want - gape) * Math.min(1, delta * (want < gape ? 26 : 16));
+    enemy.lidOpenProgress = Math.min(1, gape);
+    lid.rotation.x = -gape * 1.5 - Math.sin(seconds * 31) * 0.03 * (enemy.gape || 0);
+
+    // Its eyes look out once there is room, and blink.
+    const room = ease(0.28, 0.55, gape);
+    const blink = (seconds * 0.31 + phase * 0.2) % 1 < 0.04 ? 0.1 : 1;
+    eyes.visible = room > 0.02;
+    eyes.scale.set(1, Math.max(0.05, room * blink * (1 - flinch * 0.5)), 1);
+    eyes.position.y = RIM + 0.09 + room * 0.2;
+    tongue.rotation.x = 0.18 + gape * 0.25 - air * 0.5 + breath * 0.05 - strike * 0.3;
+    tongue.rotation.y = Math.sin(seconds * 5 + phase) * 0.16;
+    tongue.scale.z = 0.35 + ease(0.1, 0.6, gape) * 0.75 + strike * 0.5;
+    tip.rotation.x = 0.85 - air * 1.3 + Math.sin(seconds * 7 + phase) * 0.18 - strike * 0.7;
+
+    for (const { paw, z } of paws) {
+      // Reaching ahead with the front pair and kicking off with the back one.
+      paw.rotation.x = air * (z > 0 ? -0.8 : 0.9) - rear * (z > 0 ? 0.9 : 0) + strike * (z > 0 ? -0.6 : 0.6);
+    }
+  };
+  group.userData.animate(0, {});
+  return group;
+}
+
+// What flies out of an opened chest: gold coins, with a jewel here and there.
+export function buildLootPiece(kit, index) {
+  const b = builder(kit);
+  if (index % 5 === 4) return kit.mesh(b.octa(0.11), kit.glow(index % 2 ? 0x58dfcf : 0xef44fb, 1.2));
+  return kit.mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.035, 8), kit.glow(0xffc93c, 0.35));
 }
 
 export const LOW_POLY_CREATURES = {

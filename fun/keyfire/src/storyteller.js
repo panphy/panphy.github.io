@@ -7,7 +7,7 @@ export const LEG_LENGTH = 0.6;
 const SHIN = LEG_LENGTH / 2;
 
 const LOOKS = {
-  professor: { skin: 0xcf9877, hair: 0xd4c6ae, cloth: 0x315b60, shoulders: 0.32, height: 1.04 },
+  professor: { skin: 0xcf9877, hair: 0x6e3d2a, cloth: 0x3c3558, shoulders: 0.27, height: 1.05 },
   miller: { skin: 0xd49a72, hair: 0x69412f, cloth: 0x677255, shoulders: 0.35, height: 0.95 },
   miner: { skin: 0xb77556, hair: 0x402d36, cloth: 0x424a5b, shoulders: 0.32, height: 0.93 },
   captain: { skin: 0xc58972, hair: 0xd3cebe, cloth: 0x263b51, shoulders: 0.35, height: 1.04 },
@@ -156,16 +156,21 @@ export function createStoryteller(beat) {
     return leg;
   });
 
-  // The body: a tapered torso, rounded shoulders, a collar and a neck.
+  // The body: a tapered torso, rounded shoulders, a collar and a neck. The professor's is
+  // slighter, with a waist.
   const S = look.shoulders;
-  lathe(figure, beat.coat, [[0, 0.56], [0.3, 0.565], [0.345, 0.64], [0.34, 0.76], [0.305, 0.88], [0.315, 0.98],
+  if (role === 'professor') {
+    lathe(figure, beat.coat, [[0, 0.7], [0.24, 0.72], [0.205, 0.84], [0.215, 0.92], [0.262, 1.06], [0.268, 1.14], [S - 0.02, 1.22],
+      [S * 0.72, 1.29], [0.11, 1.335], [0, 1.335]], 0.78);
+  } else lathe(figure, beat.coat, [[0, 0.56], [0.3, 0.565], [0.345, 0.64], [0.34, 0.76], [0.305, 0.88], [0.315, 0.98],
     [S + 0.01, 1.12], [S - 0.01, 1.23], [S * 0.78, 1.3], [0.15, 1.335], [0, 1.335]], 0.76);
-  drum(figure, look.skin, 0, 1.36, 0, 0.1, 0.12, 0.2);
+  drum(figure, look.skin, 0, 1.36, 0, role === 'professor' ? 0.082 : 0.1, role === 'professor' ? 0.094 : 0.12, 0.2);
 
   // The head: the original face, with a smoother skull.
   lump(head, look.skin, 0, 0, 0, 0.255, 0.288, 0.24, 2);
   lump(head, look.hair, 0, 0.12, -0.06, 0.257, 0.206, 0.209, 2);
-  lump(head, look.skin, 0, -0.015, 0.225, 0.061, 0.071, 0.071);
+  if (role === 'professor') lump(head, look.skin, 0, -0.022, 0.232, 0.036, 0.042, 0.044);
+  else lump(head, look.skin, 0, -0.015, 0.225, 0.061, 0.071, 0.071);
   for (const side of [-1, 1]) {
     lump(head, look.skin, side * 0.245, -0.01, 0.01, 0.054, 0.078, 0.05);
   }
@@ -173,7 +178,7 @@ export function createStoryteller(beat) {
   // clear the professor's glasses and stand out from the captain's cap. A beard
   // stands proud of the skin, so the captain's mouth sits further out.
   const [mouthY, mouthZ] = look === LOOKS.captain ? [-0.095, 0.252] : [-0.142, 0.213];
-  const [browY, browZ, browH, browColor] = look === LOOKS.professor ? [0.158, 0.206, 0.026, 0x8d7a60]
+  const [browY, browZ, browH, browColor] = look === LOOKS.professor ? [0.158, 0.206, 0.019, 0x54301f]
     : look === LOOKS.captain ? [0.106, 0.232, 0.036, look.hair] : [0.104, 0.212, 0.024, look.hair];
   const eyes = [];
   const brows = [];
@@ -181,6 +186,7 @@ export function createStoryteller(beat) {
     const eye = pivot(head, side * 0.103, 0.044, 0.221);
     lump(eye, ink, 0, 0, 0, 0.031, 0.042, 0.02);
     lump(eye, 0xffffff, 0.009, 0.015, 0.017, 0.009, 0.011, 0.006, 0);
+    if (role === 'professor') box(eye, ink, side * 0.03, 0.034, 0.002, 0.034, 0.011, 0.012).rotation.z = side * 0.5;
     eyes.push(eye);
     const brow = pivot(head, side * 0.109, browY, browZ);
     Object.assign(brow.userData, { side, y: browY });
@@ -195,76 +201,87 @@ export function createStoryteller(beat) {
   lump(mouth, 0xc9605a, 0, -0.017, 0.007, 0.031, 0.02, 0.012);
 
   // Arms: a rounded shoulder, a sleeve that tapers to a cuff, and a low-poly round hand.
+  // The professor's sleeves are slim under a puffed shoulder.
+  const slim = role === 'professor' ? 0.78 : 1;
   const forearms = arms.map(arm => {
-    lump(arm, beat.coat, 0, -0.02, 0, 0.12, 0.13, 0.12, 2);
-    drum(arm, beat.coat, 0, -0.13, 0, 0.108, 0.09, 0.24);
-    lump(arm, beat.coat, 0, -0.245, 0, 0.092, 0.07, 0.092);
+    if (slim < 1) lump(arm, beat.coat, 0, -0.005, 0, 0.122, 0.115, 0.12, 2);
+    else lump(arm, beat.coat, 0, -0.02, 0, 0.12, 0.13, 0.12, 2);
+    drum(arm, beat.coat, 0, -0.13, 0, 0.108 * slim, 0.09 * slim, 0.24);
+    lump(arm, beat.coat, 0, -0.245, 0, 0.092 * slim, 0.07, 0.092 * slim);
     const elbow = pivot(arm, 0, -0.24, 0);
     elbow.rotation.x = -0.36;
-    drum(elbow, beat.coat, 0, -0.10, 0, 0.09, 0.084, 0.22);
-    drum(elbow, role === 'miller' ? look.skin : coatDark, 0, -0.205, 0, 0.1, 0.094, 0.06);
-    lump(elbow, hand, 0, -0.3, 0.03, 0.085, 0.085, 0.085);
+    drum(elbow, beat.coat, 0, -0.10, 0, 0.09 * slim, 0.084 * slim, 0.22);
+    drum(elbow, role === 'miller' ? look.skin : role === 'professor' ? ivory : coatDark, 0, -0.205, 0, 0.1 * slim, 0.094 * slim, 0.06);
+    lump(elbow, hand, 0, -0.3 + (1 - slim) * 0.09, 0.03 * slim, 0.085 * slim, 0.085 * slim, 0.085 * slim);
     return elbow;
   });
   const left = forearms[0];
-  // What hangs from the left hand, or is held level in it; settleLantern keeps it upright.
+  // What hangs from the left hand; settleLantern keeps it upright.
   let lanternHandle;
   let book;
+  let skirt;
   switch (role) {
     case 'professor': {
-      // Hair swept back from a parting into a bun with a pencil through it, and round glasses.
-      lump(head, look.hair, 0, 0.33, -0.09, 0.125, 0.115, 0.12, 2);
-      drum(head, 0xf2c14e, 0, 0.34, -0.09, 0.013, 0.013, 0.4, 6).rotation.z = 1.2;
-      lump(head, look.hair, -0.105, 0.235, 0.06, 0.15, 0.06, 0.12, 2).rotation.z = 0.5;
-      lump(head, look.hair, 0.085, 0.243, 0.065, 0.17, 0.058, 0.12, 2).rotation.z = -0.42;
+      // Chestnut hair in two wings from a centre parting, gathered into a
+      // high plaited bun with a pencil through it, and curls at the temples.
       for (const side of [-1, 1]) {
-        lump(head, look.hair, side * 0.21, 0.04, -0.06, 0.07, 0.15, 0.13);
-        ring(head, beat.hat, side * 0.109, 0.047, 0.253, 0.082, 0.014);
-        box(head, beat.hat, side * 0.2, 0.05, 0.13, 0.012, 0.012, 0.21).rotation.y = side * 0.25;
+        lump(head, look.hair, side * 0.125, 0.2, 0.075, 0.175, 0.1, 0.14, 2).rotation.z = -side * 0.62;
+        lump(head, look.hair, side * 0.222, 0.055, 0.0, 0.066, 0.165, 0.15, 2);
+        lump(head, look.hair, side * 0.226, -0.115, 0.055, 0.04, 0.07, 0.042);
+        lump(head, look.hair, side * 0.218, -0.2, 0.065, 0.028, 0.046, 0.03);
+        lump(head, brass, side * 0.242, -0.075, 0.11, 0.019, 0.026, 0.019, 0);
       }
-      box(head, beat.hat, 0, 0.052, 0.256, 0.065, 0.017, 0.015);
-      // The lab coat: lapels over a teal jumper, a bow tie, pockets, a pen and buttons.
+      lump(head, look.hair, 0, 0.0, -0.17, 0.2, 0.22, 0.12, 2);
+      const bun = [0, 0.35, -0.08];
+      lump(head, look.hair, ...bun, 0.135, 0.12, 0.13, 2);
+      ring(head, shadeOf(look.hair, 1.35), bun[0], bun[1] - 0.045, bun[2], 0.128, 0.036).rotation.x = Math.PI / 2 - 0.12;
+      ring(head, shadeOf(look.hair, 1.18), bun[0], bun[1] + 0.03, bun[2], 0.1, 0.034).rotation.x = Math.PI / 2 - 0.12;
+      drum(head, 0xf2c14e, 0.01, 0.37, -0.08, 0.013, 0.013, 0.42, 6).rotation.z = 1.15;
+      drum(head, 0xe98f88, 0.186, 0.45, -0.08, 0.015, 0.015, 0.045, 6).rotation.z = 1.15;
+      // Fine round gold glasses, and some colour in her cheeks.
       for (const side of [-1, 1]) {
-        box(figure, coatDark, side * 0.1, 1.15, 0.24, 0.09, 0.32, 0.03).rotation.z = -side * 0.38;
-        box(figure, coatDark, side * 0.2, 0.66, 0.262, 0.15, 0.13, 0.02);
-        lump(figure, red, side * 0.04, 1.3, 0.16, 0.045, 0.032, 0.03);
+        ring(head, beat.hat, side * 0.106, 0.044, 0.252, 0.08, 0.0125);
+        box(head, beat.hat, side * 0.2, 0.05, 0.15, 0.009, 0.009, 0.18).rotation.y = side * 0.3;
+        lump(head, 0xd98a74, side * 0.145, -0.075, 0.186, 0.044, 0.026, 0.02);
       }
-      box(figure, look.cloth, 0, 1.13, 0.218, 0.11, 0.24, 0.02);
-      lump(figure, shadeOf(red, 0.8), 0, 1.3, 0.175, 0.022, 0.024, 0.024);
-      box(figure, coatDark, 0.15, 1.04, 0.24, 0.11, 0.09, 0.02);
-      drum(figure, 0x3f6fa8, 0.13, 1.1, 0.248, 0.011, 0.011, 0.1, 5);
-      drum(figure, red, 0.165, 1.1, 0.248, 0.011, 0.011, 0.09, 5);
-      for (const y of [0.96, 0.82, 0.68]) lump(figure, ivory, 0.02, y, 0.275, 0.02, 0.02, 0.012, 0);
-      lathe(figure, beat.coat, [[0.31, 0.9], [0.35, 0.76], [0.38, 0.6], [0.42, 0.4], [0.44, 0.33], [0.4, 0.32], [0, 0.32]], 0.76);
-      box(figure, coatDark, 0.02, 0.56, 0.33, 0.012, 0.46, 0.02);
-      // A thick book, its spine standing in the palm of her hand. Its two halves are
-      // hinged there, so that openBook can show the pages or close it on them.
-      lanternHandle = pivot(left, 0, -0.3, 0.03);
-      const held = pivot(lanternHandle, 0, 0.225, -0.02);
-      drum(held, shadeOf(look.cloth, 0.8), 0, 0, -0.012, 0.03, 0.03, 0.38, 8);
+      box(head, beat.hat, 0, 0.05, 0.254, 0.056, 0.01, 0.012);
+      // A fitted jacket over a cream blouse: lapels, a ruffled front, a high collar with a
+      // cameo, a belt with a gold buckle, and a short flared tail.
+      drum(figure, ivory, 0, 1.345, 0, 0.1, 0.108, 0.09);
+      for (const [y, w] of [[1.245, 0.062], [1.185, 0.075], [1.12, 0.066], [1.06, 0.05]]) lump(figure, ivory, 0, y, 0.19 + (1.25 - y) * 0.06, w, 0.042, 0.035);
+      lump(figure, brass, 0, 1.315, 0.112, 0.038, 0.044, 0.018);
+      lump(figure, 0x85d7d0, 0, 1.315, 0.126, 0.023, 0.029, 0.012);
+      for (const side of [-1, 1]) {
+        box(figure, coatDark, side * 0.098, 1.14, 0.202, 0.062, 0.25, 0.024).rotation.set(-0.08, side * 0.3, side * 0.3);
+        for (const y of [0.98, 0.9]) lump(figure, brass, side * 0.055, y, 0.185, 0.015, 0.015, 0.01, 0);
+      }
+      lathe(figure, beat.coat, [[0.205, 0.85], [0.265, 0.78], [0.335, 0.69], [0.32, 0.685], [0, 0.72]], 0.82);
+      drum(figure, leather, 0, 0.845, 0, 0.226, 0.234, 0.055).scale.z = 0.82;
+      box(figure, brass, 0, 0.845, 0.194, 0.06, 0.055, 0.016);
+      // A long bell skirt with a banded hem. It swings a little as she walks.
+      skirt = pivot(figure, 0, 0.8, 0);
+      lathe(skirt, look.cloth, [[0.2, 0], [0.27, -0.1], [0.34, -0.3], [0.39, -0.5], [0.425, -0.655], [0.4, -0.665], [0, -0.6]], 0.86, 16);
+      lathe(skirt, shadeOf(look.cloth, 1.45), [[0.397, -0.52], [0.413, -0.575], [0.408, -0.58], [0.39, -0.53]], 0.865, 16);
+      // A thick old book. Its two halves are hinged at the spine; holdBook opens it, and moves
+      // it between her chest and her forearm.
+      const held = pivot(figure, 0, 0, 0);
+      const cover = 0x1f6a63;
+      drum(held, shadeOf(cover, 0.8), 0, 0, -0.012, 0.03, 0.03, 0.38, 8);
       const halves = [-1, 1].map(side => {
         const half = pivot(held, 0, 0, 0);
         half.userData.side = side;
-        box(half, look.cloth, side * 0.142, 0, -0.018, 0.284, 0.38, 0.02);
+        box(half, cover, side * 0.142, 0, -0.018, 0.284, 0.38, 0.02);
         box(half, ivory, side * 0.133, 0, 0.018, 0.25, 0.345, 0.052);
-        // A page of print with the title on its cover, facing a picture.
-        if (side > 0) {
-          for (const [x, y] of [[0.08, 0.05], [0.18, 0.05]]) {
-            lump(half, x < 0.1 ? 0x3f6fa8 : red, x, y, 0.045, 0.032, 0.032, 0.006);
-            box(half, ink, x, -0.035, 0.045, 0.009, 0.075, 0.004);
-          }
-          box(half, ink, 0.13, -0.105, 0.045, 0.19, 0.011, 0.004);
-        } else {
-          box(half, brass, -0.142, 0.08, -0.03, 0.17, 0.034, 0.008);
-          box(half, brass, -0.142, 0.025, -0.03, 0.11, 0.02, 0.008);
-          for (let i = 0; i < 6; i++) box(half, 0x6b6258, -0.133 - (i === 5 ? -0.035 : 0), 0.11 - i * 0.044, 0.045, i === 5 ? 0.11 : 0.18, 0.013, 0.004);
-        }
+        // Gilt on both covers: corners, and a sun; print and pictures inside.
+        for (const y of [-1, 1]) box(half, brass, side * 0.262, y * 0.166, -0.02, 0.046, 0.046, 0.026);
+        lump(half, brass, side * 0.145, 0.02, -0.029, 0.05, 0.05, 0.008);
+        for (let i = 0; i < 4; i++) box(half, brass, side * 0.145, 0.02, -0.029, 0.15, 0.01, 0.007).rotation.z = i * Math.PI / 4;
+        for (let i = 0; i < 6; i++) box(half, 0x6b6258, side * (i === 5 ? 0.1 : 0.133), 0.11 - i * 0.044, 0.045, i === 5 ? 0.11 : 0.18, 0.013, 0.004);
         return half;
       });
-      box(held, red, 0.012, -0.2, 0.03, 0.022, 0.09, 0.008);
-      // Her thumb, from the hand up over the bottom edge.
-      const thumb = lump(lanternHandle, hand, 0.012, 0.03, 0.098, 0.03, 0.052, 0.028);
-      book = { held, halves, thumb };
+      // The ribbon shows below the pages.
+      box(held, red, 0.004, -0.205, 0.045, 0.02, 0.07, 0.008);
+      book = { held, halves };
       break;
     }
     case 'miller': {
@@ -389,14 +406,14 @@ export function createStoryteller(beat) {
     }
   }
   const joints = legs.flatMap(({ userData: { knee, foot } }) => [knee, foot]);
-  for (const p of [figure, head, mouth, ...eyes, ...arms, ...forearms, ...legs, ...joints, ...(book ? [book.held, ...book.halves] : [])]) batchRigidParts(p);
+  for (const p of [figure, head, mouth, ...eyes, ...arms, ...forearms, ...legs, ...joints, ...(book ? [book.held, ...book.halves, skirt] : [])]) batchRigidParts(p);
   const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 1),
     new THREE.MeshBasicMaterial({ color: 0x9a5cff, transparent: true, opacity: 0.28, depthWrite: false, wireframe: true }));
   dome.position.y = 0.95;
   dome.visible = false;
   group.add(dome);
-  group.userData.parts = { figure, eyes, brows, smile, mouth, head, arms, forearms, legs, dome, lanternHandle, book };
-  openBook(group.userData.parts, 1);
+  group.userData.parts = { figure, eyes, brows, smile, mouth, head, arms, forearms, legs, dome, lanternHandle, book, skirt };
+  holdBook(group.userData.parts, 0);
   return group;
 }
 
@@ -421,22 +438,38 @@ export function setFace({ eyes, brows, smile, mouth }, seconds, { open = 0, worr
   smile.position.y = smile.userData.y + 0.052 * curve;
 }
 
-// The professor's book: 0 is closed, with its cover to the front, and 1 is open, with its
-// pages turned to the listener. `down` is how far it is lowered to her side, where it
-// hangs from her hand by the spine.
-export function openBook({ book }, open, down = 0) {
+// The professor's book and the arm that holds it, which always move together. `read` is 0
+// with the book closed and hugged to her chest, its cover to the front, and 1 with it lying
+// open along her forearm, for her to read from.
+const HUG = {
+  arm: [0.01, -0.84, 0.14, -0.78],
+  at: new THREE.Vector3(-0.075, 1.03, 0.275),
+  turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0.12, 'YXZ')),
+};
+const READ = {
+  arm: [0.22, -0.55, 0.61, -1],
+  at: new THREE.Vector3(-0.06, 1.035, 0.365),
+  // The pages face up and back to her; the top of the page is the far edge.
+  turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.95, Math.PI, 0, 'YXZ')),
+};
+export function holdBook({ book, arms, forearms }, read) {
   if (!book) return;
-  const shut = 1 - open;
-  for (const { rotation, position, userData: { side } } of book.halves) {
-    rotation.y = -side * (0.24 + shut * (Math.PI / 2 - 0.24));
+  const { lerp, smoothstep } = THREE.MathUtils;
+  const { held, halves } = book;
+  // It swings clear of her before it opens, and closes before it comes back.
+  const move = smoothstep(read, 0, 0.75);
+  const shut = 1 - smoothstep(read, 0.35, 1);
+  held.position.lerpVectors(HUG.at, READ.at, move);
+  held.position.z += Math.sin(move * Math.PI) * 0.12;
+  held.quaternion.slerpQuaternions(HUG.turn, READ.turn, move);
+  for (const { rotation, position, userData: { side } } of halves) {
+    rotation.y = -side * (0.2 + shut * (Math.PI / 2 - 0.2));
     // Room for the pages between the covers.
     position.x = side * shut * 0.045;
   }
-  const up = 1 - down;
-  book.held.rotation.set((-0.1 - 0.32 * open) * up + down * Math.PI / 2, shut * 1.2 * up, 0);
-  // Lowered, the whole hand is round the spine.
-  book.thumb.visible = down < 0.1;
-  book.held.position.set(0, 0.225 * up - 0.045 * down, -0.02 * up);
+  const [out, forward, bend, turn] = HUG.arm.map((angle, i) => lerp(angle, READ.arm[i], move));
+  arms[0].rotation.set(forward, 0, -out);
+  forearms[0].rotation.set(-bend, 0, -turn);
 }
 
 // Bends both knees by the same angle, with the feet flat and still on the ground.
@@ -449,8 +482,7 @@ export function crouch({ figure, legs }, bend) {
   figure.position.y = -2 * SHIN * figure.scale.y * (1 - Math.cos(bend));
 }
 
-// What hangs from the left hand hangs straight down, and the book stays level, however the
-// arm is turned.
+// What hangs from the left hand hangs straight down, however the arm is turned.
 export function settleLantern({ arms, forearms, lanternHandle }) {
   if (lanternHandle) lanternHandle.quaternion.copy(arms[0].quaternion).multiply(forearms[0].quaternion).invert();
 }

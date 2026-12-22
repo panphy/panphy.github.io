@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=58';
-import { createSeasonalEffects } from './seasonal-effects.js?v=58';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=58';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=58';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=58';
-import { createLeaderboard } from './leaderboard.js?v=58';
-import { createEnemyMesh } from './enemy-meshes.js?v=58';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=58';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=58';
-import { createLowPolyCloud } from './lowpoly.js?v=58';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=58';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=58';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=58';
-import { createWordDeck } from './word-decks.js?v=58';
-import { createStage } from './stages.js?v=58';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=58';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=58';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=58';
-import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=58';
-import { createPlasmaCannon } from './plasma-cannon.js?v=58';
-import { createRideCart } from './ride-cart.js?v=58';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=58';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=58';
+import { createKeyFireAudio } from './audio.js?v=59';
+import { createSeasonalEffects } from './seasonal-effects.js?v=59';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=59';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=59';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=59';
+import { createLeaderboard } from './leaderboard.js?v=59';
+import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=59';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=59';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=59';
+import { createLowPolyCloud } from './lowpoly.js?v=59';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=59';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=59';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=59';
+import { createWordDeck } from './word-decks.js?v=59';
+import { createStage } from './stages.js?v=59';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=59';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=59';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=59';
+import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=59';
+import { createPlasmaCannon } from './plasma-cannon.js?v=59';
+import { createRideCart } from './ride-cart.js?v=59';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=59';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=59';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -285,6 +285,7 @@ const enemies = [];
 const beams = [];
 const debris = [];
 const brokenPieces = [];
+const openedChests = [];
 const cannonGlows = [];
 const strikeLights = [];
 const clouds = [];
@@ -423,6 +424,7 @@ const {
   playGameOverSound,
   playGoldOnSound,
   playGoldOffSound,
+  playCageBlowSound,
   playChestClackSound,
   playChestOpenSound,
   playChestLootSound,
@@ -1226,7 +1228,7 @@ function defeatEnemy(enemy) {
   if (enemy.isMimic) {
     awardMimicLoot(enemy);
     spawnBeam(enemy.group.position);
-    spawnDebris(enemy.group.position, enemy.type);
+    openChest(enemy);
     removeEnemy(enemy);
     if (activeTarget === enemy) {
       activeTarget = null;
@@ -2946,7 +2948,7 @@ function startStory() {
   rail.story = { beat, npc, stage, freedAt: 0, line: -1, age: 0, guard: null, held: !!beat.held, leaving: 0 };
   if (beat.held) {
     // The myth that holds them: it stands its ground and does no harm, but will not leave.
-    const guard = spawnEnemy({ wordData: choosePromptOfLength(4, 8), type: { ...ENEMY_TYPES.find(type => type.name === stage.guard.name), score: GUARD_SCORE } });
+    const guard = spawnEnemy({ wordData: choosePromptOfLength(4, 8), type: { ...ENEMY_TYPES.find(type => type.name === stage.guard.name), score: GUARD_SCORE }, flier: !!stage.guard.flies });
     guard.baseY += stage.guard.at[1];
     const at = new THREE.Vector3(stage.guard.at[0], guard.baseY, stage.guard.at[2]);
     guard.damage = 0;
@@ -3018,6 +3020,16 @@ function updateStory(delta) {
   const talking = story.held || (story.text && story.shown < story.text.length);
   const open = !talking ? 0 : story.held ? 0.6 + Math.sin(story.age * 9) * 0.35
     : Math.abs(Math.sin(story.age * 10.5)) * (0.7 + Math.sin(story.age * 4.3) * 0.3);
+  if (story.blow) {
+    // The myth's blow lands on what holds them, on its side.
+    story.blow = false;
+    reusableVector.copy(story.guard.group.position).sub(story.npc.position).setY(0).setLength(1.1).add(story.npc.position);
+    reusableVector.y = story.npc.position.y + 1.5;
+    const blowColour = story.stage.burst || 0x9a5cff;
+    fx.burst(reusableVector, { color: blowColour, color2: 0xffffff, count: 14, speed: 3.6, life: 0.45, size: 0.26 });
+    fx.ring(reusableVector, blowColour, { from: 0.2, to: 1.7, life: 0.3, opacity: 0.7, flat: false });
+    playCageBlowSound(reusableVector.x);
+  }
   setFace(story.npc.userData.parts, story.age, { ...(story.held ? { worry: 1 } : story.face), open });
   settleLantern(story.npc.userData.parts);
   dome.rotation.y = story.age * 1.4;
@@ -3476,7 +3488,6 @@ function startMimicCharge(enemy) {
   enemy.wobbleAmount = 0.15;
   plan.phase = 'advance';
   plan.speed = (STRIKE_Z - position.z) / (railTypingEstimate(enemy) * 0.6 + MIMIC_CHARGE_SPARE);
-  enemy.lidOpenProgress = 1;
   playMimicChargeSound(position.x);
   reusableVector.set(position.x, 0.14, position.z);
   fx.ring(reusableVector, enemy.type.eye, { from: 0.3, to: 2.4, life: 0.45, opacity: 0.8 });
@@ -3612,10 +3623,17 @@ function updateRailEnemy(enemy, delta, seconds) {
   }
 
   if (plan.phase === 'guard') {
-    position.x = plan.to.x + Math.sin(seconds * 1.7 + enemy.phase) * 0.25;
-    position.z = plan.to.z;
-    position.y = enemy.baseY + Math.abs(Math.sin(seconds * 4 + enemy.phase)) * 0.1;
-    enemy.group.rotation.y = facing + 0.5;
+    // story-scenes.js says where it goes and who it looks at. It turns to its captive as far
+    // as it can with its face still in view, and its legs follow the ground it covers.
+    const moved = Math.hypot(plan.to.x - position.x, plan.to.z - position.z);
+    position.copy(plan.to);
+    enemy.walked = (enemy.walked || 0) + moved;
+    enemy.stride = !enemy.flier && moved > 0.4 * delta && !enemy.strike ? 1 : 0;
+    if (plan.look) {
+      const toward = Math.atan2(plan.look.x - position.x, plan.look.z - position.z) - facing;
+      const turn = facing + THREE.MathUtils.clamp(Math.atan2(Math.sin(toward), Math.cos(toward)), -1.05, 1.05);
+      enemy.group.rotation.y = THREE.MathUtils.damp(enemy.group.rotation.y, turn, 9, delta);
+    }
     return false;
   }
 
@@ -3657,9 +3675,12 @@ function updateRailEnemy(enemy, delta, seconds) {
 
   if (plan.phase === 'cross') {
     if (!stunned) plan.crossT = Math.min(1, plan.crossT + delta / plan.crossTime);
+    const fromX = position.x;
     position.x = plan.to.x + (plan.crossTo - plan.to.x) * plan.crossT;
     position.z = plan.to.z;
-    position.y = enemy.baseY + Math.abs(Math.sin(seconds * 6 + enemy.phase)) * 0.12;
+    position.y = enemy.baseY + (acts ? 0 : Math.abs(Math.sin(seconds * 6 + enemy.phase)) * 0.12);
+    enemy.walked = (enemy.walked || 0) + Math.abs(position.x - fromX);
+    enemy.stride = stunned ? 0 : 1;
     // Healers and chests keep facing the player as they cross, leaning a little the way they go.
     enemy.group.rotation.y = facing + (plan.crossTo > plan.to.x ? 0.3 : -0.3);
     // A mimic turns part way across and charges at the player.
@@ -3778,23 +3799,13 @@ function updateEnemies(delta, seconds) {
     if (enemy.dying) continue;
 
     if (enemy.isMimic) {
+      // Its own model moves the lid (lowpoly-creatures.js); it gapes at whoever types its word.
       const isTargeted = (activeTarget === enemy && isEnemyTargetable(enemy));
-      // A mimic snaps its lid as it runs, baring its teeth.
-      const idleTarget = 0.18 + Math.abs(Math.sin(seconds * 7 + enemy.phase)) * 0.4;
-      const targetLidProgress = isTargeted ? 1.0 : idleTarget;
-      const oldProgress = enemy.lidOpenProgress;
-      enemy.lidOpenProgress += (targetLidProgress - enemy.lidOpenProgress) * Math.min(1.0, 12 * delta);
-
-      if (oldProgress < 0.05 && enemy.lidOpenProgress >= 0.05) {
-        playChestOpenSound();
-      } else if (oldProgress >= 0.85 && enemy.lidOpenProgress < 0.85) {
-        playChestClackSound();
-      }
-
-      const lidGroup = enemy.group.userData.lidGroup;
-      if (lidGroup) {
-        lidGroup.rotation.x = -enemy.lidOpenProgress * (Math.PI / 2.2);
-      }
+      enemy.gape = THREE.MathUtils.damp(enemy.gape || 0, isTargeted ? 1 : 0, 12, delta);
+      const lidWas = enemy.lidWas || 0;
+      if (lidWas < 0.8 && enemy.lidOpenProgress >= 0.8) playChestOpenSound();
+      else if (lidWas >= 0.6 && enemy.lidOpenProgress < 0.6) playChestClackSound();
+      enemy.lidWas = enemy.lidOpenProgress;
 
       const chestLight = enemy.group.userData.chestLight;
       if (chestLight) {
@@ -4062,6 +4073,7 @@ function updateEffects(delta) {
   }
 
   updateBrokenPieces(delta);
+  updateOpenedChests(delta);
 
   if (damageTimer > 0) damageTimer -= delta;
 }
@@ -5348,6 +5360,94 @@ function updateBrokenPieces(delta) {
   }
 }
 
+// A beaten chest stays a moment: it jolts, its lid flies back, light and gold pour out, and
+// it is gone in a hop. The model leaves the enemy, which is then removed as any other.
+const CHEST_POP = 0.14;
+const CHEST_LIFE = 1.35;
+function openChest(enemy) {
+  const { group } = enemy;
+  enemy.group = new THREE.Group();
+  enemy.group.position.copy(group.position);
+  const { incomingBeacon, targetMarker, eyes, tongue } = group.userData;
+  for (const part of [incomingBeacon, targetMarker, eyes, tongue]) part.visible = false;
+  // A stunned one gets its own colours back.
+  group.traverse((child) => { if (child.userData.normalMaterial) child.material = child.userData.normalMaterial; });
+  effectsGroup.add(group);
+  const glow = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.95, 0.42, 2.4, 10, 1, true).translate(0, 1.2, 0),
+    new THREE.MeshBasicMaterial({ color: glowColor(0xffd040, 1.2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  );
+  glow.position.y = 0.6;
+  group.add(glow);
+  openedChests.push({ group, glow, age: 0, popped: false, size: enemy.type.scale, y: group.position.y });
+}
+
+function dropChest({ group }) {
+  effectsGroup.remove(group);
+  disposeObject(group);
+}
+
+function updateOpenedChests(delta) {
+  for (let index = openedChests.length - 1; index >= 0; index -= 1) {
+    const chest = openedChests[index];
+    const { group, glow } = chest;
+    const { body, lid } = group.userData;
+    chest.age += delta;
+    if (chest.age >= CHEST_LIFE) {
+      reusableVector.copy(group.position);
+      reusableVector.y += 0.5;
+      fx.burst(reusableVector, { color: 0xffd040, color2: 0xffffff, count: 10, speed: 2.4, life: 0.45, size: 0.24 });
+      dropChest(chest);
+      openedChests.splice(index, 1);
+      continue;
+    }
+    const open = Math.max(0, chest.age - CHEST_POP);
+    if (open > 0 && !chest.popped) {
+      chest.popped = true;
+      spillLoot(group);
+    }
+    // Pressed down, then sprung open and rocking to rest.
+    const press = open > 0 ? 0 : Math.sin((chest.age / CHEST_POP) * Math.PI / 2);
+    const ring = open > 0 ? Math.exp(-open * 6) * Math.cos(open * 24) : 0;
+    const squash = 1 - press * 0.3 + (open > 0 ? Math.exp(-open * 7) * Math.sin(open * 26) * 0.3 : 0);
+    body.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+    body.position.set(0, 0, 0);
+    body.rotation.set(-0.12 * ring, 0, 0);
+    lid.rotation.x = open > 0 ? -1.95 * (1 - ring) : -0.1 * (1 - press);
+    glow.material.opacity = open > 0 ? 0.42 * Math.min(1, open * 12) * Math.max(0, 1 - open / 0.95) : 0;
+    glow.scale.set(1, 0.6 + Math.min(1, open * 5) * 0.4, 1);
+    // Away with a last hop.
+    const going = THREE.MathUtils.clamp((chest.age - (CHEST_LIFE - 0.26)) / 0.26, 0, 1);
+    group.position.y = chest.y + Math.sin(going * Math.PI * 0.6) * 0.5;
+    group.scale.setScalar(chest.size * Math.max(0.01, 1 - going * going));
+  }
+}
+
+function spillLoot(group) {
+  const mouth = group.position.clone();
+  mouth.y += 0.85 * group.scale.y;
+  fx.burst(mouth, { color: 0xffd040, color2: 0xffffff, count: 30, speed: 4.2, life: 0.8, size: 0.3, up: 3.2 });
+  fx.flash(mouth, 0xffd040, 3, 0.25);
+  fx.lightPulse(mouth, 0xffc040, 16, 0.5);
+  reusableVector.set(group.position.x, 0.14, group.position.z);
+  fx.ring(reusableVector, 0xffd040, { from: 0.4, to: 3, life: 0.5 });
+  for (let index = 0; index < 18; index += 1) {
+    const mesh = createLootPiece(index);
+    const angle = (index / 18) * Math.PI * 2 + Math.random() * 0.4;
+    const out = 0.7 + Math.random() * 1.6;
+    mesh.position.copy(mouth);
+    mesh.position.x += Math.cos(angle) * 0.25;
+    mesh.position.z += Math.sin(angle) * 0.15;
+    mesh.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    effectsGroup.add(mesh);
+    brokenPieces.push({
+      mesh, size: new THREE.Vector3(1, 1, 1), floor: 0.06, life: 1.15 + Math.random() * 0.45,
+      velocity: new THREE.Vector3(Math.cos(angle) * out, 5 + Math.random() * 2.6, Math.sin(angle) * out * 0.8 + 0.5),
+      spin: new THREE.Vector3(8 + Math.random() * 8, Math.random() * 5, Math.random() * 5),
+    });
+  }
+}
+
 function removeEnemy(enemy) {
   const index = enemies.indexOf(enemy);
   if (index >= 0) enemies.splice(index, 1);
@@ -5387,6 +5487,8 @@ function clearEffects() {
     piece.mesh.geometry.dispose();
   }
   brokenPieces.length = 0;
+  for (const chest of openedChests) dropChest(chest);
+  openedChests.length = 0;
   fx.clear();
 }
 
@@ -6867,6 +6969,10 @@ function defeatEnemyChainBurst(enemy, first) {
   enemy.label.classList.remove('is-hidden');
   if (enemy.isMimic) {
     awardMimicLoot(enemy);
+    openChest(enemy);
+    removeEnemy(enemy);
+    updateHud(true);
+    return;
   } else {
     const { points, healed } = awardKill(enemy);
     spawnScorePopup(points, enemy, healed);
