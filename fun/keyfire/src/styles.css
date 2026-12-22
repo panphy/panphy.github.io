@@ -1032,6 +1032,26 @@ body.is-running:not(.is-paused) .hud-grid {
   filter: saturate(0.4);
 }
 
+.flying-heart {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 19;
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+}
+
+.flying-heart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: #ff3d68;
+  stroke: #fff;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 6px rgba(255, 95, 138, 0.8));
+}
+
 .life-heart.is-hit {
   animation: heart-hit 420ms ease;
 }
@@ -1508,7 +1528,9 @@ body.is-running:not(.is-paused) .hud-grid {
   white-space: nowrap;
 }
 
+/* Below the middle, clear of the healer and its word. */
 .boss-banner.is-medic-hint {
+  top: 68%;
   text-shadow:
     2px 0 0 #000,
     -2px 0 0 #000,

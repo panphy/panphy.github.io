@@ -1,7 +1,7 @@
 // lowpoly-creatures.js — faceted, flat-shaded monsters. Each is a handful of simple
 // solids on pivots, plus an animate(seconds, enemy) function that moves the pivots.
 import * as THREE from 'three';
-import { roundSides, polyDetail } from './detail.js?v=60';
+import { roundSides, polyDetail } from './detail.js?v=61';
 
 const BONE = 0xf3e6c8;
 
@@ -313,6 +313,150 @@ function poseLeg({ thigh, knee, foot }, bend, swing = 0, lift = 0, splay = 0) {
 }
 
 const crouchDrop = (length, bend) => 2 * length * (1 - Math.cos(bend));
+
+// A boss's walk. Each foot stands at a point of the ground until it steps, and the knees bend
+// to reach it, so a foot never slides under a moving body. It turns the way it is going, its
+// chest a little less and its eyes on the player. Call move() first, then set the trunk, then plant().
+// Without a place in the stage (the ending), the legs are only posed.
+const STRIDE = 0.36;
+const FOOT_REACH = 0.5;
+
+function walkClock(trunk, legs, { hip, shin, toes = 0.2 }) {
+  const ankle = hip - 2 * shin;
+  const velocity = new THREE.Vector3();
+  const before = new THREE.Vector3();
+  const home = new THREE.Vector3();
+  const point = new THREE.Vector3();
+  const hipAt = new THREE.Vector3();
+  const inverse = new THREE.Matrix4();
+  const turned = new THREE.Quaternion();
+  const level = new THREE.Quaternion();
+  const facing = new THREE.Euler(0, 0, 0, 'YXZ');
+  const motion = { turn: 0, sway: 0, pace: 0 };
+  let feet = null;
+  let last = null;
+  let delta = 0;
+  let drop = 0;
+
+  // hold (0 to 1) squares the hips up for a throw or a fall.
+  function move(seconds, enemy, hold = 0) {
+    const { group } = enemy;
+    if (!group) return motion;
+    const x = enemy.prowlX ?? group.position.x;
+    if (last === null) before.set(x, 0, group.position.z);
+    delta = last === null ? 0 : THREE.MathUtils.clamp(seconds - last, 0, 0.1);
+    last = seconds;
+    if (delta > 0) {
+      point.set(x, 0, group.position.z).sub(before).divideScalar(delta).clampLength(0, 5);
+      velocity.lerp(point, Math.min(1, delta * 9));
+    }
+    before.set(x, 0, group.position.z);
+    const heading = group.rotation.y;
+    const across = velocity.x * Math.cos(heading) - velocity.z * Math.sin(heading);
+    const wanted = THREE.MathUtils.clamp(across / 0.8, -1, 1) * 1.15 * (1 - hold);
+    motion.turn += (wanted - motion.turn) * Math.min(1, delta * 4.5);
+    motion.pace += (Math.min(1, velocity.length() / 1.2) - motion.pace) * Math.min(1, delta * 8);
+    return motion;
+  }
+
+  // The leg's two joints, set so that its ankle comes to `at` (in the model's own space).
+  function reach({ thigh, knee, foot }, at, yaw, pitch) {
+    point.copy(at).sub(trunk.position).applyQuaternion(turned.copy(trunk.quaternion).invert()).sub(thigh.position);
+    const length = THREE.MathUtils.clamp(point.length(), shin * 0.7, shin * 1.995);
+    point.normalize();
+    const half = Math.acos(length / (2 * shin));
+    const out = Math.asin(THREE.MathUtils.clamp(point.x / Math.cos(half), -1, 1));
+    thigh.rotation.set(Math.atan2(point.z, point.y) - Math.atan2(-Math.sin(half), -Math.cos(half) * Math.cos(out)), 0, out);
+    knee.rotation.set(2 * half, 0, 0);
+    turned.copy(trunk.quaternion).multiply(thigh.quaternion).multiply(knee.quaternion).invert();
+    foot.quaternion.copy(turned).multiply(level.setFromEuler(facing.set(pitch, yaw, 0)));
+  }
+
+  // stance: how far each leg stands forward (an angle, as poseLeg's swing); splay: how wide.
+  function plant({ group }, { bend, stance, splay = 0.1, airborne = 0, tuck = [0.7, 0.7] }) {
+    trunk.position.y = -crouchDrop(shin, bend);
+    if (!group || airborne) {
+      feet = null;
+      legs.forEach((leg, index) => {
+        poseLeg(leg, bend, stance[index], airborne * tuck[index], leg.side * splay);
+        leg.foot.rotation.y = leg.side * toes;
+      });
+      return;
+    }
+    const size = group.scale.x;
+    const speed = velocity.length();
+    const walking = speed > 0.35;
+    const stepTime = walking ? THREE.MathUtils.clamp((2 * STRIDE * size) / speed, 0.3, 0.68) : 0.42;
+    const placeHome = (leg, index) => {
+      const x = leg.thigh.position.x + leg.side * Math.sin(splay) * 2 * shin;
+      const z = Math.sin(stance[index]) * 2 * shin;
+      const angle = group.rotation.y + motion.turn;
+      return home.set(group.position.x + (x * Math.cos(angle) + z * Math.sin(angle)) * size, group.position.y + ankle * size,
+        group.position.z + (z * Math.cos(angle) - x * Math.sin(angle)) * size);
+    };
+    const footYaw = (leg) => group.rotation.y + motion.turn + leg.side * toes;
+    if (!feet) feet = legs.map((leg, index) => ({ at: placeHome(leg, index).clone(), from: new THREE.Vector3(), yaw: footYaw(leg), fromYaw: 0, step: 1, time: 0.4, lift: 0 }));
+
+    // One foot at a time: the one left furthest behind.
+    if (feet.every((foot) => foot.step >= 1)) {
+      let next = null;
+      let most = (walking ? 0.1 : 0.06) * size;
+      legs.forEach((leg, index) => {
+        const gap = placeHome(leg, index).sub(feet[index].at).setY(0);
+        const behind = walking ? gap.dot(velocity) / speed + gap.length() * 0.2 : gap.length();
+        if (behind > most) { most = behind; next = feet[index]; }
+      });
+      if (next) {
+        next.from.copy(next.at);
+        next.fromYaw = next.yaw;
+        next.step = 0;
+        next.time = stepTime;
+      }
+    }
+
+    inverse.copy(group.matrix.compose(group.position, group.quaternion, group.scale)).invert();
+    let sway = 0;
+    let lowest = 0;
+    feet.forEach((foot, index) => {
+      const leg = legs[index];
+      placeHome(leg, index);
+      foot.lift = 0;
+      if (foot.step < 1) {
+        foot.step = Math.min(1, foot.step + delta / foot.time);
+        // It comes down ahead, where the body will be half a step later.
+        point.copy(velocity).multiplyScalar(foot.time * (1.5 - foot.step)).clampLength(0, STRIDE * 2 * size);
+        home.add(point);
+        const along = ease(0, 1, foot.step);
+        foot.at.lerpVectors(foot.from, home, along);
+        foot.yaw = blend(foot.fromYaw, footYaw(leg), along);
+        foot.lift = Math.sin(foot.step * Math.PI) * (0.07 + motion.pace * 0.1);
+        sway = -leg.side * Math.sin(foot.step * Math.PI) * motion.pace;
+      } else {
+        // Knocked back further than its leg can reach, it skids.
+        const gap = foot.at.clone().sub(home).setY(0);
+        if (gap.length() > FOOT_REACH * size) foot.at.copy(home).add(gap.setLength(FOOT_REACH * size));
+      }
+      foot.at.y = home.y;
+      foot.local = foot.at.clone().applyMatrix4(inverse);
+      foot.local.y += foot.lift;
+      if (foot.step < 1) return;
+      hipAt.copy(leg.thigh.position).applyQuaternion(trunk.quaternion).add(trunk.position);
+      const spread = Math.hypot(foot.local.x - hipAt.x, foot.local.z - hipAt.z);
+      const tall = Math.sqrt(Math.max(0.1, (shin * 1.97) ** 2 - spread * spread));
+      lowest = Math.max(lowest, hipAt.y - foot.local.y - tall);
+    });
+    // The hips sink as the legs spread, which gives the walk its rise and fall.
+    drop += (lowest - drop) * Math.min(1, delta * 14);
+    trunk.position.y -= drop;
+    motion.sway += (sway - motion.sway) * Math.min(1, delta * 9);
+    feet.forEach((foot, index) => {
+      const pitch = foot.step < 1 ? Math.sin(foot.step * Math.PI * 2) * 0.3 * motion.pace : 0;
+      reach(legs[index], foot.local, foot.yaw - group.rotation.y, pitch);
+    });
+  }
+
+  return { move, plant };
+}
 
 // What a monster is doing this frame. `gait` follows its walking, easing in and out, so that
 // it never freezes in mid-step.
@@ -1097,34 +1241,135 @@ function buildBogShambler(type, kit) {
   return group;
 }
 
-// Pulse Heart — the healer: a faceted heart with a pale cross on its front.
-export function buildPulseHeart(type, kit) {
-  const b = builder(kit);
-  const heart = kit.glow(type.body, 0.45);
-  const highlight = kit.glow(type.trim, 0.55);
-  const cross = kit.glow(type.eye, 0.9);
+// Healing Flask — the healer: a corked potion bottle on feathered wings, strapped in leather,
+// with a ruby heart beating in it. `type.grand` is the big one, bound in gold. Its glass
+// cracks as its word is typed (enemy.cheer), and breaking it sets the heart free (main.js):
+// `heart` is what is left, `shell` the parts that fall and `shard` what the splinters are made of.
+const GEM_HEART = [[0, 0.49], [-0.32, 0.78], [-0.64, 0.74], [-0.83, 0.47], [-0.78, 0.1], [-0.54, -0.26], [0, -0.9], [0.54, -0.26], [0.78, 0.1], [0.83, 0.47], [0.64, 0.74], [0.32, 0.78]];
+
+export function buildHealingFlask(type, kit) {
+  const b = bossBuilder(kit);
+  const ruby = kit.glow(type.body, 0.7);
+  const ember = kit.glow(type.trim, 1.5);
+  const potion = kit.glow(0xc4143c, 0.6);
+  const clear = kit.mat(0x9fe6dc, { transparent: true, opacity: 0.42, depthWrite: false, roughness: 0.2, emissive: 0x4fb8b0, emissiveIntensity: 0.35 });
+  const shard = kit.glow(0xc4f4ee, 0.6);
+  const neckGlass = kit.mat(0x9fc9c2);
+  const band = kit.mat(type.grand ? 0xd9a02e : 0x6a3f24);
+  const cork = kit.mat(0xb98a55);
+  const paper = kit.mat(0xe6c88f);
+  const cream = kit.glow(0xf8efdc, 0.22);
+  const creamDark = kit.glow(0xdccbb0, 0.15);
+  const white = kit.glow(0xffffff, 0.9);
   const group = new THREE.Group();
-  const ruby = pivot(group, 0, 1.42, 0);
-  const heartCut = [[0,0.49],[-0.32,0.78],[-0.64,0.74],[-0.83,0.47],[-0.78,0.1],[-0.54,-0.26],[0,-0.9],[0.54,-0.26],[0.78,0.1],[0.83,0.47],[0.64,0.74],[0.32,0.78]];
-  b.place(ruby, cutFacet(heartCut, [-0.06, 0.08, 0.42]), heart, [0, 0, 0]);
-  b.place(ruby, b.box(0.42, 0.13, 0.07), cross, [0, 0.12, 0.41]);
-  b.place(ruby, b.box(0.13, 0.42, 0.07), cross, [0, 0.12, 0.41]);
-  const wings = [];
-  for (const side of [-1, 1]) {
-    const wing = pivot(ruby, side * 0.66, 0.17, -0.06);
-    for (let i = 0; i < 3; i++) {
-      b.place(wing, cutFacet(LEAF), i === 0 ? cross : highlight, [side * (0.27 - i * 0.045), 0.26 - i * 0.16, -i * 0.04],
-        [0.15, 0.43 - i * 0.07, 0.13], [0, 0, -side * (0.86 + i * 0.23)]);
-    }
-    wings.push(wing);
+  const REST = 1.4;
+  const flight = pivot(group, 0, REST, 0);
+  const bottle = pivot(flight, 0, 0, 0);
+  bottle.scale.setScalar(1.25);
+  const shell = [];
+  const part = (...args) => { const mesh = b.place(...args); shell.push(mesh); return mesh; };
+
+  // The heart, a cut ruby with a brighter one at its core.
+  const heart = pivot(flight, 0, 0.05, 0.12);
+  const GEM = 0.46;
+  b.place(heart, cutFacet(GEM_HEART, [-0.06, 0.08, 0.42]), ruby, [0, 0, 0]);
+  b.place(heart, cutFacet(GEM_HEART, [0, 0.05, 0.3]), ember, [0, 0.02, 0.24], [0.5, 0.5, 0.75]);
+
+  // Clear glass above, and the potion below, filling the bottle to its belt.
+  b.place(bottle, new THREE.SphereGeometry(0.62, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.52), clear, [0, 0, 0]);
+  const level = pivot(bottle, 0, 0, 0);
+  b.place(level, new THREE.SphereGeometry(0.605, 10, 5, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), potion, [0, 0, 0]);
+  part(bottle, b.cylinder(0.2, 0.27, 0.34, 8), neckGlass, [0, 0.72, 0]);
+  part(bottle, b.ring(0.235, 0.05, 8), band, [0, 0.61, 0], null, [Math.PI / 2, 0, 0]);
+  part(bottle, b.ring(0.21, 0.035, 8), neckGlass, [0, 0.88, 0], null, [Math.PI / 2, 0, 0]);
+  const stopper = pivot(bottle, 0, 0.98, 0);
+  part(stopper, b.cylinder(0.19, 0.15, 0.24, 7), cork, [0, 0, 0]);
+  // A harness: a belt, two straps under the flask, and a buckle.
+  part(bottle, b.ring(0.635, 0.045, 14), band, [0, 0, 0], null, [Math.PI / 2, 0, 0]);
+  for (const turn of [0.9, -0.9]) b.place(bottle, new THREE.TorusGeometry(0.635, 0.035, 5, 12, Math.PI), band, [0, 0, 0], null, [0, turn, Math.PI]);
+  // Light caught on the shoulder of the glass.
+  for (const [x, y, long, lean] of [[-0.33, 0.36, 0.2, -0.75], [-0.45, 0.18, 0.09, -0.4]]) {
+    b.place(bottle, b.box(0.045, long, 0.02), white, [x, y, Math.sqrt(0.62 ** 2 - x * x - y * y)], null, [-0.5, -0.6, lean]);
   }
+  if (type.grand) part(bottle, b.octa(0.12), ember, [0, 0, 0.67], [1, 1.2, 0.5]);
+  // The label on its string, marked with a cross.
+  const tag = pivot(bottle, 0.2, 0.6, 0.2);
+  part(tag, b.box(0.27, 0.34, 0.03), paper, [0.06, -0.16, 0.2]);
+  part(tag, b.box(0.18, 0.055, 0.02), ruby, [0.06, -0.17, 0.225]);
+  part(tag, b.box(0.055, 0.18, 0.02), ruby, [0.06, -0.17, 0.225]);
+
+  // Cracks run across the glass, one after another.
+  const cracks = [
+    [[-0.3, 0.32], [-0.17, 0.2], [-0.2, 0.06], [-0.06, -0.06]],
+    [[0.38, 0.14], [0.24, 0.1], [0.2, -0.06], [0.32, -0.2]],
+    [[-0.42, -0.1], [-0.26, -0.16], [-0.18, -0.34], [0.02, -0.4], [0.1, -0.24]],
+  ].map((points) => {
+    const crack = pivot(bottle, 0, 0, 0);
+    const onGlass = ([x, y]) => [x, y, Math.sqrt(0.62 ** 2 - x * x - y * y)];
+    for (let index = 1; index < points.length; index += 1) b.bar(crack, white, onGlass(points[index - 1]), onGlass(points[index]), 0.012, 0.009, 4);
+    return crack;
+  });
+
+  // Each wing is a row of feathers on the arm and a fan of longer ones on the hand.
+  const wings = [];
+  const SPAN = 0.92;
+  for (const side of [-1, 1]) {
+    const wing = pivot(bottle, side * 0.55, 0.12, -0.15);
+    const tip = pivot(wing, side * 0.5 * SPAN, 0.12 * SPAN, 0);
+    shell.push(b.bar(wing, cream, [0, 0, 0], [side * 0.5 * SPAN, 0.12 * SPAN, 0], 0.09, 0.066, 5));
+    shell.push(b.bar(tip, cream, [0, 0, 0], [side * 0.45 * SPAN, 0.02, 0], 0.066, 0.028, 5));
+    for (let index = 0; index < 4; index += 1) {
+      part(wing, cutFacet(LEAF, [0, 0, 0.3]), index % 2 ? creamDark : cream, [side * (0.06 + index * 0.14) * SPAN, (-0.17 + index * 0.02) * SPAN, -0.02 * index],
+        [0.13, 0.3, 0.12], [0, 0, side * 0.1]);
+    }
+    for (let index = 0; index < 5; index += 1) {
+      const lean = side * (0.2 + index * 0.3);
+      const long = (0.3 + index * 0.035) * SPAN;
+      part(tip, cutFacet(LEAF, [0, 0, 0.3]), index % 2 ? creamDark : cream, [side * index * 0.09 * SPAN + Math.sin(lean) * long * 0.7, -Math.cos(lean) * long * 0.7, -0.02 * index],
+        [0.105, long, 0.12], [0, 0, lean]);
+    }
+    wings.push({ wing, tip, side });
+  }
+
+  group.userData.acts = true;
+  Object.assign(group.userData, { flight, bottle, heart, shell, shard });
+  let last = 0;
+  let wingbeat = 0;
+  let pulse = 0;
+  let cheer = 0;
   group.userData.animate = (seconds, enemy) => {
+    const delta = THREE.MathUtils.clamp(seconds - last, 0, 0.1);
+    last = seconds;
     const t = seconds + (enemy.phase || 0);
-    const beat = Math.max(0, Math.sin(t * 5)) ** 5;
-    ruby.scale.setScalar(1 + beat * 0.07);
-    wings[0].rotation.z = Math.sin(t * 6) * 0.2;
-    wings[1].rotation.z = -wings[0].rotation.z;
+    const rail = enemy.rail || {};
+    const way = rail.crossTo !== undefined ? Math.sign(rail.crossTo - (rail.to?.x ?? 0)) : 0;
+    const flinch = Math.max(0, enemy.flinch || 0);
+    cheer += ((enemy.cheer || 0) - cheer) * Math.min(1, delta * 12);
+    // Its heart quickens as its time runs out, and as its word is typed.
+    const hurry = Math.max(cheer, ease(0.5, 0.9, rail.phase === 'cross' ? rail.crossT : 0));
+
+    const swoop = t * 2.3;
+    wingbeat += delta * (9 + Math.max(0, Math.cos(swoop)) * 5 + hurry * 6);
+    const flap = Math.sin(wingbeat);
+    for (const { wing, tip, side } of wings) {
+      wing.rotation.set(0, side * -0.15, side * (0.15 + flap * 0.6));
+      tip.rotation.set(0, 0, side * Math.sin(wingbeat - 0.9) * 0.5);
+    }
+    // The bottle hangs from its wings and swings; the potion in it stays nearly level.
+    flight.position.y = REST + Math.sin(swoop) * 0.14 - flap * 0.035;
+    const swing = Math.sin(t * 1.9) * 0.07 - way * 0.14 + Math.sin(seconds * 46) * flinch * 0.09;
+    flight.rotation.set(0.04 - Math.cos(swoop) * 0.08 - flinch * 0.14, Math.sin(t * 0.9) * 0.16, swing);
+    level.rotation.z = -swing * 0.8 + Math.sin(t * 5.2) * 0.05;
+    tag.rotation.set(-0.12, 0.2, -swing * 1.6 + Math.sin(t * 4.1) * 0.1);
+    stopper.position.y = 0.98 + Math.abs(Math.sin(seconds * 24)) * cheer * 0.03 + flinch * 0.05;
+    cracks.forEach((crack, index) => { crack.visible = cheer > 0.5 + index * 0.17; });
+
+    pulse = (pulse + delta * (1.05 + hurry * 0.9)) % 1;
+    const beat = Math.exp(-(((pulse - 0.12) / 0.06) ** 2)) + 0.6 * Math.exp(-(((pulse - 0.34) / 0.07) ** 2));
+    heart.scale.setScalar(GEM * (1 + beat * 0.16 + cheer * 0.08));
+    heart.rotation.y = Math.sin(t * 1.3) * 0.3;
   };
+  group.userData.animate(0, {});
   return group;
 }
 
@@ -1267,6 +1512,8 @@ function buildVerdantColossus(type, kit) {
   group.userData.pieces = bodyPieces(group).filter((piece) => piece !== held);
   const clock = rageClock();
   const throwing = throwClock();
+  group.userData.marches = true;
+  const walk = walkClock(trunk, legs, { hip: HIP, shin: SHIN });
   group.userData.animate = (seconds, enemy) => {
     const { phase, hurt, rage, landing, fall, talk, roar, airborne } = bossMood(enemy);
     const t = clock(seconds, rage) + phase;
@@ -1279,27 +1526,20 @@ function buildVerdantColossus(type, kit) {
     const { grip, dig, cock, whip, follow, since, holding } = throwing(seconds, enemy);
     held.visible = holding;
 
-    // Prowling side to side: each foot lifts and crosses in time with the ground covered.
-    const pace = airborne ? 0 : Math.min(1, (enemy.stride || 0) / 1.2) * (1 - Math.max(dig, cock));
-    const step = (enemy.walked || 0) * 2.6;
-    const sidle = Math.sin(step) * 0.17 * pace;
+    const { turn, sway } = walk.move(seconds, enemy, Math.max(dig, cock, whip, fall));
+    const sidle = sway * 0.17;
     const bend = 0.2 + breath * 0.02 + dig * 0.5 + whip * 0.32 + landing * 0.8 + rage * 0.08 + ease(0.1, 0.8, fall) * 0.85;
-    trunk.position.y = -crouchDrop(SHIN, bend);
     trunk.position.z = -cock * 0.16 + whip * 0.25;
-    trunk.rotation.y = -dig * 0.25 - cock * 0.4 + whip * 0.45;
-    legs.forEach((leg, index) => {
-      const side = index ? 1 : -1;
-      const lift = Math.max(0, side * Math.cos(step)) * 0.5 * pace;
-      poseLeg(leg, bend, side * (cock * 0.2 - whip * 0.3) + lift * 0.4, lift + airborne * 0.7, leg.side * (0.1 + bend * 0.12) + sidle);
-      leg.foot.rotation.y = leg.side * 0.2;
-    });
+    trunk.rotation.y = turn - dig * 0.25 - cock * 0.4 + whip * 0.45;
+    const step = cock * 0.2 - whip * 0.3;
+    walk.plant(enemy, { bend, stance: [-step, step], splay: 0.1 + bend * 0.12, airborne });
 
     torso.rotation.x = LEAN + breath * 0.03 * wide + dig * 0.42 - cock * 0.55 + whip * 0.55 - hurt * 0.4 * (1 - fall) + landing * 0.4 + fall * 0.35;
     torso.rotation.z = sidle * 0.4 + shake * 0.03 + dig * 0.2 - cock * 0.12;
-    torso.rotation.y = 0;
+    torso.rotation.y = -turn * 0.4;
     torso.scale.z = 1 + breath * 0.03;
     head.rotation.x = -LEAN - 0.05 + Math.sin(t * 1.3) * 0.05 - dig * 0.3 + cock * 0.45 - whip * 0.35 - hurt * 0.45 * (1 - fall) - landing * 0.3 + fall * 0.5;
-    head.rotation.y = Math.sin(t * 0.9) * 0.25 * wide * (1 - Math.max(dig, cock, whip)) + cock * 0.35 - whip * 0.4;
+    head.rotation.y = -turn * 0.55 + Math.sin(t * 0.9) * 0.25 * wide * (1 - Math.max(dig, cock, whip)) + cock * 0.35 - whip * 0.4;
     head.rotation.z = shake * 0.12;
     // An idle snarl; the jaw drops for a roar as it heaves, or on a hit or a landing.
     const snarl = Math.pow(Math.max(0, Math.sin(t * 0.7 + 1)), 4);
@@ -1452,6 +1692,8 @@ function buildGlacialTitan(type, kit) {
   group.userData.pieces = bodyPieces(group).filter((piece) => piece !== held);
   const clock = rageClock();
   const throwing = throwClock();
+  group.userData.marches = true;
+  const walk = walkClock(trunk, legs, { hip: HIP, shin: SHIN, toes: 0.18 });
   group.userData.animate = (seconds, enemy) => {
     const { phase, hurt, rage, landing, fall, talk, roar, airborne } = bossMood(enemy);
     const t = clock(seconds, rage) + phase;
@@ -1463,26 +1705,20 @@ function buildGlacialTitan(type, kit) {
     const { grip, dig, cock, whip, follow, since, holding } = throwing(seconds, enemy);
     held.visible = holding;
 
-    const pace = airborne ? 0 : Math.min(1, (enemy.stride || 0) / 1.2) * (1 - Math.max(dig, cock));
-    const step = (enemy.walked || 0) * 2.4;
-    const sidle = Math.sin(step) * 0.18 * pace;
+    const { turn, sway } = walk.move(seconds, enemy, Math.max(dig, cock, whip, fall));
+    const sidle = sway * 0.18;
     const bend = 0.18 + breath * 0.02 + dig * 0.55 + whip * 0.3 + landing * 0.8 + ease(0.1, 0.8, fall) * 0.9;
-    trunk.position.y = -crouchDrop(SHIN, bend);
     trunk.position.z = -cock * 0.18 + whip * 0.28;
-    trunk.rotation.y = -dig * 0.25 - cock * 0.4 + whip * 0.45;
-    trunk.rotation.z = Math.cos(step) * 0.06 * pace;
-    legs.forEach((leg, index) => {
-      const side = index ? 1 : -1;
-      const lift = Math.max(0, side * Math.cos(step)) * 0.55 * pace;
-      poseLeg(leg, bend, side * (cock * 0.2 - whip * 0.3) + lift * 0.4, lift + airborne * 0.6, leg.side * (0.06 + bend * 0.12) + sidle);
-      leg.foot.rotation.y = leg.side * 0.18;
-    });
+    trunk.rotation.y = turn - dig * 0.25 - cock * 0.4 + whip * 0.45;
+    trunk.rotation.z = -sway * 0.06;
+    const step = cock * 0.2 - whip * 0.3;
+    walk.plant(enemy, { bend, stance: [-step, step], splay: 0.06 + bend * 0.12, airborne, tuck: [0.6, 0.6] });
 
     torso.rotation.x = LEAN + breath * 0.03 * wide + dig * 0.4 - cock * 0.55 + whip * 0.55 - reel * 0.4 + landing * 0.4 - roar * 0.2 + fall * 0.4;
     torso.rotation.z = sidle * 0.4 + shake * 0.03 + dig * 0.2 - cock * 0.12;
-    torso.rotation.y = Math.sin(t * 0.7) * 0.06;
+    torso.rotation.y = Math.sin(t * 0.7) * 0.06 - turn * 0.4;
     head.rotation.x = -LEAN + 0.02 - dig * 0.3 + cock * 0.45 - whip * 0.35 - reel * 0.4 - landing * 0.3 - roar * 0.15 + fall * 0.45;
-    head.rotation.y = Math.sin(t * 0.8) * 0.26 * wide * (1 - Math.max(dig, cock, whip)) + cock * 0.35 - whip * 0.4;
+    head.rotation.y = -turn * 0.55 + Math.sin(t * 0.8) * 0.26 * wide * (1 - Math.max(dig, cock, whip)) + cock * 0.35 - whip * 0.4;
     head.rotation.z = shake * 0.1;
     const groan = Math.pow(Math.max(0, Math.sin(t * 0.6 + 2)), 4);
     jaw.rotation.x = 0.05 + Math.max(groan * 0.3, cock * 0.35, whip * 0.7, hurt * 0.4, landing * 0.6, roar * 0.65, talk * 0.5) + rage * 0.08;
@@ -1836,6 +2072,8 @@ export function buildStellarDreadnought(type, kit) {
   group.userData.pieces = bodyPieces(group);
   const clock = rageClock();
   const throwing = throwClock();
+  group.userData.marches = true;
+  const walk = walkClock(trunk, legs, { hip: HIP, shin: SHIN });
   group.userData.animate = (seconds, enemy) => {
     const { phase, hurt, rage, landing, fall, talk, roar, airborne } = bossMood(enemy);
     const t = clock(seconds, rage) + phase;
@@ -1848,28 +2086,22 @@ export function buildStellarDreadnought(type, kit) {
     const swinging = follow > 0 ? 1 - ease(0.4, 1, since) : ease(0.15, 0.6, grip);
     const over = follow > 0 ? THROW_RELEASE + (1 - THROW_RELEASE) * ease(0, 0.28, since) : whip;
 
-    const pace = airborne ? 0 : Math.min(1, (enemy.stride || 0) / 1.2) * (1 - Math.max(dig, cock));
-    const step = (enemy.walked || 0) * 2.5;
-    const sidle = Math.sin(step) * 0.17 * pace;
+    const { turn, sway } = walk.move(seconds, enemy, Math.max(dig, cock, whip, fall));
+    const sidle = sway * 0.17;
     const kneel = Math.max(landing, ease(0.1, 0.75, fall));
     const bend = 0.12 + breath * 0.015 + dig * 0.25 + whip * 0.35 + kneel * 0.85;
-    trunk.position.y = -crouchDrop(SHIN, bend);
     trunk.position.z = -cock * 0.18 + whip * 0.35;
-    trunk.rotation.y = -cock * 0.35 + whip * 0.4;
-    legs.forEach((leg, index) => {
-      const side = index ? 1 : -1;
-      const lift = Math.max(0, side * Math.cos(step)) * 0.45 * pace;
-      // It strides into the blow, and comes down on one knee.
-      poseLeg(leg, bend, -side * (0.08 + cock * 0.15 + whip * 0.35 + kneel * 0.35) + lift * 0.4, lift + airborne * (index ? 0.8 : 0.3), leg.side * 0.1 + sidle);
-      leg.foot.rotation.y = leg.side * 0.2;
-    });
+    trunk.rotation.y = turn - cock * 0.35 + whip * 0.4;
+    // It strides into the blow, and comes down on one knee.
+    const step = 0.08 + cock * 0.15 + whip * 0.35 + kneel * 0.35;
+    walk.plant(enemy, { bend, stance: [step, -step], airborne, tuck: [0.3, 0.8] });
 
     torso.position.y = TORSO_Y + breath * 0.01;
     torso.rotation.x = 0.14 + breath * 0.025 * wide - cock * 0.35 + whip * 0.5 - reel * 0.35 + landing * 0.35 - roar * 0.2 + fall * 0.4;
     torso.rotation.z = sidle * 0.35 + shake * 0.03;
-    torso.rotation.y = Math.sin(t * 0.7) * 0.06 - cock * 0.25 + whip * 0.35;
+    torso.rotation.y = Math.sin(t * 0.7) * 0.06 - turn * 0.4 - cock * 0.25 + whip * 0.35;
     head.rotation.x = -0.06 - reel * 0.4 + cock * 0.25 - whip * 0.3 - landing * 0.15 - roar * 0.3 + talk * 0.14 + fall * 0.45;
-    head.rotation.y = Math.sin(t * 0.8) * 0.3 * wide * (1 - Math.max(cock, whip)) + cock * 0.4 - whip * 0.5;
+    head.rotation.y = -turn * 0.55 + Math.sin(t * 0.8) * 0.3 * wide * (1 - Math.max(cock, whip)) + cock * 0.4 - whip * 0.5;
     head.rotation.z = shake * 0.1 + Math.sin(t * 1.9) * 0.03;
     const pulse = (1 + rage * 0.35 + Math.sin(t * 2.8) * (0.07 + rage * 0.2) + cock * 0.5 + Math.max(roar, talk) * 0.4) * (1 - fall * 0.6);
     star.scale.set(pulse, pulse, 1);

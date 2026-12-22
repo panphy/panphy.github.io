@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { makeHero } from './lighting.js?v=60';
-import { GLOW_GAIN } from './visuals.js?v=60';
-import { LOW_POLY_CREATURES, buildPulseHeart, buildMimicChest, buildLootPiece } from './lowpoly-creatures.js?v=60';
+import { makeHero } from './lighting.js?v=61';
+import { GLOW_GAIN } from './visuals.js?v=61';
+import { LOW_POLY_CREATURES, buildHealingFlask, buildMimicChest, buildLootPiece } from './lowpoly-creatures.js?v=61';
 
 const materialCache = new Map();
 
@@ -69,7 +69,7 @@ const lowPolyKit = {
 };
 
 export function createEnemyMesh(type) {
-  if (type.isMedic) return createMedicHeartMesh(type);
+  if (type.isMedic) return createMedicMesh(type);
   if (type.isMimic) return createMimicChestMesh(type);
   if (type.isBoss) return createSpecificBossMesh(type);
   return createNormalEnemyMesh(type);
@@ -85,10 +85,10 @@ function createNormalEnemyMesh(type) {
   return g;
 }
 
-function createMedicHeartMesh(type) {
-  const group = buildPulseHeart(type, lowPolyKit);
+function createMedicMesh(type) {
+  const group = buildHealingFlask(type, lowPolyKit);
 
-  const medicGlow = createGlowAnchor(type.body, 1.35, 5.2, 2.0);
+  const medicGlow = createGlowAnchor(type.trim, 0.45, 4, 2.0);
   medicGlow.position.set(0, 1.5, 0.45);
   group.add(medicGlow);
 
