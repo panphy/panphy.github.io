@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=60';
-import { createSeasonalEffects } from './seasonal-effects.js?v=60';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=60';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=60';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=60';
-import { createLeaderboard } from './leaderboard.js?v=60';
-import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=60';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=60';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=60';
-import { createLowPolyCloud } from './lowpoly.js?v=60';
-import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=60';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=60';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=60';
-import { createWordDeck } from './word-decks.js?v=60';
-import { createStage } from './stages.js?v=60';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=60';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=60';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=60';
-import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=60';
-import { createPlasmaCannon } from './plasma-cannon.js?v=60';
-import { createRideCart } from './ride-cart.js?v=60';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=60';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=60';
+import { createKeyFireAudio } from './audio.js?v=61';
+import { createSeasonalEffects } from './seasonal-effects.js?v=61';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=61';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=61';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=61';
+import { createLeaderboard } from './leaderboard.js?v=61';
+import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=61';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=61';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=61';
+import { createLowPolyCloud } from './lowpoly.js?v=61';
+import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=61';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=61';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=61';
+import { createWordDeck } from './word-decks.js?v=61';
+import { createStage } from './stages.js?v=61';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=61';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=61';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=61';
+import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=61';
+import { createPlasmaCannon } from './plasma-cannon.js?v=61';
+import { createRideCart } from './ride-cart.js?v=61';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=61';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=61';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -145,7 +145,7 @@ const LABEL_Y_EASE = 0.07;
 // float above their own shadows.
 const GROUND_ENEMY_Y = -0.06;
 const FLYING_ENEMY_Y = 2.4;
-// The healer heart hovers just off the ground.
+// The healer hovers just off the ground.
 const MEDIC_ENEMY_Y = 0.32;
 const ENEMY_TYPES = [
   {
@@ -195,19 +195,21 @@ const ENEMY_TYPES = [
   },
 ];
 const MEDIC_TYPE = {
-  name: 'Pulse Heart',
+  name: 'Healing Flask',
   isMedic: true,
+  grand: true,
   body: 0xff315f,
   trim: 0xff8fb3,
   eye: 0xf2f0df,
   scale: 0.92,
   score: 70,
 };
-// The small healer (half a heart) is the same heart at about a third of the size.
+// The small healer (half a heart) is the same flask, a little over half the size and plainer.
 const SMALL_MEDIC_TYPE = {
   ...MEDIC_TYPE,
-  name: 'Little Heart',
-  scale: MEDIC_TYPE.scale * 0.35,
+  name: 'Little Flask',
+  grand: false,
+  scale: MEDIC_TYPE.scale * 0.6,
   score: 45,
 };
 const MIMIC_TYPE = {
@@ -286,6 +288,7 @@ const beams = [];
 const debris = [];
 const brokenPieces = [];
 const openedChests = [];
+const departingMedics = [];
 const cannonGlows = [];
 const strikeLights = [];
 const clouds = [];
@@ -1256,8 +1259,12 @@ function defeatEnemy(enemy) {
   if (enemy.isMedic) playHealSound(healed);
   else playDefeatSound(enemy);
 
-  spawnBeam(enemy.group.position);
-  breakApart(enemy);
+  if (enemy.isMedic) {
+    sendMedicOff(enemy, true, healed);
+  } else {
+    spawnBeam(enemy.group.position);
+    breakApart(enemy);
+  }
   removeEnemy(enemy);
   typedBuffer = '';
   activeTarget = null;
@@ -1472,7 +1479,7 @@ function leakEnemy(enemy) {
       const top = parseFloat(enemy.label.style.top);
       if (Number.isFinite(left) && Number.isFinite(top)) spawnMissedHealPopup(left, top);
     }
-    spawnDebris(new THREE.Vector3(enemy.group.position.x, 1.2, WALL_Z), enemy.type);
+    sendMedicOff(enemy, false);
     removeEnemy(enemy);
     if (wasActiveTarget) typedBuffer = '';
     return;
@@ -2284,6 +2291,35 @@ function updateBossFight(delta) {
   }
 }
 
+// A boss on legs picks a place across the arena, marches there and halts, facing the player,
+// before it moves again. It stops where it is to throw, or when it is hit.
+function marchBoss(boss, delta, rage) {
+  const march = boss.march ||= { z: 0, speed: 0, wait: 1.2, to: null };
+  const busy = boss.windup > 0 || boss.follow > 0 || boss.hurt > 0.05 || boss.landing > 0;
+  if (!march.to) {
+    march.wait -= busy ? 0 : delta;
+    if (march.wait > 0) return;
+    const side = boss.prowlX > 0.5 ? -1 : boss.prowlX < -0.5 ? 1 : Math.random() < 0.5 ? -1 : 1;
+    march.to = { x: side * (2 + Math.random() * 1.8 + rage * 1.2), z: rage * 2.2 + (Math.random() - 0.5) * 3 };
+  }
+  const awayX = march.to.x - boss.prowlX;
+  const awayZ = march.to.z - march.z;
+  const left = Math.hypot(awayX, awayZ);
+  // Up to speed over a stride, and slowing into the halt.
+  const wanted = busy ? 0 : Math.min(2.1 + rage * 1.1, 0.35 + left * 1.6);
+  march.speed += THREE.MathUtils.clamp(wanted - march.speed, -7 * delta, 2.6 * delta);
+  const step = Math.min(left, march.speed * delta);
+  if (left > 0.001) {
+    boss.prowlX += (awayX / left) * step;
+    march.z += (awayZ / left) * step;
+  }
+  if (left - step < 0.05) {
+    march.to = null;
+    march.speed = 0;
+    march.wait = 1.8 + Math.random() * 1.6 - rage;
+  }
+}
+
 // The boss's own movement: dropping in, standing its ground, winding up and throwing.
 function updatePhraseBoss(boss, delta, seconds) {
   const plan = boss.rail;
@@ -2326,12 +2362,17 @@ function updatePhraseBoss(boss, delta, seconds) {
     if (boss.frostTimer <= 0) boss.label.classList.remove('is-frosted');
   }
 
-  // It prowls the arena instead of standing still: wider, faster and closer as it is hurt.
-  const pace = 0.42 + rage * 0.3;
-  const targetX = stunned ? boss.prowlX
-    : Math.sin(seconds * pace + boss.phase) * (3.4 + rage * 1.6) + Math.sin(seconds * pace * 2.7 + boss.phase * 2) * 0.9;
+  // It moves about the arena instead of standing still: wider, faster and closer as it is hurt.
+  // One on legs marches from place to place and stands its ground between; the others prowl.
+  const { marches } = boss.group.userData;
   const previousX = boss.prowlX;
-  boss.prowlX += (targetX - boss.prowlX) * Math.min(1, delta * 3);
+  if (marches) {
+    if (!stunned) marchBoss(boss, delta, rage);
+  } else if (!stunned) {
+    const pace = 0.42 + rage * 0.3;
+    const targetX = Math.sin(seconds * pace + boss.phase) * (3.4 + rage * 1.6) + Math.sin(seconds * pace * 2.7 + boss.phase * 2) * 0.9;
+    boss.prowlX += (targetX - boss.prowlX) * Math.min(1, delta * 3);
+  }
   const stride = delta > 0 ? (boss.prowlX - previousX) / delta : 0;
   boss.stride = Math.abs(stride);
   boss.walked = (boss.walked || 0) + boss.prowlX - previousX;
@@ -2341,12 +2382,12 @@ function updatePhraseBoss(boss, delta, seconds) {
   const lunge = acts ? Math.sin(boss.lunge * Math.PI) * 0.5 : boss.lunge;
   const tilt = acts ? 0 : 1;
   position.x = boss.prowlX + (boss.hurt > 0 ? Math.sin(seconds * 60) * 0.12 * boss.hurt : 0);
-  position.z = boss.standZ + rage * 2.2 + Math.sin(seconds * 0.31 + boss.phase) * 1.2 - recoil * 3.2 + lunge * 1.5;
+  position.z = boss.standZ + (marches ? boss.march.z : rage * 2.2 + Math.sin(seconds * 0.31 + boss.phase) * 1.2) - recoil * 3.2 + lunge * 1.5;
   if (boss.isFlying) position.y = boss.baseY + Math.sin(seconds * 1.4 + boss.phase) * boss.floatAmount * (1 + rage);
   else position.y = boss.baseY + Math.abs(Math.sin(seconds * 4.4 + boss.phase)) * Math.min(0.16, Math.abs(stride) * 0.06) * tilt;
   if (boss.shadowMesh) boss.shadowMesh.position.set(position.x, 0.04, position.z);
-  boss.group.rotation.y = Math.atan2(-position.x, CAMERA_DISTANCE - position.z) + THREE.MathUtils.clamp(stride * 0.06, -0.3, 0.3);
-  boss.group.rotation.z = THREE.MathUtils.clamp(-stride * 0.03, -0.14, 0.14);
+  boss.group.rotation.y = Math.atan2(-position.x, CAMERA_DISTANCE - position.z) + (marches ? 0 : THREE.MathUtils.clamp(stride * 0.06, -0.3, 0.3));
+  boss.group.rotation.z = marches ? 0 : THREE.MathUtils.clamp(-stride * 0.03, -0.14, 0.14);
   // Rear back to throw, snap forward as it lets go, reel when a line lands, loom when it roars.
   boss.group.rotation.x = (lunge * 0.42 - boss.windup * 0.34) * tilt - recoil * 0.5 + Math.sin(boss.roar * Math.PI) * 0.22;
   boss.scaleBoost = 1 + boss.windup * 0.06 * tilt + Math.sin(boss.roar * Math.PI) * 0.14;
@@ -2442,7 +2483,8 @@ function startBossDeath(boss) {
   startBossDefeatSpeech(boss);
   boss.label.classList.remove('is-frosted');
   for (const minion of enemies.filter(enemy => (enemy.summoned || enemy.bossHealer) && !enemy.dying)) {
-    spawnDebris(minion.group.position, minion.type);
+    if (minion.isMedic) sendMedicOff(minion, false);
+    else spawnDebris(minion.group.position, minion.type);
     removeEnemy(minion);
   }
   typedBuffer = '';
@@ -3876,6 +3918,7 @@ function updateEnemies(delta, seconds) {
       continue;
     }
     if (enemy.landing > 0) enemy.landing = Math.max(0, enemy.landing - delta / (enemy.isBoss ? 0.75 : 0.35));
+    if (enemy.isMedic) enemy.cheer = enemy === activeTarget ? 0.45 + 0.55 * (typedBuffer.length / enemy.searchPrompt.length) : 0;
     if (enemy.group.userData.animate && enemy.stunTimer <= 0) enemy.group.userData.animate(seconds, enemy);
 
     if (enemy.variant) updateVariantParts(enemy, seconds);
@@ -3889,20 +3932,17 @@ function updateEnemies(delta, seconds) {
 
     updateEnemyMarkers(enemy, seconds);
 
-    const pulseScale = enemy.isMedic
-      ? 1 + Math.max(0, Math.sin(seconds * 12 + enemy.phase)) * 0.14
-      : 1;
     const finalScaleMultiplier = (enemy.isClimaxBoss ? 1.5 : 1.0) * (1 - (enemy.flinch || 0) * (enemy.group.userData.acts ? 0.03 : 0.12)) * (enemy.scaleBoost || 1);
     if (enemy.flinch > 0) {
       enemy.flinch = Math.max(0, enemy.flinch - delta * 7);
       if (!enemy.group.userData.acts) enemy.group.rotation.x = (enemy.group.rotation.x || 0) * 0.5 - enemy.flinch * 0.32;
     }
     if (enemy === activeTarget && isEnemyTargetable(enemy)) {
-      enemy.group.scale.setScalar(enemy.type.scale * pulseScale * finalScaleMultiplier * (1.12 + Math.sin(seconds * 16) * 0.05));
+      enemy.group.scale.setScalar(enemy.type.scale * finalScaleMultiplier * (1.12 + Math.sin(seconds * 16) * 0.05));
     } else if (!enemy.revealed) {
-      enemy.group.scale.setScalar(enemy.type.scale * pulseScale * finalScaleMultiplier * (1.04 + Math.sin(seconds * 5 + enemy.phase) * 0.025));
+      enemy.group.scale.setScalar(enemy.type.scale * finalScaleMultiplier * (1.04 + Math.sin(seconds * 5 + enemy.phase) * 0.025));
     } else {
-      enemy.group.scale.setScalar(enemy.type.scale * pulseScale * finalScaleMultiplier);
+      enemy.group.scale.setScalar(enemy.type.scale * finalScaleMultiplier);
     }
 
     if (enemy.group.position.z >= WALL_Z) {
@@ -4098,6 +4138,7 @@ function updateEffects(delta) {
 
   updateBrokenPieces(delta);
   updateOpenedChests(delta);
+  updateDepartingMedics(delta);
 
   if (damageTimer > 0) damageTimer -= delta;
 }
@@ -5428,8 +5469,128 @@ function openChest(enemy) {
 }
 
 function dropChest({ group }) {
+  dropModel(group);
+}
+
+function dropModel(group) {
   effectsGroup.remove(group);
   disposeObject(group);
+}
+
+// Typed, a healer's glass breaks and its heart floats free, swells and bursts into small ones
+// that fly to the life meter; missed, it flies away. As with a chest, the model leaves the enemy.
+const HEART_FREE_TIME = 0.8;
+const MEDIC_AWAY_TIME = 1.5;
+function sendMedicOff(enemy, won, healed = 0) {
+  const { group } = enemy;
+  enemy.group = new THREE.Group();
+  enemy.group.position.copy(group.position);
+  const { incomingBeacon, targetMarker } = group.userData;
+  for (const part of [incomingBeacon, targetMarker]) part.visible = false;
+  // A stunned one gets its own colours back.
+  group.traverse((child) => { if (child.userData.normalMaterial) child.material = child.userData.normalMaterial; });
+  group.scale.setScalar(enemy.type.scale);
+  effectsGroup.add(group);
+  const { phase, rail: route } = enemy;
+  const way = Math.sign((route?.crossTo ?? 1) - (route?.to?.x ?? 0)) || 1;
+  departingMedics.push({ group, won, healed, way, age: 0, size: enemy.type.scale, clock: gameTimeSeconds, pose: { phase, rail: { ...route, phase: 'leaving' } } });
+  if (won) breakFlask(group);
+}
+
+function breakFlask(group) {
+  const { shell, shard, bottle } = group.userData;
+  const size = group.scale.x;
+  const middle = bottle.getWorldPosition(new THREE.Vector3());
+  // The neck, straps and feathers fall as they are; the glass goes to splinters.
+  group.userData.pieces = shell;
+  scatterPieces({ group }, 2.6);
+  for (let index = 0; index < 16; index += 1) {
+    const out = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.4).normalize();
+    const mesh = new THREE.Mesh(new THREE.TetrahedronGeometry((0.09 + Math.random() * 0.1) * size), shard);
+    mesh.scale.z = 0.35;
+    mesh.position.copy(middle).addScaledVector(out, 0.6 * size);
+    mesh.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    effectsGroup.add(mesh);
+    brokenPieces.push({
+      mesh, size: mesh.scale.clone(), floor: 0.05, life: 0.8 + Math.random() * 0.4,
+      velocity: out.clone().multiplyScalar(3 + Math.random() * 2.4).add(new THREE.Vector3(0, 1.6, 0)),
+      spin: new THREE.Vector3(6 + Math.random() * 8, Math.random() * 8, Math.random() * 6),
+    });
+  }
+  bottle.visible = false;
+  fx.burst(middle, { color: 0xc01a44, color2: 0xff7a96, count: 18, speed: 3.6, life: 0.6, size: 0.26, gravity: 7, up: 1.4 });
+  fx.burst(middle, { color: 0xffffff, color2: 0xbfe8e0, count: 14, speed: 5, life: 0.4, size: 0.2 });
+  fx.ring(middle, 0xffc2d0, { from: 0.3, to: 2, life: 0.4, opacity: 0.8, flat: false });
+}
+
+function updateDepartingMedics(delta) {
+  for (let index = departingMedics.length - 1; index >= 0; index -= 1) {
+    const medic = departingMedics[index];
+    const { group, won, way } = medic;
+    const { flight, heart, animate: act } = group.userData;
+    medic.age += delta;
+    const t = Math.min(1, medic.age / (won ? HEART_FREE_TIME : MEDIC_AWAY_TIME));
+    act(medic.clock + medic.age, medic.pose);
+    if (won) {
+      // The heart turns once as it rises, then swells.
+      const rise = t * t * (3 - 2 * t);
+      flight.rotation.set(0, 0, 0);
+      flight.position.y += rise * 0.9;
+      heart.rotation.y = rise * Math.PI * 2;
+      heart.scale.multiplyScalar(1 + rise * 0.35 + Math.max(0, t - 0.78) * 2.2);
+    } else {
+      // It hangs a moment, then climbs away over the scenery.
+      const away = Math.max(0, medic.age - 0.3);
+      group.position.x += way * away * 5 * delta;
+      group.position.y += (0.4 + away * 8) * delta;
+      group.position.z -= away * 5 * delta;
+      group.scale.setScalar(medic.size * (1 - THREE.MathUtils.clamp((t - 0.7) / 0.3, 0, 1) ** 2 * 0.98));
+    }
+    if (t < 1) continue;
+    if (won) {
+      heart.getWorldPosition(reusableVector);
+      fx.burst(reusableVector, { color: 0xff5f8a, color2: 0xffffff, count: 34, speed: 5, life: 0.8, size: 0.34, up: 1.2 });
+      fx.flash(reusableVector, 0xffb3c8, 3.2, 0.25);
+      fx.lightPulse(reusableVector, 0xff7a9c, 14, 0.45);
+      if (medic.healed > 0) flyHeartsToMeter(reusableVector, medic.healed);
+    }
+    dropModel(group);
+    departingMedics.splice(index, 1);
+  }
+}
+
+// Hearts fly from a healer to the life meter, which swells as they land.
+function flyHeartsToMeter(from, healed) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const start = from.clone().project(camera);
+  const x = (start.x * 0.5 + 0.5) * window.innerWidth;
+  const y = (-start.y * 0.5 + 0.5) * window.innerHeight;
+  const filled = [...healthValue.querySelectorAll('.life-heart')].filter(heart => !heart.classList.contains('is-empty')).pop();
+  if (!filled) return;
+  const box = filled.getBoundingClientRect();
+  const toX = box.left + box.width / 2;
+  const toY = box.top + box.height / 2;
+  const count = healed >= 2 ? 7 : 4;
+  for (let index = 0; index < count; index += 1) {
+    const heart = document.createElement('span');
+    heart.className = 'flying-heart';
+    heart.setAttribute('aria-hidden', 'true');
+    heart.innerHTML = `<svg viewBox="0 0 32 32"><path d="${HEART_PATH}"></path></svg>`;
+    document.body.append(heart);
+    const angle = (index / count) * Math.PI * 2;
+    const outX = x + Math.cos(angle) * 60;
+    const outY = y + Math.sin(angle) * 44;
+    const place = (left, top, scale) => `translate(${left}px, ${top}px) translate(-50%, -50%) scale(${scale})`;
+    const flight = heart.animate([
+      { transform: place(x, y, 0.3), opacity: 1, easing: 'ease-out' },
+      { transform: place(outX, outY, 1.15), opacity: 1, offset: 0.3, easing: 'cubic-bezier(0.5, 0, 0.8, 0.6)' },
+      { transform: place(toX, toY, 0.7), opacity: 1 },
+    ], { duration: 620 + index * 55, fill: 'forwards' });
+    flight.onfinish = () => {
+      heart.remove();
+      filled.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.45)' }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' });
+    };
+  }
 }
 
 function updateOpenedChests(delta) {
@@ -5534,6 +5695,8 @@ function clearEffects() {
   brokenPieces.length = 0;
   for (const chest of openedChests) dropChest(chest);
   openedChests.length = 0;
+  for (const { group } of departingMedics) dropModel(group);
+  departingMedics.length = 0;
   fx.clear();
 }
 
@@ -7042,8 +7205,9 @@ function defeatEnemyChainBurst(enemy, first) {
     spawnScorePopup(points, enemy, healed);
     if (enemy.isMedic) playHealSound(healed);
     else playDefeatSound(enemy);
+    if (enemy.isMedic) sendMedicOff(enemy, true, healed);
+    else breakApart(enemy);
   }
-  breakApart(enemy);
   removeEnemy(enemy);
   updateHud(true);
 }

@@ -5,9 +5,9 @@
 // Nothing here adds a light: glows are emissive materials, so the light count never
 // changes between stages. A kit's own materials are made per stage and disposed with it.
 import * as THREE from 'three';
-import { firCrown } from './lowpoly.js?v=60';
-import { roundSides, polyDetail, roughen } from './detail.js?v=60';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=60';
+import { firCrown } from './lowpoly.js?v=61';
+import { roundSides, polyDetail, roughen } from './detail.js?v=61';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=61';
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true, ...extra });
 const lit = (color, intensity = 1.6, extra = {}) => flat(color, { emissive: color, emissiveIntensity: intensity, roughness: 0.5, ...extra });
@@ -1518,6 +1518,8 @@ function skyKit() {
         mats.rune.emissiveIntensity = 2.0 + Math.sin(seconds * 2.1) * 0.6;
       });
       {
+        // Wide enough to pass well behind the player, who stands 26.5 from its middle.
+        const STONE_RING = 37;
         const crown = new THREE.Group();
         const centre = ctx.at(boss.pose, 0, -16);
         crown.position.set(centre.x, 0, centre.z);
@@ -1532,7 +1534,7 @@ function skyKit() {
         ctx.animate((seconds) => {
           stones.forEach((stone, index) => {
             const angle = (index / stones.length) * Math.PI * 2 + seconds * 0.08;
-            stone.position.set(Math.cos(angle) * 27, 5 + Math.sin(seconds * 0.6 + index) * 1.4, Math.sin(angle) * 27);
+            stone.position.set(Math.cos(angle) * STONE_RING, 5 + Math.sin(seconds * 0.6 + index) * 1.4, Math.sin(angle) * STONE_RING);
             stone.rotation.y = -angle;
           });
         });
