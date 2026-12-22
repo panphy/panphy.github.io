@@ -1,17 +1,17 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261222i';
-import * as G from './geom.js?v=20261222i';
-import * as U from './units.js?v=20261222i';
+import './app-tools.js?v=20261222j';
+import * as G from './geom.js?v=20261222j';
+import * as U from './units.js?v=20261222j';
 import {
   DRAW_TOOLS, NONE, STROKE_STEP, TAP_SLOP, V, body, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261222i';
-import { label, setLabel } from './app-knobs.js?v=20261222i';
-import { refresh } from './app-document.js?v=20261222i';
-import { addSketch, sweepLine } from './app-commands.js?v=20261222i';
-import { drawTool, revolveHalf, setRevolveSpot, setTool } from './app-tools.js?v=20261222i';
-import { orbitGesture } from './app-gestures.js?v=20261222i';
-import { updateChrome } from './app-chrome.js?v=20261222i';
+} from './app-state.js?v=20261222j';
+import { label, setLabel } from './app-knobs.js?v=20261222j';
+import { refresh } from './app-document.js?v=20261222j';
+import { addSketch, sweepLine } from './app-commands.js?v=20261222j';
+import { drawTool, revolveHalf, setRevolveSpot, setTool } from './app-tools.js?v=20261222j';
+import { orbitGesture } from './app-gestures.js?v=20261222j';
+import { updateChrome } from './app-chrome.js?v=20261222j';
 
 // ---------- Drawing flat shapes ----------
 
@@ -560,7 +560,8 @@ export function polyDraft(hover) {
   setLabel(U.length(gap(a, b)), () => {
     if (state.poly !== poly) return null;
     const [p, q] = [a, b].map((one) => view.toScreen(V(G.fromPlane(poly.plane, ...one))));
-    if (hover) return { x: q.x, y: q.y - 34 };
+    // Above the pointer, or below it where the side comes down through that place.
+    if (hover) return { x: q.x, y: q.y + (q.y - p.y > Math.max(18, 0.45 * Math.abs(q.x - p.x)) ? 34 : -34) };
     // Beside the middle of the side, clear of it whichever way it runs: the label is wider than tall.
     const long = Math.hypot(q.x - p.x, q.y - p.y) || 1;
     const [nx, ny] = [(q.y - p.y) / long, (p.x - q.x) / long];
