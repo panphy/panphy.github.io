@@ -1751,6 +1751,27 @@ kernelTest('merges, cuts and what is shared of balls and rings are right, and le
   close(lens.volume, (Math.PI * (40 + 8) * (20 - 8) ** 2) / 12, 5e-3);
 });
 
+kernelTest('a ring cut in two has no edge but round its cuts, wherever its seam was', async () => {
+  const shown = (mesh) => Array.from({ length: mesh.edgeGroups.length / 2 }, (_, e) => e).filter((e) => mesh.edgeFaces[e * 2 + 1] !== -1).length;
+  const ring = await run('prim', { kind: 'torus', p: { dia: 30, tube: 8 }, steps: [] });
+  assert.equal(shown(ring), 0);
+  // The seam of the ring is on one side of the cut, so both sides are looked at.
+  for (const n of [[1, 0, 0], [0, 1, 0], [0.6, 0.8, 0]]) {
+    const halves = await run('split', { key: ring.key, o: [0, 0, 0], n });
+    // Each cut is drawn as the ring's own seams part it: around it, and no edge along the ring.
+    for (const { result: half } of halves.map((one) => (one.result ? one : { result: one }))) {
+      const lines = Array.from({ length: half.edgeGroups.length / 2 }, (_, e) => e).filter((e) => half.edgeFaces[e * 2 + 1] !== -1);
+      assert.ok(lines.length >= 2);
+      for (const e of lines) {
+        for (let i = half.edgeGroups[e * 2]; i < half.edgeGroups[e * 2] + half.edgeGroups[e * 2 + 1]; i++) {
+          const p = [0, 1, 2].map((k) => half.edgeLines[i * 3 + k]);
+          assert.ok(Math.abs(p[0] * n[0] + p[1] * n[1] + p[2] * n[2]) < 1e-3, `an edge at ${p} is off the cut`);
+        }
+      }
+    }
+  }
+});
+
 kernelTest('a solid is saved without the triangles it was exported with', async () => {
   const spring = await run('prim', { kind: 'torus', p: { dia: 30, tube: 8 }, steps: [] });
   const [before] = await run('brep', { keys: [spring.key] });

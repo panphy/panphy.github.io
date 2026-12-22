@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: display meshes: the triangles, faces and edges a shape is shown and picked by,
    evened where a curved face needs it, and the closed mesh of an export. Part of kernel-core.js. */
 
-import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222p';
-import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222p';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222p';
-import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222p';
+import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261222q';
+import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261222q';
+import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261222q';
+import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261222q';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 export const EXPORT = [
@@ -1086,7 +1086,7 @@ export function meshParts(kernel) {
     };
   }
 
-  const ROUND_KINDS = ['CYLINDRE', 'CONE', 'SPHERE'];
+  const ROUND_KINDS = ['CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
   // Two curved faces (as a threaded rod's turns) that carry on into each other with no crease
   // where they meet: the edge between them is a seam too.
   function smoothJoin(edge, a, b) {
@@ -1112,7 +1112,8 @@ export function meshParts(kernel) {
   }
 
   // The round surface a face lies on, { kind, at, dir, size } (a cylinder's axis and radius, a
-  // cone's apex, axis and half angle, a sphere's center and radius), or null for any other face.
+  // cone's apex, axis and half angle, a sphere's center and radius, a torus's center, axis and radius
+  // with that of its tube), or null for any other face.
   function roundOf(face) {
     const kind = String(face.geomType);
     if (!ROUND_KINDS.includes(kind)) return null;
@@ -1124,6 +1125,16 @@ export function meshParts(kernel) {
       if (kind === 'SPHERE') {
         const ball = kept(surface.Sphere());
         return { kind, at: point(kept(ball.Location())), dir: null, size: ball.Radius() };
+      }
+      if (kind === 'TORUS') {
+        // This build of the engine does not hand over a torus's sizes, so they are read from its points:
+        // the middles of three of its tube's circles are on the ring's middle line.
+        const [u, v] = [[surface.FirstUParameter(), surface.LastUParameter()], [surface.FirstVParameter(), surface.LastVParameter()]];
+        const part = ([from, to], t) => from + (to - from) * t;
+        const on = [0.15, 0.5, 0.85];
+        const tubes = on.map((a) => kernel.circleThrough(...on.map((b) => point(kept(surface.Value(part(u, a), part(v, b)))))));
+        const ring = tubes.every(Boolean) && kernel.circleThrough(...tubes.map((one) => one.center));
+        return ring ? { kind, at: ring.center, dir: ring.axis, size: ring.radius, tube: tubes[0].radius } : null;
       }
       const round = kept(kind === 'CONE' ? surface.Cone() : surface.Cylinder());
       const axis = kept(round.Axis());
@@ -1141,6 +1152,7 @@ export function meshParts(kernel) {
     if (!a.dir) return len(sub(a.at, b.at)) < 1e-6;
     if (len(cross(a.dir, b.dir)) > 1e-7) return false;
     if (a.kind === 'CONE') return dot(a.dir, b.dir) > 0 && len(sub(a.at, b.at)) < 1e-6;
+    if (a.kind === 'TORUS') return len(sub(a.at, b.at)) < 1e-6 && Math.abs(a.tube - b.tube) < 1e-6;
     return len(cross(sub(b.at, a.at), a.dir)) < 1e-6;
   }
 
