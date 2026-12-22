@@ -25,6 +25,6 @@ The page scripts need Node 22+ and Chrome but no packages, and serve the reposit
 ## In the browser
 
 - Serve with `python3 -m http.server 8000` (`http://localhost:8000`) and open the page in an uncached origin or a clean browser context, so no stale service worker answers. A port a browser has used before can still show the old cached app; use a new port when in doubt.
-- PanPhy3D loads about forty modules at once, which makes `python3 -m http.server` reset connections ("Failed to fetch dynamically imported module"). Serve it with a threaded server that has a long request queue (a short script in `.tmp/`, removed afterwards).
+- PanPhy3D loads dozens of modules at once, which makes `python3 -m http.server` reset connections ("Failed to fetch dynamically imported module"). Serve it with a threaded server that has a long request queue (a short script in `.tmp/`, removed afterwards).
 - Go through the part that changed, then try something that should fail (an empty or out-of-range value, a wrong file, Reset part-way through) and read the console for errors.
 - Look at desktop and tablet (768px) widths, and check that the page does not look broken on a phone (375px wide, upright and on its side). Check both themes when colors or theme-dependent content changed.
