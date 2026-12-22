@@ -237,10 +237,10 @@ export function createStoryteller(beat) {
       for (const y of [0.96, 0.82, 0.68]) lump(figure, ivory, 0.02, y, 0.275, 0.02, 0.02, 0.012, 0);
       lathe(figure, beat.coat, [[0.31, 0.9], [0.35, 0.76], [0.38, 0.6], [0.42, 0.4], [0.44, 0.33], [0.4, 0.32], [0, 0.32]], 0.76);
       box(figure, coatDark, 0.02, 0.56, 0.33, 0.012, 0.46, 0.02);
-      // A thick book, held by the spine from below. Its two halves are hinged there, so
-      // that openBook can show the pages or close it on them.
+      // A thick book, its spine standing in the palm of her hand. Its two halves are
+      // hinged there, so that openBook can show the pages or close it on them.
       lanternHandle = pivot(left, 0, -0.3, 0.03);
-      const held = pivot(lanternHandle, 0, 0.13, 0.08);
+      const held = pivot(lanternHandle, 0, 0.225, -0.02);
       drum(held, shadeOf(look.cloth, 0.8), 0, 0, -0.012, 0.03, 0.03, 0.38, 8);
       const halves = [-1, 1].map(side => {
         const half = pivot(held, 0, 0, 0);
@@ -262,9 +262,9 @@ export function createStoryteller(beat) {
         return half;
       });
       box(held, red, 0.012, -0.2, 0.03, 0.022, 0.09, 0.008);
-      // Her thumb over the front of it.
-      lump(lanternHandle, hand, -0.01, 0.035, 0.155, 0.036, 0.06, 0.034);
-      book = { held, halves };
+      // Her thumb, from the hand up over the bottom edge.
+      const thumb = lump(lanternHandle, hand, 0.012, 0.03, 0.098, 0.03, 0.052, 0.028);
+      book = { held, halves, thumb };
       break;
     }
     case 'miller': {
@@ -422,8 +422,9 @@ export function setFace({ eyes, brows, smile, mouth }, seconds, { open = 0, worr
 }
 
 // The professor's book: 0 is closed, with its cover to the front, and 1 is open, with its
-// pages turned to the listener.
-export function openBook({ book }, open) {
+// pages turned to the listener. `down` is how far it is lowered to her side, where it
+// hangs from her hand by the spine.
+export function openBook({ book }, open, down = 0) {
   if (!book) return;
   const shut = 1 - open;
   for (const { rotation, position, userData: { side } } of book.halves) {
@@ -431,7 +432,11 @@ export function openBook({ book }, open) {
     // Room for the pages between the covers.
     position.x = side * shut * 0.045;
   }
-  book.held.rotation.set(-0.1 - 0.32 * open, shut * 1.2, 0);
+  const up = 1 - down;
+  book.held.rotation.set((-0.1 - 0.32 * open) * up + down * Math.PI / 2, shut * 1.2 * up, 0);
+  // Lowered, the whole hand is round the spine.
+  book.thumb.visible = down < 0.1;
+  book.held.position.set(0, 0.225 * up - 0.045 * down, -0.02 * up);
 }
 
 // Bends both knees by the same angle, with the feet flat and still on the ground.
