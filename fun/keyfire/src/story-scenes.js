@@ -6,7 +6,7 @@
 // frame, while a myth holds them. free: once, as it dies. talk: each frame after that.
 // leave: each frame at the end, until they have walked out of view.
 import * as THREE from 'three';
-import { LEG_LENGTH, crouch, openBook } from './storyteller.js?v=57';
+import { LEG_LENGTH, crouch, openBook } from './storyteller.js?v=58';
 
 // Every guarding myth is worth the same, whichever monster it is.
 export const GUARD_SCORE = 50;
@@ -206,16 +206,20 @@ const RUN = { swing: 0.85, arms: 0.95 };
 const TO_THE_LEFT = -0.95;
 const TO_THE_RIGHT = 0.85;
 
-// The professor's book, opening or closing in her left hand. The arm that has it does not
-// swing as she walks.
-function carryBook(story, open, delta) {
+// The professor's book, opening or closing in her left hand: held up to talk, and carried
+// low at her side as she walks, where the arm that has it swings a little.
+function carryBook(story, open, delta, walking = false) {
   const { parts } = story.npc.userData;
-  story.bookOpen = THREE.MathUtils.damp(story.bookOpen || 0, open, 7, delta);
-  openBook(parts, story.bookOpen);
+  const { damp, lerp } = THREE.MathUtils;
+  // Skipped with the book open, she snaps it shut before it goes down.
+  story.bookOpen = damp(story.bookOpen || 0, open, walking ? 20 : 7, delta);
+  story.bookDown = damp(story.bookDown ?? 1, walking && story.bookOpen < 0.08 ? 1 : 0, 9, delta);
+  openBook(parts, story.bookOpen, story.bookDown);
   const [out, forward, elbow] = CARRY.professor;
   const [arm] = parts.arms;
-  arm.rotation.set(forward, 0, arm.userData.side * out);
-  parts.forearms[0].rotation.set(-elbow, 0, 0);
+  const swing = walking ? arm.rotation.x * 0.4 : 0;
+  arm.rotation.set(lerp(forward, swing, story.bookDown), 0, arm.userData.side * lerp(out, 0.45, story.bookDown));
+  parts.forearms[0].rotation.set(-lerp(elbow, 0.12, story.bookDown), 0, 0);
 }
 
 export const STORY_SCENES = {
@@ -224,14 +228,14 @@ export const STORY_SCENES = {
     spot: [-2.5, 0, -4.2],
     enter(story) {
       story.npc.position.x -= 9;
-      openBook(story.npc.userData.parts, 0);
+      openBook(story.npc.userData.parts, 0, 1);
     },
     ready: (story) => story.arrived,
     talk(story, floor, delta) {
       const { npc } = story;
       if (npc.position.x < -2.5) {
         walk(story, floor, Math.PI / 2, 6, delta);
-        carryBook(story, 0, delta);
+        carryBook(story, 0, delta, true);
         return;
       }
       if (story.walkFrom !== undefined) {
@@ -246,7 +250,7 @@ export const STORY_SCENES = {
     },
     leave(story, floor, delta) {
       walk(story, floor, TO_THE_LEFT, 5.5, delta);
-      carryBook(story, 0, delta);
+      carryBook(story, 0, delta, true);
     },
   },
 
