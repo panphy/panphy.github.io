@@ -1751,6 +1751,27 @@ kernelTest('merges, cuts and what is shared of balls and rings are right, and le
   close(lens.volume, (Math.PI * (40 + 8) * (20 - 8) ** 2) / 12, 5e-3);
 });
 
+kernelTest('an ellipse pulled up has no edge along its side, and a corner of a drawing keeps its own', async () => {
+  const shown = (mesh) => Array.from({ length: mesh.edgeGroups.length / 2 }, (_, e) => e).filter((e) => mesh.edgeFaces[e * 2 + 1] !== -1);
+  // Those that are straight up: they run from the foot to the top.
+  const upright = (mesh) => shown(mesh).filter((e) => {
+    const [from, count] = [mesh.edgeGroups[e * 2], mesh.edgeGroups[e * 2 + 1]];
+    return Math.abs(mesh.edgeLines[from * 3 + 2] - mesh.edgeLines[(from + count - 1) * 3 + 2]) > 5;
+  }).length;
+  const pull = (profile) => run('extrude', { plane: FLAT, profile, dist: 30 });
+  for (const profile of [circle(0, 0, 20, 12), circle(3, 4, 12, 20), { ...circle(0, 0, 20, 12), angle: 30 }]) {
+    const post = await pull(profile);
+    assert.equal(upright(post), 0);
+    assert.equal(shown(post).length, 4); // its two rims, each drawn in halves
+    // Cut along its length, it has the edges of the cut and no more.
+    for (const half of (await run('split', { key: post.key, o: [profile.cx, profile.cy, 15], n: [1, 0, 0] })).flat()) assert.equal(upright(half), 2);
+  }
+  // Two arcs of ellipses that cross make a lens, whose two corners are real.
+  const lens = await pull(combo('intersect', circle(-8, 0, 20, 12), circle(8, 0, 20, 12)));
+  assert.equal(upright(lens), 2);
+  assert.equal(upright(await pull(rect(0, 0, 20, 10))), 4);
+});
+
 kernelTest('a ring cut in two has no edge but round its cuts, wherever its seam was', async () => {
   const shown = (mesh) => Array.from({ length: mesh.edgeGroups.length / 2 }, (_, e) => e).filter((e) => mesh.edgeFaces[e * 2 + 1] !== -1).length;
   const ring = await run('prim', { kind: 'torus', p: { dia: 30, tube: 8 }, steps: [] });
