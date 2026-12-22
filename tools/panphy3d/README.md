@@ -81,6 +81,8 @@ node --test tools/panphy3d/tests/*.test.mjs
 `kernel.test.mjs` and `engine-memory.test.mjs` are skipped unless `CDN_DIR` names a `node_modules` folder with
 `replicad` and `replicad-opencascadejs` at the versions in `js/kernel.worker.js`. The pull request checks run
 them.
+Pull requests run them only when a file they load changed by more than its `?v=` versions, with the kernel tests in four
+parts side by side (`KERNEL_PART=2/4`); each of those tests must work without the ones before it.
 
 ## Third-party licenses
 
