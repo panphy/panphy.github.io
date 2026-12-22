@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: low-poly solids: curved faces remeshed as facets (low-poly.js), all of them or
    some. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261222l';
-import { DETAIL, INTO, lowPoly, lowPolyFace } from './low-poly.js?v=20261222l';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222l';
-import { TIGHT, tuple } from './kernel-base.js?v=20261222l';
+import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261222m';
+import { DETAIL, INTO, lowPoly, lowPolyFace } from './low-poly.js?v=20261222m';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222m';
+import { TIGHT, tuple } from './kernel-base.js?v=20261222m';
 
 // The settings a solid's mesh is made at for its low-poly version, until one is closed: coarser than
 // an export's, as its facets are far larger. tolerance: for an object 100 mm across.

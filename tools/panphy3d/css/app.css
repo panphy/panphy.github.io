@@ -347,6 +347,7 @@ button.dim::after { content: ''; position: absolute; inset: -4px; border-radius:
 .dists { position: absolute; left: 0; top: 0; z-index: 5; }
 .dists .dim { position: absolute; left: 0; top: 0; border-color: var(--p3-sketch); }
 .dists [data-kind="gap"] { pointer-events: none; cursor: default; }
+.turn-angle { position: absolute; left: 0; top: 0; z-index: 5; }
 .dim-act .dim-name { color: var(--accent); }
 /* The sizes of a single selected solid, each beside the edge it measures, tied to it by a short line. */
 .sizes { position: absolute; left: 0; top: 0; z-index: 5; }

@@ -2,7 +2,7 @@
    rounds, corners and faces, what overhangs, and the colors of its faces.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, toPlane, unit } from './geom-base.js?v=20261222l';
+import { add, cross, dot, len, mul, sub, toPlane, unit } from './geom-base.js?v=20261222m';
 
 // ---------- Reading a display mesh ----------
 
