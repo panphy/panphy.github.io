@@ -2,13 +2,90 @@
    rounds, corners and faces, what overhangs, and the colors of its faces.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, toPlane, unit } from './geom-base.js?v=20261222g';
+import { add, cross, dot, len, mul, sub, toPlane, unit } from './geom-base.js?v=20261222h';
 
 // ---------- Reading a display mesh ----------
 
 // The seam of a round face has that one face on both sides: it is not an edge to show or pick.
 export function isSeam(mesh, edge) {
   return mesh.edgeFaces[edge * 2 + 1] === -1 || mesh.edgeGroups[edge * 2 + 1] < 2;
+}
+
+// Which way the solid faces on the two sides of each drawn edge segment, so that the view can leave
+// out the edges the solid itself hides (hidesBehind in view.js). lines: the segments, six numbers
+// each. Returns, per segment, a: the outward normal of the triangle on one side, then -1 where the
+// two sides make an inside corner or 0; and b: the normal of the other. Both are zero where the
+// segment does not lie between exactly two triangles, as such a segment is always drawn.
+export function edgeSides(positions, indices, lines) {
+  const count = Math.floor(lines.length / 6);
+  const a = new Float32Array(count * 4);
+  const b = new Float32Array(count * 3);
+  // The segments' ends, each place once, in a table hashed by cells of STEP: a face and its edge
+  // can disagree on a point by a rounding, so a point near a cell's side is looked for beyond it.
+  const STEP = 1e-3;
+  const size = 1 << Math.ceil(Math.log2(count * 4 + 4));
+  const table = new Int32Array(size).fill(-1);
+  const cells = []; // three whole numbers for each place
+  const find = (x, y, z, make) => {
+    let slot = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0;
+    slot = (slot ^ (slot >>> 15)) & (size - 1);
+    for (; table[slot] >= 0; slot = (slot + 1) & (size - 1)) {
+      const k = table[slot] * 3;
+      if (cells[k] === x && cells[k + 1] === y && cells[k + 2] === z) return table[slot];
+    }
+    if (!make) return -1;
+    table[slot] = cells.length / 3;
+    cells.push(x, y, z);
+    return table[slot];
+  };
+  const beside = (v) => { // the cell of a number, and the next one when it is close to that
+    const cell = Math.round(v);
+    const off = v - cell;
+    return Math.abs(off) > 0.4 ? [cell, cell + Math.sign(off)] : [cell];
+  };
+  const placeOf = (list, i, make) => {
+    const [x, y, z] = [list[i] / STEP, list[i + 1] / STEP, list[i + 2] / STEP];
+    const own = find(Math.round(x), Math.round(y), Math.round(z), false);
+    if (own >= 0) return own;
+    for (const cx of beside(x)) for (const cy of beside(y)) for (const cz of beside(z)) {
+      const near = find(cx, cy, cz, false);
+      if (near >= 0) return near;
+    }
+    return make ? find(Math.round(x), Math.round(y), Math.round(z), true) : -1;
+  };
+  const ends = new Int32Array(count * 2);
+  for (let i = 0; i < count * 2; i++) ends[i] = placeOf(lines, i * 3, true);
+  const places = cells.length / 3;
+  const keyOf = (p, q) => (p < q ? p * places + q : q * places + p);
+  const between = new Map(); // two places -> the corners opposite, of the triangles that meet there
+  for (let s = 0; s < count; s++) if (ends[s * 2] !== ends[s * 2 + 1]) between.set(keyOf(ends[s * 2], ends[s * 2 + 1]), []);
+  const place = new Int32Array(positions.length / 3);
+  for (let v = 0; v < place.length; v++) place[v] = placeOf(positions, v * 3, false);
+  for (let i = 0; i < indices.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const [p, q] = [place[indices[i + k]], place[indices[i + (k + 1) % 3]]];
+      if (p >= 0 && q >= 0 && p !== q) between.get(keyOf(p, q))?.push(i + k);
+    }
+  }
+  const at = (v) => [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
+  // The triangle that has its side k at this place in the list: its normal, the corner across from
+  // that side, and how far off it is. A sliver has no way to face that can be relied on.
+  const sideOf = (corner) => {
+    const [first, k] = [corner - (corner % 3), corner % 3];
+    const [p, q, r] = [0, 1, 2].map((n) => at(indices[first + (k + n) % 3]));
+    const n = cross(sub(q, p), sub(r, p));
+    const height = len(n) / len(sub(q, p));
+    return height > 1e-4 ? { n: unit(n), p, r, height } : null;
+  };
+  for (let s = 0; s < count; s++) {
+    const found = between.get(keyOf(ends[s * 2], ends[s * 2 + 1]));
+    if (found?.length !== 2) continue;
+    const [one, two] = found.map(sideOf);
+    if (!one || !two) continue;
+    a.set([...one.n, dot(sub(two.r, one.p), one.n) / two.height > 0.01 ? -1 : 0], s * 4);
+    b.set(two.n, s * 3);
+  }
+  return { a, b };
 }
 
 // Whether a mesh has any edge to the eye: a ball or a torus has only seams.

@@ -45,7 +45,7 @@ if (PHONE.matches) {
 } else {
   // Where a part or a library does not come, or the browser has no WebGL, the loader says so rather than
   // going on for good. (An engine that does not come is told of in start.)
-  import('./app-wiring.js?v=20261222g').then(({ start }) => start()).catch((error) => {
+  import('./app-wiring.js?v=20261222h').then(({ start }) => start()).catch((error) => {
     console.error(error);
     const drawn = document.createElement('canvas').getContext('webgl2');
     document.getElementById('loader').classList.add('is-error');
