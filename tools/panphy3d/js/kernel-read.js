@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: solids from files: the solids of a STEP file, and those made from the
    triangles of an STL or 3MF. Part of kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261222a';
-import { level } from './low-poly.js?v=20261222a';
-import { openSides, stlBytes, surfacesOf } from './mesh-simplify.js?v=20261222a';
-import { TIGHT } from './kernel-base.js?v=20261222a';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261222b';
+import { level } from './low-poly.js?v=20261222b';
+import { openSides, stlBytes, surfacesOf } from './mesh-simplify.js?v=20261222b';
+import { TIGHT } from './kernel-base.js?v=20261222b';
 
 export function readParts(kernel) {
   const { r, lent, fresh, shellSolid, shellsOf, together, isValid, firm, atOnce, loopWire, sewnShell, solidOfShells, boundsOf, drop, emit } = kernel;

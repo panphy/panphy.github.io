@@ -1,28 +1,29 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261222a';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-sizes.js?v=20261222a';
-import { DETAIL } from './low-poly.js?v=20261222a';
-import * as G from './geom.js?v=20261222a';
-import { stlBinary, threeMf, download, autosave, onOtherSave } from './files.js?v=20261222a';
-import * as O from './objects.js?v=20261222a';
-import * as U from './units.js?v=20261222a';
-import { cleanBed } from './beds.js?v=20261222a';
-import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261222a';
-import { cleanSweep } from './sweep-path.js?v=20261222a';
+import './app-chrome.js?v=20261222b';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-sizes.js?v=20261222b';
+import { DETAIL } from './low-poly.js?v=20261222b';
+import * as G from './geom.js?v=20261222b';
+import { stlBinary, threeMf, download, autosave, onOtherSave } from './files.js?v=20261222b';
+import * as O from './objects.js?v=20261222b';
+import * as U from './units.js?v=20261222b';
+import { cleanBed } from './beds.js?v=20261222b';
+import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261222b';
+import { cleanRulers, savedRulers, stepRulers, stepRulersInUse } from './rulers.js?v=20261222b';
+import { cleanSweep } from './sweep-path.js?v=20261222b';
 import {
   $, BOOL_OPS, MODEL_NAME, canvas, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261222a';
-import { keep, loadShapes, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261222a';
-import { refresh, setDoc } from './app-document.js?v=20261222a';
-import { withShown } from './app-values.js?v=20261222a';
-import { endLive } from './app-live.js?v=20261222a';
-import { setTool } from './app-tools.js?v=20261222a';
-import { clearRulers } from './app-ruler.js?v=20261222a';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261222a';
-import { fitView, updateChrome } from './app-chrome.js?v=20261222a';
-import { closeMenus } from './app-wiring.js?v=20261222a';
+} from './app-state.js?v=20261222b';
+import { keep, loadShapes, pieces, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261222b';
+import { refresh, setDoc } from './app-document.js?v=20261222b';
+import { withShown } from './app-values.js?v=20261222b';
+import { endLive } from './app-live.js?v=20261222b';
+import { setTool } from './app-tools.js?v=20261222b';
+import { clearRulers, loadRulers, spotOn, takeRulers } from './app-ruler.js?v=20261222b';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261222b';
+import { fitView, updateChrome } from './app-chrome.js?v=20261222b';
+import { closeMenus } from './app-wiring.js?v=20261222b';
 
 // ---------- Files ----------
 
@@ -68,8 +69,9 @@ function docData(doc, brepOf, nameOf = null) {
 // What is drawn on the board for a sweep's section is no part of the model until it is taken.
 async function modelData() {
   const doc = state.sweepBoard ? state.sweepBoard.from : state.doc;
+  const rulers = savedRulers(state.rulers, doc.bodies); // as they are on this document, which can change meanwhile
   await brepsOf(doc.bodies.map((b) => b.key));
-  return docData(doc, (b) => brepTexts.get(b.key));
+  return { ...docData(doc, (b) => brepTexts.get(b.key)), ...(rulers.length ? { rulers } : {}) };
 }
 
 // With nothing on the bed there is nothing to come back to: a model left empty opens afresh, with
@@ -89,6 +91,7 @@ async function historyData() {
     version: 1,
     shapes: Object.fromEntries(extraKeys(steps).map((key) => [key, brepTexts.get(key)])),
     smooth: texts,
+    rulers: stepRulers(state.rulers, steps, pieces, spotOn),
     steps: steps.map((doc) => ({ ...docData(doc, (b) => `#${b.key}`, nameOf), ids: { bodies: doc.bodies.map((b) => b.id), sketches: doc.sketches.map((k) => k.id) } }))
   };
 }
@@ -99,18 +102,22 @@ export function restoreHistory() {
   return run(async () => {
     const shownDoc = state.doc;
     let docs = null;
+    let rulers = null;
     try {
-      docs = await restoredSteps(await autosave.loadHistory(), shownDoc, {
+      const record = await autosave.loadHistory();
+      docs = await restoredSteps(record, shownDoc, {
         clean: cleanModel,
         load: async (texts) => (await loadShapes(texts)).map((mesh, i) => textKept(keep(mesh).key, texts[i])),
         shown: (sketch) => withShown(sketch),
-        newId
+        newId,
+        names: (now) => { rulers = stepRulersInUse(record.rulers, { ...now, newId }); }
       });
     } catch { /* the model is back without its steps */ }
     // Nothing has been done meanwhile: commands run one after another, and this one was first.
     if (!docs || state.doc !== shownDoc || state.history.length !== 1) return;
     state.history = [...docs, shownDoc];
     state.at = docs.length;
+    if (rulers) takeRulers(rulers);
     updateChrome();
     remeshFromPrims();
   });
@@ -297,13 +304,13 @@ function cleanModel(data) {
     return { plane: { o: k.plane.o, x: k.plane.x, n: k.plane.n }, profile, host: axis || !Number.isInteger(k.host) ? -1 : k.host, ...(wall ? { wall } : {}), ...(taper && !axis ? { taper } : {}), ...(twist && !axis ? { twist } : {}), ...(axis ? { axis } : {}), ...note };
   }).filter(Boolean);
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, TEXT_MAX) : '';
-  return { name, bed: cleanBed(data.bed), snap: U.isSnap(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches };
+  return { name, bed: cleanBed(data.bed), snap: U.isSnap(data.snap) ? data.snap : 1, nozzle: NOZZLES.includes(data.nozzle) ? data.nozzle : 0.4, bodies, sketches, rulers: cleanRulers(data.rulers, (i) => Number.isInteger(i) && i >= 0 && i < bodies.length) };
 }
 
 export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   const model = cleanModel(data);
   const meshes = await loadShapes(model.bodies.map((b) => b.brep));
-  clearRulers(); // only once the file has opened
+  clearRulers(record); // only once the file has opened
   const bodies = model.bodies.map((b, i) => ({ id: newId(), name: b.name, color: b.color, ...(b.faceColors ? { faceColors: b.faceColors } : {}), key: textKept(keep(meshes[i]).key, b.brep), prim: b.prim, ...O.cleanMarks(b) }));
   // What a drawing with a wall, or one of text, looks like is worked out again. Text in a font
   // that is not on this device is drawn in the built-in one; a drawing that still cannot be
@@ -327,6 +334,7 @@ export async function loadModel(data, record, fallbackName = MODEL_NAME) {
   state.notesFolded = notesFolded;
   state.sel = NONE;
   setInspectorKey(null);
+  loadRulers(model.rulers, bodies);
   // A model never named, saved under a name chosen for its file, is called by that name.
   setDoc({ bodies, sketches, bed: model.bed, name: (model.name !== MODEL_NAME && model.name) || fallbackName }, record);
   remeshFromPrims(); // once the model is up, its threads and the like are made lighter
@@ -437,7 +445,16 @@ function loadOtherModel() {
 // The model's name as a file name: without the characters file systems refuse.
 const fileName = () => state.doc.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || MODEL_NAME;
 
-// The name a file is saved or exported under: asked each time, starting from the one chosen last
+// Where the browser can hand a file of any kind to another app (Safari's share sheet: AirDrop, Files,
+// a slicer), the dialog that asks for its name offers that too. Chrome's takes only pictures, text
+// and the like, and refuses these once asked.
+const canShare = (() => {
+  try {
+    return /^Apple/.test(navigator.vendor) && navigator.canShare({ files: [new File(['.'], 'model.3mf', { type: 'model/3mf' })] });
+  } catch { return false; }
+})();
+
+// The name a file is saved or exported under, and whether it is to be shared, as { name, share }: asked each time, starting from the one chosen last
 // for this model (while it keeps its name) or else the model's name. Null when canceled. A name
 // with nothing left in it cannot be chosen: the button is off, and Enter does nothing.
 let chosen = null; // { name, model }: the last name chosen, and the model's name then
@@ -451,15 +468,17 @@ function askFileName(ext, title) {
   $('name-dialog-title').textContent = title;
   const go = $('name-go');
   go.textContent = title === 'Save as' ? 'Save' : 'Export';
-  input.oninput = () => { go.disabled = !cleanFileName(input.value); };
+  const share = $('name-share');
+  share.hidden = !canShare;
+  input.oninput = () => { go.disabled = share.disabled = !cleanFileName(input.value); };
   input.oninput();
   dialog.returnValue = '';
   return new Promise((resolve) => {
     dialog.addEventListener('close', () => {
       const name = cleanFileName(input.value);
-      if (dialog.returnValue !== 'save' || !name) return resolve(null);
+      if (!['save', 'share'].includes(dialog.returnValue) || !name) return resolve(null);
       chosen = { name, model: state.doc.name };
-      resolve(`${name}.${ext}`);
+      resolve({ name: `${name}.${ext}`, share: dialog.returnValue === 'share' });
     }, { once: true });
     // Typing is the name's alone: no shortcut of the app's. Enter saves, but not the Enter that
     // chooses a word being composed, as Chinese is typed. Save is the form's one submit button,
@@ -471,6 +490,7 @@ function askFileName(ext, title) {
       if (!go.disabled) dialog.close('save');
     };
     $('name-cancel').onclick = () => dialog.close('cancel');
+    share.onclick = () => dialog.close('share');
     dialog.showModal();
     input.focus();
     input.select();
@@ -479,14 +499,40 @@ function askFileName(ext, title) {
 // A typed name without the characters file systems refuse, and without the extension typed again.
 const cleanFileName = (text) => text.replace(/[\\/:*?"<>|]+/g, ' ').trim().replace(/\.(pp3d|stl|3mf|step|stp)$/i, '').replace(/\s+/g, ' ').slice(0, 120).replace(/[. ]+$/, '').trim();
 
-export async function saveFile() {
-  const name = await askFileName('pp3d', 'Save as');
-  if (!name) return undefined;
-  return run(async () => {
+// Makes a file as a command and hands it over: a download, or the share sheet. make() gives its blob, or null.
+async function handOver({ name, share }, make) {
+  let blob = null;
+  await run(async () => {
     endLive();
     refresh();
-    download(name, new Blob([JSON.stringify(await modelData())], { type: 'application/json' }));
+    blob = await make();
+    if (blob && !share) download(name, blob);
   });
+  // The sheet is no command: the app can be used while it is up.
+  if (blob && share) await shareFile(new File([blob], name, { type: blob.type }));
+}
+
+// A browser opens the sheet only just after a tap: where the file took longer to make than that,
+// it is asked for once more, with the file ready.
+async function shareFile(file, asked = false) {
+  try {
+    await navigator.share({ files: [file] });
+  } catch (error) {
+    if (error.name === 'AbortError') return; // closed without choosing
+    if (error.name !== 'NotAllowedError' || asked) return void toast('The file could not be shared. Export or Save as… keeps it on this device.');
+    const dialog = $('share-dialog');
+    $('share-name').textContent = file.name;
+    $('share-go').onclick = () => {
+      dialog.close();
+      shareFile(file, true);
+    };
+    dialog.showModal();
+  }
+}
+
+export async function saveFile() {
+  const to = await askFileName('pp3d', 'Save as');
+  if (to) await handOver(to, async () => new Blob([JSON.stringify(await modelData())], { type: 'application/json' }));
 }
 
 export function openFile(file) {
@@ -520,7 +566,7 @@ export function newModel() {
     state.drawOn = null; // a plane left up after drawing goes too
     setTool('select', false);
     state.sel = NONE;
-    clearRulers();
+    clearRulers(true);
     forgetNames();
     forgetFileName();
     setColorCount(0);
@@ -544,27 +590,22 @@ export function newButton() {
 
 export async function exportModel(kind) {
   if (!O.shownBodies(state.doc).length) return undefined;
-  const name = await askFileName(kind, `Export ${{ stl: 'STL', '3mf': '3MF', step: 'STEP' }[kind]}`);
-  if (!name) return undefined;
-  return run(async () => {
-    endLive();
-    refresh();
+  const to = await askFileName(kind, `Export ${{ stl: 'STL', '3mf': '3MF', step: 'STEP' }[kind]}`);
+  if (!to) return undefined;
+  return handOver(to, async () => {
     // What is shown is what is exported: a hidden object is left out.
     const bodies = O.shownBodies(state.doc);
-    if (!bodies.length) return;
+    if (!bodies.length) return null;
     const left = state.doc.bodies.length - bodies.length;
     if (left) toast(left === 1 ? 'The hidden object was left out of the file.' : `The ${left} hidden objects were left out of the file.`);
     setFailText('The file could not be made from this model.');
     const keys = bodies.map((b) => b.key);
-    if (kind === 'step') {
-      download(name, new Blob([await kernel.call('step', { keys })], { type: 'model/step' }));
-      return;
-    }
+    if (kind === 'step') return new Blob([await kernel.call('step', { keys })], { type: 'model/step' });
     const parts = await kernel.call('fine', { keys, faces: kind === '3mf' && bodies.some((b) => b.faceColors) });
     // Gaps no mesh setting closes are left as they are, and said so.
     const gapped = bodies.filter((_, i) => parts[i].open);
     if (gapped.length) toast(`${gapped.length === 1 ? gapped[0].name : `${gapped.length} objects`} could not be meshed without small gaps. Most slicers mend them.`);
-    if (kind === 'stl') download(name, stlBinary(parts));
-    else download(name, await threeMf(parts, bodies.map((b) => b.name), bodies.map((b) => b.color), bodies.map((b) => b.faceColors || null)));
+    if (kind === 'stl') return stlBinary(parts);
+    return threeMf(parts, bodies.map((b) => b.name), bodies.map((b) => b.color), bodies.map((b) => b.faceColors || null));
   });
 }

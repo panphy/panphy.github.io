@@ -1,12 +1,12 @@
 /* PanPhy3D kernel: Shell, with the ways tried where the engine's own fails, and booleans that go
    on to other ways. Part of kernel-core.js. */
 
-import { add, cross, dot, faceTurns, flatness, len, loopOrder, mul, sub, unit } from './geom.js?v=20261222a';
-import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261222a';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222a';
-import { passed } from './kernel-engine.js?v=20261222a';
-import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261222a';
-import { EXPORT } from './kernel-mesh.js?v=20261222a';
+import { add, cross, dot, faceTurns, flatness, len, loopOrder, mul, sub, unit } from './geom.js?v=20261222b';
+import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261222b';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222b';
+import { passed } from './kernel-engine.js?v=20261222b';
+import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261222b';
+import { EXPORT } from './kernel-mesh.js?v=20261222b';
 
 const SHELL_SEARCH_MS = 40000; // how long ways of hollowing a solid with facets on some of its faces are tried (partShell)
 

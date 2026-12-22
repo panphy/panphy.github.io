@@ -6,8 +6,8 @@ import { rgbaTexture } from '/assets/three-textures.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261222a';
-import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261222a';
+import { cellsOf, isSeam, outline2d, partsOf, pulledPoints, splitTriangles, wrapPoint, wrappedPrism } from './geom.js?v=20261222b';
+import { AXIS_COLORS, SLIDE_LENGTH, nearestCorner, slideObject } from './handles.js?v=20261222b';
 
 const FOV = 32;
 const RAD = Math.PI / 180;
@@ -134,6 +134,7 @@ export function createView(canvas) {
     parallel: lineMaterial({ linewidth: 2.5, depthTest: false, depthWrite: false, transparent: true }), // drawn after the bed, which would cover it
     focusLine: lineMaterial({ linewidth: 3.6, depthTest: false }),
     overhang: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, depthWrite: false }),
+    thinWall: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }),
     board: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
     boardGrid: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false }),
     boardMajor: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false }),
@@ -154,13 +155,18 @@ export function createView(canvas) {
   mat.dotRing.color.set(0xffffff);
 
   // Overhangs are hatched in dark and light gray stripes, which show on an object of any color.
-  // The stripes are a fixed width on the screen.
+  // The stripes are a fixed width on the screen. Thin walls' lean the other way, in red and white.
   const stripe = { value: 14 };
-  mat.overhang.onBeforeCompile = (shader) => {
-    shader.uniforms.stripe = stripe;
-    shader.fragmentShader = `uniform float stripe;\n${shader.fragmentShader}`.replace('vec4 diffuseColor = vec4( diffuse, opacity );',
-      'vec4 diffuseColor = vec4( mix( vec3( 0.03 ), vec3( 0.82 ), step( 0.5, fract( ( gl_FragCoord.x + gl_FragCoord.y ) / stripe ) ) ), opacity );');
+  const striped = (material, dark, light, lean) => {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.stripe = stripe;
+      shader.fragmentShader = `uniform float stripe;\n${shader.fragmentShader}`.replace('vec4 diffuseColor = vec4( diffuse, opacity );',
+        `vec4 diffuseColor = vec4( mix( vec3( ${dark} ), vec3( ${light} ), step( 0.5, fract( ( gl_FragCoord.x ${lean} gl_FragCoord.y ) / stripe ) ) ), opacity );`);
+    };
+    material.customProgramCacheKey = () => `${dark} ${light} ${lean}`;
   };
+  striped(mat.overhang, '0.03', '0.82', '+');
+  striped(mat.thinWall, '0.6, 0.01, 0.05', '0.92', '-');
 
   function applyTheme() {
     const css = getComputedStyle(document.documentElement);
@@ -666,6 +672,7 @@ export function createView(canvas) {
       body.lines.geometry.dispose();
       body.bounds.geometry.dispose();
       if (body.overhang) body.overhang.geometry.dispose();
+      if (body.thinWall) body.thinWall.geometry.dispose();
       for (const mesh of body.caps || []) mesh.material.dispose();
       for (const part of body.ghost || []) if (part.material !== mat.ghostEdge) part.material.dispose();
       bodies.delete(id);
@@ -968,7 +975,7 @@ export function createView(canvas) {
   const capRoot = new THREE.Group();
   scene.add(capRoot);
   let section = null;
-  const clipped = () => [mat.edge, mat.edgeSelected, mat.edgeHover, mat.pickEdge, mat.hoverEdge, mat.pickFace, mat.pickFaceOwn, mat.hoverFace, mat.overhang, mat.pullOutline, mat.badOutline,
+  const clipped = () => [mat.edge, mat.edgeSelected, mat.edgeHover, mat.pickEdge, mat.hoverEdge, mat.pickFace, mat.pickFaceOwn, mat.hoverFace, mat.overhang, mat.thinWall, mat.pullOutline, mat.badOutline,
     ...[...bodies.values()].flatMap((body) => body.mesh.material)];
 
   // The plane of the cut is outlined, a little beyond the model, so that it shows the cut stays
@@ -1194,25 +1201,27 @@ export function createView(canvas) {
 
   const hidden = (point) => Boolean(section) && cut.distanceToPoint(point) < -1e-6;
 
-  // Marks the overhanging triangles of each body: a map from body id to their corner indices.
-  function setOverhangs(found) {
+  // Marks part of each body's surface: found is a map from body id to what geometryOf makes a geometry of.
+  function setMarks(name, found, order, geometryOf) {
     for (const [id, body] of bodies) {
-      if (body.overhang) {
-        body.group.remove(body.overhang);
-        body.overhang.geometry.dispose();
-        body.overhang = null;
+      if (body[name]) {
+        body.group.remove(body[name]);
+        body[name].geometry.dispose();
+        body[name] = null;
       }
-      const triangles = found && found.get(id);
-      if (!triangles || !triangles.length) continue;
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(body.payload.positions, 3));
-      geometry.setIndex(new THREE.BufferAttribute(triangles, 1));
-      body.overhang = new THREE.Mesh(geometry, mat.overhang);
-      body.overhang.renderOrder = 2;
-      body.group.add(body.overhang);
+      const marked = found && found.get(id);
+      if (!marked || !marked.length) continue;
+      body[name] = new THREE.Mesh(geometryOf(marked, body), mat[name]);
+      body[name].renderOrder = order;
+      body.group.add(body[name]);
     }
     invalidate();
   }
+  // The overhanging triangles of each body, as corner indices.
+  const setOverhangs = (found) => setMarks('overhang', found, 2, (triangles, body) => new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(body.payload.positions, 3)).setIndex(new THREE.BufferAttribute(triangles, 1)));
+  // The thin walls of each body, as the corners of triangles of their own.
+  const setThinWalls = (found) => setMarks('thinWall', found, 3, (corners) => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(corners, 3)));
 
   // ---------- Selection and hover marks ----------
 
@@ -2144,7 +2153,7 @@ export function createView(canvas) {
 
   return {
     camera, overlay, size, cam,
-    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, previewCorners, setSelection, setHover, setCornerHints, setCornerPlane, lightCornerPlane, cornerPlaneHalf, setSketches, setDraft, setGuides, setParallel, setFocus, setCutPlane, setRulers, setSection, setOverhangs, pickSectionFrame, holdSectionFrame,
+    invalidate, applyTheme, setBed, setBedAxesShown, setBoard, setBodies, flash, previewTransform, previewPull, previewExtrude, previewRound, previewCorners, setSelection, setHover, setCornerHints, setCornerPlane, lightCornerPlane, cornerPlaneHalf, setSketches, setDraft, setGuides, setParallel, setFocus, setCutPlane, setRulers, setSection, setOverhangs, setThinWalls, pickSectionFrame, holdSectionFrame,
     orbit, pan, zoomAt, zoomAnchor, fit, setView, faceRect, pose, look: moveTo, faceOn, faceBoard, wpp, ray, toScreen, inSight, pick, pickEdge, pickSketch, planePoint, isHidden: hidden,
     onBeforeRender: (callback) => beforeRender.push(callback)
   };

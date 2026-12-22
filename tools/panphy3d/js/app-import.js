@@ -1,28 +1,29 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261222a';
+import './app-hollow.js?v=20261222b';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-sizes.js?v=20261222a';
-import * as G from './geom.js?v=20261222a';
-import * as O from './objects.js?v=20261222a';
-import * as U from './units.js?v=20261222a';
-import { problemsOf } from './beds.js?v=20261222a';
-import { svgShape } from './svg.js?v=20261222a';
-import { tracePicture } from './trace.js?v=20261222a';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-sizes.js?v=20261222b';
+import * as G from './geom.js?v=20261222b';
+import * as O from './objects.js?v=20261222b';
+import * as U from './units.js?v=20261222b';
+import { problemsOf } from './beds.js?v=20261222b';
+import { thinWallsOf } from './thin-walls.js?v=20261222b';
+import { svgShape } from './svg.js?v=20261222b';
+import { tracePicture } from './trace.js?v=20261222b';
 import {
   $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
-  MOST_OBJECTS, historyFloor, nextColor, nextName, selectedIds, sketchOf, state, toast, translation, turnAbout, withBody, lastGroup
-} from './app-state.js?v=20261222a';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261222a';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261222a';
-import { throughDepth, withShown } from './app-values.js?v=20261222a';
-import { endLive } from './app-live.js?v=20261222a';
-import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261222a';
-import { setTool } from './app-tools.js?v=20261222a';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261222a';
-import { liveValue } from './app-inspector.js?v=20261222a';
-import { fitView } from './app-chrome.js?v=20261222a';
-import { scheduleSave } from './app-files.js?v=20261222a';
+  MOST_OBJECTS, historyFloor, nextColor, nextName, selectedIds, sketchOf, state, thinnest, toast, translation, turnAbout, withBody, lastGroup
+} from './app-state.js?v=20261222b';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261222b';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261222b';
+import { throughDepth, withShown } from './app-values.js?v=20261222b';
+import { endLive } from './app-live.js?v=20261222b';
+import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261222b';
+import { setTool } from './app-tools.js?v=20261222b';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261222b';
+import { liveValue } from './app-inspector.js?v=20261222b';
+import { fitView } from './app-chrome.js?v=20261222b';
+import { scheduleSave } from './app-files.js?v=20261222b';
 
 // ---------- Cut in two, and screw holes ----------
 
@@ -463,6 +464,13 @@ export function unsupported(doc = state.doc) {
   });
   overhangsFound = { doc, marks };
   return overhangsFound;
+}
+
+// The walls of each object too thin to print well, under two nozzle widths across, for Show thin
+// walls: a map from an object that has any to where they are (thinWallsOf). doc: as for unsupported.
+export function thinWalls(doc = state.doc) {
+  const found = O.shownBodies(doc).map((b) => [b.id, thinWallsOf(meshOf(b), thinnest())]);
+  return new Map(found.filter(([, corners]) => corners));
 }
 
 // What would go wrong when printing each object (see problemsOf), for those with anything. An
