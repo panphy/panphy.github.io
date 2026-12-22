@@ -1,20 +1,20 @@
 /* PanPhy3D app: drawing flat shapes, and outlines drawn a section at a time. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-tools.js?v=20261222o';
-import * as G from './geom.js?v=20261222o';
-import * as U from './units.js?v=20261222o';
+import './app-tools.js?v=20261222p';
+import * as G from './geom.js?v=20261222p';
+import * as U from './units.js?v=20261222p';
 import {
   DRAW_TOOLS, NONE, STROKE_STEP, TAP_SLOP, V, body, drawnOutlines, historyFloor, meshOf, modelBox, state, toast, view
-} from './app-state.js?v=20261222o';
-import { label, setLabel } from './app-knobs.js?v=20261222o';
-import { run } from './app-kernel.js?v=20261222o';
-import { endLive } from './app-live.js?v=20261222o';
-import { scheduleSave } from './app-files.js?v=20261222o';
-import { refresh, showSelection } from './app-document.js?v=20261222o';
-import { addSketch, sweepLine } from './app-commands.js?v=20261222o';
-import { drawTool, revolveHalf, setRevolveSpot, setTool } from './app-tools.js?v=20261222o';
-import { orbitGesture } from './app-gestures.js?v=20261222o';
-import { updateChrome } from './app-chrome.js?v=20261222o';
+} from './app-state.js?v=20261222p';
+import { label, setLabel } from './app-knobs.js?v=20261222p';
+import { run } from './app-kernel.js?v=20261222p';
+import { endLive } from './app-live.js?v=20261222p';
+import { scheduleSave } from './app-files.js?v=20261222p';
+import { refresh, showSelection } from './app-document.js?v=20261222p';
+import { addSketch, sweepLine } from './app-commands.js?v=20261222p';
+import { drawTool, revolveHalf, setRevolveSpot, setTool } from './app-tools.js?v=20261222p';
+import { orbitGesture } from './app-gestures.js?v=20261222p';
+import { updateChrome } from './app-chrome.js?v=20261222p';
 
 // ---------- Drawing flat shapes ----------
 
@@ -722,11 +722,23 @@ const closesAgain = () => Boolean(reopened && state.poly === reopened.poly && st
   && state.history[state.at + 1]?.sketches.includes(reopened.sketch));
 export const strokeHistory = () => (state.poly || redoable() ? { undo: Boolean(state.poly?.pts.length), redo: redoable() || closesAgain() } : null);
 
-// An outline put away half drawn (another tile, another plane, Esc) comes back with Undo, on the board
+// An outline put away half drawn (another tile, another plane, Esc, Delete) comes back with Undo, on the board
 // and with the tool it was drawn with, until the model changes.
 let away = null; // { poly, doc }
 export function keepOutline() {
   if (state.poly?.pts.length >= 2) away = { poly: state.poly, doc: state.doc };
+}
+// Delete, while an outline or a line is being drawn: all of it goes at once, with its tool left on to
+// start again, and one Undo brings it back. Returns whether there was one.
+export function clearOutline() {
+  const { poly } = state;
+  if (!poly?.pts.length) return false;
+  state.poly = null;
+  redo = null;
+  setTool(state.tool);
+  away = { poly, doc: state.doc };
+  updateChrome();
+  return true;
 }
 export function outlineAway() {
   if (away && (away.doc !== state.doc || away.poly.from.board !== state.sweepBoard)) away = null;
