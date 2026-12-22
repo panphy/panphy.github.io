@@ -690,7 +690,7 @@ async function objects() {
   await capture('objects');
 }
 
-// The reference: a box and a drawing with notes on them, and a post's note folded.
+// The reference: a box and a drawing with notes on them, and a post's note closed.
 async function notes() {
   await open();
   await press('#btn-hide-intro');
@@ -720,7 +720,7 @@ async function notes() {
   await press('#btn-note');
   await note(await facePoint('Box 1', [0, 0, 1]), 'Lid. Print it upside down, in black.');
   await note(await facePoint('Cylinder 1', [0, 0, 1]), 'Check the fit first.');
-  await press('.note-btn[aria-label="Fold the note on Cylinder 1"]');
+  await press('.note-btn[aria-label="Close the note on Cylinder 1"]');
   const circle = await evaluate(`(async () => {
     const v = new URL([...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).find((u) => /panphy3d\\/js\\/app\\.js/.test(u))).search;
     const S = await import('/tools/panphy3d/js/app-state.js' + v);

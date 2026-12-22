@@ -1,9 +1,9 @@
 /* PanPhy3D geometry: surfaces made of triangles: a filled outline, a dome, and text round a cylinder.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261222c';
-import { box2d, polygonArea } from './geom-outline.js?v=20261222c';
-import { at } from './geom-mesh.js?v=20261222c';
+import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261222e';
+import { box2d, polygonArea } from './geom-outline.js?v=20261222e';
+import { at } from './geom-mesh.js?v=20261222e';
 
 // ---------- Filling a region with triangles ----------
 

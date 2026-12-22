@@ -311,8 +311,8 @@ button, input, select { font: inherit; color: inherit; }
 .dim.ruler-label.can-keep { min-height: 40px; padding: 3px 4px 3px 12px; pointer-events: auto; cursor: pointer; }
 .ruler-keep { min-height: 32px; margin-left: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--rc); color: var(--p3-ruler-halo); font: 650 0.8rem/1 var(--font-body); cursor: pointer; }
 /* What the tool waits for, at the top of the canvas. */
-.measure-prompt { position: absolute; left: 50%; top: 14px; z-index: 6; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink); font-size: 0.86rem; font-weight: 600; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
-.measure-prompt:empty { visibility: hidden; }
+.tool-prompt { position: absolute; left: 50%; top: 14px; z-index: 6; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink); font-size: 0.86rem; font-weight: 600; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
+.tool-prompt:empty, .workspace:has(.note-text:focus) .tool-prompt { visibility: hidden; }
 /* The selected measurement: a filled length and ends big enough to grab. */
 .dim.ruler-label.is-selected { background: var(--rc); color: var(--p3-ruler-halo); }
 .dim.ruler-label.is-selected .dim-unit, .dim.ruler-label.is-selected .dim-name { color: inherit; }
@@ -431,34 +431,36 @@ button.dim::after { content: ''; position: absolute; inset: -4px; border-radius:
 .note-tool { position: absolute; left: 10px; bottom: 60px; z-index: 6; } /* over Delete */
 /* Lit while it is on, also under the hover a tap leaves behind on a touch screen. */
 .note-tool[aria-pressed="true"]:is(*, :hover):not(:disabled) { background: var(--accent-soft); color: var(--accent); }
-/* Notes, while the Note tool is on (app-notes.js): each a small card beside what it is on, tied to
-   it by a line; folded, a marker alone. */
+/* Notes (app-notes.js): each a small card beside what it is on, tied to it by a line; folded, as
+   all are while the Note tool is off, a marker alone. */
 .notes { position: absolute; left: 0; top: 0; z-index: 5; }
 .note-lines { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; overflow: visible; pointer-events: none; }
 .note-lines path { fill: none; stroke: var(--p3-note-line); stroke-width: 1.4; }
 .note-lines circle { fill: var(--p3-note-line); stroke: var(--p3-note); stroke-width: 1; }
 .note {
-  position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; width: 212px; padding: 4px; border: 1px solid var(--p3-note-line); border-radius: 10px;
+  position: absolute; left: 0; top: 0; width: 224px; border: 1px solid var(--p3-note-line); border-radius: 10px;
   background: var(--p3-note); color: var(--ink); box-shadow: var(--shadow-1);
 }
 .note:focus-within { box-shadow: 0 0 0 2px var(--focus), var(--shadow-1); }
 .note-text {
-  flex: 1; min-width: 0; min-height: 56px; max-height: 168px; padding: 5px 4px 5px 7px; border: 0; background: none; outline: none; resize: none;
+  display: block; width: 100%; min-height: 36px; max-height: 168px; padding: 0 11px 9px; border: 0; background: none; outline: none; resize: none;
   overflow-y: auto; font: 500 0.82rem/1.4 var(--font-body);
 }
 .note-text::placeholder { color: var(--ink-2); opacity: 0.75; }
-.note-acts { flex: none; display: grid; }
-.note-btn { position: relative; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--ink-2); cursor: pointer; }
-.note-btn::after { content: ''; position: absolute; inset: 0 -8px 0 -4px; }
-.note-btn .icon { width: 16px; height: 16px; }
+.note-acts { display: flex; justify-content: space-between; }
+.note-btn { position: relative; display: grid; place-items: center; width: 44px; height: 38px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--ink-2); cursor: pointer; }
+.note-btn::after { content: ''; position: absolute; inset: -6px 0 0; }
+.note-btn .icon { width: 18px; height: 18px; }
 :where(:root:not(.pen-pointer)) .note-btn:hover { background: color-mix(in srgb, var(--p3-note-line) 28%, transparent); color: var(--ink); }
 :where(:root:not(.pen-pointer)) .note-btn.is-danger:hover { color: var(--danger); }
 .note-marker { position: relative; display: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: inherit; background: none; color: var(--ink); cursor: pointer; }
 .note-marker::after { content: ''; position: absolute; inset: -8px; }
 .note-marker .icon { width: 18px; height: 18px; }
-.note.is-folded { width: auto; padding: 0; }
+.note.is-folded { width: auto; }
 .note.is-folded :is(.note-text, .note-acts) { display: none; }
 .note.is-folded .note-marker { display: grid; }
+/* Another tool's taps go through a marker to the model. */
+.notes.is-still { pointer-events: none; opacity: 0.7; }
 /* Section view: its settings sit beside the view buttons while the view is cut open. */
 .section-panel, .cut-panel { position: absolute; top: 10px; right: 60px; z-index: 4; width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
 .section-panel[hidden], .cut-panel[hidden] { display: none; }

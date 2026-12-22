@@ -17,7 +17,6 @@ const ICONS = {
   group: '<g fill="currentColor" stroke="none"><circle cx="4" cy="4" r="1.5"/><circle cx="20" cy="4" r="1.5"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="20" r="1.5"/></g><path d="M7.6 4h8.8M7.6 20h8.8M4 7.6v8.8M20 7.6v8.8" stroke="var(--accent)" opacity=".55"/><path class="tint" d="M11.38 13.5H8a.8.8 0 01-.8-.8V8a.8.8 0 01.8-.8h4.7a.8.8 0 01.8.8v3.38a3.4 3.4 0 00-2.12 2.12z"/><circle cx="14.6" cy="14.6" r="3.2"/>',
   ungroup: '<rect class="tint" x="3.5" y="3.5" width="7.5" height="7.5" rx=".8"/><circle cx="16.5" cy="16.5" r="4"/><path d="M14.6 3.5l-.4 2.4M18.2 5l-1.8 2M20.5 8.7l-2.5.9M3.5 14.6l2.4-.4M5 18.2l2-1.8M8.7 20.5l.9-2.5"/>',
   note: '<path d="M5.5 3.5h13a2 2 0 012 2V14l-6.5 6.5H5.5a2 2 0 01-2-2v-13a2 2 0 012-2z"/><path class="tint" d="M20.5 14h-4.5a2 2 0 00-2 2v4.5z"/><path d="M7.5 8.5h9M7.5 12.5h4.5"/>',
-  fold: '<path d="M6 12h12"/>',
   eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.75"/>',
   eyeOff: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" opacity=".55"/><path d="M4.5 4.5l15 15"/>',
   lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/>',

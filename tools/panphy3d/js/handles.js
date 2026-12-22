@@ -220,6 +220,34 @@ export function createHandles(view) {
     return Boolean(middle) && !middle.behind && Math.hypot(x - middle.x, y - middle.y) <= PIVOT + (touch ? 7 : 4);
   }
 
+  // The points on the screen along a turning arc, step degrees apart.
+  function arc(item, step) {
+    const [u, v] = quarter(item);
+    const reach = TURN.radius * view.wpp(item.origin);
+    const points = [];
+    for (let angle = TURN.from; angle <= TURN.to; angle += step) {
+      points.push(view.toScreen(item.origin.clone().addScaledVector(u, Math.cos(angle * RAD) * reach).addScaledVector(v, Math.sin(angle * RAD) * reach)));
+    }
+    return points;
+  }
+
+  // The boxes on the screen that the handles are in: [left, top, right, bottom].
+  function boxes() {
+    const list = [];
+    for (const item of items) {
+      if (item.hidden || (activeId != null && activeId !== item.id)) continue;
+      const along = (reach) => view.toScreen(item.origin.clone().addScaledVector(item.dir, reach * view.wpp(item.origin)));
+      const points = item.kind === 'turn' ? arc(item, 14)
+        : item.kind === 'slide' ? [along(-SLIDE_LENGTH), along(SLIDE_LENGTH)]
+          : item.kind === 'arrow' ? [along(ARROW.gap), along(ARROW.gap + ARROW.shaft + ARROW.head)] : [view.toScreen(item.origin)];
+      if (points.some((p) => p.behind)) continue;
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
+      list.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+    }
+    return list;
+  }
+
   // The handle under (x, y), with a wider reach for fingers. overPlane: (x, y) is on a plane that a
   // drag slides, so by touch an arc over it reaches less far along its length, to leave the plane
   // free beside it, but its knob as far as ever.
@@ -234,10 +262,7 @@ export function createHandles(view) {
       let reach;
       if (item.kind === 'turn') {
         const [u, v] = quarter(item);
-        const points = [];
-        for (let angle = TURN.from; angle <= TURN.to; angle += 4.6) {
-          points.push(view.toScreen(item.origin.clone().addScaledVector(u, Math.cos(angle * RAD) * TURN.radius * scale).addScaledVector(v, Math.sin(angle * RAD) * TURN.radius * scale)));
-        }
+        const points = arc(item, 4.6);
         const middle = view.toScreen(item.origin.clone().addScaledVector(u, Math.SQRT1_2 * TURN.radius * scale).addScaledVector(v, Math.SQRT1_2 * TURN.radius * scale));
         const toKnob = middle.behind ? Infinity : Math.hypot(x - middle.x, y - middle.y);
         // On the knob itself the arc wins over an arrow it is drawn across.
@@ -271,7 +296,7 @@ export function createHandles(view) {
     return view.toScreen(item.origin.clone().addScaledVector(along, reach * view.wpp(item.origin)));
   }
 
-  return { set, setActive, pick, onPivot, tip, items: () => items };
+  return { set, setActive, pick, onPivot, tip, boxes, items: () => items };
 }
 
 // How far along the line (origin, dir) the pointer ray comes closest, or null when the line

@@ -1,34 +1,44 @@
-/* PanPhy3D app: the Note tool: notes on objects and drawings, shown only while it is on. One of the
-   app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261222c';
-import * as G from './geom.js?v=20261222c';
-import * as O from './objects.js?v=20261222c';
-import { icon } from './icons.js?v=20261222c';
-import { $, NONE, V, body, canvas, h, meshOf, sketchOf, state, view } from './app-state.js?v=20261222c';
-import { run } from './app-kernel.js?v=20261222c';
-import { refresh, setDoc, shownSketches } from './app-document.js?v=20261222c';
-import { endLive } from './app-live.js?v=20261222c';
-import { setTool } from './app-tools.js?v=20261222c';
-import { scheduleSave } from './app-files.js?v=20261222c';
+/* PanPhy3D app: the Note tool, and the notes on objects and drawings, each a marker while it is off.
+   One of the app's parts, which run in the order js/app.js lists. */
+import './app-ruler.js?v=20261222e';
+import * as G from './geom.js?v=20261222e';
+import * as O from './objects.js?v=20261222e';
+import { icon } from './icons.js?v=20261222e';
+import { $, NONE, V, body, canvas, h, handles, meshOf, sketchOf, state, view } from './app-state.js?v=20261222e';
+import { run } from './app-kernel.js?v=20261222e';
+import { refresh, setDoc, shownSketches } from './app-document.js?v=20261222e';
+import { endLive } from './app-live.js?v=20261222e';
+import { setTool } from './app-tools.js?v=20261222e';
+import { scheduleSave } from './app-files.js?v=20261222e';
 
 // ---------- Notes ----------
 
 // A note is words on an object or a drawing (`note` on it in the document), so it is saved, undone
 // and deleted with it. Which notes are folded is no part of the document: Undo passes over it
-// (state.notesFolded, the ids of what they are on; a saved file keeps it).
+// (state.notesFolded, the ids of what they are on; a saved file keeps it). While the Note tool is off
+// every note is folded, so that what has one always shows it, but for one opened by its marker
+// (peeked).
 const root = $('notes');
 const lines = $('note-lines');
 const cards = new Map(); // id of what the note is on -> { el, area, folder, marker, spot, saving }
 const drafts = new Set(); // the ids of what a note is being written on for the first time
 const noting = () => state.tool === 'note';
+let peeked = null; // the id of what the note open without the tool is on
+const isFolded = (id) => (noting() ? state.notesFolded.has(id) : peeked !== id);
 const holder = (id) => body(id) || sketchOf(id);
 const holderName = (one) => one.name || 'the drawing';
 
 // Whether there is anything a note can be put on.
 export const canNote = () => state.ready && !state.sweepBoard && (O.shownBodies(state.doc).length > 0 || shownSketches().length > 0);
 
-// The Note button: turns the tool on, with every note showing, or puts it away.
+// The object or drawing a selection is on, where it is on one alone: its id, or null.
+export const noteOn = (sel) => sel.id ?? sel.bodyId ?? (sel.ids?.length === 1 ? sel.ids[0] : null);
+
+// The Note button: turns the tool on, with every note showing, or puts it away. With one thing
+// selected, its note opens at once.
 export function noteButton() {
+  const id = noting() ? null : noteOn(state.sel);
+  if (id != null) return void openNote(id);
   endLive();
   state.sel = NONE;
   setTool(noting() ? 'select' : 'note', false);
@@ -80,15 +90,38 @@ function keep(id, card = cards.get(id), text = card && O.cleanNote(card.area.val
   });
 }
 
+let byKey = false; // whether the button of a note was last pressed with a key
+root.addEventListener('keydown', () => { byKey = true; }, true);
+root.addEventListener('pointerdown', () => { byKey = false; }, true);
 function fold(id, on) {
-  if (on) {
+  if (!noting()) {
+    // Nothing is selected while a note is open, so that Delete never takes what the note is on.
+    if (!on) {
+      endLive();
+      state.sel = NONE;
+      state.rulerSel = null;
+    }
+    peeked = on ? null : id;
+    refresh();
+  } else if (on) {
     cards.get(id).area.blur();
     state.notesFolded.add(id);
   } else state.notesFolded.delete(id);
-  scheduleSave();
-  syncNotes();
+  if (noting()) {
+    scheduleSave();
+    syncNotes();
+  }
+  // From the keyboard, the focus goes to the button that takes the place of the one pressed.
   const { marker, folder } = cards.get(id) || {};
-  (on ? marker : folder)?.focus({ preventScroll: true });
+  ((byKey && (on ? marker : folder)) || canvas).focus({ preventScroll: true });
+}
+
+// A tap on the model or beside it closes the note open without the tool. True where one was open.
+export function closePeek() {
+  if (peeked == null) return false;
+  peeked = null;
+  syncNotes();
+  return true;
 }
 
 // As tall as its words, up to the height in css/app.css, where it scrolls.
@@ -101,10 +134,10 @@ function grow(area) {
 function makeCard(id) {
   const name = holderName(holder(id));
   const area = h('textarea', { class: 'note-text', rows: '1', maxlength: String(O.NOTE_MAX), 'aria-label': `Note on ${name}`, placeholder: 'Note', autocomplete: 'off' });
-  const folder = h('button', { type: 'button', class: 'note-btn', 'aria-label': `Fold the note on ${name}`, title: 'Fold', html: icon('fold') });
-  const bin = h('button', { type: 'button', class: 'note-btn is-danger', 'aria-label': `Delete the note on ${name}`, title: 'Delete note', html: icon('trash') });
-  const marker = h('button', { type: 'button', class: 'note-marker', 'aria-label': `Unfold the note on ${name}`, html: icon('note') });
-  const el = h('div', { class: 'note' }, area, h('div', { class: 'note-acts' }, folder, bin), marker);
+  const folder = h('button', { type: 'button', class: 'note-btn', 'aria-label': `Close the note on ${name}`, title: 'Close', html: icon('close') });
+  const bin = h('button', { type: 'button', class: 'note-btn is-danger', 'aria-label': `Delete the note on ${name}`, title: 'Delete', html: icon('trash') });
+  const marker = h('button', { type: 'button', class: 'note-marker', 'aria-label': `Open the note on ${name}`, html: icon('note') });
+  const el = h('div', { class: 'note' }, h('div', { class: 'note-acts' }, bin, folder), area, marker);
   const card = { el, area, folder, marker, spot: 0, saving: 0 };
   area.addEventListener('input', () => grow(area));
   area.addEventListener('blur', () => keep(id));
@@ -126,10 +159,14 @@ function makeCard(id) {
   return card;
 }
 
-// Draws the notes as the document and the tool have them now: none unless the tool is on.
+// Draws the notes as the document and the tool have them now.
 export function syncNotes() {
-  if (!noting() && !cards.size) return;
-  const list = noting() ? [...O.shownBodies(state.doc), ...shownSketches()].filter((one) => one.note || drafts.has(one.id)) : [];
+  // Selecting anything, or taking up a tool, closes a note open without the Note tool.
+  if (state.tool !== 'select' || state.sel.type !== 'none' || state.rulerSel != null) peeked = null;
+  const list = state.sweepBoard ? [] : [...O.shownBodies(state.doc), ...shownSketches()].filter((one) => one.note || (noting() && drafts.has(one.id)));
+  if (!list.length && !cards.size) return;
+  // Another tool's taps go to the model, through a marker.
+  root.classList.toggle('is-still', !['select', 'note'].includes(state.tool) || Boolean(state.cut));
   const ids = new Set(list.map((one) => one.id));
   for (const [id, card] of [...cards]) {
     if (ids.has(id)) continue;
@@ -143,7 +180,8 @@ export function syncNotes() {
   for (const one of list) {
     if (!cards.has(one.id)) cards.set(one.id, makeCard(one.id));
     const card = cards.get(one.id);
-    const folded = state.notesFolded.has(one.id);
+    const folded = isFolded(one.id);
+    if (folded && document.activeElement === card.area) card.area.blur(); // its words are kept
     card.el.classList.toggle('is-folded', folded);
     card.marker.title = one.note || '';
     if (document.activeElement !== card.area && !card.saving && !drafts.has(one.id)) card.area.value = one.note;
@@ -168,24 +206,28 @@ function placeOf(one) {
     pts = [x0, x1].flatMap((x) => [y0, y1].flatMap((y) => [z0, z1].map((z) => [x, y, z])));
     tie = [(x0 + x1) / 2, (y0 + y1) / 2, z1];
   }
-  const seen = pts.map((p) => view.toScreen(V(p)));
+  // Objects being dragged are drawn where the drag has them.
+  const moved = state.previewM && state.previewIds.includes(one.profile ? one.host : one.id) ? state.previewM : null;
+  const put = (p) => (moved ? V(p).applyMatrix4(moved) : V(p));
+  const seen = pts.map((p) => view.toScreen(put(p)));
   if (seen.some((p) => p.behind)) return null;
   const xs = seen.map((p) => p.x);
   const ys = seen.map((p) => p.y);
   const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   if (box[2] < 0 || box[3] < 0 || box[0] > view.size.w || box[1] > view.size.h) return null;
-  return { box, at: view.toScreen(V(tie)) };
+  return { box, at: view.toScreen(put(tie)) };
 }
 
 // Each note stands beside what it is on, tied to it by a line: to its right, or else to its left,
 // above or below, and a folded one above it first: wherever it is clear of the other notes, of the
-// buttons on the canvas and, where it can be, of the other objects and drawings. It stays on the
-// side it is on while there is room there, so that it does not jump as the view turns.
+// buttons, sizes and handles on the canvas and, where it can be, of the other objects and drawings. It
+// stays on the side it is on while there is room there, so that it does not jump as the view turns.
 const GAP = 22;
 const EDGE = 8;
+const REACH = 12; // round a handle, for a finger
 const screenLeft = window.visualViewport; // what an on-screen keyboard leaves of the page
 const MOST_AROUND = 60; // with more objects than this, notes keep clear of none of them
-const BUTTONS = ['.history', '#view-tools', '#section-panel', '#viewcube', '#btn-note', '#btn-delete'];
+const BUTTONS = '.history, #view-tools, #section-panel, #cut-panel, #viewcube, #btn-note, #btn-delete, #tool-prompt:not(:empty), .workspace .dim';
 function placeNotes() {
   if (root.hidden) {
     if (lines.firstChild) lines.replaceChildren();
@@ -193,8 +235,10 @@ function placeNotes() {
   }
   const { w: wide } = view.size;
   const origin = canvas.getBoundingClientRect();
-  const taken = BUTTONS.map((one) => document.querySelector(one).getBoundingClientRect()).filter((r) => r.width)
+  const taken = [...document.querySelectorAll(BUTTONS)].map((one) => one.getBoundingClientRect()).filter((r) => r.width)
     .map((r) => [r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top]);
+  // The handles of what is selected: a small object's stand well clear of it.
+  for (const [x0, y0, x1, y1] of handles.boxes()) taken.push([x0 - REACH, y0 - REACH, x1 + REACH, y1 + REACH]);
   const all = [...O.shownBodies(state.doc), ...shownSketches()];
   const places = new Map((all.length > MOST_AROUND ? [...cards.keys()].map(holder) : all).map((one) => [one.id, placeOf(one)]));
   const parts = [];

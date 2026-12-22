@@ -1,29 +1,29 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261222c';
+import './app-import.js?v=20261222e';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222c';
-import * as O from './objects.js?v=20261222c';
+import * as G from './geom.js?v=20261222e';
+import * as O from './objects.js?v=20261222e';
 import {
   MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, isPart,
   sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261222c';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261222c';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261222c';
-import { dropGaps, partAt, renderDims } from './app-values.js?v=20261222c';
-import { endLive } from './app-live.js?v=20261222c';
-import { landingSpot, mateTap } from './app-commands.js?v=20261222c';
-import { MESH_TEXT } from './app-import.js?v=20261222c';
-import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261222c';
-import { setHoverKey } from './app-gestures.js?v=20261222c';
+} from './app-state.js?v=20261222e';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261222e';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261222e';
+import { dropGaps, partAt, renderDims } from './app-values.js?v=20261222e';
+import { endLive } from './app-live.js?v=20261222e';
+import { landingSpot, mateTap } from './app-commands.js?v=20261222e';
+import { MESH_TEXT } from './app-import.js?v=20261222e';
+import { dropStrokes, polyTap, showUpright } from './app-draw.js?v=20261222e';
+import { setHoverKey } from './app-gestures.js?v=20261222e';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerLabelAt, rulerTap, selectRuler, showRuler
-} from './app-ruler.js?v=20261222c';
-import { noteTarget, openNote } from './app-notes.js?v=20261222c';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261222c';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261222c';
-import { updateChrome } from './app-chrome.js?v=20261222c';
-import { closeMenus } from './app-wiring.js?v=20261222c';
+} from './app-ruler.js?v=20261222e';
+import { closePeek, noteTarget, openNote } from './app-notes.js?v=20261222e';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261222e';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261222e';
+import { updateChrome } from './app-chrome.js?v=20261222e';
+import { closeMenus } from './app-wiring.js?v=20261222e';
 
 // ---------- Tools ----------
 
@@ -373,6 +373,7 @@ function faceSel(b, hit, dome = state.sel.type === 'face' && state.sel.dome) {
 export function tap(pos, touch, shift, finger = false) {
   // The gaps of a drag go with a tap on the model, and the sizes come back.
   dropGaps();
+  closePeek();
   // A tap just after corners were dragged waits for the move to land, or the solid it lands as
   // would take the next corner tapped away from it.
   const moving = state.live?.kind === 'corners' && state.live.finishing;

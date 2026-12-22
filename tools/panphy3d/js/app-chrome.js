@@ -1,37 +1,38 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261222c';
+import './app-inspector.js?v=20261222e';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222c';
-import * as O from './objects.js?v=20261222c';
-import { shapeArt } from './icons.js?v=20261222c';
-import { problemSummary } from './beds.js?v=20261222c';
+import * as G from './geom.js?v=20261222e';
+import * as O from './objects.js?v=20261222e';
+import { shapeArt } from './icons.js?v=20261222e';
+import { problemSummary } from './beds.js?v=20261222e';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261222c';
-import { workText } from './app-kernel.js?v=20261222c';
-import { objectsBox, refresh } from './app-document.js?v=20261222c';
-import { activeSketch } from './app-knobs.js?v=20261222c';
-import { endLive } from './app-live.js?v=20261222c';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222c';
-import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261222c';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222c';
-import { cursor } from './app-gestures.js?v=20261222c';
-import { printIssues } from './app-import.js?v=20261222c';
-import { canNote, syncNotes } from './app-notes.js?v=20261222c';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222c';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222c';
-import { isBlank } from './app-files.js?v=20261222c';
-import { changeSketch } from './app-values.js?v=20261222c';
-import { strokeHistory } from './app-draw.js?v=20261222c';
+} from './app-state.js?v=20261222e';
+import { workText } from './app-kernel.js?v=20261222e';
+import { objectsBox, refresh } from './app-document.js?v=20261222e';
+import { activeSketch } from './app-knobs.js?v=20261222e';
+import { endLive } from './app-live.js?v=20261222e';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222e';
+import { canDome, canHollow, canOffset } from './app-hollow.js?v=20261222e';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222e';
+import { cursor } from './app-gestures.js?v=20261222e';
+import { printIssues } from './app-import.js?v=20261222e';
+import { canNote, syncNotes } from './app-notes.js?v=20261222e';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222e';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222e';
+import { isBlank } from './app-files.js?v=20261222e';
+import { changeSketch } from './app-values.js?v=20261222e';
+import { strokeHistory } from './app-draw.js?v=20261222e';
 
 // ---------- Toolbar, shapes rail and status ----------
 
-// What a measuring tool waits for, said at the top of the canvas, near where the taps go.
-function measurePrompt() {
+// What a measuring tool or the Note tool waits for, said at the top of the canvas, near where the taps go.
+function toolPrompt() {
   if (!state.ready) return '';
+  if (state.tool === 'note') return 'Tap an object or a drawing';
   if (state.tool === 'ruler') return state.ruler ? 'Tap the second point' : 'Tap two points to measure';
   if (state.tool !== 'angle') return '';
   if (state.ruler) return state.ruler.v ? 'Tap the third point' : 'Tap the corner';
@@ -81,7 +82,6 @@ function toolHint() {
       }
       if (state.poly && state.poly.pts.length >= 2) return 'Draw on, or tap the last point to finish';
       return state.poly ? 'Draw on, or tap the next corner' : 'Draw half the outline beside the axis';
-    case 'note': return 'Tap an object or a drawing';
     case 'pick-hollow': return 'Tap the face to leave open';
     case 'select':
       if (state.resume === 'revolve' && s.type === 'none') return 'Choose a Draw tool to draw beside the axis';
@@ -89,8 +89,9 @@ function toolHint() {
     case 'pick-offset': return 'Tap the flat face to offset';
     case 'pick-dome': return 'Tap the flat face to dome';
     case 'pick-mate': return state.mate && state.mate.from ? 'Tap the face to meet' : 'Tap the face to move';
+    case 'note':
     case 'ruler':
-    case 'angle': return ''; // said on the canvas (measurePrompt)
+    case 'angle': return ''; // said on the canvas (toolPrompt)
     default:
   }
   if (s.type === 'bodies' && s.ids.length === 1) return `${body(s.ids[0]).name} · ${sizeText(meshOf(body(s.ids[0])).bbox)}`;
@@ -231,7 +232,7 @@ export function updateChrome() {
   }
   for (const item of document.querySelectorAll('[data-export]')) item.disabled = !O.shownBodies(state.doc).length;
   $('hint').textContent = hintText();
-  $('measure-prompt').textContent = measurePrompt();
+  $('tool-prompt').textContent = toolPrompt();
   showWarnings();
   // With Don't show again ticked, the card stays away once a shape is started, even if that is undone.
   const started = !!(state.doc.bodies.length || state.doc.sketches.length || state.tool !== 'select');
