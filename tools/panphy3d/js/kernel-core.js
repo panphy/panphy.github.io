@@ -5,22 +5,22 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261222j';
-import { scaled } from './sweep.js?v=20261222j';
-import { readThreeMf } from './files.js?v=20261222j';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261222j';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261222j';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261222j';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261222j';
-import { meshParts } from './kernel-mesh.js?v=20261222j';
-import { cornerParts } from './kernel-corners.js?v=20261222j';
-import { outlineParts } from './kernel-outline.js?v=20261222j';
-import { sweepParts } from './kernel-sweep.js?v=20261222j';
-import { readParts } from './kernel-read.js?v=20261222j';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261222j';
-import { primParts } from './kernel-prims.js?v=20261222j';
-import { pullParts } from './kernel-pull.js?v=20261222j';
-import { shellParts } from './kernel-shell.js?v=20261222j';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261222k';
+import { scaled } from './sweep.js?v=20261222k';
+import { readThreeMf } from './files.js?v=20261222k';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261222k';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261222k';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261222k';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261222k';
+import { meshParts } from './kernel-mesh.js?v=20261222k';
+import { cornerParts } from './kernel-corners.js?v=20261222k';
+import { outlineParts } from './kernel-outline.js?v=20261222k';
+import { sweepParts } from './kernel-sweep.js?v=20261222k';
+import { readParts } from './kernel-read.js?v=20261222k';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261222k';
+import { primParts } from './kernel-prims.js?v=20261222k';
+import { pullParts } from './kernel-pull.js?v=20261222k';
+import { shellParts } from './kernel-shell.js?v=20261222k';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
