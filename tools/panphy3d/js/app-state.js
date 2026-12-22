@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261222m';
-import { createHandles } from './handles.js?v=20261222m';
-import { createKernelClient } from './kernel.js?v=20261222m';
-import { STL_LIMIT } from './kernel-sizes.js?v=20261222m';
-import * as G from './geom.js?v=20261222m';
-import * as O from './objects.js?v=20261222m';
-import * as U from './units.js?v=20261222m';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261222m';
-import { failText } from './app-kernel.js?v=20261222m';
-import { numpad } from './app-values.js?v=20261222m';
+import { createView } from './view.js?v=20261222n';
+import { createHandles } from './handles.js?v=20261222n';
+import { createKernelClient } from './kernel.js?v=20261222n';
+import { STL_LIMIT } from './kernel-sizes.js?v=20261222n';
+import * as G from './geom.js?v=20261222n';
+import * as O from './objects.js?v=20261222n';
+import * as U from './units.js?v=20261222n';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261222n';
+import { failText } from './app-kernel.js?v=20261222n';
+import { numpad } from './app-values.js?v=20261222n';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -144,6 +144,16 @@ export const STROKE_STEP = 14; // pixels between the points kept from a freehand
 export const HANDLE_COLOR = '#F76808'; // --p3-select in the light theme
 export const HISTORY_LIMIT = 80;
 export const INTRO_KEY = 'panphy3d-intro-hidden';
+// How many times a tap on an object has said that another selects a face: FACE_HINTS at most, and no
+// more once a face, an edge or a corner has been selected.
+const FACE_HINTS_KEY = 'panphy3d-face-hints';
+export const FACE_HINTS = 3;
+export let faceHints = (() => { try { return Number(localStorage.getItem(FACE_HINTS_KEY)) || 0; } catch { return 0; } })();
+export function setFaceHints(count) {
+  if (count === faceHints) return;
+  faceHints = count;
+  try { localStorage.setItem(FACE_HINTS_KEY, String(count)); } catch { /* kept until the page is reloaded */ }
+}
 export const NEW_WARN_KEY = 'panphy3d-new-warning-hidden';
 // Draw with Apple Pencil only: offered once a pen has touched the canvas on this device.
 export const PEN_SEEN_KEY = 'panphy3d-pen-seen';
@@ -225,7 +235,8 @@ export const state = {
   tool: 'select', // select | rect | circle | ellipse | poly | free | revolve | pick-hollow | pick-offset | pick-dome | pick-mate | ruler | angle | note
   mate: null, // Face to face, while its faces are tapped and while what it placed can be adjusted (see mateTap)
   gapsHeld: null, // the gaps of objects just dragged, shown until anything else is done (see holdGaps)
-  turnHeld: null, // the turn just made with a curved arrow, whose angle can be typed until anything else is done (see holdTurn)
+  dragHeld: null, // the turn or the move just made with an arrow, whose value can be typed until anything else is done (see holdDrag)
+  faceHint: null, // the tap on an object that said another selects a face: { doc, id } (see tap)
   ruler: null, // the measurement being made with the Measurement or Angle tool: { a, b, size } or { kind: 'angle', a, v, b } (see rulerTap)
   // The measurements made, which stay until deleted: { id, a, b, size? } (size: see keepSize) or
   // { id, kind: 'angle', a, v, b }. They belong to the document, so that Undo takes them back.

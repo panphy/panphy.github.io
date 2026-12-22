@@ -22,7 +22,7 @@ export function createKernelClient({ early = null, onProgress = null } = {}) {
   // it could be whatever had taken its number. The worker reads where to begin from its name.
   function started(given = null) {
     const first = starts++ * KEYS_EACH + 1;
-    const made = new Worker(new URL('./kernel.worker.js?v=20261222m', import.meta.url), { type: 'module', name: `panphy3d-${given ? 'engine' : 'alone'}-${first}` });
+    const made = new Worker(new URL('./kernel.worker.js?v=20261222n', import.meta.url), { type: 'module', name: `panphy3d-${given ? 'engine' : 'alone'}-${first}` });
     if (given) {
       // A compiled engine that cannot be sent leaves the worker to fetch its own.
       const send = (engine) => {

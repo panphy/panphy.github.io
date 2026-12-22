@@ -1,21 +1,21 @@
 /* PanPhy3D app: kernel calls, the life of shapes, the queue that commands run in, and Stop. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-state.js?v=20261222m';
+import './app-state.js?v=20261222n';
 import * as THREE from 'three';
-import { autosave, fontStore } from './files.js?v=20261222m';
-import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261222m';
+import { autosave, fontStore } from './files.js?v=20261222n';
+import { STOP_STEPS, stepsToKeep } from './history-store.js?v=20261222n';
 import {
   $, brepTexts, cornerLists, fresh, kernel, payloads, report, state, stepsFromMatrix, toast, view
-} from './app-state.js?v=20261222m';
-import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261222m';
-import { placeBusy } from './app-sizes.js?v=20261222m';
-import { clearLivePreview, slowShapes } from './app-live.js?v=20261222m';
-import { endPreview } from './app-commands.js?v=20261222m';
-import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261222m';
-import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261222m';
-import { setTool } from './app-tools.js?v=20261222m';
-import { updateChrome } from './app-chrome.js?v=20261222m';
-import { brepsOf, loadModel, resumeSave, shownAsSaved } from './app-files.js?v=20261222m';
+} from './app-state.js?v=20261222n';
+import { forgetColorMeshes, ownColors, refresh } from './app-document.js?v=20261222n';
+import { placeBusy } from './app-sizes.js?v=20261222n';
+import { clearLivePreview, slowShapes } from './app-live.js?v=20261222n';
+import { endPreview } from './app-commands.js?v=20261222n';
+import { checker, hollowChecks, setCheckSoon, stopChecker } from './app-hollow.js?v=20261222n';
+import { builtInLoads, setInspectorKey } from './app-panels.js?v=20261222n';
+import { setTool } from './app-tools.js?v=20261222n';
+import { updateChrome } from './app-chrome.js?v=20261222n';
+import { brepsOf, loadModel, resumeSave, shownAsSaved } from './app-files.js?v=20261222n';
 
 // ---------- Kernel calls and shape lifetime ----------
 
@@ -192,7 +192,7 @@ export function remeshFromPrims() {
     state.doc = state.history[state.at];
     if (state.clipboard) state.clipboard = state.clipboard.map(moved);
     if (state.gapsHeld) state.gapsHeld = { ...state.gapsHeld, docs: state.gapsHeld.docs.map((doc) => docMap.get(doc) || doc), found: null };
-    if (state.turnHeld) state.turnHeld.doc = docMap.get(state.turnHeld.doc) || state.turnHeld.doc;
+    if (state.dragHeld) state.dragHeld.doc = docMap.get(state.dragHeld.doc) || state.dragHeld.doc;
     remapShapes(now);
     // A face, edges or corners selected are of the shape that is gone: their object stays selected.
     const s = state.sel;

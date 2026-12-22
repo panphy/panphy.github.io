@@ -1,31 +1,31 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261222m';
+import './app-inspector.js?v=20261222n';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261222m';
-import * as O from './objects.js?v=20261222m';
-import { shapeArt } from './icons.js?v=20261222m';
-import { problemSummary } from './beds.js?v=20261222m';
+import * as G from './geom.js?v=20261222n';
+import * as O from './objects.js?v=20261222n';
+import { shapeArt } from './icons.js?v=20261222n';
+import { problemSummary } from './beds.js?v=20261222n';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261222m';
-import { workText } from './app-kernel.js?v=20261222m';
-import { objectsBox, refresh } from './app-document.js?v=20261222m';
-import { activeSketch } from './app-knobs.js?v=20261222m';
-import { endLive } from './app-live.js?v=20261222m';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222m';
-import { canDome, canHollow, canOffset, hollowPending } from './app-hollow.js?v=20261222m';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222m';
-import { cursor } from './app-gestures.js?v=20261222m';
-import { printIssues } from './app-import.js?v=20261222m';
-import { canNote, syncNotes } from './app-notes.js?v=20261222m';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222m';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222m';
-import { isBlank } from './app-files.js?v=20261222m';
-import { changeSketch } from './app-values.js?v=20261222m';
-import { closable, outlineAway, strokeHistory, sweepable } from './app-draw.js?v=20261222m';
+} from './app-state.js?v=20261222n';
+import { workText } from './app-kernel.js?v=20261222n';
+import { objectsBox, refresh } from './app-document.js?v=20261222n';
+import { activeSketch } from './app-knobs.js?v=20261222n';
+import { endLive } from './app-live.js?v=20261222n';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261222n';
+import { canDome, canHollow, canOffset, hollowPending } from './app-hollow.js?v=20261222n';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261222n';
+import { cursor } from './app-gestures.js?v=20261222n';
+import { printIssues } from './app-import.js?v=20261222n';
+import { canNote, syncNotes } from './app-notes.js?v=20261222n';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261222n';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261222n';
+import { isBlank } from './app-files.js?v=20261222n';
+import { changeSketch } from './app-values.js?v=20261222n';
+import { closable, outlineAway, strokeHistory, sweepable } from './app-draw.js?v=20261222n';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -58,6 +58,11 @@ function showPrompt() {
   view.invalidate(); // notes keep clear of it
 }
 
+// Until the object tapped changes, or is no longer all that is selected.
+const faceHinted = () => {
+  const hint = state.faceHint;
+  return Boolean(hint) && hint.doc === state.doc && state.sel.type === 'bodies' && state.sel.ids.length === 1 && state.sel.ids[0] === hint.id && !state.multi && !state.cut && !state.sweepBoard;
+};
 function toolHint() {
   switch (state.tool) {
     case 'section':
@@ -94,6 +99,7 @@ function toolHint() {
     case 'select':
       if (state.resume === 'revolve' && state.sel.type === 'none') return 'Choose a Draw tool to draw beside the axis';
       if (state.multi && !state.cut && !state.sweepBoard && selectedIds().length + selectedSketches().length < 2) return 'Tap each object or drawing to select';
+      if (faceHinted()) return 'Tap again to select a face';
       break;
     case 'pick-offset': return 'Tap the flat face to offset';
     case 'pick-dome': return 'Tap the flat face to dome';

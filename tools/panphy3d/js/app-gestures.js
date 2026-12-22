@@ -1,37 +1,37 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261222m';
+import './app-draw.js?v=20261222n';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261222m';
-import * as G from './geom.js?v=20261222m';
-import * as O from './objects.js?v=20261222m';
-import * as U from './units.js?v=20261222m';
+import { axisParam } from './handles.js?v=20261222n';
+import * as G from './geom.js?v=20261222n';
+import * as O from './objects.js?v=20261222n';
+import * as U from './units.js?v=20261222n';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, boxOf, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261222m';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261222m';
+} from './app-state.js?v=20261222n';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261222n';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261222m';
-import { dropGaps, holdGaps, holdTurn, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261222m';
-import { cornerGesture } from './app-sizes.js?v=20261222m';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261222m';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261222m';
-import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261222m';
+} from './app-knobs.js?v=20261222n';
+import { dropGaps, holdGaps, holdDrag, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261222n';
+import { cornerGesture } from './app-sizes.js?v=20261222n';
+import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261222n';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261222n';
+import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261222n';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261222m';
+} from './app-draw.js?v=20261222n';
 import {
   rulerAt, rulerEndAt, rulerEndGesture, rulerHover, rulerLabelAt, rulerShown
-} from './app-ruler.js?v=20261222m';
-import { noteTarget } from './app-notes.js?v=20261222m';
-import { openContextAt } from './app-context.js?v=20261222m';
+} from './app-ruler.js?v=20261222n';
+import { noteTarget } from './app-notes.js?v=20261222n';
+import { openContextAt } from './app-context.js?v=20261222n';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261222m';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261222m';
+} from './app-panels.js?v=20261222n';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261222n';
 
 // ---------- Pointer gestures ----------
 
@@ -398,6 +398,12 @@ function moveGesture(handle, start, touch = false) {
   const axis = dir.toArray().findIndex((value) => Math.abs(value) > 1 - 1e-6);
   const onBox = boxCatcher(ids, touch);
   let d = 0;
+  let moved = false; // a tap leaves the sizes be, rather than show the gaps in their place
+  const done = (by) => {
+    const moving = transformBodies(ids, translation(dir.x * by, dir.y * by, dir.z * by));
+    if (moved || by) holdGaps(ids, moving);
+    return moving;
+  };
   handles.setActive(handle.id);
   const stop = () => {
     handles.setActive(null);
@@ -409,6 +415,7 @@ function moveGesture(handle, start, touch = false) {
     move(pos) {
       const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), origin, dir);
       if (now == null) return;
+      moved = true;
       d = G.snapTo(now - from, state.snap);
       const way = dir.toArray();
       const spot = origin.clone().addScaledVector(dir, d).toArray();
@@ -424,7 +431,8 @@ function moveGesture(handle, start, touch = false) {
     },
     end() {
       stop();
-      holdGaps(ids, transformBodies(ids, translation(dir.x * d, dir.y * d, dir.z * d)));
+      const before = state.doc;
+      holdDrag({ id: handle.id, length: true, value: d, before, done }, done(d));
     },
     cancel() {
       stop();
@@ -448,7 +456,7 @@ function turnStep(raw, free) {
 // whole), done(angle) and cancel() say what the turn does. flat(pos): the direction of the pointer
 // from the middle on the plane of a drawing, which then follows the pointer however the view is
 // tilted; without it, or where it is null, the direction on the screen is what counts.
-// plane(): the plane it turns, where that is what turns. Once let go, the angle stays to be typed (holdTurn).
+// plane(): the plane it turns, where that is what turns. Once let go, the angle stays to be typed (holdDrag).
 // catchAt(raw, reach): where a straight edge of what turns comes to run the same way as another
 // edge within reach degrees of a turn of raw degrees, { turn, cue } (cue: the two edges' ends,
 // drawn in green, as Face to face's spin does), or null. The turn then catches there, ahead of the
@@ -516,7 +524,7 @@ function turnGesture(handle, start, { base = 0, flat = null, catchAt = null, sho
     end() {
       stop();
       const before = state.doc;
-      holdTurn({ id: handle.id, base, angle, before, done, plane }, done(angle));
+      holdDrag({ id: handle.id, base, value: angle, before, done, plane }, done(angle));
     },
     cancel() {
       stop();
@@ -1155,14 +1163,17 @@ canvas.addEventListener('pointermove', (event) => {
   gesture.move(pos, event);
 });
 
-// A tap on a curved arrow turns nothing: it shows the arrow's angle, to be typed. Where the
-// model is under the tap it is only on the arrow itself, since a drag's wider reach by touch would
-// take taps from the model beside it.
-function tapTurn({ handle, start, shift, finger }) {
-  if (handle?.kind !== 'turn' || shift || finger || state.multi) return false;
-  if (handles.pick(start.x, start.y, false)?.id !== handle.id && view.pick(start.x, start.y)) return false;
+// A tap on an arrow that moves or turns changes nothing: it shows the arrow's distance or angle, to be
+// typed. Where the model is under the tap only the arrow's head or knob takes it, since the arrows
+// stand over much of a small object, whose faces and edges are tapped too.
+const HEAD_TAP = 11; // pixels
+function tapArrow({ handle, start, touch, shift, finger }) {
+  const moves = handle?.kind === 'arrow' && /^m[xyz]$/.test(handle.id);
+  if (!(moves || handle?.kind === 'turn') || shift || finger || state.multi) return false;
+  const head = handles.valueSpot(handle);
+  if (Math.hypot(start.x - head.x, start.y - head.y) > HEAD_TAP && view.pick(start.x, start.y)) return false;
   dropGaps();
-  rotateGesture(handle, start).end();
+  (moves ? moveGesture(handle, start, touch) : rotateGesture(handle, start)).end();
   return true;
 }
 
@@ -1182,7 +1193,7 @@ function release(event, cancelled) {
   gesture = null;
   if (done.type === 'pending') {
     settled(done);
-    if (tapTurn(done)) return;
+    if (tapArrow(done)) return;
     tap(done.start, done.touch, done.shift, done.finger);
   } else done.end();
 }

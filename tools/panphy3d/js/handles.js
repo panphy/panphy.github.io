@@ -296,19 +296,21 @@ export function createHandles(view) {
     return view.toScreen(item.origin.clone().addScaledVector(along, reach * view.wpp(item.origin)));
   }
 
-  // The knob of a turning arc on the screen, for the angle shown beside it, and the way out from the
-  // arc's middle there: { x, y, dx, dy, behind }.
-  function turnKnob(item) {
-    const [u, v] = quarter(item);
-    const reach = Math.SQRT1_2 * TURN.radius * view.wpp(item.origin);
-    const at = view.toScreen(item.origin.clone().addScaledVector(u, reach).addScaledVector(v, reach));
+  // Where the value of a drag is shown beside: the knob of a turning arc, or the head of an arrow, on
+  // the screen, and the way out from the handle's middle there: { x, y, dx, dy, behind }.
+  function valueSpot(item) {
+    const scale = view.wpp(item.origin);
+    const at = item.origin.clone();
+    if (item.kind === 'turn') for (const side of quarter(item)) at.addScaledVector(side, Math.SQRT1_2 * TURN.radius * scale);
+    else at.addScaledVector(item.dir, (ARROW.gap + ARROW.shaft + ARROW.head / 2) * scale);
+    const spot = view.toScreen(at);
     const middle = view.toScreen(item.origin);
-    const length = Math.hypot(at.x - middle.x, at.y - middle.y);
-    const [dx, dy] = length < 1 ? [1, 0] : [(at.x - middle.x) / length, (at.y - middle.y) / length];
-    return { x: at.x, y: at.y, dx, dy, behind: at.behind };
+    const length = Math.hypot(spot.x - middle.x, spot.y - middle.y);
+    const [dx, dy] = length < 1 ? [1, 0] : [(spot.x - middle.x) / length, (spot.y - middle.y) / length];
+    return { x: spot.x, y: spot.y, dx, dy, behind: spot.behind };
   }
 
-  return { set, setActive, pick, onPivot, tip, turnKnob, boxes, items: () => items };
+  return { set, setActive, pick, onPivot, tip, valueSpot, boxes, items: () => items };
 }
 
 // How far along the line (origin, dir) the pointer ray comes closest, or null when the line
