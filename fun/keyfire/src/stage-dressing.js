@@ -6,8 +6,8 @@
 // numbers: the route, the hiding spots and the kit's props stay as they are without it.
 // Nothing here adds a light.
 import * as THREE from 'three';
-import { isDetailed } from './detail.js?v=62';
-import { keepInSky } from './sky-layers.js?v=62';
+import { isDetailed } from './detail.js?v=63';
+import { keepInSky } from './sky-layers.js?v=63';
 
 const CHUNK = 40; // length of road merged into one set of meshes
 const LIVE_REACH = 72; // beyond this the haze hides small moving things, so they are not drawn
@@ -646,7 +646,7 @@ const MINE = {
 const SNOW = 0xf0f5fc;
 const ICE = 0x8fd2ea;
 
-function pineWithLights(random) {
+function pineWithLights() {
   const group = groupOf(cyl(0x5a4636, 0.16, 0.22, 0.9, 6, 0, 0.45, 0));
   const bulbs = [0xffc45a, 0xff6a5a, 0x7ad8ff, 0x9aec7a];
   for (let t = 0; t < 4; t += 1) {
@@ -713,7 +713,7 @@ const WINTER = {
     for (const z of [-0.5, 0.5]) group.add(box(0x8a4a34, 2.6, 0.1, 0.1, 0, 0.12, z), beam(0x8a4a34, [1.3, 0.12, z], [1.75, 0.6, z], 0.06));
     group.add(box(0xa8623c, 2.2, 0.12, 1.1, -0.1, 0.45, 0), turned(box(0xa8623c, 0.12, 0.9, 1.1, -1.2, 0.9, 0), 0, 0, 0.2));
     for (const [x, y, z, s, a, b] of [[-0.6, 0.85, 0.1, 0.7, 0xc8323c, 0xffd76a], [0.25, 0.8, -0.15, 0.6, 0x3f8a6a, 0xf6f3ea], [-0.2, 1.4, 0, 0.5, 0x3f6fb0, 0xffd76a]]) group.add(box(a, s, s, s, x, y, z), box(b, s * 1.03, s * 1.03, s * 0.18, x, y, z), box(b, s * 0.18, s * 1.04, s * 1.03, x, y, z));
-    group.add(at(pineWithLights(d.random), -2.6, 0, -1.0));
+    group.add(at(pineWithLights(), -2.6, 0, -1.0));
     const live = [0, 1, 2].map((i) => {
       const dog = animal({ body: i % 2 ? 0xd9d6d4 : 0x6d7280, head: 0xeceae6, legs: 0xeceae6, size: 0.8, long: 1.15, tall: 0.5, neck: 0.34, tail: true });
       dog.position.set(2.8 + (i >> 1) * 1.3, 0, i === 2 ? 0 : (i - 0.5) * 1.1);
@@ -725,7 +725,7 @@ const WINTER = {
     const fire = campfire(d);
     const group = groupOf(at(fire.group, 0, 0.05, 0));
     for (const a of [0.5, 2.6, 4.7]) group.add(turned(cyl(0x5a4636, 0.26, 0.26, 1.8, 7, Math.cos(a) * 1.9, 0.28, Math.sin(a) * 1.9), Math.PI / 2, 0, a), turned(box(SNOW, 0.36, 1.7, 0.1, Math.cos(a) * 1.9, 0.53, Math.sin(a) * 1.9), Math.PI / 2, 0, a));
-    for (const a of [1.5, 3.7, 5.8]) group.add(at(pineWithLights(d.random), Math.cos(a) * 2.9, 0, Math.sin(a) * 2.9));
+    for (const a of [1.5, 3.7, 5.8]) group.add(at(pineWithLights(), Math.cos(a) * 2.9, 0, Math.sin(a) * 2.9));
     return { group, live: [{ object: groupOf(fire.flames), step: fire.step, home: [0, 0.05, 0] }], r: 3.5 };
   },
   snowFort(d) {
