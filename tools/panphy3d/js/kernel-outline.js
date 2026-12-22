@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: flat drawings made into areas and wires, and the solids that go up from them:
    turned, twisted, tapered and lofted. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261222s';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261222s';
-import { how } from './kernel-engine.js?v=20261222s';
-import { distanceTo, movedOutline } from './wall.js?v=20261222s';
+import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261222t';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261222t';
+import { how } from './kernel-engine.js?v=20261222t';
+import { distanceTo, movedOutline } from './wall.js?v=20261222t';
 
 const TWIST_STEEP = 40; // how many times as far round as up a twisted solid's rim may go
 
@@ -76,13 +76,66 @@ export function outlineParts(kernel) {
 
   // One closed loop of an imported shape: its start, then each side as its end [x, y], or as a
   // curve [x1, y1, x2, y2, x, y] with two control points before its end.
+  // Curves that follow one circle, as loopCurves writes an arc, are drawn as that arc: a face for each
+  // would make a hole pulled down from the outline of a threaded post take a minute.
   function loopDrawing([start, ...sides]) {
+    const runs = arcRuns(start, sides);
+    if (runs.length === 1 && runs[0].arc && Math.hypot(sides[sides.length - 1][4] - start[0], sides[sides.length - 1][5] - start[1]) < 1e-6) {
+      const { c, rho } = runs[0].arc;
+      return r.drawSingleCircle(rho).translate(...c);
+    }
     const pen = r.draw(start);
-    for (const s of sides) {
+    for (const { arc, from, to } of runs) {
+      if (arc) {
+        // Half a circle at the most at a time.
+        const n = Math.ceil(Math.abs(arc.turn) / 3);
+        const at = (f) => [arc.c[0] + arc.rho * Math.cos(arc.angle + arc.turn * f), arc.c[1] + arc.rho * Math.sin(arc.angle + arc.turn * f)];
+        for (let i = 0; i < n; i++) pen.threePointsArcTo(i + 1 < n ? at((i + 1) / n) : sides[to].slice(4), at((i + 0.5) / n));
+        continue;
+      }
+      const s = sides[from];
       if (s.length === 2) pen.lineTo(s);
       else pen.cubicBezierCurveTo([s[4], s[5]], [s[0], s[1]], [s[2], s[3]]);
     }
     return pen.close();
+  }
+
+  // The sides of a loop as runs { from, to, arc }: curves in a row that follow one circle, more
+  // than MOST_CURVES or a sixth of the way round, are a run with arc { c, rho, angle, turn }, and any other
+  // side is a run of its own. The kernel cuts a thread along its own outline wrongly by a short arc.
+  const MOST_CURVES = 8;
+  function arcRuns(start, sides) {
+    const ROUND = 1e-6; // how far a curve may be from the circle
+    const circleOf = (a, s) => {
+      if (s.length === 2) return null;
+      const b = [s[4], s[5]];
+      // The middle is where the lines square to the curve at its two ends cross.
+      const [t, w] = [[s[0] - a[0], s[1] - a[1]], [b[0] - s[2], b[1] - s[3]]];
+      const bend = t[0] * w[1] - t[1] * w[0];
+      if (!(Math.abs(bend) > 1e-9 * Math.hypot(...t) * Math.hypot(...w))) return null;
+      const f = ((b[0] - a[0]) * w[0] + (b[1] - a[1]) * w[1]) / bend;
+      const c = [a[0] - t[1] * f, a[1] + t[0] * f];
+      const rho = Math.hypot(a[0] - c[0], a[1] - c[1]);
+      const point = (k) => [0, 1].map((i) => (1 - k) ** 3 * a[i] + 3 * k * (1 - k) ** 2 * s[i] + 3 * k * k * (1 - k) * s[2 + i] + k ** 3 * b[i]);
+      if (rho > 1e4 || [0.25, 0.5, 0.75, 1].some((k) => { const q = point(k); return Math.abs(Math.hypot(q[0] - c[0], q[1] - c[1]) - rho) > ROUND; })) return null;
+      const angle = Math.atan2(a[1] - c[1], a[0] - c[0]);
+      const to = Math.atan2(b[1] - c[1], b[0] - c[0]);
+      const way = Math.sign(bend);
+      return { c, rho, angle, turn: way * (((way * (to - angle)) % TAU + TAU) % TAU) };
+    };
+    const runs = [];
+    let a = start;
+    sides.forEach((s, i) => {
+      const arc = circleOf(a, s);
+      const run = runs[runs.length - 1];
+      if (arc && run?.arc && Math.hypot(arc.c[0] - run.arc.c[0], arc.c[1] - run.arc.c[1]) < 2 * ROUND && Math.abs(arc.rho - run.arc.rho) < 2 * ROUND && arc.turn * run.arc.turn > 0) {
+        run.to = i;
+        run.arc.turn += arc.turn;
+      } else runs.push({ from: i, to: i, arc });
+      a = s.slice(-2);
+    });
+    return runs.flatMap((run) => (run.arc && run.from < run.to && (run.to - run.from >= MOST_CURVES || Math.abs(run.arc.turn) > TAU / 6) ? [run]
+      : sides.slice(run.from, run.to + 1).map((_, i) => ({ from: run.from + i, to: run.from + i, arc: null }))));
   }
 
   // Text as a flat drawing: centered on (cx, cy) and turned by angle about its middle; mirrored,
@@ -339,7 +392,14 @@ export function outlineParts(kernel) {
     const runs = wire.edges.map((edge) => {
       const start = tuple(edge.pointAt(0));
       if (String(edge.geomType) === 'LINE') return { start, sides: [{ to: tuple(edge.pointAt(1)) }] };
-      const count = Math.max(4, Math.min(96, Math.ceil(edge.length / 1.5)));
+      // An arc in steps short enough to be known as one again (arcRuns).
+      const bow = () => { // its radius, from how far its middle stands off the line between its ends
+        const [a, m, b] = [0, 0.5, 1].map((f) => tuple(edge.pointAt(f)));
+        const h = len(sub(m, mul(add(a, b), 0.5)));
+        return (len(sub(b, a)) ** 2 / 4 + h * h) / (2 * h);
+      };
+      const arc = String(edge.geomType) === 'CIRCLE' ? Math.ceil(edge.length / bow() / 0.27) : 4;
+      const count = Math.max(4, Math.min(96, Math.max(arc, Math.ceil(edge.length / 1.5))));
       const sides = [];
       for (let k = 0; k < count; k++) {
         const [t0, t1] = [k / count, (k + 1) / count];

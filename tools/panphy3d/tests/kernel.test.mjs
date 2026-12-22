@@ -557,6 +557,67 @@ kernelTest('a threaded hole is a block that the threaded rod of its thread screw
   await assert.rejects(run('prim', { kind: 'tapped', p: { ...p, dia: 12 }, steps: [] }), /BAD_THREAD/);
 });
 
+kernelTest('a hole pulled down from the offset end of a threaded post is round, and the post is light to show and export', async () => {
+  const thread = { dia: 20, wire: 1.6, pitch: 1.8, turns: 6 };
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 24, h: 10 }, steps: [] });
+  const rod = await run('prim', { kind: 'coil', p: { ...thread, shape: 'triangle', solid: true }, steps: [{ t: [0, 0, 10] }] });
+  const whole = await run('bool', { op: 'fuse', keys: [post.key, rod.key] });
+  const high = 10 + 6 * 1.8;
+  const plane = { o: [3, 2, high], x: [1, 0, 0], n: [0, 0, 1] };
+  const top = whole.facePlanar.findIndex((flat, f) => flat && whole.normals[3 * whole.indices[whole.faceGroups[2 * f]] + 2] > 0.9 && whole.positions[3 * whole.indices[whole.faceGroups[2 * f]] + 2] > high - 0.01);
+  const { parts } = await run('offsetFace', { key: whole.key, face: top, dist: -2, plane });
+  // As far in from the thread's root all the way round: 9.2 mm less 2 mm.
+  for (const side of parts[0].outer) close(Math.hypot(side.at(-2) + 3, side.at(-1) + 2), 7.2, 1e-4);
+  const profile = { kind: 'shape', parts, offset: true };
+  const holed = await run('extrude', { profile, plane, dist: -15, host: whole.key });
+  assert.equal(holed.faceGroups.length, whole.faceGroups.length + 4, 'one round side and a floor');
+  close(whole.volume - holed.volume, Math.PI * 7.2 ** 2 * 15, 5e-3);
+  // Out from the crest, the other way.
+  const out = await run('offsetFace', { key: whole.key, face: top, dist: 1, plane });
+  for (const side of out.parts[0].outer) close(Math.hypot(side.at(-2) + 3, side.at(-1) + 2), 11, 1e-4);
+  await assert.rejects(run('offsetFace', { key: whole.key, face: top, dist: -9.3, plane }), /NO_OFFSET/);
+  // The kernel's own triangles for these came to 65,000 shown and 220,000 exported.
+  assert.ok(holed.indices.length / 3 < 8000, `${holed.indices.length / 3} shown`);
+  const [fine] = await run('fine', { keys: [holed.key], faces: true });
+  assert.equal(fine.open, undefined);
+  assert.ok(fine.indices.length / 3 < 10000, `${fine.indices.length / 3} exported`);
+  assert.equal(new Set(fine.faceOf).size, holed.faceGroups.length / 2, 'every face has triangles');
+  await run('free', { keys: [post, rod, whole, holed].map((m) => m.key) });
+});
+
+kernelTest('an exported thread keeps to its true shape', async () => {
+  for (const p of [{ dia: 20, wire: 1.6, pitch: 1.8, turns: 4.4 }, { dia: 12, wire: 9, pitch: 10, turns: 2 }, { dia: 8, wire: 1.25, pitch: 1.25, turns: 5, iso: true, clear: 0.1 }]) {
+    const rod = await run('prim', { kind: 'coil', p: { ...p, shape: 'triangle', solid: true }, steps: [] });
+    const { reach } = threadProfile({ ...p, grow: p.iso ? -p.clear : 0 });
+    const [mesh] = await run('fine', { keys: [rod.key] });
+    assert.equal(mesh.open, undefined);
+    for (const [name, { positions, indices }, most] of [['shown', rod, 0.05], ['exported', mesh, 0.025]]) {
+      let far = 0;
+      for (let t = 0; t < indices.length; t += 3) {
+        const c = [0, 1, 2].map((k) => Array.from(positions.subarray(indices[t + k] * 3, indices[t + k] * 3 + 3)));
+        if (c.every((q) => Math.abs(q[2] - c[0][2]) < 1e-6)) continue; // an end
+        for (const [i, j] of [[0, 1], [1, 2], [2, 0]]) {
+          const [x, y, z] = [0, 1, 2].map((k) => (c[i][k] + c[j][k]) / 2);
+          far = Math.max(far, Math.abs(Math.hypot(x, y) - reach(z - (p.pitch * Math.atan2(y, x)) / (2 * Math.PI))));
+        }
+      }
+      assert.ok(far < most, `${p.dia} mm ${name}: ${far}`);
+    }
+  }
+});
+
+kernelTest('the offset of a round edge is one round face', async () => {
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 30, h: 10 }, steps: [] });
+  const plane = { o: [0, 0, 10], x: [1, 0, 0], n: [0, 0, 1] };
+  const top = post.facePlanar.findIndex((flat, f) => flat && post.normals[3 * post.indices[post.faceGroups[2 * f]] + 2] > 0.9);
+  for (const dist of [-3, 2]) {
+    const { parts } = await run('offsetFace', { key: post.key, face: top, dist, plane });
+    const made = await run('extrude', { profile: { kind: 'shape', parts, offset: true }, plane, dist: 4 });
+    assert.equal(made.facePlanar.length, 3);
+    close(made.volume, Math.PI * (15 + dist) ** 2 * 4, 1e-2);
+  }
+});
+
 kernelTest('the part made to fit a threaded rod or hole is whole, and the two screw together', async () => {
   // A plain rod, and an ISO one with its own clearance.
   for (const p of [{ dia: 10, wire: 1.5, pitch: 1.75 }, { dia: 3, wire: 1.5, pitch: 0.5, iso: true, clear: 0.2 }]) {

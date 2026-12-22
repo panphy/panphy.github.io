@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: low-poly solids: curved faces remeshed as facets (low-poly.js), all of them or
    some. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261222s';
-import { DETAIL, INTO, lowPoly, lowPolyFace } from './low-poly.js?v=20261222s';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222s';
-import { TIGHT, tuple } from './kernel-base.js?v=20261222s';
+import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261222t';
+import { DETAIL, INTO, lowPoly, lowPolyFace } from './low-poly.js?v=20261222t';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222t';
+import { TIGHT, tuple } from './kernel-base.js?v=20261222t';
 
 // The settings a solid's mesh is made at for its low-poly version, until one is closed: coarser than
 // an export's, as its facets are far larger. tolerance: for an object 100 mm across.
@@ -93,11 +93,11 @@ export function lowPolyParts(kernel) {
   const facetedSize = (solid) => { const [low, high] = boundsOf(solid); return Math.max(...sub(high, low)) / 100; };
   function facetedMesh(solid, size = facetedSize(solid)) {
     for (const { tolerance, angularTolerance } of FACETED) {
-      const one = uncollapsed(meshAt(solid.wrapped, { tolerance: tolerance * size, angularTolerance }, true));
+      const one = uncollapsed(meshAt(solid.wrapped, { tolerance: tolerance * size, angularTolerance, plain: true }, true));
       if (!openSides(one)) return one;
     }
     // Edges whose two sides are a rounding error apart count as open above, but are joined.
-    return uncollapsed(meshAt(solid.wrapped, { ...FACETED[0], tolerance: FACETED[0].tolerance * size }, true));
+    return uncollapsed(meshAt(solid.wrapped, { ...FACETED[0], tolerance: FACETED[0].tolerance * size, plain: true }, true));
   }
 
   // A shape with some of its faces made low poly (only, as lowPolyOf takes it), and told filled.
