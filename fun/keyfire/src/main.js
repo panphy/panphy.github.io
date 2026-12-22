@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=55';
-import { createSeasonalEffects } from './seasonal-effects.js?v=55';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=55';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=55';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=55';
-import { createLeaderboard } from './leaderboard.js?v=55';
-import { createEnemyMesh } from './enemy-meshes.js?v=55';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=55';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=55';
-import { createLowPolyCloud } from './lowpoly.js?v=55';
-import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=55';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=55';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=55';
-import { createWordDeck } from './word-decks.js?v=55';
-import { createStage } from './stages.js?v=55';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=55';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=55';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=55';
-import { createStoryteller, settleLantern } from './storyteller.js?v=55';
-import { createPlasmaCannon } from './plasma-cannon.js?v=55';
-import { createRideCart } from './ride-cart.js?v=55';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=55';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=55';
+import { createKeyFireAudio } from './audio.js?v=56';
+import { createSeasonalEffects } from './seasonal-effects.js?v=56';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=56';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=56';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=56';
+import { createLeaderboard } from './leaderboard.js?v=56';
+import { createEnemyMesh } from './enemy-meshes.js?v=56';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=56';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=56';
+import { createLowPolyCloud } from './lowpoly.js?v=56';
+import { litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=56';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=56';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=56';
+import { createWordDeck } from './word-decks.js?v=56';
+import { createStage } from './stages.js?v=56';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=56';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=56';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=56';
+import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=56';
+import { createPlasmaCannon } from './plasma-cannon.js?v=56';
+import { createRideCart } from './ride-cart.js?v=56';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=56';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=56';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -233,8 +233,8 @@ const BOSS_TYPES = [
   {
     name: 'Verdant Colossus',
     isBoss: true,
-    body: 0x0e3b2f,
-    trim: 0x2dd4bf,
+    body: 0x7c5838,
+    trim: 0x7fae36,
     eye: 0xd9ff66,
     scale: 1.64,
     score: 150,
@@ -284,6 +284,7 @@ const cameraTarget = new THREE.Vector3(0, 1.5, -12);
 const enemies = [];
 const beams = [];
 const debris = [];
+const brokenPieces = [];
 const cannonGlows = [];
 const strikeLights = [];
 const clouds = [];
@@ -691,7 +692,7 @@ function warmUp() {
       ...[...ENEMY_TYPES, MEDIC_TYPE, MIMIC_TYPE, ...BOSS_TYPES].map(createEnemyMesh),
       ...STORY_BEATS.map(createStoryteller),
       createShieldPlate(), createSplitterCores(plain), createCasterOrb(plain), createCasterBolt(plain), createWings(plain), createSpaceBat(BAT_TYPE),
-      createRockMesh({}), createRockMesh({ frost: true }), createRockMesh({ comet: true }), createSatelliteMesh(BAT_TYPE.eye),
+      createRockMesh({}), createRockMesh({ frost: true }), createRockMesh({ comet: true }), createRockMesh({ fire: true }), createSatelliteMesh(BAT_TYPE.eye),
     ]);
     visuals.warm(understudies);
     visuals.upload(understudies); // for its own program
@@ -1248,7 +1249,7 @@ function defeatEnemy(enemy) {
   else playDefeatSound(enemy);
 
   spawnBeam(enemy.group.position);
-  spawnDebris(enemy.group.position, enemy.type);
+  breakApart(enemy);
   removeEnemy(enemy);
   typedBuffer = '';
   activeTarget = null;
@@ -2109,6 +2110,7 @@ function bossAttack(boss) {
     throwRock(boss, { frost: style === 'frost' });
   }
   boss.lunge = 1;
+  boss.follow = 1;
   reusableVector.set(boss.group.position.x, 0.14, boss.group.position.z);
   fx.ring(reusableVector, ROCK_TYPE.eye, { from: 0.4, to: 3.4, life: 0.4, opacity: 0.6 });
   return gapScale;
@@ -2165,14 +2167,16 @@ function dreadnoughtAttack(boss, inFlight) {
 function throwRock(boss, { side = Math.random() < 0.5 ? -1 : 1, flightScale = 1, frost = false, comet = false, split = false } = {}) {
   const wordData = chooseRockWord(boss, split ? { minLength: 2 } : {});
   if (!wordData) return null;
-  const start = boss.group.position.clone().add(new THREE.Vector3(side * 1.6, 2.6 * boss.group.scale.y, 0.6));
+  const hand = boss.group.userData.throwFrom;
+  const start = hand ? hand.getWorldPosition(new THREE.Vector3())
+    : boss.group.position.clone().add(new THREE.Vector3(side * 1.6, 2.6 * boss.group.scale.y, 0.6));
   const end = new THREE.Vector3(side * (1.2 + Math.random() * 1.8), 2.2, WALL_Z - 0.6);
-  const rock = launchRock({ start, end, wordData, flight: bossPlan(bossLevel()).rockFlight * flightScale, frost, comet, split });
+  const rock = launchRock({ start, end, wordData, flight: bossPlan(bossLevel()).rockFlight * flightScale, frost, comet, split, fire: boss.group.userData.breathesFire });
   playBossThrowSound(boss);
   return rock;
 }
 
-function createRockMesh({ frost, comet, split, small }) {
+function createRockMesh({ frost, comet, split, small, fire }) {
   let mesh;
   if (frost) {
     mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), new THREE.MeshStandardMaterial({ color: 0xcfefff, emissive: 0x4aa8d8, emissiveIntensity: 0.7, roughness: 0.25, flatShading: true }));
@@ -2182,6 +2186,8 @@ function createRockMesh({ frost, comet, split, small }) {
     const glow = split ? 0xff7a2a : 0x6fb8ff;
     mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), new THREE.MeshStandardMaterial({ color: colour, emissive: glow, emissiveIntensity: 0.85, roughness: 0.35, flatShading: true }));
     mesh.scale.setScalar(split ? 1.3 : small ? 0.62 : 1);
+  } else if (fire) {
+    mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), new THREE.MeshStandardMaterial({ color: 0xff9a3a, emissive: 0xff5a14, emissiveIntensity: 1.1, roughness: 0.6, flatShading: true }));
   } else {
     mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: ROCK_TYPE.body, roughness: 1, flatShading: true }));
   }
@@ -2191,9 +2197,9 @@ function createRockMesh({ frost, comet, split, small }) {
   return group;
 }
 
-function launchRock({ start, end, wordData, flight, frost = false, comet = false, split = false, small = false }) {
+function launchRock({ start, end, wordData, flight, frost = false, comet = false, split = false, small = false, fire = false }) {
   const plan = bossPlan(bossLevel());
-  const group = createRockMesh({ frost, comet, split, small });
+  const group = createRockMesh({ frost, comet, split, small, fire });
   const rock = spawnEnemy({ isProjectile: true, wordData, type: ROCK_TYPE, customGroup: group, lane: start.x, startZ: start.z });
   rock.isProjectile = true;
   rock.damage = plan.rockDamage;
@@ -2281,6 +2287,13 @@ function updatePhraseBoss(boss, delta, seconds) {
     if (boss.shadowMesh) boss.shadowMesh.position.set(position.x, 0.04, position.z);
     if (plan.t >= 1) {
       plan.phase = 'boss';
+      boss.landing = 1;
+      if (boss.group.userData.acts && !boss.isFlying) {
+        for (const side of [-1, 1]) {
+          reusableVector.set(position.x + side * 1.2, 0.2, position.z + 0.4);
+          fx.burst(reusableVector, { color: 0xb09a72, color2: 0xe0d2ac, count: 18, speed: 5, life: 0.7, size: 0.42, gravity: 5 });
+        }
+      }
       kickTimer = Math.max(kickTimer, 0.45);
       reusableVector.set(position.x, 0.14, position.z);
       fx.ring(reusableVector, boss.type.eye, { from: 0.5, to: 8, life: 0.8, opacity: 0.85 });
@@ -2298,6 +2311,7 @@ function updatePhraseBoss(boss, delta, seconds) {
   boss.stagger = Math.max(0, boss.stagger - delta);
   boss.hurt = Math.max(0, boss.hurt - delta / 1.1);
   boss.lunge = Math.max(0, boss.lunge - delta / 0.4);
+  boss.follow = Math.max(0, (boss.follow || 0) - delta / 0.6);
   boss.roar = Math.max(0, boss.roar - delta / 0.9);
   if (boss.frostTimer > 0) {
     boss.frostTimer -= delta;
@@ -2311,17 +2325,23 @@ function updatePhraseBoss(boss, delta, seconds) {
   const previousX = boss.prowlX;
   boss.prowlX += (targetX - boss.prowlX) * Math.min(1, delta * 3);
   const stride = delta > 0 ? (boss.prowlX - previousX) / delta : 0;
+  boss.stride = Math.abs(stride);
+  boss.walked = (boss.walked || 0) + boss.prowlX - previousX;
   const recoil = boss.hurt * boss.hurt;
+  // A model that acts out its throw only steps into it; the others tilt and jump forward.
+  const { acts } = boss.group.userData;
+  const lunge = acts ? Math.sin(boss.lunge * Math.PI) * 0.5 : boss.lunge;
+  const tilt = acts ? 0 : 1;
   position.x = boss.prowlX + (boss.hurt > 0 ? Math.sin(seconds * 60) * 0.12 * boss.hurt : 0);
-  position.z = boss.standZ + rage * 2.2 + Math.sin(seconds * 0.31 + boss.phase) * 1.2 - recoil * 3.2 + boss.lunge * 1.5;
+  position.z = boss.standZ + rage * 2.2 + Math.sin(seconds * 0.31 + boss.phase) * 1.2 - recoil * 3.2 + lunge * 1.5;
   if (boss.isFlying) position.y = boss.baseY + Math.sin(seconds * 1.4 + boss.phase) * boss.floatAmount * (1 + rage);
-  else position.y = boss.baseY + Math.abs(Math.sin(seconds * 4.4 + boss.phase)) * Math.min(0.16, Math.abs(stride) * 0.06);
+  else position.y = boss.baseY + Math.abs(Math.sin(seconds * 4.4 + boss.phase)) * Math.min(0.16, Math.abs(stride) * 0.06) * tilt;
   if (boss.shadowMesh) boss.shadowMesh.position.set(position.x, 0.04, position.z);
   boss.group.rotation.y = Math.atan2(-position.x, CAMERA_DISTANCE - position.z) + THREE.MathUtils.clamp(stride * 0.06, -0.3, 0.3);
   boss.group.rotation.z = THREE.MathUtils.clamp(-stride * 0.03, -0.14, 0.14);
   // Rear back to throw, snap forward as it lets go, reel when a line lands, loom when it roars.
-  boss.group.rotation.x = -boss.windup * 0.34 + boss.lunge * 0.42 - recoil * 0.5 + Math.sin(boss.roar * Math.PI) * 0.22;
-  boss.scaleBoost = 1 + boss.windup * 0.06 + Math.sin(boss.roar * Math.PI) * 0.14;
+  boss.group.rotation.x = (lunge * 0.42 - boss.windup * 0.34) * tilt - recoil * 0.5 + Math.sin(boss.roar * Math.PI) * 0.22;
+  boss.scaleBoost = 1 + boss.windup * 0.06 * tilt + Math.sin(boss.roar * Math.PI) * 0.14;
   if (boss.lineKind === 'words' || boss.shielded) updateBossShield(boss);
   updateBossHealer(boss, delta);
   if (stunned || boss.stagger > 0) return;
@@ -2433,10 +2453,12 @@ function updateBossDeath(delta) {
   // Shaking harder and harder, sagging back as it goes.
   position.x = bossDeath.x + Math.sin(bossDeath.t * 70) * (0.08 + t * 0.3);
   position.z = bossDeath.z - t * 1.6;
-  boss.group.rotation.x = -0.25 - t * 0.5;
+  // One that plays its own collapse only rocks back a little.
+  boss.group.rotation.x = (-0.25 - t * 0.5) * (boss.group.userData.acts ? 0.3 : 1);
   boss.group.rotation.z = Math.sin(bossDeath.t * 9) * 0.1 * (1 + t);
   boss.group.scale.setScalar(boss.type.scale * (boss.isClimaxBoss ? 1.5 : 1) * (1 + Math.sin(bossDeath.t * 30) * 0.03 + t * t * 0.12));
   boss.hurt = 1;
+  boss.fall = t;
   if (boss.group.userData.animate) boss.group.userData.animate(gameTimeSeconds, boss);
   if (boss.shadowMesh) boss.shadowMesh.position.set(position.x, 0.04, position.z);
 
@@ -2458,6 +2480,7 @@ function updateBossDeath(delta) {
   playBossDeathSound(boss);
   spawnBeam(position);
   spawnDebris(position, boss.type, true);
+  scatterPieces(boss, 8);
   reusableVector.set(position.x, 0.14, position.z);
   fx.ring(reusableVector, boss.type.eye, { from: 1, to: 16, life: 0.9, opacity: 0.95 });
   fx.ring(reusableVector, 0xffffff, { from: 0.5, to: 9, life: 0.6, opacity: 0.8 });
@@ -2832,6 +2855,31 @@ function arriveAtStop() {
 const STORY_LETTERS_PER_SECOND = 20;
 // However far they have to walk, the camera moves on after this long.
 const STORY_LEAVE_TIME = 4;
+// While a storyteller speaks the camera steps up to them: how far it has come (0 to 1), and
+// where it stands and looks when it is there.
+const STORY_CLOSE_DISTANCE = 4.1;
+let storyCloseUp = 0;
+const storyCloseFrom = new THREE.Vector3();
+const storyCloseAt = new THREE.Vector3();
+const storyLook = new THREE.Vector3();
+
+function updateStoryCloseUp(delta) {
+  const story = rail.state === 'story' ? rail.story : null;
+  const speaking = !!story && !story.held && story.line >= 0 && !(story.leaving > 0);
+  storyCloseUp = THREE.MathUtils.damp(storyCloseUp, speaking ? 1 : 0, 3.4, delta);
+  if (storyCloseUp < 0.001) {
+    storyCloseUp = 0;
+    return;
+  }
+  if (speaking) {
+    const { x, z } = story.npc.position;
+    storyCloseFrom.set(-x, 0, CAMERA_DISTANCE - z).setLength(STORY_CLOSE_DISTANCE);
+    storyCloseFrom.set(storyCloseFrom.x + x, 2.15, storyCloseFrom.z + z);
+    storyCloseAt.set(x, 1.4, z);
+  }
+  camera.position.lerp(storyCloseFrom, storyCloseUp);
+  camera.lookAt(storyLook.lerpVectors(cameraTarget, storyCloseAt, storyCloseUp));
+}
 
 // A held storyteller cries for help above their head, rather than in the card, so the
 // player can type at the myth at once without missing a line of the story.
@@ -2877,7 +2925,7 @@ function showStoryLine(name, text) {
   // The story can be skipped once nothing holds the storyteller.
   storyCard.querySelector('.story-skip').hidden = !!(rail.story && rail.story.held);
   storyCard.hidden = false;
-  if (rail.story) Object.assign(rail.story, { text, shown: 0, blip: 0 });
+  if (rail.story) Object.assign(rail.story, { text, shown: 0, blip: 0, lineAt: rail.story.age });
   // Restart the entrance animation for each new line.
   storyCard.classList.remove('is-in');
   void storyCard.offsetWidth;
@@ -2954,7 +3002,7 @@ function updateStory(delta) {
   const story = rail.story;
   if (!story) return;
   story.age += delta;
-  const { head, dome } = story.npc.userData.parts;
+  const { dome } = story.npc.userData.parts;
   if (story.leaving > 0) {
     leaveStory(story, delta);
     return;
@@ -2964,7 +3012,11 @@ function updateStory(delta) {
   if (story.walkFrom === undefined) story.npc.rotation.y = Math.atan2(-story.npc.position.x, CAMERA_DISTANCE - story.npc.position.z);
   if (story.held) story.stage.hold(story, GROUND_ENEMY_Y);
   else story.stage.talk(story, GROUND_ENEMY_Y, delta);
-  head.rotation.z = Math.sin(story.age * 2.2) * 0.08;
+  // They cry out while held; then the mouth moves for as long as the letters come.
+  const talking = story.held || (story.text && story.shown < story.text.length);
+  const open = !talking ? 0 : story.held ? 0.6 + Math.sin(story.age * 9) * 0.35
+    : Math.abs(Math.sin(story.age * 10.5)) * (0.7 + Math.sin(story.age * 4.3) * 0.3);
+  setFace(story.npc.userData.parts, story.age, { open, worry: story.held ? 1 : 0, joy: story.held ? 0 : 0.7 });
   settleLantern(story.npc.userData.parts);
   dome.rotation.y = story.age * 1.4;
   updateStoryText(delta);
@@ -2996,6 +3048,7 @@ function leaveStory(story, delta) {
   // Skipped while still walking in, they turn round from there.
   if (story.leaving <= 0.01) story.walkFrom = undefined;
   story.leaving += delta;
+  setFace(story.npc.userData.parts, story.age, { joy: 1 });
   story.npc.scale.setScalar(1.26);
   story.stage.leave(story, GROUND_ENEMY_Y, delta);
   settleLantern(story.npc.userData.parts);
@@ -3111,6 +3164,9 @@ function poseSpeakingBoss(boss, delta, seconds) {
 function updateBossSpeechText(delta) {
   if (!bossSpeech) return;
   bossSpeech.age += delta;
+  // Its mouth moves for as long as the letters come.
+  const speaking = bossSpeech.line >= 0 && bossSpeech.shown < bossSpeech.text.length;
+  bossSpeech.boss.talk = speaking ? Math.abs(Math.sin(bossSpeech.age * 8.5)) * (0.7 + Math.sin(bossSpeech.age * 3.7) * 0.3) : 0;
   if (bossSpeech.line < 0) {
     if (bossSpeech.age > (bossSpeech.fight ? 0.5 : 0.3)) advanceBossSpeech();
     return;
@@ -3153,6 +3209,7 @@ function finishBossSpeech() {
 }
 
 function endBossSpeech() {
+  if (bossSpeech) bossSpeech.boss.talk = 0;
   bossSpeech = null;
   if (bossSpeechCard) bossSpeechCard.hidden = true;
 }
@@ -3535,6 +3592,8 @@ function updateRailEnemy(enemy, delta, seconds) {
   const position = enemy.group.position;
   const stunned = enemy.stunTimer > 0;
   const facing = Math.atan2(-position.x, CAMERA_DISTANCE - position.z);
+  // A model that acts plays these with its joints (lowpoly-creatures.js); the others tilt.
+  const { acts } = enemy.group.userData;
 
   if (plan.phase === 'bat') {
     // A swoop in, then a restless flit about its own patch of sky.
@@ -3583,6 +3642,7 @@ function updateRailEnemy(enemy, delta, seconds) {
     enemy.group.rotation.y = facing;
     if (plan.t >= 1) {
       plan.phase = enemy.isMedic || enemy.isMimic ? 'cross' : 'advance';
+      enemy.landing = 1;
       enemy.revealed = true;
       enemy.revealFlash = 0.28;
       playAppearSound(enemy);
@@ -3613,6 +3673,7 @@ function updateRailEnemy(enemy, delta, seconds) {
   }
 
   if (plan.phase === 'advance') {
+    const fromZ = position.z;
     if (enemy.pushbackTargetZ !== undefined) {
       position.z += (enemy.pushbackTargetZ - position.z) * Math.min(1.0, 10.0 * delta);
       if (Math.abs(position.z - enemy.pushbackTargetZ) < 0.1) delete enemy.pushbackTargetZ;
@@ -3621,10 +3682,12 @@ function updateRailEnemy(enemy, delta, seconds) {
       position.z += (veiled ? plan.speed * 1.6 : plan.veilSpeed || plan.speed) * delta;
       if (plan.chargeLane !== undefined) enemy.lane += (plan.chargeLane - enemy.lane) * Math.min(1, 2.2 * delta);
     }
+    enemy.walked = (enemy.walked || 0) + position.z - fromZ;
+    enemy.stride = position.z > fromZ ? 1 : 0;
     position.x = enemy.lane + Math.sin(seconds * enemy.wobbleSpeed + enemy.phase) * enemy.wobbleAmount;
     position.y = enemy.flier
       ? enemy.baseY + Math.sin(seconds * 2.3 + enemy.phase) * 0.55
-      : enemy.baseY + Math.abs(Math.sin(seconds * 6.2 + enemy.phase)) * enemy.stepBounce * 1.6;
+      : enemy.baseY + (acts ? 0 : Math.abs(Math.sin(seconds * 6.2 + enemy.phase)) * enemy.stepBounce * 1.6);
     enemy.group.rotation.y = facing + Math.sin(seconds * 2.4 + enemy.phase) * 0.12;
     if (enemy.variant === 'caster') {
       if (position.z >= plan.standZ) plan.phase = 'cast';
@@ -3645,7 +3708,8 @@ function updateRailEnemy(enemy, delta, seconds) {
     enemy.group.rotation.y = facing;
     if (!stunned) plan.castTimer -= delta;
     enemy.charge = THREE.MathUtils.clamp(1 - plan.castTimer / CASTER_CHARGE_TIME, 0, 1);
-    enemy.group.rotation.x = -enemy.charge * 0.22;
+    enemy.stride = 0;
+    enemy.group.rotation.x = acts ? 0 : -enemy.charge * 0.22;
     if (plan.castTimer <= 0) {
       throwCasterBolt(enemy);
       plan.castTimer = plan.castEvery;
@@ -3656,13 +3720,18 @@ function updateRailEnemy(enemy, delta, seconds) {
   if (plan.phase === 'windup') {
     if (enemy.pushbackTargetZ !== undefined) {
       plan.phase = 'advance';
+      enemy.windup = 0;
       return false;
     }
     if (!stunned) plan.t += delta;
     const charge = Math.min(1, plan.t / WINDUP_TIME);
-    position.y = enemy.baseY + Math.abs(Math.sin(plan.t * 26)) * 0.06 * charge;
+    enemy.windup = charge;
+    enemy.stride = 0;
     enemy.group.rotation.y = facing;
-    enemy.group.rotation.x = -charge * 0.35;
+    if (!acts) {
+      position.y = enemy.baseY + Math.abs(Math.sin(plan.t * 26)) * 0.06 * charge;
+      enemy.group.rotation.x = -charge * 0.35;
+    }
     if (plan.t >= WINDUP_TIME) {
       plan.phase = 'strike';
       plan.t = 0;
@@ -3674,7 +3743,8 @@ function updateRailEnemy(enemy, delta, seconds) {
   plan.t += delta;
   const lunge = Math.min(1, plan.t / 0.18);
   position.z = STRIKE_Z + (WALL_Z + 0.01 - STRIKE_Z) * lunge;
-  enemy.group.rotation.x = 0.4 * lunge;
+  enemy.strike = lunge;
+  if (!acts) enemy.group.rotation.x = 0.4 * lunge;
   return false;
 }
 
@@ -3768,6 +3838,7 @@ function updateEnemies(delta, seconds) {
       if (mode !== 'running') break;
       continue;
     }
+    if (enemy.landing > 0) enemy.landing = Math.max(0, enemy.landing - delta / (enemy.isBoss ? 0.75 : 0.35));
     if (enemy.group.userData.animate && enemy.stunTimer <= 0) enemy.group.userData.animate(seconds, enemy);
 
     if (enemy.variant) updateVariantParts(enemy, seconds);
@@ -3784,10 +3855,10 @@ function updateEnemies(delta, seconds) {
     const pulseScale = enemy.isMedic
       ? 1 + Math.max(0, Math.sin(seconds * 12 + enemy.phase)) * 0.14
       : 1;
-    const finalScaleMultiplier = (enemy.isClimaxBoss ? 1.5 : 1.0) * (1 - (enemy.flinch || 0) * 0.12) * (enemy.scaleBoost || 1);
+    const finalScaleMultiplier = (enemy.isClimaxBoss ? 1.5 : 1.0) * (1 - (enemy.flinch || 0) * (enemy.group.userData.acts ? 0.03 : 0.12)) * (enemy.scaleBoost || 1);
     if (enemy.flinch > 0) {
       enemy.flinch = Math.max(0, enemy.flinch - delta * 7);
-      enemy.group.rotation.x = (enemy.group.rotation.x || 0) * 0.5 - enemy.flinch * 0.32;
+      if (!enemy.group.userData.acts) enemy.group.rotation.x = (enemy.group.rotation.x || 0) * 0.5 - enemy.flinch * 0.32;
     }
     if (enemy === activeTarget && isEnemyTargetable(enemy)) {
       enemy.group.scale.setScalar(enemy.type.scale * pulseScale * finalScaleMultiplier * (1.12 + Math.sin(seconds * 16) * 0.05));
@@ -3988,6 +4059,8 @@ function updateEffects(delta) {
     }
   }
 
+  updateBrokenPieces(delta);
+
   if (damageTimer > 0) damageTimer -= delta;
 }
 
@@ -4004,6 +4077,7 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
   camera.position.y = CAMERA_HEIGHT + Math.sin(seconds * 0.52) * 0.06 + bob + Math.cos(seconds * 37) * shake;
   camera.position.z = CAMERA_DISTANCE + Math.sin(seconds * 0.28) * 0.08 + Math.sin(seconds * 43) * shake;
   camera.lookAt(cameraTarget);
+  updateStoryCloseUp(delta);
   // The gun points straight at the spot its bolts strike, the middle of the target.
   let aimPoint = null;
   if (activeTarget && !activeTarget.dying) {
@@ -4014,6 +4088,7 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
     target: aimPoint,
     walk: walking,
     walkPhase: rail.walkPhase,
+    lowered: storyCloseUp,
   });
   if (rail.stage) rail.stage.update(seconds);
   placeRailgunPips();
@@ -5049,7 +5124,8 @@ function spawnBeam(targetPosition) {
   weapon.cast(0, 1);
   const end = targetPosition.clone();
   end.y += 1.2;
-  weapon.pointAt(end);
+  // It stays on the spot while the beam lasts, though the target is gone.
+  weapon.pointAt(end, 0.24);
   const start = weapon.origin(1);
   playBeamSound(end.x);
   const distance = start.distanceTo(end);
@@ -5093,17 +5169,6 @@ function spawnBeam(targetPosition) {
   flashMesh.position.copy(end);
   effectsGroup.add(flashMesh);
   beams.push({ mesh: flashMesh, life: 0.22, maxLife: 0.22, kind: 'beam_flash' });
-
-  // Muzzle flash
-  const muzzleGeo = new THREE.DodecahedronGeometry(0.1, 0);
-  const muzzleMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, opacity: 0.9,
-    blending: THREE.AdditiveBlending, depthWrite: false,
-  });
-  const muzzleMesh = new THREE.Mesh(muzzleGeo, muzzleMat);
-  muzzleMesh.position.copy(start);
-  effectsGroup.add(muzzleMesh);
-  beams.push({ mesh: muzzleMesh, life: 0.14, maxLife: 0.14, kind: 'beam_flash' });
 
   fx.flash(start, 0xd8fff6, 0.5, 0.18);
   fx.flash(end, 0x9ffff0, 3.6, 0.26);
@@ -5207,6 +5272,80 @@ function spawnDebris(position, type, isBoss = false) {
   }
 }
 
+// A monster that knows its own pieces falls apart into them; the others burst into cubes.
+function breakApart(enemy) {
+  const { type, group } = enemy;
+  if (!group.userData.pieces) {
+    spawnDebris(group.position, type);
+    return;
+  }
+  scatterPieces(enemy, 2.4);
+  reusableVector.copy(group.position);
+  reusableVector.y += 0.9 * group.scale.y;
+  fx.burst(reusableVector, { color: type.trim, color2: type.eye, count: 22, speed: 4.6, life: 0.6, size: 0.32 });
+  fx.flash(reusableVector, type.eye, 2.6, 0.2);
+  reusableVector.y = 0.14;
+  fx.ring(reusableVector, type.eye, { from: 0.4, to: 2.8, life: 0.4 });
+}
+
+// Lets go of a model's pieces where they are: thrown out from its middle and back from the
+// shot, they drop, bounce once or twice, and shrink away. They keep the model's shared
+// materials, so only their shapes are disposed of.
+const PIECE_LIFE = 1;
+const PIECE_SHRINK = 0.3;
+function scatterPieces(enemy, force) {
+  const { group } = enemy;
+  if (!group.userData.pieces) return;
+  group.updateWorldMatrix(true, true);
+  const middle = group.position.clone();
+  middle.y += group.scale.y;
+  for (const mesh of group.userData.pieces) {
+    effectsGroup.attach(mesh);
+    mesh.geometry.computeBoundingSphere();
+    const out = mesh.position.clone().sub(middle).normalize();
+    brokenPieces.push({
+      mesh,
+      size: mesh.scale.clone(),
+      floor: mesh.geometry.boundingSphere.radius * Math.min(mesh.scale.x, mesh.scale.y, mesh.scale.z) * 0.6,
+      life: PIECE_LIFE + Math.random() * 0.25,
+      velocity: new THREE.Vector3(
+        (out.x + (Math.random() - 0.5) * 0.6) * force,
+        (Math.max(0, out.y) * 0.8 + Math.random() * 0.7) * force,
+        (out.z * 0.7 - 0.5 + (Math.random() - 0.5) * 0.6) * force
+      ),
+      spin: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(force * 3),
+    });
+  }
+}
+
+function updateBrokenPieces(delta) {
+  if (powerUps.isTimeFrozen()) return;
+  for (let index = brokenPieces.length - 1; index >= 0; index -= 1) {
+    const piece = brokenPieces[index];
+    const { mesh, velocity, spin } = piece;
+    piece.life -= delta;
+    if (piece.life <= 0) {
+      effectsGroup.remove(mesh);
+      mesh.geometry.dispose();
+      brokenPieces.splice(index, 1);
+      continue;
+    }
+    velocity.y -= 14 * delta;
+    mesh.position.addScaledVector(velocity, delta);
+    if (mesh.position.y < piece.floor && velocity.y < 0) {
+      mesh.position.y = piece.floor;
+      velocity.y = velocity.y < -1.5 ? velocity.y * -0.3 : 0;
+      velocity.x *= 0.55;
+      velocity.z *= 0.55;
+      spin.multiplyScalar(0.4);
+    }
+    mesh.rotation.x += spin.x * delta;
+    mesh.rotation.y += spin.y * delta;
+    mesh.rotation.z += spin.z * delta;
+    mesh.scale.copy(piece.size).multiplyScalar(Math.min(1, piece.life / PIECE_SHRINK));
+  }
+}
+
 function removeEnemy(enemy) {
   const index = enemies.indexOf(enemy);
   if (index >= 0) enemies.splice(index, 1);
@@ -5241,6 +5380,11 @@ function clearEffects() {
     chunk.mesh.material.dispose();
   }
   debris.length = 0;
+  for (const piece of brokenPieces) {
+    effectsGroup.remove(piece.mesh);
+    piece.mesh.geometry.dispose();
+  }
+  brokenPieces.length = 0;
   fx.clear();
 }
 
@@ -6727,7 +6871,7 @@ function defeatEnemyChainBurst(enemy, first) {
     if (enemy.isMedic) playHealSound(healed);
     else playDefeatSound(enemy);
   }
-  spawnDebris(enemy.group.position, enemy.type);
+  breakApart(enemy);
   removeEnemy(enemy);
   updateHud(true);
 }

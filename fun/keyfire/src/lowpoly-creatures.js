@@ -1,7 +1,7 @@
 // lowpoly-creatures.js — faceted, flat-shaded monsters. Each is a handful of simple
 // solids on pivots, plus an animate(seconds, enemy) function that moves the pivots.
 import * as THREE from 'three';
-import { roundSides, polyDetail } from './detail.js?v=55';
+import { roundSides, polyDetail } from './detail.js?v=56';
 
 const BONE = 0xf3e6c8;
 
@@ -66,74 +66,131 @@ function builder(kit) {
   };
 }
 
-// Mudlug — a squat toad goblin: wide flat head, scowling brow, fangs, pointed ears.
+// Mudlug — a squat toad goblin: wide flat head, scowling brow, fangs, pointed ears. It hops
+// along, and strikes with a leap, its jaws wide and its tongue out.
 function buildMudlug(type, kit) {
-  const b = builder(kit);
+  const b = bossBuilder(kit);
   const body = kit.mat(type.body);
   const bodyDark = kit.mat(tone(type.body, 0.66));
   const belly = kit.mat(type.trim);
   const bellyLight = kit.mat(mix(type.trim, 0xffffff, 0.25));
+  const wart = kit.mat(mix(type.body, 0x7d8f3a, 0.55));
   const dark = kit.mat(0x2a1512);
+  const pink = kit.mat(0xd0676a);
   const bone = kit.mat(BONE);
   const eyeGlow = kit.glow(type.eye, 1.5);
   const group = new THREE.Group();
+  const SHIN = 0.31;
+  const SQUAT = 1.12;
+  const SOLE = 0.06;
+  const hipHeight = (bend) => SOLE + 2 * SHIN * Math.cos(bend);
+  // The ground covered by a hop, in world units, and the share of it spent on the ground.
+  const HOP = 1.35;
+  const GROUNDED = 0.4;
 
-  const torso = pivot(group, 0, 0, 0);
-  b.place(torso, b.ico(0.62, 1), body, [0, 0.5, -0.05], [1.15, 0.72, 1]);
-  b.place(torso, b.ico(0.5, 1), belly, [0, 0.42, 0.3], [1, 0.62, 0.7]);
-
-  const HEAD_Y = 0.8;
-  const head = pivot(group, 0, HEAD_Y, 0.2);
-  b.place(head, b.ico(0.5, 1), body, [0, 0.04, 0], [1.2, 0.6, 0.95]);
-  b.place(head, b.ico(0.5, 1), dark, [0, -0.1, 0.03], [1.12, 0.16, 0.9]);
-  b.place(head, b.ico(0.47, 1), bellyLight, [0, -0.2, 0.03], [1.16, 0.3, 0.92]);
-  // Spreading cheek frills give the toad a broad, low silhouette.
+  // It pivots at the hips, at the back.
+  const hips = pivot(group, 0, hipHeight(SQUAT), -0.24);
+  const torso = pivot(hips, 0, 0, 0);
+  b.place(torso, b.ico(0.62, 1), body, [0, 0.19, 0.2], [1.15, 0.74, 1]);
+  b.place(torso, b.ico(0.5, 1), belly, [0, 0.1, 0.53], [1, 0.62, 0.7]);
+  for (const [x, y, z, size] of [[-0.42, 0.5, 0.02, 0.1], [-0.2, 0.62, 0.14, 0.12], [0.24, 0.6, -0.04, 0.13], [0.47, 0.44, 0.16, 0.1], [0.03, 0.55, -0.22, 0.1], [-0.33, 0.44, -0.24, 0.08]]) {
+    b.place(torso, b.dodeca(size), wart, [x, y, z], [1.1, 0.75, 1.1]);
+  }
   for (const side of [-1, 1]) {
+    b.place(torso, cutFacet(LEAF), bodyDark, [side * 0.29, 0.52, 0.02], [0.39, 0.48, 0.41], [-0.9, 0, -side * 0.46]);
+  }
+
+  const head = pivot(hips, 0, 0.47, 0.42);
+  b.place(head, b.ico(0.5, 1), body, [0, 0.04, 0], [1.2, 0.6, 0.95]);
+  b.place(head, b.ico(0.5, 1), dark, [0, -0.08, 0.03], [1.12, 0.18, 0.9]);
+  const jaw = pivot(head, 0, -0.08, -0.22);
+  b.place(jaw, b.ico(0.47, 1), bellyLight, [0, -0.12, 0.25], [1.16, 0.3, 0.92]);
+  b.place(jaw, b.ico(0.42, 1), dark, [0, -0.045, 0.27], [1.1, 0.16, 0.9]);
+  const tongue = pivot(jaw, 0, -0.01, 0.16);
+  b.place(tongue, b.box(0.2, 0.05, 0.42), pink, [0, 0.02, 0.2]);
+  b.place(tongue, b.ico(0.13, 0), pink, [0, 0.02, 0.42], [1, 0.45, 1]);
+  for (const side of [-1, 1]) {
+    b.spike(jaw, bone, [side * 0.3, 0, 0.55], [side * 0.15, 1, 0.1], 0.18, 0.05);
     const fin = cutFacet([[0,-0.16],[0.4,-0.26],[0.35,-0.07],[0.62,0.08],[0.39,0.14],[0.56,0.4],[0.13,0.31],[0,0.16]], [0.18,0.07,0.12]);
     b.place(head, fin, belly, [side * 0.37, 0, 0.09], [side, 1, 1], [0, side * 0.32, 0]);
-    b.place(torso, cutFacet(LEAF), bodyDark, [side * 0.29, 0.83, -0.23], [0.39, 0.48, 0.41], [-0.9, 0, -side * 0.46]);
   }
-  const eyes = pivot(head, 0, 0, 0);
+  const eyes = pivot(head, 0, 0.27, 0);
+  const brows = [];
   for (const side of [-1, 1]) {
     b.place(head, b.ico(0.2, 0), body, [side * 0.3, 0.26, 0.16]);
-    b.place(eyes, b.ico(0.13, 0), eyeGlow, [side * 0.3, 0.27, 0.3]);
-    b.place(head, b.octa(0.055), dark, [side * 0.28, 0.26, 0.42]);
-    b.place(head, b.box(0.36, 0.08, 0.24), bodyDark, [side * 0.31, 0.375, 0.27], null, [0.25, 0, side * 0.25]);
+    b.place(eyes, b.ico(0.13, 0), eyeGlow, [side * 0.3, 0, 0.3]);
+    b.place(eyes, b.octa(0.055), dark, [side * 0.28, -0.01, 0.42]);
+    const brow = pivot(head, side * 0.31, 0.385, 0.27);
+    b.place(brow, b.box(0.36, 0.08, 0.24), bodyDark, [0, 0, 0], null, [0.25, 0, side * 0.25]);
+    brows.push({ brow, side });
     b.place(head, b.cone(0.11, 0.36, 4), belly, [side * 0.66, 0.14, -0.02], null, [0, 0, side * -1.15]);
-    b.place(head, b.cone(0.05, 0.17, 4), bone, [side * 0.2, -0.05, 0.43]);
+    b.place(head, b.cone(0.05, 0.17, 4), bone, [side * 0.2, -0.05, 0.43], null, [Math.PI, 0, 0]);
     b.place(head, b.octa(0.03), dark, [side * 0.07, 0.1, 0.47]);
   }
+  const throat = pivot(hips, 0, 0.16, 0.76);
+  b.place(throat, b.ico(0.19, 1), bellyLight, [0, 0, 0]);
 
-  const throat = pivot(group, 0, 0.5, 0.5);
-  b.place(throat, b.ico(0.17, 0), bellyLight, [0, 0, 0]);
-
-  const limbs = {};
-  for (const [name, side] of [['Left', -1], ['Right', 1]]) {
-    const hind = pivot(group, side * 0.62, 0.42, -0.2);
-    b.place(hind, b.ico(0.3, 0), bodyDark, [0, -0.05, 0], [0.8, 1, 1.1]);
-    b.place(hind, b.cylinder(0.06, 0.2, 0.52, 4), belly, [side * 0.04, -0.36, 0.24], [1, 1, 0.4], [Math.PI / 2, 0, 0]);
-    limbs[`hind${name}`] = hind;
-    const arm = pivot(group, side * 0.5, 0.4, 0.36);
-    b.place(arm, b.cylinder(0.07, 0.09, 0.32, 5), body, [0, -0.14, 0]);
-    b.place(arm, b.cylinder(0.04, 0.14, 0.3, 4), belly, [0, -0.33, 0.1], [1, 1, 0.4], [Math.PI / 2, 0, 0]);
-    limbs[`arm${name}`] = arm;
+  const legs = [];
+  const arms = [];
+  for (const side of [-1, 1]) {
+    const thigh = pivot(hips, side * 0.56, 0, 0);
+    b.place(thigh, b.ico(0.22, 0), bodyDark, [0, -SHIN / 2, 0], [0.85, 1.2, 1.1]);
+    const knee = pivot(thigh, 0, -SHIN, 0);
+    b.place(knee, b.cylinder(0.11, 0.08, SHIN + 0.08, 5), body, [0, -SHIN / 2, 0]);
+    const foot = pivot(knee, 0, -SHIN, 0);
+    b.place(foot, b.cylinder(0.06, 0.2, 0.5, 4), belly, [side * 0.04, -0.01, 0.2], [1, 1, 0.4], [Math.PI / 2, 0, 0]);
+    for (const toe of [-1, 0, 1]) b.spike(foot, belly, [toe * 0.1, -0.02, 0.38], [toe * 0.35, 0, 1], 0.16, 0.05);
+    legs.push({ thigh, knee, foot, side });
+    const arm = pivot(hips, side * 0.5, 0.12, 0.58);
+    b.place(arm, b.cylinder(0.08, 0.1, 0.36, 5), body, [0, -0.15, 0]);
+    b.place(arm, b.cylinder(0.04, 0.15, 0.3, 4), belly, [0, -0.36, 0.1], [1, 1, 0.4], [Math.PI / 2, 0, 0]);
+    arms.push({ arm, side });
   }
 
+  group.userData.acts = true;
+  group.userData.pieces = bodyPieces(group);
+  const pacer = gaitClock();
   group.userData.animate = (seconds, enemy) => {
     const phase = enemy.phase || 0;
-    const step = seconds * 4.8 + phase;
-    limbs.hindLeft.rotation.x = Math.sin(step) * 0.5;
-    limbs.hindRight.rotation.x = -Math.sin(step) * 0.5;
-    limbs.armLeft.rotation.x = -Math.sin(step) * 0.6;
-    limbs.armRight.rotation.x = Math.sin(step) * 0.6;
-    head.rotation.z = Math.sin(step * 0.5) * 0.07;
-    head.position.y = HEAD_Y + Math.abs(Math.sin(step)) * 0.03;
-    torso.scale.y = 1 + Math.sin(seconds * 3 + phase) * 0.035;
-    const croak = 1 + Math.max(0, Math.sin(seconds * 2.2 + phase)) * 0.55;
-    throat.scale.set(croak, croak, croak);
+    const { gait, windup, strike, cast, flinch, landing, airborne } = pacer(seconds, enemy);
+    const cycle = ((((enemy.walked || 0) / HOP + phase * 0.16) % 1) + 1) % 1;
+    const flight = cycle < GROUNDED ? 0 : (cycle - GROUNDED) / (1 - GROUNDED);
+    const push = cycle < GROUNDED ? cycle / GROUNDED : 1;
+    // On the ground it stays where it landed; in the air it makes up the distance.
+    const slip = HOP * GROUNDED / type.scale;
+    const breath = Math.sin(seconds * 3 + phase);
+    const leap = Math.sin(strike * Math.PI) * 0.4;
+    const hop = 4 * flight * (1 - flight) * 0.62 * gait;
+    // Legs drive straight as it takes off, trail, and fold again to land.
+    const drive = Math.max(ease(0.7, 1, push) * (1 - ease(0.35, 0.8, flight)) * gait, ease(0, 0.4, strike));
+    const crouch = Math.max(Math.sin(push * Math.PI) * 0.16 * gait, ease(0, 0.6, windup) * 0.2 * (1 - strike), landing * 0.22);
+    const bend = enemy.flier ? 0.75 : SQUAT + crouch - drive * 0.75 - airborne * 0.5;
+    const shake = ease(0.6, 1, windup) * (1 - strike) * Math.sin(seconds * 46) * 0.02;
+
+    hips.position.set(shake, enemy.flier ? 0.42 : hipHeight(flight > 0 || strike > 0 ? Math.max(bend, SQUAT - 0.35) : bend) + hop + leap,
+      -0.24 + (cycle < GROUNDED ? 0.5 - push : flight - 0.5) * slip * gait);
+    hips.rotation.x = (flight > 0 ? -0.42 + flight * 0.7 : -0.1 * push) * gait - windup * 0.12 * (1 - strike) - strike * 0.12 - flinch * 0.3 + landing * 0.12;
+    legs.forEach((leg, index) => poseLeg(leg, bend, -drive * 0.9 + (enemy.flier ? -0.4 + Math.sin(seconds * 2.6 + index * 2 + phase) * 0.14 : 0), 0, leg.side * 0.32));
+    for (const { arm, side } of arms) {
+      const reach = Math.max(ease(0.35, 0.9, flight) * gait, strike);
+      arm.rotation.x = -hips.rotation.x + drive * 0.8 * (1 - reach) - reach * 1.25 + (enemy.flier ? 0.4 : 0) - airborne * 0.6;
+      arm.rotation.z = side * (0.22 + airborne * 0.6 + windup * 0.25);
+    }
+    torso.scale.y = 1 + breath * 0.03;
+    head.rotation.x = -hips.rotation.x * 0.6 - strike * 0.35 - flinch * 0.3 + windup * 0.12 * (1 - strike);
+    head.rotation.z = Math.sin(seconds * 1.7 + phase) * 0.07;
+    const gape = Math.max(ease(0, 0.4, strike) * 0.85, flinch * 0.35, cast * 0.5, Math.max(0, Math.sin(seconds * 1.1 + phase)) ** 10 * 0.3);
+    jaw.rotation.x = 0.02 + gape;
+    tongue.scale.z = 0.7 + ease(0.1, 0.6, strike) * 1.9;
+    tongue.rotation.x = -strike * 0.75;
+    const croak = 0.9 + Math.max(0, Math.sin(seconds * 2.2 + phase)) * 0.4 + ease(0, 0.8, windup) * (1 - strike) * 0.75 + cast * 0.5;
+    throat.scale.setScalar(croak);
     const blinking = (seconds * 0.31 + phase * 0.16) % 1 < 0.045;
-    eyes.scale.y = blinking ? 0.12 : 1;
-    eyes.position.y = blinking ? 0.24 : 0;
+    eyes.scale.y = blinking || flinch > 0.6 ? 0.14 : 1 - windup * 0.2;
+    for (const { brow, side } of brows) {
+      brow.rotation.z = side * windup * 0.22;
+      brow.position.y = 0.385 - windup * 0.03 + flinch * 0.03;
+    }
   };
   group.userData.animate(0, {});
   return group;
@@ -233,6 +290,94 @@ function fanGeometry(side, joint, tips, notches, root = null) {
   return geometry;
 }
 
+// ---- Acting ----
+// A model with `userData.acts` plays its own attack, flinch and landing with its joints, so
+// main.js leaves out the whole-body tilts it gives the others. What it reads from the enemy:
+// walked and stride (steps matched to the ground), windup and strike (a blow), charge (a
+// caster's bolt), follow (1 just after a boss's throw, falling to 0), landing (1 on touching
+// down, falling to 0) and fall (a boss's death, rising to 1).
+
+const blend = (from, to, amount) => from + (to - from) * amount;
+
+function ease(from, to, value) {
+  const t = THREE.MathUtils.clamp((value - from) / (to - from), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+// A leg on three joints whose foot stays level. `bend` crouches (lower the hips by
+// `crouchDrop` to keep the feet down), `swing` steps forward and `lift` raises the shin.
+function poseLeg({ thigh, knee, foot }, bend, swing = 0, lift = 0, splay = 0) {
+  thigh.rotation.set(-bend - swing, 0, splay);
+  knee.rotation.x = 2 * bend + lift;
+  foot.rotation.set(-(thigh.rotation.x + knee.rotation.x), 0, -splay);
+}
+
+const crouchDrop = (length, bend) => 2 * length * (1 - Math.cos(bend));
+
+// What a monster is doing this frame. `gait` follows its walking, easing in and out, so that
+// it never freezes in mid-step.
+function gaitClock() {
+  let gait = 0;
+  let last = 0;
+  return (seconds, enemy) => {
+    const delta = THREE.MathUtils.clamp(seconds - last, 0, 0.1);
+    last = seconds;
+    const windup = enemy.windup || 0;
+    gait += ((enemy.flier || windup > 0 ? 0 : enemy.stride || 0) - gait) * Math.min(1, delta * 8);
+    return {
+      gait, windup, strike: enemy.strike || 0, cast: enemy.charge || 0,
+      flinch: Math.max(0, enemy.flinch || 0), landing: enemy.landing || 0,
+      airborne: enemy.rail?.phase === 'entry' ? 1 : 0,
+    };
+  };
+}
+
+// A boss's throw, from its wind-up (0 to 1, ending as the rock leaves) and the follow-through
+// after it. dig: stooping to gather. cock: drawn right back. whip: how far the blow has come
+// over, THROW_RELEASE as it lets go and 1 at the end. A wind-up that is called off (a hit, a
+// throw withheld) eases back. holding: whether there is a rock in hand.
+const THROW_RELEASE = 0.3;
+
+function throwClock() {
+  let grip = 0;
+  let last = 0;
+  return (seconds, enemy) => {
+    const delta = THREE.MathUtils.clamp(seconds - last, 0, 0.1);
+    last = seconds;
+    const follow = enemy.follow || 0;
+    const windup = enemy.windup || 0;
+    grip = windup > 0 ? windup : Math.max(0, grip - delta * 3.5);
+    if (follow > 0) grip = 0;
+    const since = 1 - follow;
+    return {
+      grip, follow, since,
+      dig: ease(0, 0.24, grip) * (1 - ease(0.28, 0.52, grip)),
+      cock: ease(0.3, 0.66, grip) * (1 - ease(0.8, 1, grip)),
+      whip: follow > 0
+        ? (THROW_RELEASE + (1 - THROW_RELEASE) * ease(0, 0.28, since)) * (1 - ease(0.4, 1, since))
+        : ease(0.82, 1, grip) * THROW_RELEASE,
+      holding: !follow && windup > 0.22,
+    };
+  };
+}
+
+// How a boss feels this frame. roar and talk open its mouth.
+function bossMood(enemy) {
+  return {
+    phase: enemy.phase || 0, hurt: enemy.hurt || 0, rage: enemy.rage || 0, landing: enemy.landing || 0,
+    fall: enemy.fall || 0, talk: enemy.talk || 0, roar: Math.sin((enemy.roar || 0) * Math.PI),
+    airborne: enemy.rail?.phase === 'boss-entry' ? 1 : 0,
+  };
+}
+
+// The solid pieces of a finished model, for breaking it apart. Taken before main.js adds
+// markers, shields and wings, which are not part of the body.
+function bodyPieces(group) {
+  const pieces = [];
+  group.traverse((child) => { if (child.isMesh) pieces.push(child); });
+  return pieces;
+}
+
 // ---- End of boss helpers ----
 
 // Crimson Bulwark — a war dragon stooping on the player: torn wings, a long neck thrust
@@ -314,6 +459,8 @@ function buildCrimsonBulwark(type, kit) {
   b.spike(head, crest, [0, 0.24, -0.1], [0, 1, -0.8], 0.3, 0.07);
   b.spike(head, crest, [0, 0.2, 0.12], [0, 1, -0.5], 0.22, 0.06);
   const jaw = pivot(head, 0, -0.12, 0);
+  // The fireball it spits, swelling between its jaws.
+  const held = b.place(head, b.ico(0.24, 1), fire, [0, -0.14, 0.74]);
   b.place(jaw, b.cylinder(0.09, 0.26, 0.8, 4), hideDark, [0, -0.07, 0.42], [1.1, 1, 0.4], [Math.PI / 2, 0, 0]);
   const blaze = pivot(head, 0, -0.15, 0.2);
   b.place(blaze, b.ico(0.13, 0), fire, [0, 0, 0.1], [1.3, 0.6, 1.9]);
@@ -375,51 +522,61 @@ function buildCrimsonBulwark(type, kit) {
 
   const NECK_BEND = [0.75, -0.25, -0.1];
   const TAIL_BEND = [-0.7, 0.3, 0.35, 0.3, 0.2];
+  group.userData.acts = true;
+  group.userData.breathesFire = true;
+  group.userData.throwFrom = held;
+  group.userData.pieces = bodyPieces(group).filter((piece) => piece !== held);
   const clock = rageClock();
+  const throwing = throwClock();
   group.userData.animate = (seconds, enemy) => {
-    const phase = enemy.phase || 0;
-    const windup = enemy.windup || 0;
-    const hurt = enemy.hurt || 0;
-    const rage = enemy.rage || 0;
+    const { phase, hurt, rage, landing, fall, talk, roar, airborne } = bossMood(enemy);
     const t = clock(seconds, rage) + phase;
     const wide = 1 + rage * 0.5;
-    const beat = Math.sin(t * 4.2);
-    const lift = 0.08 + beat * 0.36 * wide + windup * 0.5 - hurt * 0.25;
-    for (let index = 0; index < 2; index += 1) {
-      const side = wings[index].side;
-      wings[index].wing.rotation.z = side * lift;
-      wings[index].wing.rotation.y = side * (-0.3 - beat * 0.14 + windup * 0.25 - hurt * 0.3);
+    const reel = hurt * (1 - fall);
+    // It climbs on spread wings with its neck drawn back, then beats down and spits fire.
+    const { grip, dig, cock, whip, holding } = throwing(seconds, enemy);
+    const rear = Math.max(dig * 0.5, cock);
+    held.visible = holding;
+    held.scale.setScalar(0.15 + ease(0.2, 0.9, grip) * 0.95 + Math.sin(seconds * 30) * 0.05);
+
+    const beat = Math.sin(t * 4.2) * (1 - rear * 0.7) * (1 - fall);
+    const lift = 0.08 + beat * 0.36 * wide + rear * 0.72 - whip * 0.85 - reel * 0.25 + airborne * 0.75 - landing * 0.5 - fall * 0.75;
+    for (const { wing, side } of wings) {
+      wing.rotation.z = side * lift;
+      wing.rotation.y = side * (-0.3 - beat * 0.14 + rear * 0.3 - whip * 0.4 - reel * 0.3 - fall * 0.35);
     }
-    body.position.y = BODY_Y + Math.sin(t * 4.2 - 1.3) * 0.05 * wide;
-    body.rotation.x = 0.12 - windup * 0.3 - hurt * 0.25;
+    body.position.y = BODY_Y + Math.sin(t * 4.2 - 1.3) * 0.05 * wide + rear * 0.28 - whip * 0.2 - landing * 0.3 - fall * 0.7;
+    body.position.z = -0.3 - rear * 0.35 + whip * 0.6;
+    body.rotation.x = 0.12 - rear * 0.42 + whip * 0.42 - reel * 0.18 + landing * 0.15 + fall * 0.55;
+    body.rotation.z = fall * 0.3 + Math.sin(t * 1.3) * 0.04;
     // A slow roar: the neck rears, the jaw swings open and the fire in it swells.
-    const roar = Math.max(Math.pow(Math.max(0, Math.sin(t * 0.9)), 3), windup, hurt * 0.8);
+    const gape = Math.max(Math.pow(Math.max(0, Math.sin(t * 0.9)), 3), rear * 0.6, whip * 1.2, reel * 0.8, roar, talk * 0.7, landing);
     let bend = 0;
-    for (let index = 0; index < neck.length; index += 1) {
-      const segment = neck[index];
+    neck.forEach((segment, index) => {
       const sway = Math.sin(t * 1.5 - index * 0.6) * 0.06 * wide;
-      segment.rotation.x = NECK_BEND[index] + sway - (index === 0 ? windup * 0.55 + hurt * 0.5 : hurt * 0.2);
-      segment.rotation.z = Math.sin(t * 1.1 - index * 0.7) * 0.07 * wide + Math.sin(seconds * 31) * hurt * 0.06;
+      const root = index === 0;
+      segment.rotation.x = NECK_BEND[index] + sway - rear * (root ? 0.75 : 0.2) + whip * (root ? 0.35 : 0.2) - reel * (root ? 0.2 : 0.12) - roar * 0.12 + fall * 0.3;
+      segment.rotation.z = Math.sin(t * 1.1 - index * 0.7) * 0.07 * wide + Math.sin(seconds * 31) * hurt * 0.06 + fall * 0.18;
       bend += segment.rotation.x;
-    }
-    head.rotation.x = 0.3 - bend - body.rotation.x - roar * 0.25 + windup * 0.2;
-    head.rotation.y = Math.sin(t * 0.8) * 0.2;
+    });
+    head.rotation.x = 0.3 - (bend + body.rotation.x) * (1 - fall * 0.5) - gape * 0.22 + fall * 0.25;
+    head.rotation.y = Math.sin(t * 0.8) * 0.2 * (1 - Math.max(rear, whip));
     head.rotation.z = Math.sin(seconds * 37) * hurt * 0.12;
-    jaw.rotation.x = 0.34 + roar * 0.5;
-    const flare = 0.75 + roar * 0.4 + rage * 0.25 + Math.sin(seconds * 17 + phase) * 0.08;
+    jaw.rotation.x = (0.3 + gape * 0.5) * (1 - fall * 0.4);
+    const flare = (0.75 + gape * 0.4 + rage * 0.25 + Math.sin(seconds * 17 + phase) * 0.08) * (1 - fall * 0.6);
     blaze.scale.set(flare, flare, flare);
-    const glow = 1 + rage * 0.1 + Math.sin(t * 3.4) * (0.02 + rage * 0.05) + windup * 0.06;
+    const glow = 1 + rage * 0.1 + Math.sin(t * 3.4) * (0.02 + rage * 0.05) + rear * 0.1;
     embers.scale.set(glow, 1 + (glow - 1) * 2, glow);
     for (let index = 0; index < 2; index += 1) {
       const { arm, digits, side } = arms[index];
-      arm.rotation.x = -0.15 + Math.sin(t * 1.9 + index * 1.4) * 0.14 * wide - windup * 0.5 - hurt * 0.4;
-      arm.rotation.z = side * (0.1 + hurt * 0.7);
-      const curl = -0.25 + Math.sin(t * 2.6 + index * 2) * 0.3 - rage * 0.3;
-      for (let finger = 0; finger < digits.length; finger += 1) digits[finger].rotation.x = curl;
-      legs[index].rotation.x = 0.2 + Math.sin(t * 2.1 + index * 1.3) * 0.12 * wide - windup * 0.5 + hurt * 0.4;
+      arm.rotation.x = -0.15 + Math.sin(t * 1.9 + index * 1.4) * 0.14 * wide - rear * 0.9 + whip * 0.7 - reel * 0.4 - airborne * 0.6;
+      arm.rotation.z = side * (0.1 + reel * 0.7 + rear * 0.5 + airborne * 0.5);
+      const curl = -0.25 + Math.sin(t * 2.6 + index * 2) * 0.3 - rage * 0.3 + rear * 0.5;
+      for (const digit of digits) digit.rotation.x = curl;
+      legs[index].rotation.x = 0.2 + Math.sin(t * 2.1 + index * 1.3) * 0.12 * wide - rear * 0.6 + whip * 0.7 + reel * 0.4 - airborne * 0.7 - landing * 0.3;
     }
     for (let index = 0; index < tail.length; index += 1) {
-      tail[index].rotation.x = TAIL_BEND[index] + (index === 0 ? windup * 0.4 : 0);
+      tail[index].rotation.x = TAIL_BEND[index] + (index === 0 ? rear * 0.5 - whip * 0.4 : rear * 0.12) + fall * 0.12;
       tail[index].rotation.y = Math.sin(t * 2 - index * 0.7) * 0.2 * wide + Math.sin(seconds * 29) * hurt * 0.05;
     }
   };
@@ -427,123 +584,263 @@ function buildCrimsonBulwark(type, kit) {
   return group;
 }
 
-// Glowmite — a spindly insect with a swollen glowing abdomen, six legs and antennae.
+// Glowmite — a lantern beetle: great faceted eyes, snapping mandibles, six jointed legs and a
+// banded abdomen with a lamp in its tail. It rears up on its back legs to strike.
 function buildGlowmite(type, kit) {
-  const b = builder(kit);
+  const b = bossBuilder(kit);
   const body = kit.mat(mix(type.body, type.trim, 0.18));
   const shell = kit.mat(type.trim);
+  const shellDark = kit.mat(mix(type.trim, type.body, 0.55));
   const dark = kit.mat(tone(type.body, 0.55));
   const bone = kit.mat(BONE);
   const eyeGlow = kit.glow(type.eye, 1.5);
-  const lamp = kit.glow(type.eye, 1.1);
+  const lampGlow = kit.glow(type.eye, 1.1);
   const group = new THREE.Group();
 
-  const abdomen = pivot(group, 0, 0.56, -0.12);
-  b.place(abdomen, b.ico(0.38, 1), shell, [0, 0, -0.28], [1, 0.9, 1.3]);
-  b.place(abdomen, b.ico(0.2, 0), lamp, [0, -0.02, -0.66], [1, 0.9, 1]);
-  b.place(group, b.ico(0.25, 0), body, [0, 0.64, 0.1]);
-  const head = pivot(group, 0, 0.76, 0.4);
-  b.place(head, b.ico(0.23, 0), body, [0, 0, 0], [1.1, 0.9, 1]);
+  const BODY_Y = 0.6;
+  const thorax = pivot(group, 0, BODY_Y, 0.02);
+  b.place(thorax, b.ico(0.27, 1), body, [0, 0.03, 0.06], [1.05, 0.9, 1]);
+  b.place(thorax, cutFacet(SCUTE), shell, [0, 0.2, 0.05], [0.27, 0.27, 0.2], [-1.2, 0, 0]);
+
+  const abdomen = pivot(thorax, 0, -0.02, -0.14);
+  for (const [z, size, squash] of [[-0.12, 0.29, 0.75], [-0.3, 0.37, 0.75], [-0.5, 0.35, 0.75], [-0.68, 0.27, 0.8]]) {
+    b.place(abdomen, b.ico(size, 1), z === -0.3 || z === -0.68 ? shell : shellDark, [0, 0, z], [1, 0.9, squash]);
+  }
+  const lamp = pivot(abdomen, 0, -0.03, -0.84);
+  b.place(lamp, b.ico(0.21, 1), lampGlow, [0, 0, 0], [1, 0.95, 1.15]);
+  b.spike(abdomen, bone, [0, 0.02, -1.0], [0, 0.4, -1], 0.2, 0.05);
+
+  const head = pivot(thorax, 0, 0.14, 0.34);
+  head.scale.setScalar(1.3);
+  b.place(head, b.ico(0.23, 1), body, [0, 0, 0.02], [1.12, 0.88, 1]);
+  b.place(head, cutFacet(SCUTE), shellDark, [0, 0.12, 0.1], [0.17, 0.15, 0.15], [-0.9, 0, 0]);
   const antennae = [];
+  const mandibles = [];
   for (const side of [-1, 1]) {
-    b.place(head, b.octa(0.1), eyeGlow, [side * 0.15, 0.06, 0.13]);
-    b.place(head, b.octa(0.05), eyeGlow, [side * 0.07, -0.07, 0.19]);
-    b.place(head, b.cone(0.035, 0.16, 4), bone, [side * 0.08, -0.14, 0.18], null, [2.0, 0, side * 0.3]);
+    b.place(head, b.ico(0.135, 0), eyeGlow, [side * 0.19, 0.05, 0.13], [0.85, 1.1, 1]);
+    b.place(head, b.octa(0.045), eyeGlow, [side * 0.07, 0.03, 0.24]);
+    const mandible = pivot(head, side * 0.09, -0.1, 0.18);
+    b.spike(mandible, bone, [0, 0, 0], [side * 0.55, -0.1, 1], 0.16, 0.05);
+    b.spike(mandible, bone, [side * 0.075, -0.012, 0.135], [side * -0.65, -0.15, 1], 0.17, 0.038);
+    mandibles.push({ mandible, side });
     const antenna = pivot(head, side * 0.1, 0.16, 0.05);
-    b.place(antenna, b.cylinder(0.012, 0.02, 0.42, 3), dark, [0, 0.2, 0]);
-    b.place(antenna, b.octa(0.045), lamp, [0, 0.42, 0]);
-    antenna.rotation.set(0.5, 0, side * -0.35);
-    antennae.push(antenna);
+    b.bar(antenna, dark, [0, 0, 0], [side * 0.05, 0.25, 0], 0.02, 0.016, 4);
+    b.bar(antenna, dark, [side * 0.05, 0.25, 0], [side * 0.03, 0.42, 0.14], 0.016, 0.01, 4);
+    b.place(antenna, b.octa(0.05), lampGlow, [side * 0.03, 0.43, 0.15]);
+    antennae.push({ antenna, side });
   }
   const covers = [];
   for (const side of [-1, 1]) {
-    const cover = pivot(abdomen, side * 0.08, 0.19, 0.04);
-    b.place(cover, cutFacet(LEAF), shell, [side * 0.21, 0, -0.29], [0.37, 0.62, 0.32], [-1.23, 0, side * 0.19]);
-    b.place(cover, cutFacet(LEAF), lamp, [side * 0.34, 0.12, -0.38], [0.11, 0.26, 0.13], [-1.24, 0, side * 0.19]);
-    covers.push(cover);
+    const cover = pivot(abdomen, side * 0.07, 0.24, -0.04);
+    b.place(cover, cutFacet(LEAF), shell, [side * 0.21, 0, -0.32], [0.37, 0.66, 0.32], [-1.3, 0, side * 0.19]);
+    b.place(cover, cutFacet(LEAF), lampGlow, [side * 0.27, 0.13, -0.38], [0.1, 0.26, 0.13], [-1.3, 0, side * 0.19]);
+    covers.push({ cover, side });
   }
+
+  // Each leg rises to a knee above the back and comes down to a point.
   const legs = [];
-  [-0.12, 0.08, 0.28].forEach((z, index) => {
+  [-0.16, 0.05, 0.24].forEach((z, row) => {
     for (const side of [-1, 1]) {
-      const leg = pivot(group, side * 0.18, 0.62, z);
-      b.place(leg, b.cylinder(0.03, 0.04, 0.42, 4), dark, [side * 0.18, 0.08, 0], null, [0, 0, side * -1.0]);
-      b.place(leg, b.cylinder(0.018, 0.03, 0.78, 4), dark, [side * 0.42, -0.2, 0], null, [0, 0, side * 0.22]);
-      legs.push({ leg, offset: (index + (side > 0 ? 1 : 0)) * Math.PI });
+      const leg = pivot(group, side * 0.18, BODY_Y, z);
+      const reach = row === 1 ? 0.42 : 0.37;
+      const splay = (row - 1) * 0.26;
+      b.bar(leg, body, [0, 0, 0], [side * reach, 0.17, splay * 0.6], 0.085, 0.058, 5);
+      const shin = pivot(leg, side * reach, 0.17, splay * 0.6);
+      b.place(shin, b.octa(0.085), shell, [0, 0, 0]);
+      b.bar(shin, dark, [0, 0, 0], [side * 0.33, -BODY_Y - 0.14, splay * 0.6], 0.06, 0.018, 5);
+      legs.push({ leg, shin, side, front: row === 2, offset: (row + (side > 0 ? 1 : 0)) * Math.PI, turn: -side * splay * 0.4 });
     }
   });
 
+  group.userData.acts = true;
+  group.userData.pieces = bodyPieces(group);
+  const pacer = gaitClock();
   group.userData.animate = (seconds, enemy) => {
     const phase = enemy.phase || 0;
-    const step = seconds * 9 + phase;
-    for (const { leg, offset } of legs) leg.rotation.y = Math.sin(step + offset) * 0.42;
-    antennae.forEach((antenna, index) => { antenna.rotation.x = 0.5 + Math.sin(seconds * 3 + phase + index) * 0.2; });
-    const lift = enemy.flier ? 0.74 : 0.12;
-    covers[0].rotation.z = lift + Math.sin(step * 0.6) * 0.08;
-    covers[1].rotation.z = -covers[0].rotation.z;
-    const pulse = 1 + Math.sin(seconds * 4 + phase) * 0.06;
-    abdomen.scale.set(pulse, pulse, pulse);
-    head.rotation.y = Math.sin(seconds * 2.3 + phase) * 0.25;
+    const { gait, windup, strike, cast, flinch, landing, airborne } = pacer(seconds, enemy);
+    const step = (enemy.walked || 0) * 8.4 + phase;
+    const rear = Math.max(ease(0.05, 0.6, windup) * (1 - ease(0, 0.45, strike)), cast * 0.55);
+    const snap = ease(0.2, 0.6, strike);
+    const shiver = ease(0.6, 1, windup) * (1 - strike) * Math.sin(seconds * 50) * 0.03;
+    const idle = Math.sin(seconds * 2.6 + phase) * 0.015;
+    const drop = enemy.flier ? 0 : landing * 0.2 + flinch * 0.06;
+
+    thorax.position.y = BODY_Y + rear * 0.16 - drop + idle + Math.abs(Math.sin(step)) * 0.03 * gait;
+    thorax.rotation.set(-rear * 0.78 + snap * 0.35 - flinch * 0.25, shiver * 2, Math.sin(step) * 0.05 * gait);
+    for (const { leg, shin, side, front, offset, turn } of legs) {
+      leg.position.y = thorax.position.y + (front ? rear * 0.12 : 0);
+      if (enemy.flier) {
+        // Gathered under the body, trembling.
+        leg.rotation.set(0, turn + side * 0.5, side * (-0.35 + Math.sin(seconds * 9 + offset + phase) * 0.05));
+        shin.rotation.z = -side * 0.75;
+        continue;
+      }
+      const lift = Math.max(0, Math.cos(step + offset)) * 0.28 * gait;
+      const raised = front ? rear : 0;
+      leg.rotation.y = turn - side * Math.sin(step + offset) * 0.36 * gait - side * raised * 0.7;
+      leg.rotation.z = side * (lift + raised * 0.75 + airborne * 0.35 + drop * 0.9 - snap * (front ? 0.2 : 0)) + (front ? shiver * 3 : 0);
+      shin.rotation.z = side * (raised * 0.85 + airborne * 0.3 + drop * 0.5);
+    }
+    // The tail stays level as it rears, then curls under with the blow.
+    abdomen.rotation.x = rear * 0.95 - snap * 0.5 + Math.sin(seconds * 2.2 + phase) * 0.05;
+    abdomen.rotation.y = Math.sin(step * 0.5) * 0.09 * gait;
+    head.rotation.set(rear * 0.7 - snap * 0.3 - flinch * 0.3, Math.sin(seconds * 2.3 + phase) * 0.22 * (1 - windup), 0);
+    const bite = windup > 0 ? rear * 0.6 - snap * 0.35 : Math.max(0, Math.sin(seconds * 6 + phase)) * 0.22;
+    for (const { mandible, side } of mandibles) mandible.rotation.y = side * (bite + cast * 0.4);
+    for (const { antenna, side } of antennae) {
+      antenna.rotation.set(-0.25 + Math.sin(seconds * 3 + phase + side) * 0.16 - rear * 0.35 - flinch * 0.5, 0, side * -0.5);
+    }
+    const lift = enemy.flier ? 0.8 : 0.1 + rear * 0.55 + airborne * 0.6;
+    for (const { cover, side } of covers) cover.rotation.z = side * (lift + Math.sin(seconds * (enemy.flier ? 30 : 5) + phase) * 0.05);
+    lamp.scale.setScalar(1 + Math.sin(seconds * 4 + phase) * 0.08 + Math.max(rear, cast) * 0.4);
   };
   group.userData.animate(0, {});
   return group;
 }
 
-// Ash Oaf — a heavy stone golem: boulder torso, head sunk between its shoulders, rock fists.
+// Ash Oaf — a heavy stone golem with an ember heart: a jutting, tusked face between boulder
+// shoulders, basalt shelves stacked on the left one, and fists that hang to its knees.
 function buildAshOaf(type, kit) {
-  const b = builder(kit);
-  const rock = kit.mat(mix(type.body, type.trim, 0.3));
-  const rockLight = kit.mat(type.trim);
-  const rockDark = kit.mat(tone(type.body, 0.8));
-  const eyeGlow = kit.glow(type.eye, 1.6);
+  const b = bossBuilder(kit);
+  const rock = kit.mat(mix(type.body, type.trim, 0.45));
+  const ash = kit.mat(mix(type.trim, 0xd8c8b0, 0.45));
+  const basalt = kit.mat(tone(type.body, 0.85));
+  const ember = kit.glow(type.eye, 1.6);
   const group = new THREE.Group();
+  const SHIN = 0.34;
+  const HIP = 0.76;
 
-  const torso = pivot(group, 0, 1.05, 0);
-  b.place(torso, b.dodeca(0.62), rock, [0, 0, 0], [1.15, 1, 0.85], [0.3, 0.4, 0]);
-  b.place(torso, b.dodeca(0.45), rockLight, [0, -0.36, 0.12], null, [0.8, 0.2, 0.5]);
-  b.place(torso, b.box(0.05, 0.34, 0.03), eyeGlow, [0.12, 0.02, 0.5], null, [0, 0, 0.5]);
-  b.place(torso, b.box(0.04, 0.22, 0.03), eyeGlow, [-0.02, -0.12, 0.5], null, [0, 0, -0.7]);
-  // Stacked basalt shelves split at the glowing fault beneath the left shoulder.
-  for (let layer = 0; layer < 3; layer++) {
-    b.place(torso, cutFacet(SCUTE), layer === 1 ? rock : rockLight,
-      [-0.64 - layer * 0.085, 0.49 - layer * 0.14, 0.02], [0.52 - layer * 0.05, 0.26, 0.65], [-0.37, -0.36, 0.3]);
-  }
-  b.place(torso, cutFacet(SCUTE), rockDark, [0.29, 0.02, 0.44], [0.43, 0.48, 0.31], [0, 0.3, -0.24]);
-  const head = pivot(torso, 0, 0.5, 0.2);
-  b.place(head, b.dodeca(0.3), rockLight, [0, 0, 0], [1.1, 0.8, 1], [0.2, 0.6, 0]);
-  b.place(head, b.box(0.5, 0.09, 0.2), rockDark, [0, 0.1, 0.2], null, [0.3, 0, 0]);
+  const hips = pivot(group, 0, HIP, 0);
+  b.place(hips, b.dodeca(0.34), basalt, [0, 0.02, 0], [1.25, 0.75, 0.95], [0.2, 0.5, 0]);
+
+  const chest = pivot(hips, 0, 0.12, 0);
+  b.place(chest, b.dodeca(0.42), rock, [0, 0.16, 0.05], [1.15, 0.85, 0.95], [0.1, 0.9, 0]);
+  b.place(chest, b.dodeca(0.62), rock, [0, 0.62, -0.06], [1.32, 0.88, 0.92], [0.3, 0.4, 0]);
+  b.place(chest, b.dodeca(0.42), basalt, [0, 0.9, -0.4], [1.3, 0.8, 0.8], [0.5, 0.2, 0]);
+  // Two breastplates parted by a burning fault.
   for (const side of [-1, 1]) {
-    b.place(head, b.octa(0.07), eyeGlow, [side * 0.13, 0.0, 0.25], [1.3, 0.8, 1]);
-    b.place(torso, b.dodeca(0.3), rockLight, [side * 0.7, 0.36, 0], null, [side, 0.5, 0.2]);
+    b.place(chest, b.dodeca(0.3), ash, [side * 0.32, 0.56, 0.42], [1.05, 0.95, 0.5], [0.1, side * 0.35, side * 0.2]);
   }
-  const limbs = {};
-  for (const [name, side] of [['Left', -1], ['Right', 1]]) {
-    const arm = pivot(group, side * 0.76, 1.38, 0);
-    b.place(arm, b.cylinder(0.14, 0.17, 0.5, 5), rock, [0, -0.3, 0]);
-    b.place(arm, b.dodeca(0.3), rockDark, [0, -0.76, 0.05], null, [side * 0.4, 0.3, 0.2]);
-    limbs[`arm${name}`] = arm;
-    const leg = pivot(group, side * 0.3, 0.56, 0);
-    b.place(leg, b.cylinder(0.17, 0.2, 0.42, 5), rock, [0, -0.2, 0]);
-    b.place(leg, b.dodeca(0.24), rockDark, [0, -0.44, 0.08], [1, 0.5, 1.4]);
-    limbs[`leg${name}`] = leg;
+  const heart = b.place(chest, b.octa(0.15), ember, [0, 0.55, 0.5], [0.75, 1.5, 0.6]);
+  b.place(chest, b.box(0.05, 0.24, 0.05), ember, [0.06, 0.27, 0.45], null, [-0.2, 0, 0.5]);
+  b.place(chest, b.box(0.04, 0.18, 0.05), ember, [-0.05, 0.13, 0.45], null, [0, 0, -0.6]);
+  // Embers show between the crags of its back.
+  for (const [x, tilt, length] of [[-0.3, -0.4, 0.34], [0.02, 0, 0.46], [0.32, 0.4, 0.3]]) {
+    b.spike(chest, basalt, [x, 1.02, -0.46], [tilt, 1, -0.5], length, 0.14);
+    b.place(chest, b.octa(0.09), ember, [x + 0.15, 1.12, -0.42], [0.8, 1, 0.8]);
   }
 
+  for (let layer = 0; layer < 3; layer += 1) {
+    b.place(chest, cutFacet(SCUTE), layer === 1 ? basalt : ash,
+      [-0.72 - layer * 0.08, 1.02 - layer * 0.14, 0.0], [0.5 - layer * 0.04, 0.26, 0.62], [-0.37, -0.36, 0.3]);
+  }
+  b.place(chest, b.dodeca(0.33), ash, [0.74, 0.86, 0], [1.1, 0.95, 1], [1, 0.5, 0.2]);
+
+  const head = pivot(chest, 0, 0.98, 0.4);
+  b.place(head, b.dodeca(0.3), ash, [0, 0.04, 0], [1.15, 0.85, 1], [0.2, 0.6, 0]);
+  b.place(head, b.box(0.62, 0.13, 0.22), basalt, [0, 0.16, 0.2], null, [0.35, 0, 0]);
+  for (const side of [-1, 1]) {
+    b.place(head, b.octa(0.085), ember, [side * 0.15, 0.05, 0.29], [1.35, 0.85, 0.8], [0, 0, side * 0.3]);
+    b.place(head, b.box(0.24, 0.09, 0.12), basalt, [side * 0.17, 0.14, 0.31], null, [0.2, 0, side * 0.35]);
+  }
+  b.place(head, b.box(0.36, 0.14, 0.08), ember, [0, -0.13, 0.2]);
+  const jaw = pivot(head, 0, -0.1, 0.0);
+  b.place(jaw, b.dodeca(0.28), rock, [0, -0.13, 0.13], [1.25, 0.52, 1], [0.1, 0.3, 0]);
+  for (const side of [-1, 1]) b.spike(jaw, ash, [side * 0.22, -0.08, 0.32], [side * 0.25, 1, 0.15], 0.24, 0.07);
+
+  // Arm 0 is the left one, under the basalt shelves.
+  const arms = [];
+  const legs = [];
+  for (const side of [-1, 1]) {
+    const arm = pivot(chest, side * 0.84, 0.76, 0.04);
+    b.place(arm, b.cylinder(0.2, 0.16, 0.5, 5), rock, [0, -0.22, 0]);
+    const elbow = pivot(arm, 0, -0.48, 0);
+    b.place(elbow, b.dodeca(0.19), basalt, [0, 0, 0]);
+    b.place(elbow, b.cylinder(0.17, 0.27, 0.42, 5), rock, [0, -0.24, 0]);
+    b.place(elbow, b.cylinder(0.25, 0.25, 0.05, 5), ember, [0, -0.45, 0]);
+    b.place(elbow, b.dodeca(0.33), basalt, [0, -0.66, 0.03], [1, 0.95, 1.05], [side * 0.4, 0.3, 0.2]);
+    for (const knuckle of [-1, 0, 1]) b.place(elbow, b.dodeca(0.1), ash, [knuckle * 0.17, -0.8, 0.24 - Math.abs(knuckle) * 0.04]);
+    arms.push({ arm, elbow, side });
+
+    const thigh = pivot(hips, side * 0.31, 0, 0);
+    b.place(thigh, b.cylinder(0.21, 0.18, SHIN, 5), rock, [0, -SHIN / 2, 0]);
+    const knee = pivot(thigh, 0, -SHIN, 0);
+    b.place(knee, b.dodeca(0.16), ash, [0, 0, 0.07]);
+    b.place(knee, b.cylinder(0.16, 0.22, SHIN, 5), rock, [0, -SHIN / 2, 0]);
+    const foot = pivot(knee, 0, -SHIN, 0);
+    b.place(foot, b.dodeca(0.26), basalt, [0, 0.02, 0.08], [1.05, 0.42, 1.4]);
+    legs.push({ thigh, knee, foot, side });
+  }
+
+  group.userData.acts = true;
+  group.userData.pieces = bodyPieces(group);
+  let gait = 0;
+  let last = 0;
   group.userData.animate = (seconds, enemy) => {
     const phase = enemy.phase || 0;
-    const step = seconds * 4.8 + phase;
-    limbs.legLeft.rotation.x = Math.sin(step) * 0.4;
-    limbs.legRight.rotation.x = -Math.sin(step) * 0.4;
-    limbs.armLeft.rotation.x = -Math.sin(step) * 0.45;
-    limbs.armRight.rotation.x = Math.sin(step) * 0.45;
-    torso.rotation.z = Math.sin(step) * 0.05;
-    head.rotation.y = Math.sin(seconds * 1.4 + phase) * 0.2;
+    const delta = THREE.MathUtils.clamp(seconds - last, 0, 0.1);
+    last = seconds;
+    const strike = ease(0, 0.7, enemy.strike || 0); // the fists land just before the damage
+    const windup = enemy.windup || 0;
+    // Both fists for a smash, only the right one to cast.
+    const cast = enemy.charge || 0;
+    const flinch = Math.max(0, enemy.flinch || 0);
+    const landing = enemy.landing || 0;
+    const airborne = enemy.rail?.phase === 'entry' ? 1 : 0;
+    const breath = Math.sin(seconds * 1.8 + phase);
+
+    // Heavy steps, tied to the ground it covers. The weight drops onto each landing foot.
+    gait += ((enemy.stride || 0) - gait) * Math.min(1, delta * 8);
+    const pace = enemy.flier ? 0 : gait * (1 - windup);
+    const step = (enemy.walked || 0) * 4.1 + phase;
+    const swing = Math.sin(step) * 0.46 * pace;
+    const plant = Math.abs(Math.sin(step)) * pace;
+
+    // The smash: crouch, haul the fists up and hold them there shaking, then bring them down.
+    const gather = ease(0, 0.3, windup) * (1 - ease(0.35, 0.75, windup));
+    const raise = ease(0.15, 0.7, windup) * (1 - strike);
+    const tremble = ease(0.7, 1, windup) * (1 - strike) * Math.sin(seconds * 48) * 0.035;
+    const bend = 0.16 + gather * 0.5 + strike * 0.55 + landing * 0.85 + plant * 0.12;
+
+    hips.position.y = HIP - (enemy.flier ? 0 : crouchDrop(SHIN, bend)) + breath * 0.008;
+    hips.position.z = -raise * 0.1 + strike * 0.25;
+    hips.rotation.y = -swing * 0.35;
+    hips.rotation.z = Math.cos(step) * 0.05 * pace;
+    legs.forEach((leg, index) => {
+      if (enemy.flier) {
+        // Tucked up and trailing, swaying a little with the wingbeats.
+        poseLeg(leg, 0.45, -0.1 + Math.sin(seconds * 2.3 + phase + index) * 0.1, 0.35);
+        return;
+      }
+      const side = index ? 1 : -1;
+      const lift = Math.max(0, side * Math.cos(step)) * 0.75 * pace;
+      poseLeg(leg, bend, side * swing - strike * side * 0.25, lift + airborne * 0.5, leg.side * (0.06 + bend * 0.12));
+    });
+
+    chest.rotation.x = 0.16 + breath * 0.02 + gather * 0.25 - raise * 0.42 + strike * 0.75 + landing * 0.4 - flinch * 0.4 - cast * 0.12;
+    chest.rotation.y = swing * 0.6 + cast * 0.35 + flinch * 0.3;
+    chest.rotation.z = -Math.cos(step) * 0.05 * pace + tremble;
+    head.rotation.x = -0.12 + raise * 0.3 - strike * 0.5 - landing * 0.3 - flinch * 0.35;
+    head.rotation.y = Math.sin(seconds * 1.1 + phase) * 0.16 * (1 - windup) - swing * 0.3;
+    jaw.rotation.x = 0.05 + Math.max(0, Math.sin(seconds * 1.3 + phase)) ** 6 * 0.2 + Math.max(raise * 0.4, strike * 0.6, flinch * 0.35, cast * 0.3);
+    arms.forEach(({ arm, elbow, side }, index) => {
+      const hoist = Math.max(raise, index ? cast * 0.85 : 0);
+      const down = strike * (1 - hoist);
+      arm.rotation.x = -0.12 + side * swing * 0.9 + gather * 0.6 - hoist * 2.65 - down * 1.05 - landing * 0.5 + flinch * 0.3;
+      arm.rotation.z = side * (0.16 + airborne * 0.8 + landing * 0.45 + flinch * 0.3 - hoist * 0.34 - strike * 0.3) + tremble;
+      elbow.rotation.x = -0.35 - Math.max(0, -side * swing) * 0.7 - hoist * 0.55 + down * 0.25 - landing * 0.3;
+    });
+    const heat = 1 + Math.sin(seconds * 3.4 + phase) * 0.08 + Math.max(raise, cast) * 0.45;
+    heart.scale.set(0.75 * heat, 1.5 * heat, 0.6 * heat);
   };
   group.userData.animate(0, {});
   return group;
 }
 
-// Cinder Imp — a slim, quick little devil with a toothy grin, ember-tipped horns and tail.
+// Cinder Imp — a slim, quick little devil: a fire of a mane between swept horns, a glowing grin,
+// claws on long arms, hooves and an ember-tipped tail. It runs low and pounces.
 function buildCinderImp(type, kit) {
-  const b = builder(kit);
+  const b = bossBuilder(kit);
   const skin = kit.mat(mix(type.body, type.trim, 0.25));
   const skinDark = kit.mat(tone(type.body, 0.9));
   const accent = kit.mat(type.trim);
@@ -551,96 +848,194 @@ function buildCinderImp(type, kit) {
   const bone = kit.mat(BONE);
   const eyeGlow = kit.glow(type.eye, 1.4);
   const ember = kit.glow(type.trim, 1.5);
+  const flame = kit.glow(0xffb347, 1.5);
   const group = new THREE.Group();
+  const SHIN = 0.29;
+  const HOOF = 0.07;
 
-  const torso = pivot(group, 0, 0.76, 0);
-  b.place(torso, b.ico(0.3, 0), skin, [0, 0, 0], [0.9, 1.25, 0.8]);
-  b.place(torso, b.ico(0.2, 0), accent, [0, -0.04, 0.12], [0.85, 1.1, 0.6]);
-  const head = pivot(group, 0, 1.3, 0.06);
-  b.place(head, b.ico(0.31, 1), skin, [0, 0, 0], [1.05, 0.95, 1]);
-  b.place(head, b.box(0.3, 0.07, 0.06), dark, [0, -0.13, 0.27]);
+  const hips = pivot(group, 0, HOOF + 2 * SHIN, 0);
+  b.place(hips, b.dodeca(0.19), skinDark, [0, 0.02, 0], [1.1, 0.85, 0.95]);
+  const torso = pivot(hips, 0, 0.08, 0);
+  b.place(torso, b.ico(0.25, 1), skin, [0, 0.12, 0.01], [0.85, 1, 0.8]);
+  b.place(torso, b.ico(0.32, 1), skin, [0, 0.33, 0], [1.05, 0.72, 0.85]);
+  // Fire shows through the ribs.
+  const heart = b.place(torso, b.octa(0.1), flame, [0, 0.27, 0.24], [0.8, 1.35, 0.5]);
   for (const side of [-1, 1]) {
-    b.place(head, b.octa(0.075), eyeGlow, [side * 0.12, 0.05, 0.27], [1.3, 0.75, 1], [0, 0, side * 0.35]);
-    b.place(head, b.cone(0.025, 0.08, 4), bone, [side * 0.07, -0.12, 0.3], null, [Math.PI, 0, 0]);
-    b.place(head, b.cone(0.075, 0.44, 4), accent, [side * 0.2, 0.36, -0.02], null, [0, 0, side * -0.5]);
-    b.place(head, b.octa(0.05), ember, [side * 0.31, 0.56, -0.02]);
-    b.place(head, b.cone(0.07, 0.3, 3), skinDark, [side * 0.36, 0.04, -0.03], null, [0, 0, side * -1.3]);
+    b.place(torso, cutFacet(SCUTE), skinDark, [side * 0.16, 0.36, 0.2], [0.17, 0.15, 0.2], [0, side * 0.3, side * 0.3]);
+    b.place(torso, b.box(0.17, 0.035, 0.05), accent, [side * 0.12, 0.16, 0.2], null, [0, side * 0.35, side * 0.4]);
+    b.spike(torso, accent, [side * 0.27, 0.42, -0.04], [side * 1, 0.9, -0.4], 0.2, 0.06);
   }
-  head.scale.set(1.2, 1.03, 1.07);
+
+  const head = pivot(torso, 0, 0.58, 0.08);
+  b.place(head, b.ico(0.31, 1), skin, [0, 0.05, 0], [1.25, 0.95, 1.02]);
   for (const side of [-1, 1]) {
+    b.place(head, b.octa(0.09), eyeGlow, [side * 0.15, 0.09, 0.27], [1.35, 0.8, 0.8], [0, side * 0.25, side * 0.4]);
+    b.place(head, b.box(0.2, 0.055, 0.09), skinDark, [side * 0.16, 0.175, 0.28], null, [0.2, side * 0.2, side * 0.42]);
     const horn = cutFacet([[0,0],[-0.06,0.18],[0.09,0.43],[0.35,0.68],[0.27,0.35],[0.2,0.02]], [0.12,0.22,0.13]);
-    b.place(head, horn, accent, [side * 0.16, 0.18, -0.03], [side, 1, 1]);
-    b.place(torso, cutFacet(SCUTE), skinDark, [side * 0.18, 0.18, 0.15], [0.23, 0.19, 0.24], [0, side * 0.3, side * 0.35]);
+    b.place(head, horn, accent, [side * 0.17, 0.23, -0.02], [side, 1, 1]);
+    b.place(head, b.cone(0.09, 0.42, 3), skinDark, [side * 0.48, 0.09, -0.05], null, [0, 0, side * -1.25]);
+    b.place(head, b.octa(0.025), dark, [side * 0.035, 0.0, 0.325]);
   }
-  const limbs = {};
-  for (const [name, side] of [['Left', -1], ['Right', 1]]) {
-    const arm = pivot(group, side * 0.3, 0.98, 0);
-    b.place(arm, b.dodeca(0.13), skin, [side * 0.03, -0.08, 0.02], [1, 1.45, 0.92]);
-    b.place(arm, b.dodeca(0.12), skinDark, [side * 0.03, -0.37, 0.05], [0.91, 1.15, 0.84]);
-    b.place(arm, b.cylinder(0.045, 0.055, 0.46, 4), skin, [0, -0.2, 0]);
-    b.place(arm, b.cone(0.05, 0.12, 4), bone, [0, -0.47, 0.02], null, [Math.PI, 0, 0]);
-    limbs[`arm${name}`] = arm;
-    const leg = pivot(group, side * 0.14, 0.5, 0);
-    b.place(leg, b.dodeca(0.11), skin, [0, -0.14, 0], [0.95, 1.55, 1.04]);
-    b.place(leg, cutFacet(SCUTE), skinDark, [0, -0.39, 0.07], [0.095, 0.17, 0.13]);
-    b.place(leg, b.cylinder(0.06, 0.07, 0.44, 4), skinDark, [0, -0.22, 0]);
-    b.place(leg, b.cylinder(0.03, 0.09, 0.26, 4), skinDark, [0, -0.45, 0.1], [1, 1, 0.5], [Math.PI / 2, 0, 0]);
-    limbs[`leg${name}`] = leg;
+  // The mane: tongues of flame that flicker.
+  const mane = [];
+  for (const [x, z, length, lean] of [[0, 0.06, 0.34, 0], [-0.1, -0.04, 0.28, -0.3], [0.1, -0.05, 0.3, 0.3], [0, -0.16, 0.36, 0], [0, -0.26, 0.26, 0]]) {
+    const lick = pivot(head, x, 0.3 + z * 0.35, z);
+    b.spike(lick, mane.length % 2 ? ember : flame, [0, 0, 0], [lean, 1, -0.45], length, 0.085);
+    mane.push(lick);
+  }
+  b.place(head, b.box(0.36, 0.1, 0.05), ember, [0, -0.085, 0.255]);
+  const jaw = pivot(head, 0, -0.08, 0.02);
+  b.place(jaw, b.ico(0.24, 1), skin, [0, -0.09, 0.07], [1.15, 0.45, 0.95]);
+  toothRow(b, head, bone, { width: 0.32, count: 5, length: 0.075, y: -0.045, z: 0.3 });
+  toothRow(b, jaw, bone, { width: 0.28, count: 4, length: 0.07, y: -0.035, z: 0.28, direction: 1 });
+
+  const arms = [];
+  const legs = [];
+  for (const side of [-1, 1]) {
+    const arm = pivot(torso, side * 0.31, 0.38, 0);
+    b.place(arm, b.dodeca(0.11), skin, [0, -0.02, 0]);
+    b.bar(arm, skin, [0, 0, 0], [0, -0.27, 0], 0.075, 0.06, 5);
+    const elbow = pivot(arm, 0, -0.27, 0);
+    b.place(elbow, b.dodeca(0.085), skinDark, [0, 0, 0]);
+    b.bar(elbow, skinDark, [0, 0, 0], [0, -0.24, 0], 0.06, 0.085, 5);
+    const claws = clawHand(b, elbow, [0, -0.24, 0], skinDark, bone, 0.62);
+    arms.push({ arm, elbow, digits: claws.digits, side });
+
+    const thigh = pivot(hips, side * 0.15, 0, 0);
+    b.place(thigh, b.dodeca(0.125), skin, [0, -0.11, 0], [0.95, 1.4, 1.05]);
+    const knee = pivot(thigh, 0, -SHIN, 0);
+    b.place(knee, b.dodeca(0.08), skinDark, [0, 0, 0.02]);
+    b.bar(knee, skinDark, [0, 0, 0], [0, -SHIN, 0], 0.065, 0.055, 5);
+    const foot = pivot(knee, 0, -SHIN, 0);
+    b.place(foot, b.cylinder(0.075, 0.105, 0.12, 5), dark, [0, 0, 0.04], [0.9, 1, 1.25]);
+    legs.push({ thigh, knee, foot, side });
   }
   const tail = [];
-  let tailParent = pivot(group, 0, 0.56, -0.2);
+  let tailParent = pivot(hips, 0, 0.02, -0.16);
   [0.055, 0.04, 0.03].forEach((radius, index) => {
     const segment = index === 0 ? tailParent : pivot(tailParent, 0, 0, -0.3);
     b.place(segment, b.cylinder(radius * 0.7, radius, 0.32, 4), skinDark, [0, 0, -0.15], null, [-Math.PI / 2, 0, 0]);
     tail.push(segment);
     tailParent = segment;
   });
-  b.place(pivot(tailParent, 0, 0, -0.3), b.octa(0.09), ember, [0, 0, -0.04], [0.8, 0.8, 1.4]);
+  b.place(pivot(tailParent, 0, 0, -0.3), b.octa(0.11), flame, [0, 0, -0.04], [0.8, 0.8, 1.5]);
 
+  group.userData.acts = true;
+  group.userData.pieces = bodyPieces(group);
+  const pacer = gaitClock();
   group.userData.animate = (seconds, enemy) => {
     const phase = enemy.phase || 0;
-    const step = seconds * 9.6 + phase;
-    limbs.legLeft.rotation.x = Math.sin(step) * 0.7;
-    limbs.legRight.rotation.x = -Math.sin(step) * 0.7;
-    limbs.armLeft.rotation.x = -Math.sin(step) * 0.8;
-    limbs.armRight.rotation.x = Math.sin(step) * 0.8;
-    limbs.armLeft.rotation.z = -0.25;
-    limbs.armRight.rotation.z = 0.25;
-    torso.rotation.x = 0.18;
-    head.rotation.z = Math.sin(seconds * 3 + phase) * 0.12;
-    tail.forEach((segment, index) => {
-      segment.rotation.x = 0.5;
-      segment.rotation.y = Math.sin(seconds * 5 + phase - index * 0.8) * 0.4;
+    const { gait, windup, strike, cast, flinch, landing, airborne } = pacer(seconds, enemy);
+    // A bounding run, on its toes.
+    const step = (enemy.walked || 0) * 5.6 + phase;
+    const swing = Math.sin(step) * 0.72 * gait;
+    const bound = Math.abs(Math.cos(step)) * gait;
+    const coil = ease(0, 0.6, windup) * (1 - ease(0, 0.3, strike));
+    const pounce = ease(0, 0.4, strike);
+    const slash = ease(0.35, 0.95, strike);
+    const quiver = ease(0.5, 1, windup) * (1 - strike) * Math.sin(seconds * 54) * 0.025;
+    const bend = 0.24 + coil * 0.7 + landing * 0.95 + (1 - bound) * 0.14 * gait;
+
+    hips.position.set(quiver, HOOF + 2 * SHIN - (enemy.flier ? 0 : crouchDrop(SHIN, bend)) + bound * 0.13 + Math.sin(strike * Math.PI) * 0.35, -coil * 0.14);
+    hips.rotation.x = 0.12 + gait * 0.2 + coil * 0.35 + pounce * 0.3 - flinch * 0.35 + landing * 0.25;
+    hips.rotation.y = -swing * 0.22;
+    legs.forEach((leg, index) => {
+      const side = index ? 1 : -1;
+      if (enemy.flier) poseLeg(leg, 0.5, -0.5 + Math.sin(seconds * 4 + phase + index * 2) * 0.2, 0.3);
+      else poseLeg(leg, bend * (1 - pounce * 0.6), side * swing + hips.rotation.x * 0.8 - pounce * 0.8, Math.max(0, side * Math.cos(step)) * 1.0 * gait + airborne * 0.7, leg.side * (0.05 + bend * 0.15));
     });
+    torso.rotation.y = swing * 0.35 + cast * 0.3;
+    torso.rotation.z = Math.sin(seconds * 2.1 + phase) * 0.04;
+    head.rotation.x = -hips.rotation.x * 0.85 - flinch * 0.3 - pounce * 0.15;
+    head.rotation.z = Math.sin(seconds * 3 + phase) * 0.12 * (1 - windup);
+    jaw.rotation.x = 0.06 + Math.max(coil * 0.28, pounce * 0.6, flinch * 0.4, cast * 0.4, Math.max(0, Math.sin(seconds * 1.9 + phase)) ** 8 * 0.35);
+    arms.forEach(({ arm, elbow, digits, side }, index) => {
+      // Claws drawn back and wide, then raked forward and across.
+      const throwing = index ? cast : 0;
+      arm.rotation.x = side * swing * 1.1 + coil * 0.75 - pounce * 2.3 + slash * 1.35 - throwing * 2.4 - airborne * 1.2 + flinch * 0.4;
+      arm.rotation.z = side * (0.28 + coil * 0.65 + pounce * 0.35 - slash * 0.75 + airborne * 0.5 + (enemy.flier ? 0.25 : 0));
+      elbow.rotation.x = -0.55 - Math.abs(swing) * 0.6 - coil * 1.0 + slash * 0.4 - throwing * 0.5;
+      for (const digit of digits) digit.rotation.x = 0.25 - Math.max(coil, throwing) * 0.9 - pounce * 0.5 + Math.sin(seconds * 4 + phase + index) * 0.12;
+    });
+    tail.forEach((segment, index) => {
+      segment.rotation.x = 0.42 + coil * 0.25 - (index ? 0 : hips.rotation.x);
+      segment.rotation.y = Math.sin(seconds * 5 + phase - index * 0.8) * (0.35 + windup * 0.2);
+    });
+    const heat = 1 + Math.max(coil, cast) * 0.5;
+    mane.forEach((lick, index) => {
+      lick.scale.y = heat * (0.9 + Math.sin(seconds * (9 + index * 1.7) + phase + index * 2) * 0.22);
+      lick.rotation.z = Math.sin(seconds * (6 + index) + phase) * 0.14;
+      lick.rotation.x = -gait * 0.3 - pounce * 0.4;
+    });
+    heart.scale.set(0.8 * heat, 1.35 * heat, 0.5);
   };
   group.userData.animate(0, {});
   return group;
 }
 
-// Bog Shambler — a tall cloaked specter: hooded void of a face, long drooping arms.
+// Bog Shambler — a drowned giant in a rotting cloak: eyes in the black of its hood, dead
+// branches for a crown, arms that drag on the ground, and pale fungus glowing on its back.
 function buildBogShambler(type, kit) {
-  const b = builder(kit);
+  const b = bossBuilder(kit);
   const cloak = kit.mat(mix(type.body, type.trim, 0.3));
   const cloakDark = kit.mat(mix(type.body, type.trim, 0.1));
   const accent = kit.mat(type.trim);
   const voidDark = kit.mat(0x0d0716);
-  const eyeGlow = kit.glow(type.eye, 1.6);
-  const group = new THREE.Group();
-
   const moss = kit.mat(0x657650);
+  const branch = kit.mat(0x4a3a35);
+  const eyeGlow = kit.glow(type.eye, 1.6);
+  const spore = kit.glow(type.eye, 0.9);
+  const group = new THREE.Group();
+  const HIP = 0.62;
+  const ROBE_Y = 0.96;
+
+  const legs = [];
   for (const side of [-1, 1]) {
-    const foot = pivot(group, side * 0.32, 0, side * 0.11);
-    b.place(foot, b.dodeca(0.23), cloakDark, [0, 0.19, 0.12], [1.03, 0.75, 1.53]);
-    b.place(foot, b.dodeca(0.24), cloak, [0, 0.42, -0.02], [0.81, 1.46, 0.97]);
+    const leg = pivot(group, side * 0.31, HIP, 0);
+    b.place(leg, b.dodeca(0.25), cloak, [0, -0.2, -0.02], [0.85, 1.5, 0.97]);
+    const foot = pivot(leg, 0, 0.19 - HIP, 0.12);
+    b.place(foot, b.dodeca(0.24), cloakDark, [0, 0, 0], [1.05, 0.75, 1.5]);
+    for (const toe of [-1, 0, 1]) b.spike(foot, accent, [toe * 0.12, -0.08, 0.26], [toe * 0.25, -0.15, 1], 0.17, 0.05);
+    legs.push({ leg, foot, side });
   }
-  const robe = pivot(group, 0, 0.96, 0);
+
+  const robe = pivot(group, 0, ROBE_Y, 0);
   b.place(robe, b.dodeca(0.61), cloak, [0, 0.12, -0.05], [1.3, 1.05, 0.88], [0.2, 0.3, 0]);
+  b.place(robe, b.dodeca(0.4), cloakDark, [0, 0.42, -0.34], [1.35, 0.9, 0.9], [0.4, 0.1, 0]);
+  // Tatters round the hem, each swinging on its own.
+  const tatters = [];
+  for (let index = 0; index < 8; index += 1) {
+    const angle = (index / 8) * Math.PI * 2 + 0.2;
+    const tatter = pivot(robe, Math.sin(angle) * 0.56, -0.16, Math.cos(angle) * 0.4 - 0.05);
+    tatter.rotation.y = angle;
+    const strip = pivot(tatter, 0, 0, 0);
+    b.place(strip, cutFacet(LEAF), index % 3 === 1 ? moss : index % 2 ? cloak : cloakDark, [0, -0.2, 0.04], [0.27, -(0.36 + (index % 3) * 0.07), 0.2]);
+    tatters.push(strip);
+  }
+  // Fungus and moss on the hump.
+  for (const [x, y, z, size] of [[-0.4, 0.66, -0.3, 0.13], [-0.22, 0.77, -0.38, 0.09], [0.45, 0.62, -0.32, 0.11], [0.26, 0.78, -0.42, 0.07]]) {
+    b.place(robe, b.cylinder(0.025, 0.035, 0.12, 5), moss, [x, y, z]);
+    b.place(robe, b.cone(size, size * 0.9, 7), spore, [x, y + 0.08, z]);
+  }
+
   const head = pivot(robe, 0, 0.65, 0.28);
-  b.place(head, cutFacet(SCUTE, [0, 0.44, 0.83]), cloakDark, [0, 0.02, 0.02], [0.41, 0.49, 0.61]);
-  b.place(head, cutFacet(SCUTE), voidDark, [0, -0.02, 0.34], [0.29, 0.32, 0.18]);
+  b.place(head, cutFacet(SCUTE, [0, 0.44, 0.83]), cloakDark, [0, 0.02, 0.02], [0.45, 0.52, 0.61]);
+  b.place(head, cutFacet(SCUTE), voidDark, [0, -0.02, 0.34], [0.32, 0.36, 0.18]);
+  const maw = pivot(head, 0, -0.14, 0.4);
+  b.place(maw, b.octa(0.11), spore, [0, 0, 0], [1.15, 1, 0.35]);
+  for (const x of [-0.07, 0, 0.07]) b.spike(maw, voidDark, [x, 0.1, 0.05], [0, -1, 0], 0.15, 0.035);
+  const eyes = [];
+  for (const side of [-1, 1]) {
+    eyes.push(b.place(head, b.octa(0.095), eyeGlow, [side * 0.135, 0.075, 0.44], [1.25, 0.62, 0.4], [0, 0, side * 0.42]));
+    // A crown of dead branches.
+    b.bar(head, branch, [side * 0.2, 0.3, 0.02], [side * 0.42, 0.68, -0.06], 0.05, 0.032, 5);
+    b.spike(head, branch, [side * 0.42, 0.67, -0.06], [side * 0.15, 1, -0.2], 0.34, 0.032);
+    b.spike(head, branch, [side * 0.33, 0.53, -0.03], [side * 1, 0.45, 0.2], 0.27, 0.028);
+    b.spike(head, branch, [side * 0.4, 0.64, -0.05], [side * -0.6, 1, 0.3], 0.2, 0.025);
+  }
+
   const arms = [];
   for (const side of [-1, 1]) {
-    b.place(head, b.octa(0.09), eyeGlow, [side * 0.125, 0.055, 0.43], [1.2, 0.56, 0.4], [0, 0, side * 0.42]);
     b.place(robe, cutFacet(LEAF), cloakDark, [side * 0.31, -0.4, 0.19], [0.39, 0.52, 0.42], [0.1, side * 0.24, -side * 0.23]);
     const arm = pivot(robe, side * 0.61, 0.36, -0.02);
     b.place(arm, b.dodeca(0.31), accent, [side * 0.08, -0.04, 0], [1.25, 1, 1]);
@@ -648,26 +1043,55 @@ function buildBogShambler(type, kit) {
     b.place(arm, b.cylinder(0.18, 0.13, 0.53, 5), cloak, [side * 0.08, -0.32, 0]);
     const elbow = pivot(arm, side * 0.08, -0.57, 0);
     b.place(elbow, b.dodeca(0.22), cloak, [0, -0.25, 0.03], [0.86, 1.65, 0.9]);
-    b.place(elbow, b.dodeca(0.17), cloakDark, [0, -0.53, 0.08], [1.25, 0.78, 1]);
-    for (let finger = -1; finger <= 1; finger++) {
-      b.place(elbow, b.cone(0.058, 0.25, 4), accent, [finger * 0.095, -0.68, 0.13], null, [2.8, 0, finger * 0.16]);
-    }
-    arms.push({ arm, elbow });
+    b.place(elbow, cutFacet(LEAF), cloakDark, [side * 0.1, -0.24, -0.1], [0.2, -0.4, 0.2], [0.2, side * 0.8, 0]);
+    const claws = clawHand(b, elbow, [0, -0.46, 0.06], cloakDark, accent, 1.05);
+    arms.push({ arm, elbow, digits: claws.digits, side });
   }
+
+  group.userData.acts = true;
+  group.userData.pieces = bodyPieces(group);
+  const pacer = gaitClock();
   group.userData.animate = (seconds, enemy) => {
-    const step = Math.sin(seconds * 3.2 + (enemy.phase || 0));
-    const climb = enemy.rail?.kind === 'climb' && enemy.rail.phase === 'entry'
-      ? Math.sin(Math.PI * enemy.rail.t) : 0;
-    robe.rotation.x = 0.18 + climb * 0.34;
-    robe.rotation.z = step * 0.085;
-    head.rotation.x = -0.12 - climb * 0.28;
-    for (const [index, { arm, elbow }] of arms.entries()) {
-      const side = index ? 1 : -1;
-      const reach = index ? 0.42 : 1;
-      arm.rotation.x = -0.24 + side * step * 0.32 - climb * reach * 1.9;
-      arm.rotation.z = side * 0.2;
-      elbow.rotation.x = -0.45 - side * step * 0.13 - climb * (1 - reach) * 1.3;
+    const phase = enemy.phase || 0;
+    const { gait, windup, strike, cast, flinch, landing, airborne } = pacer(seconds, enemy);
+    const climb = enemy.rail?.kind === 'climb' && airborne ? Math.sin(Math.PI * enemy.rail.t) : 0;
+    const idle = Math.sin(seconds * 1.6 + phase);
+    const step = (enemy.walked || 0) * 4.6 + phase;
+    const swing = Math.sin(step) * gait;
+    // It rises to its full height with both arms spread, then falls on the player.
+    const loom = ease(0.05, 0.7, windup) * (1 - ease(0, 0.55, strike));
+    const fallOn = ease(0.15, 0.8, strike);
+    const shudder = ease(0.6, 1, windup) * (1 - strike) * Math.sin(seconds * 40) * 0.03;
+
+    robe.position.y = ROBE_Y + loom * 0.2 - fallOn * 0.12 - landing * 0.22 + Math.abs(Math.sin(step)) * 0.05 * gait + idle * 0.012;
+    robe.rotation.x = 0.2 + climb * 0.34 - loom * 0.42 + fallOn * 0.5 + landing * 0.3 - flinch * 0.35 - cast * 0.15;
+    robe.rotation.y = -swing * 0.16 + flinch * 0.25;
+    robe.rotation.z = Math.cos(step) * 0.11 * gait + idle * 0.03 + shudder;
+    for (const { leg, foot, side } of legs) {
+      const lift = Math.max(0, side * Math.cos(step)) * 0.12 * gait;
+      leg.position.y = HIP + lift - landing * 0.05;
+      leg.rotation.x = enemy.flier ? 0.5 + Math.sin(seconds * 2 + side + phase) * 0.12 : -side * swing * 0.42;
+      foot.rotation.x = enemy.flier ? 0.3 : -leg.rotation.x * 0.8;
     }
+    head.rotation.x = -0.14 - climb * 0.28 + loom * 0.28 - fallOn * 0.35 - flinch * 0.3 - landing * 0.2;
+    head.rotation.y = Math.sin(seconds * 0.9 + phase) * 0.2 * (1 - windup);
+    head.rotation.z = idle * 0.07;
+    const howl = Math.max(loom, fallOn * 0.8, cast * 0.8, flinch * 0.5);
+    maw.scale.set(1 + howl * 0.4, 0.35 + howl * 1.5, 1);
+    for (const eye of eyes) eye.scale.y = 0.62 * (1 + howl * 0.5) * ((seconds * 0.23 + phase * 0.2) % 1 < 0.03 ? 0.15 : 1);
+    arms.forEach(({ arm, elbow, digits, side }, index) => {
+      const reach = index ? 0.42 : 1;
+      const casting = index ? cast : 0;
+      arm.rotation.x = -0.26 + side * swing * 0.62 - climb * reach * 1.9 - loom * 1.35 - fallOn * 1.0 - casting * 1.6 - landing * 0.4 + flinch * 0.3;
+      arm.rotation.z = side * (0.2 + loom * 1.15 - fallOn * 0.15 + airborne * 0.5 * (1 - climb) + flinch * 0.4);
+      elbow.rotation.x = -0.4 - Math.max(0, -side * swing) * 0.5 - climb * (1 - reach) * 1.3 - loom * 0.9 + fallOn * 0.2 - casting * 0.4;
+      const curl = Math.sin(seconds * 2.3 + phase + index * 2) * 0.18 - Math.max(loom, casting) * 0.7 + fallOn * 0.6;
+      for (const digit of digits) digit.rotation.x = curl;
+    });
+    tatters.forEach((strip, index) => {
+      strip.rotation.x = -0.12 - Math.sin(seconds * 2.4 + index * 1.3 + phase) * (0.1 + gait * 0.08) - loom * 0.3 - airborne * 0.7;
+      strip.rotation.z = Math.sin(seconds * 1.9 + index * 2.1) * 0.08;
+    });
   };
   group.userData.animate(0, {});
   return group;
@@ -704,35 +1128,44 @@ export function buildPulseHeart(type, kit) {
   return group;
 }
 
-// Verdant Colossus — a hunched ogre: a small tusked head sunk between huge shoulders, one
-// horn snapped off, a spined hump, one arm swollen into a clawed fist that hangs to the
-// ground, the other holding a spiked club over its shoulder.
+// Verdant Colossus — a hunched timber giant: bark hide under a mantle of moss, a tusked head
+// between huge shoulders, one horn snapped off, a spined hump, one arm swollen into a clawed
+// fist that rips rocks out of the ground to throw, the other holding a spiked club.
 function buildVerdantColossus(type, kit) {
   const b = bossBuilder(kit);
-  const hide = kit.mat(mix(type.body, type.trim, 0.26));
-  const hideDark = kit.mat(mix(type.body, type.trim, 0.06));
-  const accent = kit.mat(mix(type.body, type.trim, 0.75));
-  const wood = kit.mat(mix(type.body, 0x3a2a14, 0.7));
+  const hide = kit.mat(type.body);
+  const hideDark = kit.mat(tone(type.body, 0.55));
+  const accent = kit.mat(type.trim);
+  const mossDark = kit.mat(tone(type.trim, 0.6));
+  const wood = kit.mat(0x3d2a1a);
   const dark = kit.mat(0x0c120c);
   const bone = kit.mat(BONE);
   const eyeGlow = kit.glow(type.eye, 1.8);
   const group = new THREE.Group();
 
-  const LEAN = 0.45;
-  b.place(group, b.ico(0.42, 0), hideDark, [0, 0.98, -0.12], [1.3, 0.7, 1]);
-  b.place(group, b.cylinder(0.5, 0.46, 0.14, 6), accent, [0, 1.04, -0.1], [1.15, 1, 0.9]);
+  const LEAN = 0.38;
+  const SHIN = 0.42;
+  const HIP = 0.96;
+  // Everything above the legs, so that it can crouch.
+  const trunk = pivot(group, 0, 0, 0);
+  b.place(trunk, b.ico(0.42, 0), hideDark, [0, 0.98, -0.12], [1.3, 0.7, 1]);
+  b.place(trunk, b.cylinder(0.5, 0.46, 0.14, 6), accent, [0, 1.04, -0.1], [1.15, 1, 0.9]);
   for (const [x, length] of [[-0.2, 0.52], [0.02, 0.62], [0.24, 0.46]]) {
-    b.place(group, b.box(0.2, length, 0.04), dark, [x, 1.0 - length / 2, 0.36], null, [-0.12, 0, x * 0.3]);
+    b.place(trunk, b.box(0.2, length, 0.04), dark, [x, 1.0 - length / 2, 0.36], null, [-0.12, 0, x * 0.3]);
   }
   for (const x of [-0.42, 0.44]) {
-    b.place(group, b.ico(0.1, 0), bone, [x, 0.98, 0.34], [1, 1.1, 0.9]);
-    b.place(group, b.box(0.12, 0.04, 0.04), dark, [x, 0.99, 0.43]);
+    b.place(trunk, b.ico(0.1, 0), bone, [x, 0.98, 0.34], [1, 1.1, 0.9]);
+    b.place(trunk, b.box(0.12, 0.04, 0.04), dark, [x, 0.99, 0.43]);
   }
 
-  const torso = pivot(group, 0, 1.0, -0.1);
+  const torso = pivot(trunk, 0, 1.0, -0.1);
   b.place(torso, b.ico(0.5, 1), hide, [0, 0.28, 0.06], [1.25, 0.9, 1]);
   b.place(torso, b.ico(0.72, 1), hide, [0, 0.85, 0], [1.42, 0.95, 1.05]);
   b.place(torso, b.ico(0.52, 0), hideDark, [0, 1.12, -0.34], [1.5, 0.8, 0.9]);
+  // Moss hangs over the hump and shoulders in overlapping clumps.
+  [[0, 1.42, -0.2, 0.62], [-0.55, 1.3, -0.12, 0.44], [0.55, 1.28, -0.12, 0.42], [-0.3, 1.38, 0.2, 0.32], [0.32, 1.36, 0.18, 0.3], [0, 1.05, -0.72, 0.46]].forEach(([x, y, z, size], index) => {
+    b.place(torso, b.dodeca(size), index % 2 ? mossDark : accent, [x, y - 0.1, z], [1.15, 0.5, 1], [index * 0.7, index, x * -0.5]);
+  });
   // Slabs of chest and belly.
   for (const side of [-1, 1]) {
     b.place(torso, b.dodeca(0.34), hideDark, [side * 0.36, 0.78, 0.6], [1.15, 0.85, 0.5], [0.1, side * 0.3, 0]);
@@ -753,7 +1186,8 @@ function buildVerdantColossus(type, kit) {
     for (let i = 0; i < 3; i++) b.place(torso, cutFacet(LEAF), i === 1 ? copperLeaf : accent,
       [x + dx * (1.24 + 0.32 * i), y + 0.76 - i * 0.08, -0.08], [0.18, 0.3, 0.13], [0.12, 0.2, -Math.sign(x) * (0.38 + i * 0.35)]);
   }
-  const head = pivot(torso, 0, 1.2, 0.56);
+  const head = pivot(torso, 0, 1.22, 0.72);
+  head.scale.setScalar(1.14);
   b.place(head, b.ico(0.3, 1), hide, [0, 0, 0], [1.1, 0.9, 1]);
   b.place(head, b.box(0.62, 0.13, 0.3), hideDark, [0, 0.14, 0.2], null, [0.35, 0, 0]);
   b.place(head, b.box(0.14, 0.14, 0.12), hideDark, [0, -0.02, 0.3]);
@@ -803,16 +1237,18 @@ function buildVerdantColossus(type, kit) {
 
   const legs = [];
   for (const side of [-1, 1]) {
-    const leg = pivot(group, side * 0.44, 0.96, -0.1);
-    b.place(leg, b.cylinder(0.27, 0.21, 0.52, 5), hide, [side * 0.07, -0.25, 0.06], null, [-0.2, 0, side * 0.24]);
-    b.place(leg, b.ico(0.2, 0), accent, [side * 0.14, -0.48, 0.14]);
-    b.place(leg, b.cylinder(0.17, 0.25, 0.42, 5), hideDark, [side * 0.16, -0.68, 0.04]);
-    b.place(leg, b.dodeca(0.27), hide, [side * 0.17, -0.84, 0.16], [1, 0.42, 1.5]);
-    for (const toe of [-1, 0, 1]) b.spike(leg, bone, [side * 0.17 + toe * 0.14, -0.88, 0.44], [toe * 0.2, -0.1, 1], 0.24, 0.07);
-    legs.push(leg);
+    const thigh = pivot(trunk, side * 0.46, HIP, -0.1);
+    b.place(thigh, b.cylinder(0.29, 0.23, SHIN + 0.06, 5), hide, [0, -SHIN / 2, 0]);
+    const knee = pivot(thigh, 0, -SHIN, 0);
+    b.place(knee, b.ico(0.22, 0), accent, [0, 0.02, 0.06]);
+    b.place(knee, b.cylinder(0.19, 0.27, SHIN, 5), hideDark, [0, -SHIN / 2, 0]);
+    const foot = pivot(knee, 0, -SHIN, 0);
+    b.place(foot, b.dodeca(0.29), hide, [0, 0, 0.12], [1.05, 0.42, 1.5]);
+    for (const toe of [-1, 0, 1]) b.spike(foot, bone, [toe * 0.15, -0.04, 0.42], [toe * 0.2, -0.1, 1], 0.24, 0.07);
+    legs.push({ thigh, knee, foot, side });
   }
   const tail = [];
-  let tailParent = pivot(group, 0, 0.9, -0.44);
+  let tailParent = pivot(trunk, 0, 0.9, -0.44);
   [0.09, 0.07, 0.05].forEach((radius, index) => {
     const segment = index === 0 ? tailParent : pivot(tailParent, 0, 0, -0.4);
     b.place(segment, b.cylinder(radius * 0.75, radius, 0.44, 4), hideDark, [0, 0, -0.2], null, [-Math.PI / 2, 0, 0]);
@@ -822,47 +1258,78 @@ function buildVerdantColossus(type, kit) {
   const fork = pivot(tailParent, 0, 0, -0.4);
   for (const side of [-1, 1]) b.spike(fork, accent, [0, 0, 0], [side * 0.6, 0, -1], 0.36, 0.07);
 
+  // The rock it tears up and throws: main.js launches the real one from this point.
+  const held = b.place(arms[0].hand, b.dodeca(0.55 / type.scale), kit.mat(0x8a7f72), [0, -0.42, 0.14]);
+  held.visible = false;
+
+  group.userData.acts = true;
+  group.userData.throwFrom = held;
+  group.userData.pieces = bodyPieces(group).filter((piece) => piece !== held);
   const clock = rageClock();
+  const throwing = throwClock();
   group.userData.animate = (seconds, enemy) => {
-    const phase = enemy.phase || 0;
-    const windup = enemy.windup || 0;
-    const hurt = enemy.hurt || 0;
-    const rage = enemy.rage || 0;
+    const { phase, hurt, rage, landing, fall, talk, roar, airborne } = bossMood(enemy);
     const t = clock(seconds, rage) + phase;
     const wide = 1 + rage * 0.5;
-    const step = Math.sin(t * 3.6);
     const breath = Math.sin(t * 1.7);
     const shake = Math.sin(seconds * 34) * hurt;
-    legs[0].rotation.x = step * 0.3 * wide;
-    legs[1].rotation.x = -step * 0.3 * wide;
-    torso.rotation.x = LEAN + breath * 0.035 * wide - windup * 0.4 - hurt * 0.45;
-    torso.rotation.z = step * 0.05 * wide + shake * 0.03;
-    torso.rotation.y = step * 0.07 - windup * 0.25;
+
+    // The throw: dig the fist in, tear a rock out, haul it back over the shoulder and whip it
+    // forward.
+    const { grip, dig, cock, whip, follow, since, holding } = throwing(seconds, enemy);
+    held.visible = holding;
+
+    // Prowling side to side: each foot lifts and crosses in time with the ground covered.
+    const pace = airborne ? 0 : Math.min(1, (enemy.stride || 0) / 1.2) * (1 - Math.max(dig, cock));
+    const step = (enemy.walked || 0) * 2.6;
+    const sidle = Math.sin(step) * 0.17 * pace;
+    const bend = 0.2 + breath * 0.02 + dig * 0.5 + whip * 0.32 + landing * 0.8 + rage * 0.08 + ease(0.1, 0.8, fall) * 0.85;
+    trunk.position.y = -crouchDrop(SHIN, bend);
+    trunk.position.z = -cock * 0.16 + whip * 0.25;
+    trunk.rotation.y = -dig * 0.25 - cock * 0.4 + whip * 0.45;
+    legs.forEach((leg, index) => {
+      const side = index ? 1 : -1;
+      const lift = Math.max(0, side * Math.cos(step)) * 0.5 * pace;
+      poseLeg(leg, bend, side * (cock * 0.2 - whip * 0.3) + lift * 0.4, lift + airborne * 0.7, leg.side * (0.1 + bend * 0.12) + sidle);
+      leg.foot.rotation.y = leg.side * 0.2;
+    });
+
+    torso.rotation.x = LEAN + breath * 0.03 * wide + dig * 0.42 - cock * 0.55 + whip * 0.55 - hurt * 0.4 * (1 - fall) + landing * 0.4 + fall * 0.35;
+    torso.rotation.z = sidle * 0.4 + shake * 0.03 + dig * 0.2 - cock * 0.12;
+    torso.rotation.y = 0;
     torso.scale.z = 1 + breath * 0.03;
-    head.rotation.x = -LEAN + 0.05 + Math.sin(t * 1.3) * 0.05 - hurt * 0.5 + windup * 0.3;
-    head.rotation.y = Math.sin(t * 0.9) * 0.3 * wide;
+    head.rotation.x = -LEAN - 0.05 + Math.sin(t * 1.3) * 0.05 - dig * 0.3 + cock * 0.45 - whip * 0.35 - hurt * 0.45 * (1 - fall) - landing * 0.3 + fall * 0.5;
+    head.rotation.y = Math.sin(t * 0.9) * 0.25 * wide * (1 - Math.max(dig, cock, whip)) + cock * 0.35 - whip * 0.4;
     head.rotation.z = shake * 0.12;
-    // An idle snarl; the jaw drops for a roar on a wind-up or a hit.
+    // An idle snarl; the jaw drops for a roar as it heaves, or on a hit or a landing.
     const snarl = Math.pow(Math.max(0, Math.sin(t * 0.7 + 1)), 4);
-    jaw.rotation.x = 0.06 + Math.max(snarl * 0.3, windup * 0.5, hurt * 0.45) + rage * 0.1;
+    jaw.rotation.x = 0.06 + Math.max(snarl * 0.3, cock * 0.35, whip * 0.75, hurt * 0.45, landing * 0.7, roar * 0.7, talk * 0.55) + rage * 0.1;
+
     const fist = arms[0];
+    const rest = -LEAN - 0.1 + breath * 0.04 + sidle * 0.6 - hurt * 0.3;
+    // Raised overhead, then swept down across the body, then back to rest.
+    const OVERHEAD = -3.0;
+    const LOW = -0.75;
+    fist.arm.rotation.x = follow > 0
+      ? blend(rest, blend(OVERHEAD, LOW, THROW_RELEASE + (1 - THROW_RELEASE) * ease(0, 0.28, since)), 1 - ease(0.4, 1, since))
+      : blend(rest - dig * 0.55, blend(OVERHEAD, LOW, whip), ease(0.3, 0.66, grip));
+    fist.arm.rotation.z = -0.08 - hurt * 0.6 - breath * 0.03 - airborne * 1.1 - landing * 0.5 + whip * 0.35;
+    fist.elbow.rotation.x = -0.25 - rage * 0.2 - cock * 0.95 + dig * 0.15 - landing * 0.2;
+    const clench = -0.5 + Math.sin(t * 2.2) * 0.25 * wide - rage * 0.3;
+    for (const digit of fist.digits) digit.rotation.x = held.visible ? -0.45 : follow > 0.4 ? 0.35 : dig > 0.1 ? 0.2 : clench;
+
+    // The club rests on the shoulder and swings out as a counterweight.
     const clubArm = arms[1];
-    fist.arm.rotation.x = -LEAN - 0.1 + step * 0.22 * wide + windup * 0.3 - hurt * 0.3;
-    fist.arm.rotation.z = -0.08 - hurt * 0.7 - breath * 0.03;
-    fist.elbow.rotation.x = -0.25 - Math.max(0, -step) * 0.15 - rage * 0.25;
-    const clench = -0.5 + Math.sin(t * 2.2) * 0.3 * wide - rage * 0.4;
-    for (let finger = 0; finger < fist.digits.length; finger += 1) fist.digits[finger].rotation.x = clench;
-    // The club rests on the shoulder, and is hauled back over the head on a wind-up.
-    clubArm.arm.rotation.x = -LEAN - 0.35 - step * 0.08 - windup * 1.5 + hurt * 0.3;
-    clubArm.arm.rotation.z = 0.25 + hurt * 0.7 + breath * 0.03;
-    clubArm.elbow.rotation.x = -1.15 - windup * 0.5 + Math.sin(t * 1.7 + 1) * 0.06 * wide;
+    clubArm.arm.rotation.x = -LEAN - 0.35 - sidle * 0.3 - cock * 0.5 + whip * 0.9 + hurt * 0.3 + fall * 0.5;
+    clubArm.arm.rotation.z = 0.25 + hurt * 0.6 + breath * 0.03 + airborne * 0.9 + Math.max(dig, cock, whip, landing) * 0.45;
+    clubArm.elbow.rotation.x = -1.15 + Math.sin(t * 1.7 + 1) * 0.06 * wide + Math.max(cock, whip) * 0.4 + fall * 0.8;
     clubArm.hand.rotation.x = -0.2;
-    club.rotation.x = 1.35 + Math.sin(t * 1.7) * 0.06 * wide - windup * 0.3;
+    club.rotation.x = 1.35 + Math.sin(t * 1.7) * 0.06 * wide;
     club.rotation.z = -0.18;
-    for (let finger = 0; finger < clubArm.digits.length; finger += 1) clubArm.digits[finger].rotation.x = -1.2;
+    for (const digit of clubArm.digits) digit.rotation.x = -1.2;
     for (let index = 0; index < tail.length; index += 1) {
-      tail[index].rotation.x = 0.3;
-      tail[index].rotation.y = Math.sin(t * 2.6 - index * 0.8) * 0.35 * wide;
+      tail[index].rotation.x = 0.3 - Math.max(cock, landing) * 0.35;
+      tail[index].rotation.y = Math.sin(t * 2.6 - index * 0.8) * 0.35 * wide - whip * 0.3;
     }
   };
   group.userData.animate(0, {});
@@ -882,20 +1349,27 @@ function buildGlacialTitan(type, kit) {
   const eyeGlow = kit.glow(type.eye, 1.9);
   const group = new THREE.Group();
 
-  b.place(group, b.dodeca(0.42), rockDark, [0, 0.86, -0.04], [1.45, 0.7, 1], [0.2, 0.4, 0]);
+  // The trunk carries everything above the feet, so that it can crouch.
+  const SHIN = 0.36;
+  const HIP = 0.86;
+  const trunk = pivot(group, 0, 0, 0);
+  b.place(trunk, b.dodeca(0.42), rockDark, [0, 0.86, -0.04], [1.45, 0.7, 1], [0.2, 0.4, 0]);
   const legs = [];
   for (const side of [-1, 1]) {
-    const leg = pivot(group, side * 0.52, 0.84, -0.02);
-    b.place(leg, b.dodeca(0.3), rock, [side * 0.02, -0.12, 0.04], [1, 1.1, 1], [0.4, side * 0.5, 0]);
-    b.place(leg, b.cylinder(0.23, 0.31, 0.46, 5), rockDark, [side * 0.05, -0.48, 0]);
-    b.place(leg, b.dodeca(0.34), frost, [side * 0.06, -0.72, 0.1], [1.1, 0.42, 1.5]);
-    for (const toe of [-1, 1]) b.spike(leg, crystal, [side * 0.06 + toe * 0.14, -0.74, 0.5], [toe * 0.2, 0.2, 1], 0.26, 0.09);
-    b.spike(leg, crystal, [side * 0.12, -0.2, 0.26], [side * 0.3, 0.5, 1], 0.3, 0.09);
-    legs.push(leg);
+    const thigh = pivot(trunk, side * 0.54, HIP, -0.02);
+    b.place(thigh, b.dodeca(0.31), rock, [0, -0.12, 0.02], [1, 1.15, 1], [0.4, side * 0.5, 0]);
+    const knee = pivot(thigh, 0, -SHIN, 0);
+    b.place(knee, b.dodeca(0.22), frost, [0, 0.02, 0.12], [1.05, 0.95, 0.8]);
+    b.spike(knee, crystal, [0, 0.06, 0.24], [side * 0.3, 0.7, 1], 0.3, 0.09);
+    b.place(knee, b.cylinder(0.23, 0.32, SHIN, 5), rockDark, [0, -SHIN / 2, 0]);
+    const foot = pivot(knee, 0, -SHIN, 0);
+    b.place(foot, b.dodeca(0.34), frost, [0, 0, 0.1], [1.1, 0.42, 1.5]);
+    for (const toe of [-1, 1]) b.spike(foot, crystal, [toe * 0.14, -0.02, 0.5], [toe * 0.2, 0.2, 1], 0.26, 0.09);
+    legs.push({ thigh, knee, foot, side });
   }
 
   const LEAN = 0.3;
-  const torso = pivot(group, 0, 0.94, -0.06);
+  const torso = pivot(trunk, 0, 0.94, -0.06);
   b.place(torso, b.dodeca(0.44), rockDark, [0, 0.3, 0.04], [1.25, 0.9, 0.95], [0.3, 0.2, 0]);
   b.place(torso, b.dodeca(0.8), rock, [0, 0.98, -0.04], [1.42, 0.92, 0.95], [0.2, 0.3, 0.1]);
   b.place(torso, b.dodeca(0.5), rockDark, [0, 1.3, -0.4], [1.6, 0.8, 0.9], [0.5, 0, 0]);
@@ -958,6 +1432,8 @@ function buildGlacialTitan(type, kit) {
   [[-0.3, -0.9, 0.2, -1, -0.3, 0.6], [0, -1.02, 0.34, 0, -0.5, 1], [0.28, -0.94, 0.2, 1, -0.4, 0.6], [-0.1, -1.16, 0, -0.2, -1, 0.2], [0.2, -0.6, 0.3, 0.6, 0.3, 1]].forEach(([x, y, z, dx, dy, dz]) => {
     b.spike(fist, crystal, [x, y, z], [dx, dy, dz], 0.34, 0.1);
   });
+  // The lump of ice it tears up to throw, frozen to the knuckles.
+  const held = b.place(fist, b.dodeca(0.46), crystal, [0, -1.42, 0.12]);
   const blade = arms[1].elbow;
   b.place(blade, b.cylinder(0.22, 0.2, 0.4, 5), rock, [0, -0.2, 0]);
   b.place(blade, b.octa(0.3), crystal, [0, -0.86, 0.04], [0.42, 2.3, 0.95]);
@@ -971,40 +1447,65 @@ function buildGlacialTitan(type, kit) {
     b.place(chips, b.octa(index % 2 ? 0.07 : 0.1), crystal, [Math.cos(angle) * 1.5, Math.sin(index * 2.1) * 0.2, Math.sin(angle) * 1.1], [0.7, 1.8, 0.7], [index, 0, index * 0.7]);
   }
 
+  group.userData.acts = true;
+  group.userData.throwFrom = held;
+  group.userData.pieces = bodyPieces(group).filter((piece) => piece !== held);
   const clock = rageClock();
+  const throwing = throwClock();
   group.userData.animate = (seconds, enemy) => {
-    const phase = enemy.phase || 0;
-    const windup = enemy.windup || 0;
-    const hurt = enemy.hurt || 0;
-    const rage = enemy.rage || 0;
+    const { phase, hurt, rage, landing, fall, talk, roar, airborne } = bossMood(enemy);
     const t = clock(seconds, rage) + phase;
     const wide = 1 + rage * 0.5;
-    const step = Math.sin(t * 2.8);
+    const breath = Math.sin(t * 1.4);
     const shake = Math.sin(seconds * 36) * hurt;
-    legs[0].rotation.x = step * 0.26 * wide;
-    legs[1].rotation.x = -step * 0.26 * wide;
-    torso.rotation.x = LEAN + Math.sin(t * 1.4) * 0.03 * wide - windup * 0.35 - hurt * 0.4;
-    torso.rotation.z = step * 0.05 * wide + shake * 0.03;
-    torso.rotation.y = step * 0.06 + windup * 0.3;
-    head.rotation.x = -LEAN + 0.02 - hurt * 0.4 + windup * 0.25;
-    head.rotation.y = Math.sin(t * 0.8) * 0.26 * wide;
+    const reel = hurt * (1 - fall);
+    // It drives its fist into the ground, tears up a lump of ice and brings it over.
+    const { grip, dig, cock, whip, follow, since, holding } = throwing(seconds, enemy);
+    held.visible = holding;
+
+    const pace = airborne ? 0 : Math.min(1, (enemy.stride || 0) / 1.2) * (1 - Math.max(dig, cock));
+    const step = (enemy.walked || 0) * 2.4;
+    const sidle = Math.sin(step) * 0.18 * pace;
+    const bend = 0.18 + breath * 0.02 + dig * 0.55 + whip * 0.3 + landing * 0.8 + ease(0.1, 0.8, fall) * 0.9;
+    trunk.position.y = -crouchDrop(SHIN, bend);
+    trunk.position.z = -cock * 0.18 + whip * 0.28;
+    trunk.rotation.y = -dig * 0.25 - cock * 0.4 + whip * 0.45;
+    trunk.rotation.z = Math.cos(step) * 0.06 * pace;
+    legs.forEach((leg, index) => {
+      const side = index ? 1 : -1;
+      const lift = Math.max(0, side * Math.cos(step)) * 0.55 * pace;
+      poseLeg(leg, bend, side * (cock * 0.2 - whip * 0.3) + lift * 0.4, lift + airborne * 0.6, leg.side * (0.06 + bend * 0.12) + sidle);
+      leg.foot.rotation.y = leg.side * 0.18;
+    });
+
+    torso.rotation.x = LEAN + breath * 0.03 * wide + dig * 0.4 - cock * 0.55 + whip * 0.55 - reel * 0.4 + landing * 0.4 - roar * 0.2 + fall * 0.4;
+    torso.rotation.z = sidle * 0.4 + shake * 0.03 + dig * 0.2 - cock * 0.12;
+    torso.rotation.y = Math.sin(t * 0.7) * 0.06;
+    head.rotation.x = -LEAN + 0.02 - dig * 0.3 + cock * 0.45 - whip * 0.35 - reel * 0.4 - landing * 0.3 - roar * 0.15 + fall * 0.45;
+    head.rotation.y = Math.sin(t * 0.8) * 0.26 * wide * (1 - Math.max(dig, cock, whip)) + cock * 0.35 - whip * 0.4;
     head.rotation.z = shake * 0.1;
     const groan = Math.pow(Math.max(0, Math.sin(t * 0.6 + 2)), 4);
-    jaw.rotation.x = 0.05 + Math.max(groan * 0.3, windup * 0.45, hurt * 0.4) + rage * 0.08;
-    const pulse = 1 + rage * 0.35 + Math.sin(t * 2.6) * (0.08 + rage * 0.25) + windup * 0.3;
-    core.scale.set(pulse, 1 + (pulse - 1) * 0.3, 1);
-    const fistArm = arms[0];
+    jaw.rotation.x = 0.05 + Math.max(groan * 0.3, cock * 0.35, whip * 0.7, hurt * 0.4, landing * 0.6, roar * 0.65, talk * 0.5) + rage * 0.08;
+    const pulse = (1 + rage * 0.35 + Math.sin(t * 2.6) * (0.08 + rage * 0.25) + cock * 0.4) * (1 - fall * 0.7);
+    core.scale.set(pulse, (1 + (pulse - 1) * 0.3), 1);
+
+    const heavy = arms[0];
+    const rest = -LEAN - 0.05 + breath * 0.05 + sidle * 0.7 - reel * 0.3;
+    const OVERHEAD = -2.95;
+    const LOW = -0.7;
+    heavy.arm.rotation.x = follow > 0
+      ? blend(rest, blend(OVERHEAD, LOW, THROW_RELEASE + (1 - THROW_RELEASE) * ease(0, 0.28, since)), 1 - ease(0.4, 1, since))
+      : blend(rest - dig * 0.5, blend(OVERHEAD, LOW, whip), ease(0.3, 0.66, grip));
+    heavy.arm.rotation.z = -0.1 - reel * 0.6 - airborne * 0.9 - landing * 0.4 + whip * 0.35 + cock * 0.12;
+    heavy.elbow.rotation.x = -0.3 - rage * 0.2 - cock * 0.75 + dig * 0.2 - landing * 0.2 + fall * 0.2;
+    // The blade is carried low and forward, and thrown out behind as a counterweight.
     const bladeArm = arms[1];
-    fistArm.arm.rotation.x = -LEAN - 0.05 + step * 0.2 * wide + windup * 0.25 - hurt * 0.3;
-    fistArm.arm.rotation.z = -0.1 - hurt * 0.6;
-    fistArm.elbow.rotation.x = -0.3 - Math.max(0, -step) * 0.12 - rage * 0.2;
-    // The blade is carried low and forward, and swept up over the shoulder for a throw.
-    bladeArm.arm.rotation.x = -LEAN - 0.3 - step * 0.14 * wide - windup * 1.6 + hurt * 0.3;
-    bladeArm.arm.rotation.z = 0.16 + hurt * 0.6 + windup * 0.2;
-    bladeArm.elbow.rotation.x = -0.7 + Math.sin(t * 1.4 + 1) * 0.08 * wide - windup * 0.4;
+    bladeArm.arm.rotation.x = -LEAN - 0.3 - sidle * 0.6 - cock * 0.6 + whip * 1.1 + reel * 0.3 - landing * 0.3 + fall * 0.3;
+    bladeArm.arm.rotation.z = 0.16 + reel * 0.6 + airborne * 0.9 + Math.max(dig, cock, whip, landing) * 0.45 + roar * 0.4;
+    bladeArm.elbow.rotation.x = -0.7 + Math.sin(t * 1.4 + 1) * 0.08 * wide + Math.max(cock, whip) * 0.3 + fall * 0.5;
     chips.rotation.y = t * 0.5;
-    chips.position.y = 1.3 + Math.sin(t * 1.1) * 0.06;
-    const scatter = 1 + hurt * 0.25 + rage * 0.08;
+    chips.position.y = 1.3 + Math.sin(t * 1.1) * 0.06 - fall * 0.8;
+    const scatter = 1 + hurt * 0.25 + rage * 0.08 + landing * 0.4;
     chips.scale.set(scatter, 1, scatter);
   };
   group.userData.animate(0, {});
@@ -1028,6 +1529,7 @@ function buildMagmaSovereign(type, kit) {
 
   // One tapering coil runs from the tail to the raised neck. Slightly uneven
   // radii leave a broken line of fire visible between turns.
+  const coils = pivot(group, 0, 0, 0);
   const spine = [];
   for (let i = 0; i <= 36; i++) {
     const t = i / 36;
@@ -1036,8 +1538,8 @@ function buildMagmaSovereign(type, kit) {
     spine.push(new THREE.Vector3(r * Math.cos(angle), 0.28 + t * 0.71, r * Math.sin(angle) - 0.08 * t));
   }
   const coil = new THREE.CatmullRomCurve3(spine);
-  b.place(group, new THREE.TubeGeometry(coil, 54, 0.29, 7, false), rock, [0,0,0]);
-  const seam = pivot(group, 0, 0.02, 0);
+  b.place(coils, new THREE.TubeGeometry(coil, 54, 0.29, 7, false), rock, [0,0,0]);
+  const seam = pivot(coils, 0, 0.02, 0);
   for (let i = 1; i < spine.length; i += 2) {
     const point = spine[i];
     const angle = Math.atan2(point.x, point.z);
@@ -1049,8 +1551,8 @@ function buildMagmaSovereign(type, kit) {
     const angle = (index / 11) * Math.PI * 2 + 0.3;
     const x = Math.cos(angle);
     const z = Math.sin(angle);
-    if (index % 2) b.place(group, b.octa(0.1), lava, [x * 1.14, 0.28, z * 1.14], [0.5, 1.5, 0.5], [0, -angle, 0.5]);
-    else b.spike(group, rockDark, [x * 1.02, 0.36, z * 1.02], [x, 0.55, z], 0.4, 0.13);
+    if (index % 2) b.place(coils, b.octa(0.1), lava, [x * 1.14, 0.28, z * 1.14], [0.5, 1.5, 0.5], [0, -angle, 0.5]);
+    else b.spike(coils, rockDark, [x * 1.02, 0.36, z * 1.02], [x, 0.55, z], 0.4, 0.13);
   }
 
   const tail = [];
@@ -1124,6 +1626,8 @@ function buildMagmaSovereign(type, kit) {
     b.spike(jaw, bone, [side * 0.1, -0.02, 0.56], [0, 1, 0.05], 0.2, 0.04);
     b.spike(jaw, bone, [side * 0.17, -0.02, 0.38], [0, 1, 0], 0.11, 0.03);
   }
+  // The gob of lava it spits.
+  const held = b.place(head, b.ico(0.2, 1), lava, [0, -0.13, 0.62]);
   const tongue = pivot(jaw, 0, 0.0, 0.42);
   b.place(tongue, b.box(0.04, 0.02, 0.3), lava, [0, 0, 0.15]);
   for (const side of [-1, 1]) b.place(tongue, b.box(0.03, 0.02, 0.14), lava, [side * 0.04, 0, 0.35], null, [0, side * 0.45, 0]);
@@ -1137,38 +1641,57 @@ function buildMagmaSovereign(type, kit) {
   }
 
   const NECK_BEND = [-0.25, 0.15, 0.3, 0.35, 0.3];
+  // What each part of the neck adds as it lashes forward, and as it collapses.
+  const NECK_LASH = [0.55, 0.4, 0.05, -0.15, -0.25];
+  const NECK_FALL = [0.35, 0.3, 0.3, 0.3, 0.25];
+  group.userData.acts = true;
+  group.userData.breathesFire = true;
+  group.userData.throwFrom = held;
+  group.userData.pieces = bodyPieces(group).filter((piece) => piece !== held);
   const clock = rageClock();
+  const throwing = throwClock();
   group.userData.animate = (seconds, enemy) => {
-    const phase = enemy.phase || 0;
-    const windup = enemy.windup || 0;
-    const hurt = enemy.hurt || 0;
-    const rage = enemy.rage || 0;
+    const { phase, hurt, rage, landing, fall, talk, roar, airborne } = bossMood(enemy);
     const t = clock(seconds, rage) + phase;
     const wide = 1 + rage * 0.6;
     const shake = Math.sin(seconds * 35) * hurt;
+    const reel = hurt * (1 - fall);
+    // It draws back into an S with its hood spread and its throat filling, then lashes out.
+    const { grip, dig, cock, whip, holding } = throwing(seconds, enemy);
+    const rear = Math.max(dig * 0.5, cock);
+    held.visible = holding;
+    held.scale.setScalar(0.15 + ease(0.2, 0.9, grip) * 1.0 + Math.sin(seconds * 28) * 0.05);
+
+    // The coils slide as it moves, and bunch up when it lands.
+    const squash = 1 - landing * 0.28 - fall * 0.2 + rear * 0.05;
+    coils.scale.set(1 + (1 - squash) * 0.4, squash, 1 + (1 - squash) * 0.4);
+    coils.rotation.y = Math.sin((enemy.walked || 0) * 0.55 + t * 0.35) * 0.3 - rear * 0.2 + whip * 0.25;
+    neck[0].position.y = 0.9 * squash;
+    neck[0].position.z = -0.2 - rear * 0.2 + whip * 0.25;
     let bend = 0;
-    for (let index = 0; index < neck.length; index += 1) {
-      const segment = neck[index];
+    neck.forEach((segment, index) => {
       // Rearing back for a strike straightens the column; a hit throws it back further.
-      segment.rotation.x = NECK_BEND[index] + Math.sin(t * 1.3 - index * 0.5) * 0.06 * wide - (windup * 0.22 + hurt * 0.2) * (index > 0 ? 1 : 0.4);
-      segment.rotation.z = Math.sin(t * 1.6 - index * 0.7) * 0.11 * wide + shake * 0.03;
+      segment.rotation.x = NECK_BEND[index] + Math.sin(t * 1.3 - index * 0.5) * 0.06 * wide
+        - (rear * 0.26 + reel * 0.2 + roar * 0.08) * (index > 0 ? 1 : 0.6) + whip * NECK_LASH[index]
+        + landing * (index % 2 ? 0.3 : -0.1) + fall * NECK_FALL[index] - airborne * 0.1;
+      segment.rotation.z = Math.sin(t * 1.6 - index * 0.7) * 0.11 * wide * (1 - Math.max(rear, whip) * 0.7) + shake * 0.03 + fall * 0.1;
       bend += segment.rotation.x;
-    }
+    });
     // A hiss every few seconds: the jaw drops and the tongue darts out.
-    const hiss = Math.max(Math.pow(Math.max(0, Math.sin(t * 1.1)), 4), windup, hurt * 0.8);
-    head.rotation.x = 0.4 - bend + Math.sin(t * 1.3) * 0.06 - hiss * 0.2;
-    head.rotation.y = Math.sin(t * 0.9) * 0.3 * wide;
+    const hiss = Math.max(Math.pow(Math.max(0, Math.sin(t * 1.1)), 4), rear * 0.7, whip * 1.2, reel * 0.8, roar, talk * 0.7, landing * 0.8);
+    head.rotation.x = 0.4 - bend * (1 - fall * 0.55) + Math.sin(t * 1.3) * 0.06 - hiss * 0.2 + fall * 0.2;
+    head.rotation.y = Math.sin(t * 0.9) * 0.3 * wide * (1 - Math.max(rear, whip));
     head.rotation.z = shake * 0.1;
-    jaw.rotation.x = 0.3 + hiss * 0.55;
-    tongue.scale.z = 0.35 + hiss * 0.9 + Math.sin(seconds * 14 + phase) * 0.08;
-    const heat = 0.8 + hiss * 0.5 + rage * 0.3 + Math.sin(seconds * 16 + phase) * 0.07;
+    jaw.rotation.x = (0.26 + hiss * 0.55) * (1 - fall * 0.4);
+    tongue.scale.z = holding ? 0.2 : 0.35 + hiss * 0.9 + Math.sin(seconds * 14 + phase) * 0.08;
+    const heat = (0.8 + hiss * 0.5 + rage * 0.3 + Math.sin(seconds * 16 + phase) * 0.07) * (1 - fall * 0.5);
     throat.scale.set(heat, heat, heat);
-    const flare = 1 + Math.sin(t * 1.8) * 0.06 * wide + windup * 0.16 + rage * 0.06 - hurt * 0.1;
+    const flare = 1 + Math.sin(t * 1.8) * 0.06 * wide + rear * 0.26 - whip * 0.12 + roar * 0.18 + rage * 0.06 - reel * 0.1 - fall * 0.45 + landing * 0.15;
     hood.scale.set(flare, 1 + (flare - 1) * 0.5, 1);
     seam.scale.setScalar(1 + rage * 0.024 + Math.sin(t * 2.8) * 0.012);
     for (let index = 0; index < tail.length; index += 1) {
       tail[index].rotation.y = (index === 0 ? 0.5 : 0.1) + Math.sin(t * 2.4 - index * 0.9) * 0.22 * wide;
-      tail[index].rotation.z = (index === 0 ? 0.1 : 0.42) + windup * 0.12 + Math.sin(seconds * 40) * (hurt + rage * 0.3) * (index === 3 ? 0.12 : 0);
+      tail[index].rotation.z = ((index === 0 ? 0.1 : 0.42) + rear * 0.2 - whip * 0.15) * (1 - fall * 0.8) + Math.sin(seconds * 40) * (hurt + rage * 0.3 + rear * 0.5) * (index === 3 ? 0.12 : 0);
     }
     for (let index = 0; index < embers.length; index += 1) {
       const rise = (t * (0.22 + index * 0.03) + index * 0.37) % 1;
@@ -1197,27 +1720,33 @@ export function buildStellarDreadnought(type, kit) {
   const lamp = kit.glow(type.trim, 1.3);
   const group = new THREE.Group();
 
-  b.place(group, b.cylinder(0.46, 0.52, 0.34, 6), plateDark, [0, 1.04, 0], [1.05, 1, 0.78]);
-  b.place(group, b.box(1.06, 0.1, 0.78), gold, [0, 1.2, 0]);
-  b.place(group, b.octa(0.1), lamp, [0, 1.2, 0.4], [1, 1, 0.4]);
+  // The trunk carries everything above the greaves, so that it can bend its knees.
+  const SHIN = 0.43;
+  const HIP = 0.99;
+  const trunk = pivot(group, 0, 0, 0);
+  b.place(trunk, b.cylinder(0.46, 0.52, 0.34, 6), plateDark, [0, 1.04, 0], [1.05, 1, 0.78]);
+  b.place(trunk, b.box(1.06, 0.1, 0.78), gold, [0, 1.2, 0]);
+  b.place(trunk, b.octa(0.1), lamp, [0, 1.2, 0.4], [1, 1, 0.4]);
   for (const [x, z, turn, length] of [[0, 0.4, 0, 0.5], [-0.36, 0.34, -0.5, 0.4], [0.36, 0.34, 0.5, 0.4], [-0.54, 0.06, -1.4, 0.34], [0.54, 0.06, 1.4, 0.34]]) {
-    b.place(group, b.box(0.3, length, 0.07), plate, [x, 1.14 - length / 2, z], null, [-0.14, turn, 0]);
-    b.place(group, b.cone(0.15, 0.2, 3), gold, [x, 1.14 - length - 0.08, z + 0.03], [1, 1, 0.3], [Math.PI - 0.14, turn, 0]);
+    b.place(trunk, b.box(0.3, length, 0.07), plate, [x, 1.14 - length / 2, z], null, [-0.14, turn, 0]);
+    b.place(trunk, b.cone(0.15, 0.2, 3), gold, [x, 1.14 - length - 0.08, z + 0.03], [1, 1, 0.3], [Math.PI - 0.14, turn, 0]);
   }
   const legs = [];
   for (const side of [-1, 1]) {
-    const leg = pivot(group, side * 0.36, 1.0, 0);
-    b.place(leg, b.cylinder(0.24, 0.19, 0.5, 5), plate, [side * 0.05, -0.24, 0], null, [0, 0, side * 0.12]);
-    b.place(leg, b.ico(0.17, 0), gold, [side * 0.09, -0.48, 0.1]);
-    b.spike(leg, gold, [side * 0.09, -0.46, 0.2], [0, 0.5, 1], 0.24, 0.07);
-    b.place(leg, b.cylinder(0.17, 0.23, 0.42, 5), plateDark, [side * 0.1, -0.68, 0]);
-    b.place(leg, b.box(0.38, 0.18, 0.56), plate, [side * 0.1, -0.9, 0.1]);
-    b.spike(leg, gold, [side * 0.1, -0.92, 0.36], [0, 0.15, 1], 0.24, 0.1);
-    legs.push(leg);
+    const thigh = pivot(trunk, side * 0.4, HIP, 0);
+    b.place(thigh, b.cylinder(0.24, 0.19, 0.46, 5), plate, [0, -0.2, 0]);
+    const knee = pivot(thigh, 0, -SHIN, 0);
+    b.place(knee, b.ico(0.18, 0), gold, [0, 0, 0.06]);
+    b.spike(knee, gold, [0, 0.02, 0.18], [0, 0.5, 1], 0.24, 0.07);
+    b.place(knee, b.cylinder(0.17, 0.23, SHIN, 5), plateDark, [0, -SHIN / 2, 0]);
+    const foot = pivot(knee, 0, -SHIN, 0);
+    b.place(foot, b.box(0.38, 0.18, 0.56), plate, [0, -0.04, 0.1]);
+    b.spike(foot, gold, [0, -0.06, 0.36], [0, 0.15, 1], 0.24, 0.1);
+    legs.push({ thigh, knee, foot, side });
   }
 
   const TORSO_Y = 1.24;
-  const torso = pivot(group, 0, TORSO_Y, 0);
+  const torso = pivot(trunk, 0, TORSO_Y, 0);
   b.place(torso, b.ico(0.66, 1), plate, [0, 0.46, 0], [1.3, 1.04, 0.88]);
   b.place(torso, b.cylinder(0.36, 0.46, 0.3, 6), plateDark, [0, 0.98, 0.0]);
   b.place(torso, b.cylinder(0.4, 0.38, 0.08, 6), gold, [0, 1.12, 0.0]);
@@ -1289,6 +1818,9 @@ export function buildStellarDreadnought(type, kit) {
     b.spike(mace, lamp, [direction[0] / length * 0.2, 1.15 + direction[1] / length * 0.2, direction[2] / length * 0.2], direction, 0.38, 0.08);
   }
 
+  // Its comets are struck from the head of the morning star.
+  const strikeFrom = pivot(mace, 0, 1.15, 0);
+
   // An eclipsed astrolabe rides behind the knight, its brass crescents turning
   // on the same axis as the star in the breastplate.
   const dial = pivot(torso, 0, 1.2, -0.46);
@@ -1299,43 +1831,65 @@ export function buildStellarDreadnought(type, kit) {
   }
   for (const side of [-1,1]) b.place(torso, cutFacet(SCUTE), plateDark, [side * 0.44, 0.62, 0.43],
     [0.36, 0.45, 0.32], [0, side * 0.36, side * 0.38]);
+  group.userData.acts = true;
+  group.userData.throwFrom = strikeFrom;
+  group.userData.pieces = bodyPieces(group);
   const clock = rageClock();
+  const throwing = throwClock();
   group.userData.animate = (seconds, enemy) => {
-    const phase = enemy.phase || 0;
-    const windup = enemy.windup || 0;
-    const hurt = enemy.hurt || 0;
-    const rage = enemy.rage || 0;
+    const { phase, hurt, rage, landing, fall, talk, roar, airborne } = bossMood(enemy);
     const t = clock(seconds, rage) + phase;
     const wide = 1 + rage * 0.5;
-    const step = Math.sin(t * 3);
+    const breath = Math.sin(t * 1.5);
     const shake = Math.sin(seconds * 35) * hurt;
-    legs[0].rotation.x = step * 0.28 * wide;
-    legs[1].rotation.x = -step * 0.28 * wide;
-    torso.position.y = TORSO_Y + Math.abs(step) * 0.02;
-    torso.rotation.x = 0.14 + Math.sin(t * 1.5) * 0.025 * wide - windup * 0.25 - hurt * 0.35;
-    torso.rotation.z = step * 0.04 * wide + shake * 0.03;
-    torso.rotation.y = step * 0.06 + windup * 0.3;
-    head.rotation.x = -0.06 - hurt * 0.4 + windup * 0.15;
-    head.rotation.y = Math.sin(t * 0.8) * 0.3 * wide - windup * 0.2;
-    head.rotation.z = shake * 0.1;
-    const pulse = 1 + rage * 0.35 + Math.sin(t * 2.8) * (0.07 + rage * 0.2) + windup * 0.25;
+    const reel = hurt * (1 - fall);
+    // The morning star is swung back over the shoulder and brought down behind its shield.
+    const { grip, dig, cock, whip, follow, since } = throwing(seconds, enemy);
+    const swinging = follow > 0 ? 1 - ease(0.4, 1, since) : ease(0.15, 0.6, grip);
+    const over = follow > 0 ? THROW_RELEASE + (1 - THROW_RELEASE) * ease(0, 0.28, since) : whip;
+
+    const pace = airborne ? 0 : Math.min(1, (enemy.stride || 0) / 1.2) * (1 - Math.max(dig, cock));
+    const step = (enemy.walked || 0) * 2.5;
+    const sidle = Math.sin(step) * 0.17 * pace;
+    const kneel = Math.max(landing, ease(0.1, 0.75, fall));
+    const bend = 0.12 + breath * 0.015 + dig * 0.25 + whip * 0.35 + kneel * 0.85;
+    trunk.position.y = -crouchDrop(SHIN, bend);
+    trunk.position.z = -cock * 0.18 + whip * 0.35;
+    trunk.rotation.y = -cock * 0.35 + whip * 0.4;
+    legs.forEach((leg, index) => {
+      const side = index ? 1 : -1;
+      const lift = Math.max(0, side * Math.cos(step)) * 0.45 * pace;
+      // It strides into the blow, and comes down on one knee.
+      poseLeg(leg, bend, -side * (0.08 + cock * 0.15 + whip * 0.35 + kneel * 0.35) + lift * 0.4, lift + airborne * (index ? 0.8 : 0.3), leg.side * 0.1 + sidle);
+      leg.foot.rotation.y = leg.side * 0.2;
+    });
+
+    torso.position.y = TORSO_Y + breath * 0.01;
+    torso.rotation.x = 0.14 + breath * 0.025 * wide - cock * 0.35 + whip * 0.5 - reel * 0.35 + landing * 0.35 - roar * 0.2 + fall * 0.4;
+    torso.rotation.z = sidle * 0.35 + shake * 0.03;
+    torso.rotation.y = Math.sin(t * 0.7) * 0.06 - cock * 0.25 + whip * 0.35;
+    head.rotation.x = -0.06 - reel * 0.4 + cock * 0.25 - whip * 0.3 - landing * 0.15 - roar * 0.3 + talk * 0.14 + fall * 0.45;
+    head.rotation.y = Math.sin(t * 0.8) * 0.3 * wide * (1 - Math.max(cock, whip)) + cock * 0.4 - whip * 0.5;
+    head.rotation.z = shake * 0.1 + Math.sin(t * 1.9) * 0.03;
+    const pulse = (1 + rage * 0.35 + Math.sin(t * 2.8) * (0.07 + rage * 0.2) + cock * 0.5 + Math.max(roar, talk) * 0.4) * (1 - fall * 0.6);
     star.scale.set(pulse, pulse, 1);
-    dial.rotation.z = 0.15 * t + windup * 0.32;
+    dial.rotation.z = 0.15 * t + grip * 0.5 + whip * 0.8;
     star.rotation.z = Math.sin(t * 0.9) * 0.1 + rage * Math.sin(t * 2.8) * 0.2;
     // The shield stays braced in front, and is knocked wide by a hit.
-    arms[0].arm.rotation.x = -0.5 + step * 0.05 + hurt * 0.3;
-    arms[0].arm.rotation.z = -0.14 - hurt * 0.8;
-    arms[0].elbow.rotation.x = -0.6 - Math.sin(t * 1.5) * 0.04;
-    shield.rotation.x = 0.96 - hurt * 0.3;
-    shield.rotation.y = 0.2 - hurt * 0.6;
-    // The morning star is held high and hefted; it winds back over the shoulder for a throw.
-    const heft = Math.sin(t * 1.5);
-    arms[1].arm.rotation.x = -0.7 - heft * 0.14 * wide - windup * 1.3 + hurt * 0.5;
-    arms[1].arm.rotation.z = 0.36 + hurt * 0.5 + windup * 0.1;
-    arms[1].elbow.rotation.x = -1.2 - heft * 0.1 + windup * 0.8;
-    mace.rotation.x = 1.5 + Math.sin(t * 1.5 + 0.7) * 0.12 * wide - windup * 0.2;
-    mace.rotation.z = -0.3 + shake * 0.1;
-    cape.rotation.x = 0.14 + Math.sin(t * 2 + 0.6) * 0.07 * wide + hurt * 0.3 + windup * 0.15;
+    const guard = arms[0];
+    guard.arm.rotation.x = -0.5 + sidle * 0.3 + reel * 0.3 - cock * 0.4 + whip * 0.5 + landing * 0.2;
+    guard.arm.rotation.z = -0.14 - reel * 0.8 - whip * 0.4 - roar * 0.5 - airborne * 0.5 - fall * 0.5;
+    guard.elbow.rotation.x = -0.6 - breath * 0.04 - cock * 0.2 + fall * 0.4;
+    shield.rotation.x = 0.96 - reel * 0.3;
+    shield.rotation.y = 0.2 - reel * 0.6;
+    const swing = arms[1];
+    const heft = breath * wide;
+    swing.arm.rotation.x = blend(-0.7 - heft * 0.12 + reel * 0.5 - landing * 0.2 - roar * 0.9 - airborne * 1.4 + fall * 0.6, blend(-2.45, -0.8, over), swinging);
+    swing.arm.rotation.z = 0.36 + reel * 0.5 + roar * 0.3 - whip * 0.45 + airborne * 0.3;
+    swing.elbow.rotation.x = blend(-1.2 - heft * 0.08 + roar * 0.6 + fall * 0.8, blend(-0.85, -0.15, over), swinging);
+    mace.rotation.x = blend(1.5 + Math.sin(t * 1.5 + 0.7) * 0.1 * wide + landing * 0.6 + fall * 0.4, blend(2.3, 1.9, over), swinging);
+    mace.rotation.z = blend(-0.3, 0.05, swinging) + shake * 0.1;
+    cape.rotation.x = 0.14 + Math.sin(t * 2 + 0.6) * 0.07 * wide + reel * 0.3 + cock * 0.15 + whip * 0.3 + airborne * 0.9 + landing * 0.3;
     cape.scale.x = 1 + Math.sin(t * 2.4) * 0.04;
   };
   group.userData.animate(0, {});

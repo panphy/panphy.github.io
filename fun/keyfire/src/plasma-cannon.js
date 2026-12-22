@@ -6,6 +6,7 @@
 // It hangs from the camera, so it draws in front of the world. It adds no lights:
 // everything that glows is an emissive or unlit material.
 import * as THREE from 'three';
+import { radialTexture } from '../../../assets/three-textures.js';
 
 const DEPTH = -1.55;
 const GUN_Y = -0.98;
@@ -102,11 +103,38 @@ export function buildCannon(materials, crystalMaterial) {
   add(new THREE.CylinderGeometry(0.06, 0.076, 0.03, 10), materials.dark, 0, 0.118, -0.02);
   add(new THREE.TorusGeometry(0.095, 0.011, 6, 16), materials.metal, 0, 0, 0.262);
 
-  // Coils between the body and the barrels, lit from inside.
+  // Worn brass along the shoulders, bolted down, with cooling vents cut in the plates below.
+  const trim = materials.trim || materials.barrel;
+  for (const side of [-1, 1]) {
+    const rail = add(new THREE.BoxGeometry(0.014, 0.012, 0.2), trim, side * 0.064, 0.117, -0.02);
+    rail.rotation.z = -side * 0.5;
+    for (const z of [-0.085, 0.045]) add(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 6), materials.dark, side * 0.064, 0.126, z);
+    for (let slot = 0; slot < 4; slot += 1) {
+      const vent = add(new THREE.BoxGeometry(0.052, 0.01, 0.013), slot === 3 ? materials.glow : materials.dark, side * 0.097, 0.086, 0.01 + slot * 0.032);
+      vent.rotation.z = -side * 0.92;
+    }
+  }
+  // A piston on each side slides back with the shots.
+  const pistons = [-1, 1].map((side) => {
+    const piston = new THREE.Group();
+    piston.position.set(side * 0.052, 0.108, 0.2);
+    gun.add(piston);
+    const rod = add(new THREE.CylinderGeometry(0.009, 0.009, 0.12, 6), materials.barrel, 0, 0, 0, piston);
+    rod.rotation.x = Math.PI / 2;
+    add(new THREE.BoxGeometry(0.03, 0.026, 0.05), trim, 0, 0, -0.03, piston);
+    return piston;
+  });
+
+  // The collar: dark fins, with the plasma's light showing only in the gaps between them.
+  const disc = (radius, length, material, at) => {
+    const mesh = add(new THREE.CylinderGeometry(radius, radius, length, 14), material, 0, 0, at);
+    mesh.rotation.x = Math.PI / 2;
+    return mesh;
+  };
   const coils = [];
-  for (let index = 0; index < 3; index += 1) {
-    const coil = add(new THREE.TorusGeometry(0.105 - index * 0.008, 0.016, 5, 10), materials.glow, 0, 0, 0.3 + index * 0.055);
-    coils.push(coil);
+  for (let index = 0; index < 4; index += 1) {
+    disc(0.118 - index * 0.006, 0.021, index % 3 ? materials.metal : materials.plate, 0.285 + index * 0.045);
+    if (index < 3) coils.push(disc(0.099 - index * 0.006, 0.026, materials.glow, 0.3075 + index * 0.045));
   }
 
   // The barrels turn together about the bore.
@@ -147,15 +175,20 @@ export function buildCannon(materials, crystalMaterial) {
   const ringA = add(new THREE.TorusGeometry(0.095, 0.006, 4, 16), materials.glow, 0, 0.02, 0, cage);
   const ringB = add(new THREE.TorusGeometry(0.078, 0.006, 4, 16), materials.glow, 0, 0.02, 0, cage);
 
-  // Muzzle flash: a bright star, hidden until a shot.
+  // Muzzle flash, hidden until a shot: soft-edged streaks round a hot middle, and two long
+  // tongues along the bore.
   const flash = new THREE.Group();
   flash.position.z = MUZZLE_Z + 0.03;
   gun.add(flash);
-  const flashCone = add(new THREE.ConeGeometry(0.11, 0.34, 6, 1, true), materials.flash, 0, 0, 0.15, flash);
-  flashCone.rotation.x = -Math.PI / 2;
+  materials.flash.map ||= radialTexture(THREE, 64, [[0, 1], [0.25, 0.8], [0.6, 0.22], [1, 0]]);
+  add(new THREE.PlaneGeometry(0.44, 0.44), materials.flash, 0, 0, 0.01, flash);
   for (let index = 0; index < 3; index += 1) {
-    const ray = add(new THREE.BoxGeometry(0.46, 0.035, 0.01), materials.flash, 0, 0, 0.02, flash);
+    const ray = add(new THREE.PlaneGeometry(0.72 - index * 0.13, 0.085), materials.flash, 0, 0, 0.02, flash);
     ray.rotation.z = (index / 3) * Math.PI;
+  }
+  for (const roll of [0, Math.PI / 2]) {
+    const tongue = add(new THREE.PlaneGeometry(0.17, 0.72).rotateX(Math.PI / 2), materials.flash, 0, 0, 0.17, flash);
+    tongue.rotation.z = roll;
   }
   flash.visible = false;
 
@@ -163,7 +196,7 @@ export function buildCannon(materials, crystalMaterial) {
   muzzle.position.z = MUZZLE_Z + 0.04;
   gun.add(muzzle);
 
-  return { gun, barrels, runes, coils, core, ringA, ringB, flash, muzzle, rail: buildRailCoils(materials, gun) };
+  return { gun, pistons, barrels, runes, coils, core, ringA, ringB, flash, muzzle, rail: buildRailCoils(materials, gun) };
 }
 
 const RAIL_GLOW = 0xff5ad2;
@@ -313,6 +346,7 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
     plate: lit(0x6f7c93, 0x1c2740, 0.8, { roughness: 0.62, metalness: 0.33 }),
     barrel: lit(0x8a94a6, 0x1a2233, 0.7, { roughness: 0.62, metalness: 0.42 }),
     dark: lit(0x1b2130, 0x080b14, 1, { roughness: 0.7, metalness: 0.3 }),
+    trim: lit(0xb98a4a, 0x3a2408, 0.8, { roughness: 0.55, metalness: 0.4 }),
     glow: new THREE.MeshBasicMaterial({ color: 0x7ff5e6 }),
     flash: new THREE.MeshBasicMaterial({
       color: 0xd8fff8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending,
@@ -325,6 +359,7 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
     metal: [0xb8862b, 0x4a3008],
     plate: [0xf2c14e, 0x5a3d08],
     barrel: [0xffd970, 0x5a4210],
+    trim: [0xfff0c0, 0x6a5020],
   };
   const plain = {};
   for (const key of Object.keys(GOLD)) plain[key] = [materials[key].color.getHex(), materials[key].emissive.getHex()];
@@ -368,6 +403,12 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
   let spin = 0;
   let spinSpeed = 1.5;
   let surge = 0;
+  // Quick typing heats the barrels until they glow; they cool in a couple of seconds.
+  let barrelHeat = 0;
+  const HOT = new THREE.Color(0xff5a1e);
+  const barrelEmissive = materials.barrel.emissive.clone();
+  // Which way this shot kicks, and which piston it drives back.
+  let kickSide = 1;
   // The railgun: how far its coils are out (0 to 1), the white flash through them when a
   // shot is spent, and the sparks' surge.
   let railOut = 0;
@@ -441,6 +482,7 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
         materials[key].color.setHex(color);
         materials[key].emissive.setHex(emissive);
       }
+      barrelEmissive.copy(materials.barrel.emissive);
       golden = on;
       tintGlow();
     },
@@ -470,17 +512,20 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
       recoil = 1;
       recoilStrength = strength;
       flashLife = 1;
+      kickSide = -kickSide;
+      barrelHeat = Math.min(1, barrelHeat + 0.05 + strength * 0.05);
       materials.flash.color.setHex(railOut > 0.5 ? RAIL_PALE : plainFlash);
       spinSpeed = Math.min(34, spinSpeed + 7 + strength * 6);
     },
-    // `target` is the world position being typed at, or null. `walk` is 0 to 1 while travelling.
-    update(seconds, delta, { target = null, walk = 0, walkPhase = 0 } = {}) {
+    // `target` is the world position being typed at, or null. `walk` is 0 to 1 while
+    // travelling, and `lowered` 0 to 1 as the gun is put down out of view.
+    update(seconds, delta, { target = null, walk = 0, walkPhase = 0, lowered = 0 } = {}) {
       // On a narrow screen the gun shrinks, so it does not crowd the view.
       const size = THREE.MathUtils.clamp(camera.aspect * 0.62, 0.55, 0.95);
       const bob = Math.sin(walkPhase) * 0.024 * walk;
       mount.scale.setScalar(size * GUN_SCALE);
       const halfWidth = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * -DEPTH * camera.aspect;
-      mount.position.set(halfWidth * GUN_OFFSET + Math.sin(walkPhase * 0.5) * 0.02 * walk, GUN_Y + bob + Math.sin(seconds * 0.9) * 0.008, DEPTH);
+      mount.position.set(halfWidth * GUN_OFFSET + Math.sin(walkPhase * 0.5) * 0.02 * walk, GUN_Y + bob + Math.sin(seconds * 0.9) * 0.008 - lowered * 1.3, DEPTH);
 
       camera.updateMatrixWorld();
       holdTimer = Math.max(0, holdTimer - delta);
@@ -507,6 +552,13 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
       const kick = recoil * recoil * (0.5 + recoilStrength * 0.5);
       parts.gun.translateZ(-kick * 0.075);
       parts.gun.rotateX(-kick * 0.07);
+      parts.gun.rotateY(kickSide * kick * 0.028);
+      parts.gun.rotateZ(kickSide * kick * 0.05);
+      parts.pistons.forEach((piston, index) => {
+        piston.position.z = 0.2 - (index === (kickSide > 0 ? 1 : 0) ? 0.05 : 0.018) * recoil * recoil;
+      });
+      barrelHeat = Math.max(0, barrelHeat - delta * 0.34);
+      materials.barrel.emissive.copy(barrelEmissive).lerp(HOT, barrelHeat ** 2 * 0.85);
 
       // The barrels keep turning slowly, and wind down from each burst.
       // Armed, the railgun's barrels wind down and hold still.
@@ -516,12 +568,12 @@ export function createPlasmaCannon({ camera, crystalMaterial }) {
       parts.runes.rotation.z = -seconds * 1.4 - spin * 0.25;
       parts.runes.scale.setScalar(1 + kick * 0.5);
 
-      flashLife = Math.max(0, flashLife - delta / 0.07);
+      flashLife = Math.max(0, flashLife - delta / 0.09);
       parts.flash.visible = flashLife > 0;
       if (parts.flash.visible) {
         parts.flash.scale.setScalar(0.5 + flashLife * (0.6 + recoilStrength * 0.6));
         parts.flash.rotation.z = spin * 1.7;
-        materials.flash.opacity = 0.35 + flashLife * 0.6;
+        materials.flash.opacity = flashLife;
       }
 
       if (charged) arcs.update(seconds);
