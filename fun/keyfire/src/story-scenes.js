@@ -6,7 +6,7 @@
 // frame, while a myth holds them. free: once, as it dies. talk: each frame after that.
 // leave: each frame at the end, until they have walked out of view.
 import * as THREE from 'three';
-import { LEG_LENGTH, crouch, holdBook } from './storyteller.js?v=63';
+import { LEG_LENGTH, crouch, holdBook } from './storyteller.js?v=64';
 
 // Every guarding myth is worth the same, whichever monster it is.
 export const GUARD_SCORE = 50;
@@ -248,6 +248,45 @@ const RUN = { swing: 0.85, arms: 0.95 };
 const TO_THE_LEFT = -0.95;
 const TO_THE_RIGHT = 0.85;
 
+// The professor's hiding place: how far behind its middle she is and how low (the haystack is
+// shorter than she is), how far across she comes to look out, how wide she goes round it, and
+// how long she looks before she sets off.
+const HIDE = { back: 1.7, low: 1.5, edge: 1.35, clear: 2.5, look: 1.5 };
+const EYE_Z = 10.5;
+const SPOT_OF_ADA = new THREE.Vector3(-2.5, 0, -4.2);
+
+// She leans out, looks about, and brightens as she sees who it is.
+function peek(story, floor, delta) {
+  const { npc, age } = story;
+  const { smoothstep } = THREE.MathUtils;
+  const out = smoothstep(age, 0.15, 0.6);
+  const seen = age > 0.95;
+  npc.position.lerpVectors(story.hidden, story.edge, out).setY(floor - HIDE.low * (1 - smoothstep(age, 0.15, 0.5)));
+  npc.rotation.z = -0.16 * out * (1 - smoothstep(age, 1.15, HIDE.look));
+  act(story, delta, {
+    left: [0.15, -0.1], right: seen ? [0.75, -0.5, 1.5] : [0.3, -0.7, 1.2, -0.6],
+    nod: seen ? -0.06 : 0.06, turn: seen ? 0 : Math.sin(age * 8) * 0.35, bend: seen ? 0.05 : 0.3, face: seen ? HOPEFUL : SCARED,
+  });
+}
+
+// Hurries along a path of points, turning smoothly from one to the next.
+function hurryTo(story, floor, delta, path) {
+  const { npc } = story;
+  story.leg ??= 0;
+  const to = path[story.leg];
+  const dx = to.x - npc.position.x;
+  const dz = to.z - npc.position.z;
+  const heading = Math.atan2(dx, dz);
+  story.heading ??= heading;
+  const off = Math.atan2(Math.sin(heading - story.heading), Math.cos(heading - story.heading));
+  story.heading += off * (1 - Math.exp(-14 * delta));
+  walk(story, floor, story.heading, 6, delta, { swing: 0.7, arms: 0.6 });
+  const last = story.leg === path.length - 1;
+  if (Math.hypot(dx, dz) > (last ? 0.2 : 0.7)) return;
+  if (last) story.arrived = true;
+  else story.leg += 1;
+}
+
 // The professor's book: hugged to her chest, but for the lesson she reads from it. It and
 // the arm that has it do not swing as she walks.
 function carryBook(story, read, delta) {
@@ -264,24 +303,32 @@ function shakeDome(npc, jolt) {
 }
 
 export const STORY_SCENES = {
-  // Nobody holds the professor: she walks in from the left with her book, and back out.
+  // Nobody holds the professor: she is hiding from the myths behind a haystack. She looks
+  // out, sees the player, and hurries round it with her book; and walks out to the left.
   professor: {
     spot: [-2.5, 0, -4.2],
     enter(story) {
-      story.npc.position.x -= 9;
+      const { x, z } = story.shelter || { x: -8, z: -5 };
+      // Away from the camera, and across toward the road.
+      const away = new THREE.Vector3(x, 0, z - EYE_Z).normalize();
+      const across = new THREE.Vector3(-away.z, 0, away.x);
+      const beside = (back, over) => new THREE.Vector3(x, 0, z).addScaledVector(away, back).addScaledVector(across, over);
+      Object.assign(story, { hides: true, hidden: beside(HIDE.back, 0), edge: beside(HIDE.back, HIDE.edge), corner: beside(0.2, HIDE.clear) });
+      story.npc.position.copy(story.hidden).y -= HIDE.low;
+      story.npc.scale.setScalar(1.26);
       holdBook(story.npc.userData.parts, 0);
     },
     ready: (story) => story.arrived,
     talk(story, floor, delta) {
       const { npc } = story;
-      if (npc.position.x < -2.5) {
-        walk(story, floor, Math.PI / 2, 6, delta);
+      if (!story.arrived) {
+        if (story.age < HIDE.look) peek(story, floor, delta);
+        else hurryTo(story, floor, delta, [story.corner, SPOT_OF_ADA]);
         carryBook(story, 0, delta);
         return;
       }
       if (story.walkFrom !== undefined) {
         story.walkFrom = undefined;
-        story.arrived = true;
         npc.position.y = floor;
         stand(npc);
       }

@@ -5,9 +5,9 @@
 // Nothing here adds a light: glows are emissive materials, so the light count never
 // changes between stages. A kit's own materials are made per stage and disposed with it.
 import * as THREE from 'three';
-import { firCrown } from './lowpoly.js?v=63';
-import { roundSides, polyDetail, roughen } from './detail.js?v=63';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=63';
+import { firCrown } from './lowpoly.js?v=64';
+import { roundSides, polyDetail, roughen } from './detail.js?v=64';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=64';
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true, ...extra });
 const lit = (color, intensity = 1.6, extra = {}) => flat(color, { emissive: color, emissiveIntensity: intensity, roughness: 0.5, ...extra });
@@ -485,7 +485,7 @@ function meadowKit() {
     },
     covers: [
       { kind: 'tree', build: (ctx) => ({ object: ctx.tree('round', 1.7 + ctx.random() * 0.4), radius: 1.6 }) },
-      { kind: 'haystack', build: (ctx) => ({ object: createHaystack(ctx.mats), radius: 1.6 }) },
+      { kind: 'haystack', shelter: true, build: (ctx) => ({ object: createHaystack(ctx.mats), radius: 1.6 }) },
       { kind: 'cottage', wide: true, build: (ctx) => ({ object: createCottage(ctx.mats, ctx.random), radius: 3.2, face: true }) },
       { kind: 'bush', build: (ctx) => ({ object: createBush(ctx.mats, ctx.random), radius: 1.2 }) },
       { kind: 'rock', build: (ctx) => ({ object: ctx.rock(2.4), radius: 1.6 }) },

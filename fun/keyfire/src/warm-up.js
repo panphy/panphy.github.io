@@ -4,9 +4,9 @@
 // storyteller and scenery material is drawn once, along with whatever waits hidden in the
 // scene (rain, snow, the mine cart), under the game's own lights and passes.
 import * as THREE from 'three';
-import { CHAPTERS } from './chapters.js?v=63';
-import { createStageKit } from './stage-kits.js?v=63';
-import { DRESSING_MATERIALS } from './stage-dressing.js?v=63';
+import { CHAPTERS } from './chapters.js?v=64';
+import { createStageKit } from './stage-kits.js?v=64';
+import { DRESSING_MATERIALS } from './stage-dressing.js?v=64';
 
 // A program also depends on what a shape carries: colours with or without alpha, and
 // normals, which the one see-through kind (the aurora) goes without.

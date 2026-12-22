@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=63';
-import { createSeasonalEffects } from './seasonal-effects.js?v=63';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=63';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=63';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=63';
-import { createLeaderboard } from './leaderboard.js?v=63';
-import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=63';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=63';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=63';
-import { createLowPolyCloud } from './lowpoly.js?v=63';
-import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=63';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=63';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=63';
-import { createWordDeck } from './word-decks.js?v=63';
-import { createStage } from './stages.js?v=63';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=63';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=63';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=63';
-import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=63';
-import { createPlasmaCannon } from './plasma-cannon.js?v=63';
-import { createRideCart } from './ride-cart.js?v=63';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=63';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=63';
+import { createKeyFireAudio } from './audio.js?v=64';
+import { createSeasonalEffects } from './seasonal-effects.js?v=64';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=64';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=64';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=64';
+import { createLeaderboard } from './leaderboard.js?v=64';
+import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=64';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=64';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=64';
+import { createLowPolyCloud } from './lowpoly.js?v=64';
+import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=64';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=64';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=64';
+import { createWordDeck } from './word-decks.js?v=64';
+import { createStage } from './stages.js?v=64';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=64';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=64';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=64';
+import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=64';
+import { createPlasmaCannon } from './plasma-cannon.js?v=64';
+import { createRideCart } from './ride-cart.js?v=64';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=64';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=64';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -2661,12 +2661,13 @@ function buildTitleStage() {
   stageAhead = title;
 }
 
-function createStageFrom(stage, { seed, bursts }) {
+function createStageFrom(stage, { seed, bursts, storyIndex }) {
   return createStage({
     seed,
     burstCount: Math.max(1, bursts.length),
     materials: { trunk: sceneTrunkMaterial, leaves: sceneLeafMaterials, rock: sceneRockMaterial },
     kit: chapterForStage(stage).kit,
+    storyStop: storyIndex,
   });
 }
 
@@ -3011,7 +3012,7 @@ function startStory() {
   npc.scale.setScalar(0.01);
   enemyGroup.add(npc);
   rail.state = 'story';
-  rail.story = { beat, npc, stage, freedAt: 0, line: -1, age: 0, guard: null, held: !!beat.held, leaving: 0 };
+  rail.story = { beat, npc, stage, shelter: rail.stage.stops[rail.stopIndex]?.shelter, freedAt: 0, line: -1, age: 0, guard: null, held: !!beat.held, leaving: 0 };
   if (beat.held) {
     // The myth that holds them: it stands its ground and does no harm, but will not leave.
     const guard = spawnEnemy({ wordData: choosePromptOfLength(4, 8), type: { ...ENEMY_TYPES.find(type => type.name === stage.guard.name), score: GUARD_SCORE }, flier: !!stage.guard.flies });
@@ -3077,7 +3078,7 @@ function updateStory(delta) {
     leaveStory(story, delta);
     return;
   }
-  const grow = Math.min(1, story.age / 0.35);
+  const grow = story.hides ? 1 : Math.min(1, story.age / 0.35);
   story.npc.scale.setScalar(Math.max(0.01, 1.26 * (1 - (1 - grow) ** 3)));
   if (story.walkFrom === undefined) story.npc.rotation.y = Math.atan2(-story.npc.position.x, CAMERA_DISTANCE - story.npc.position.z);
   if (story.held) story.stage.hold(story, GROUND_ENEMY_Y);
