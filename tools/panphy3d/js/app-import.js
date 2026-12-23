@@ -1,29 +1,29 @@
 /* PanPhy3D app: cutting in two, screw and threaded holes and text on a face; importing; Repeat; print checks;
    the bed; Undo and nudging. One of the app's parts, which run in the order js/app.js lists. */
-import './app-hinge.js?v=20261223b';
+import './app-hinge.js?v=20261223c';
 import * as THREE from 'three';
-import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-sizes.js?v=20261223b';
-import * as G from './geom.js?v=20261223b';
-import * as O from './objects.js?v=20261223b';
-import * as U from './units.js?v=20261223b';
-import { problemsOf } from './beds.js?v=20261223b';
-import { thinWallsOf } from './thin-walls.js?v=20261223b';
-import { svgShape } from './svg.js?v=20261223b';
-import { tracePicture } from './trace.js?v=20261223b';
+import { FILE_LIMIT, PRIM_DEFAULTS, STL_LIMIT, meshShares, stlTriangles } from './kernel-sizes.js?v=20261223c';
+import * as G from './geom.js?v=20261223c';
+import * as O from './objects.js?v=20261223c';
+import * as U from './units.js?v=20261223c';
+import { problemsOf } from './beds.js?v=20261223c';
+import { thinWallsOf } from './thin-walls.js?v=20261223c';
+import { svgShape } from './svg.js?v=20261223c';
+import { tracePicture } from './trace.js?v=20261223c';
 import {
   $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
   MOST_OBJECTS, historyFloor, nextColor, nextName, selectedIds, sketchOf, state, thinnest, toast, translation, turnAbout, withBody, lastGroup
-} from './app-state.js?v=20261223b';
-import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261223b';
-import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261223b';
-import { throughDepth, withShown } from './app-values.js?v=20261223b';
-import { endLive } from './app-live.js?v=20261223b';
-import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261223b';
-import { setTool } from './app-tools.js?v=20261223b';
-import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261223b';
-import { liveValue } from './app-inspector.js?v=20261223b';
-import { fitView } from './app-chrome.js?v=20261223b';
-import { scheduleSave } from './app-files.js?v=20261223b';
+} from './app-state.js?v=20261223c';
+import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261223c';
+import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261223c';
+import { throughDepth, withShown } from './app-values.js?v=20261223c';
+import { endLive } from './app-live.js?v=20261223c';
+import { besideBox, copiesOf, landingSpot, transformBodies } from './app-commands.js?v=20261223c';
+import { setTool } from './app-tools.js?v=20261223c';
+import { fontReady, lastFont, settingsSync, textOp } from './app-panels.js?v=20261223c';
+import { liveValue } from './app-inspector.js?v=20261223c';
+import { fitView } from './app-chrome.js?v=20261223c';
+import { scheduleSave } from './app-files.js?v=20261223c';
 
 // ---------- Cut in two, and screw holes ----------
 

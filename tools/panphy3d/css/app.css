@@ -239,6 +239,10 @@ button, input, select { font: inherit; color: inherit; }
 .part-make { --group: var(--p3-make); }
 .part svg { width: 40px; height: 30px; overflow: visible; fill: none; stroke: color-mix(in srgb, var(--group) 70%, var(--ink-2)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .part .s-fill { fill: color-mix(in srgb, var(--group) 26%, transparent); stroke: none; }
+/* Opaque, for pieces that hide others behind them: outlined, and the lit and shaded faces of a slab. */
+.part .s-solid, .part .s-lit { fill: color-mix(in srgb, var(--group) 26%, var(--surface-2)); }
+.part .s-shade { fill: color-mix(in srgb, var(--group) 62%, var(--surface-2)); }
+.part .s-lit, .part .s-shade { stroke: none; }
 .part .s-dot { fill: var(--group); stroke: none; }
 /* The coil's tile: a tube, its back half dimmer than its outlined front. */
 .part .s-coil-back { stroke: color-mix(in srgb, var(--group) 45%, var(--surface-2)); stroke-width: 3.4; }

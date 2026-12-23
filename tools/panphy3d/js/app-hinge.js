@@ -2,23 +2,23 @@
    sizes of one are always the other's (js/hinge.js). With two objects selected it goes on their
    walls, and Join, at the top of the canvas, makes each leaf one with its object. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261223b';
+import './app-hollow.js?v=20261223c';
 import * as THREE from 'three';
-import * as O from './objects.js?v=20261223b';
-import * as U from './units.js?v=20261223b';
-import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261223b';
-import { facingWalls, hingeIssue, hingeOf, hingeThere, isPair, wallBeside, wallSizes } from './hinge.js?v=20261223b';
+import * as O from './objects.js?v=20261223c';
+import * as U from './units.js?v=20261223c';
+import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261223c';
+import { facingWalls, hingeIssue, hingeOf, hingeThere, isPair, wallBeside, wallSizes } from './hinge.js?v=20261223c';
 import {
   body, isPart, kernel, lastGroup, meshOf, newId, nextColor, nextName, roomFor, selectedIds, state, stepsFromMatrix, toast, translation, withBody
-} from './app-state.js?v=20261223b';
-import { op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261223b';
-import { setDoc } from './app-document.js?v=20261223b';
-import { endLive } from './app-live.js?v=20261223b';
-import { landingSpot, movedPlane, movedPrim, primHalf } from './app-commands.js?v=20261223b';
-import { combined } from './app-hollow.js?v=20261223b';
-import { setTool } from './app-tools.js?v=20261223b';
-import { card, renderInspector } from './app-inspector.js?v=20261223b';
-import { numField, syncs } from './app-panels.js?v=20261223b';
+} from './app-state.js?v=20261223c';
+import { op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261223c';
+import { setDoc } from './app-document.js?v=20261223c';
+import { endLive } from './app-live.js?v=20261223c';
+import { landingSpot, movedPlane, movedPrim, primHalf } from './app-commands.js?v=20261223c';
+import { combined } from './app-hollow.js?v=20261223c';
+import { setTool } from './app-tools.js?v=20261223c';
+import { card, renderInspector } from './app-inspector.js?v=20261223c';
+import { numField, syncs } from './app-panels.js?v=20261223c';
 
 const NEAR = 1e-3; // mm
 
