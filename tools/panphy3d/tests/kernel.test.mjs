@@ -4116,6 +4116,15 @@ for (const [name, twist, args] of [
   });
 }
 
+// Twisted twice round, the same stretches spoil the triangles the display is checked against: the bar was
+// drawn with those, and its volume shown as 732.
+kernelTest('a round bar swept round a side twisted 720 is shown whole', async () => {
+  const bar = await barRound(720, ONE_SIDE);
+  close(bar.volume, 780.6, 0.01); // the engine's own
+  const [fine] = await run('fine', { keys: [bar.key] });
+  close(meshVolumeOf(fine), bar.volume, 0.01);
+});
+
 kernelTest('an export that is not the shape shown says so', async () => {
   const bar = await barRound(180, ONE_SIDE);
   // With no triangles to read, the faces that are pinched cannot be filled again.
