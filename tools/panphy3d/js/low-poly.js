@@ -17,7 +17,7 @@ const CREASE = Math.cos((25 * Math.PI) / 180); // curved faces that meet at more
 const BEND = Math.cos((35 * Math.PI) / 180); // an outline that turns more than this has a corner there
 const LEAN = Math.cos((16 * Math.PI) / 180); // a point whose triangles all lean away more than this is a cone's: the fine mesh leans 9° at most on any other curve
 const STRIP_TURN = (200 * Math.PI) / 180; // a swept face that turns further (a post) has triangles
-const SAME = 1e-5; // millimeters: corners nearer than this are one
+export const SAME = 1e-5; // millimeters: corners nearer than this are one
 const SAME_CELL = 1e-3; // a hundred times that: the cells they are looked for in
 const MOST_JOINED = 60; // facets round the inner corners that become one, in thick walls: each three of them are tried
 const START_TURN = 0.4; // radians about that one facet turns on a face picked by itself, to start with
@@ -1038,7 +1038,7 @@ export function lowPolyFace(mesh, face, want, { corners = [], finer = 1, snap = 
   // Along the rim a face that stays is off by the bow of its sides there too, which is in the face itself.
   const bows = bowsOf(P, beyond.keys());
   const off = [...Array(all.F.length).fill(0), ...offCurve({ P, F: rest }).map((by, i) => 3 * Math.max(by, ...rest[i].map((a, k) => bows.get(edge(a, rest[i][(k + 1) % 3])) || 0)))];
-  all.F.push(...rest.map((t) => t.map((v) => v + best.P.length)));
+  for (const t of rest) all.F.push(t.map((v) => v + best.P.length)); // one by one: a thread has more triangles than a call takes
   if (crossesItself(all, facets.length, off)) throw new Error('LOW_POLY_THIN');
   const out = { P: best.P, F: [], stripOf: [], rim: [], swept: swept.get(face) || null };
   const across = new Map(); // an edge of a flat face -> that face
