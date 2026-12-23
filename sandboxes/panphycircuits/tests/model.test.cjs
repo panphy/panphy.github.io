@@ -764,8 +764,9 @@ test('diagram routes stay clear and simple across 1,569 valid lamp positions, in
   const orient = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   let count = 0;
   for (let x = -290; x <= 240; x += 10) for (let y = -160; y <= 180; y += 10) {
+    place(doc, doc.components[2], 'schematic', 2000, 2000);
+    if (!layout.canMove(doc, 'schematic', [doc.components[2].id], x - 2000, y - 2000)) continue;
     place(doc, doc.components[2], 'schematic', x, y);
-    if (!layout.canMove(doc, 'schematic', [doc.components[2].id], 0, 0)) continue;
     count++;
     const routes = [...layout.routeAll(doc, 'schematic').values()];
     const where = `lamp at ${x}, ${y}`;
@@ -1545,4 +1546,17 @@ test('part markings follow the value, at the edges of their codes too', () => {
   const { capCode, colorCode } = globalThis.PPC.artRealistic;
   assert.deepEqual([99.7e-9, 995e-12, 100e-9, 4.7e-9, 1e-6].map(capCode), ['104', '102', '104', '472', '105']);
   assert.ok(Math.abs(colorCode(0.155).shown - 0.16) < 1e-9, 'the nearest code below 1 Ω');
+});
+
+test('a diagram copy that overlaps its original can be moved clear, but not further onto it', () => {
+  for (const type of registry.order.filter((t) => t !== 'junction')) {
+    const doc = circuit.createDoc();
+    const a = circuit.addComponent(doc, type), b = circuit.addComponent(doc, type);
+    place(doc, a, 'schematic', 200, 200);
+    place(doc, b, 'schematic', 240, 240);
+    const can = (dx, dy) => layout.canMove(doc, 'schematic', [b.id], dx, dy);
+    assert.ok(can(20, 0) || can(0, 20), `${type}: a nudge away is allowed`);
+    assert.ok(layout.canMove(doc, 'schematic', [a.id, b.id], 20, 0), `${type}: both move together`);
+    assert.equal(can(-40, -40), false, `${type}: cannot cover the original`);
+  }
 });

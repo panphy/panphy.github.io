@@ -142,10 +142,12 @@
   let lastUndoTime = 0;
   const snapshot = () => JSON.stringify({ world: app.scene.world, bodies: app.scene.bodies, links: app.scene.links, nextId: app.scene.nextId });
 
-  function pushUndo(key) {
+  // Entries are { text, view }: view is the camera, kept only where the whole scene was
+  // replaced (an example, a file, Clear), so that Undo shows the old scene where it was.
+  function pushUndo(key, view) {
     const now = Date.now();
     if (key && key === lastUndoKey && now - lastUndoTime < 1500) { lastUndoTime = now; return; }
-    undoStack.push(snapshot());
+    undoStack.push({ text: snapshot(), view: view ? { ...app.scene.camera } : null });
     if (undoStack.length > UNDO_LIMIT) undoStack.shift();
     redoStack.length = 0;
     lastUndoKey = key || null;
@@ -166,8 +168,8 @@
     return JSON.stringify({ w: strip(data.world, PARAM_KEYS.world), b: data.bodies.map((b) => strip(b, PARAM_KEYS.body)), l: data.links.map(link) });
   }
 
-  function restore(text) {
-    const data = JSON.parse(text);
+  function restore(entry) {
+    const data = JSON.parse(entry.text);
     const live = app.sim && app.sim.t > 0 && setupSignature(data) === setupSignature(app.scene);
     if (live) {
       // Joined-pair solvers retain these objects and their attachment points.
@@ -193,22 +195,24 @@
       rebuild();
     }
     afterChange();
+    if (entry.view) { Object.assign(app.scene.camera, entry.view); app.cameraChanged(); }
+  }
+  // Move one entry from one stack to the other, and go to it.
+  function step(from, to) {
+    const entry = from.pop();
+    to.push({ text: snapshot(), view: entry.view ? { ...app.scene.camera } : null });
+    restore(entry);
+    lastUndoKey = null;
   }
   // A command that changes the scene first ends whatever is being dragged.
   function endDrag() { if (app.editor && app.editor.endDrag) app.editor.endDrag(); }
   app.undo = function undo() {
     endDrag();
-    if (!undoStack.length) return;
-    redoStack.push(snapshot());
-    restore(undoStack.pop());
-    lastUndoKey = null;
+    if (undoStack.length) step(undoStack, redoStack);
   };
   app.redo = function redo() {
     endDrag();
-    if (!redoStack.length) return;
-    undoStack.push(snapshot());
-    restore(redoStack.pop());
-    lastUndoKey = null;
+    if (redoStack.length) step(redoStack, undoStack);
   };
 
   // ---------- Edits ----------
@@ -249,7 +253,7 @@
   // A change to the setup: objects, connectors, sizes, positions or starting velocities.
   app.edit = function edit(fn, opts = {}) {
     endDrag();
-    pushUndo(opts.coalesce);
+    pushUndo(opts.coalesce, opts.newScene);
     if (!opts.fresh) commitLiveIfNeeded();
     fn();
     tidyReferences();
@@ -276,14 +280,16 @@
 
   // Dragging on the canvas: one undo step and one rebuild per gesture.
   let gestureCommitted = false;
+  let heldRedo = [];
   app.beginGesture = function beginGesture() {
+    heldRedo = redoStack.slice();
     pushUndo(null);
     gestureCommitted = commitLiveIfNeeded();
     app.simStale = true;
   };
-  // A drag that changed nothing (or was refused): drop its undo step and redraw.
+  // A drag that changed nothing (or was refused): drop its undo step, keep Redo, and redraw.
   app.cancelGesture = function cancelGesture() {
-    if (!gestureCommitted) undoStack.pop();
+    if (!gestureCommitted) { undoStack.pop(); redoStack.push(...heldRedo); }
     tidyReferences();
     rebuild();
     afterChange();
@@ -431,6 +437,8 @@
     const ids = app.selectedBodies();
     const check = PPM.shapes.placeOutline(PPM.shapes.union(ids.map((id) => S.bodyById(app.scene, id)), app.poseOf));
     if (!check) { app.toast('These objects could not be merged.'); return; }
+    // A shape that a saved scene could not hold would be gone after a reload.
+    if (!S.parsePaths(check.paths)) { app.toast('These objects are too many or too far apart to merge into one.'); return; }
     let name = '';
     let apart = false;
     app.edit(() => {
@@ -507,6 +515,13 @@
     app.toast(`Cut ${cutName} out${removed ? `; ${removed} object${removed === 1 ? ' was' : 's were'} cut away completely` : ''}${pieces > baseIds.length ? '; some objects split into separate pieces' : ''}.`);
   };
 
+  // Copies taken during a run have the motion of that moment, as well as the place.
+  const liveState = Object.assign((b) => {
+    const pose = app.poseOf(b);
+    const now = !b.fixed && app.sim && !app.simStale && app.sim.t > 0 ? app.sim.readBody(b.id) : null;
+    return now ? { ...pose, vx: now.vx, vy: now.vy, omega: now.omega } : pose;
+  }, { pulley: app.poseOf.pulley });
+
   let clipboard = null;
   let pasteCount = 0;
   function insertCopy(fragment, offset) {
@@ -530,7 +545,7 @@
   };
   app.copySelection = function copySelection() {
     if (gearAlone()) return;
-    const fragment = S.copyFragment(app.scene, app.selection, app.extra, app.poseOf);
+    const fragment = S.copyFragment(app.scene, app.selection, app.extra, liveState);
     if (!fragment) return;
     clipboard = fragment;
     pasteCount = 0;
@@ -541,7 +556,7 @@
   };
   app.duplicateSelection = function duplicateSelection() {
     if (gearAlone()) return;
-    const fragment = S.copyFragment(app.scene, app.selection, app.extra, app.poseOf);
+    const fragment = S.copyFragment(app.scene, app.selection, app.extra, liveState);
     if (fragment) insertCopy(fragment, copyOffset(fragment));
   };
 
@@ -554,7 +569,7 @@
       const step = Math.PI / 12;
       const target = Math.round((b.angle + dir * step) / step) * step;
       app.ui.rotateBodyTo(b, target);
-    }, { coalesce: 'rotate' });
+    }, { coalesce: `rotate ${sel.id}` });
   };
 
   // Mirror the selected object left to right about its own center, with anything
@@ -577,7 +592,7 @@
       const group = new Set();
       app.selectedBodies().forEach((id) => S.rigidGroup(app.scene, id).forEach((g) => group.add(g)));
       S.transformBodies(app.scene, group, (p, angle) => ({ x: p.x + dx, y: p.y + dy, angle }), app.anchors);
-    }, { coalesce: 'nudge' });
+    }, { coalesce: `nudge ${app.selectedBodies().join(' ')}` });
   };
 
   app.clearScene = async function clearScene() {
@@ -588,13 +603,12 @@
       app.scene.bodies = [];
       app.scene.links = [];
       app.selection = null;
-    }, { fresh: true });
+    }, { fresh: true, newScene: true });
     app.running = false;
     // A blank canvas starts from the default view, as on a first visit.
-    const view = { ...app.scene.camera };
     app.fit();
     app.ui.syncToolbar();
-    app.toast('Scene cleared.', { label: 'Undo', run: () => { app.undo(); Object.assign(app.scene.camera, view); app.cameraChanged(); } });
+    app.toast('Scene cleared.', { label: 'Undo', run: () => app.undo() });
   };
 
   function replaceScene(next, track, view) {
@@ -606,7 +620,7 @@
       app.scene.nextId = next.nextId;
       app.selection = null;
       if (track) app.track = track;
-    }, { fresh: true });
+    }, { fresh: true, newScene: true });
     app.fit(view);
     app.ui.syncToolbar();
   }
@@ -928,6 +942,14 @@
 
   // ---------- Keyboard ----------
 
+  // Whether the keyboard, not the pointer, put the focus where it is.
+  let keyFocus = false;
+  document.addEventListener('pointerdown', () => { keyFocus = false; }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key.startsWith('Arrow')) keyFocus = true; }, true);
+  // Space belongs to a button reached with the keyboard, or in an open menu. A button that was
+  // just clicked keeps the focus, but Space still plays.
+  const onButton = (e) => { const b = e.target.closest && e.target.closest('button, summary'); return !!b && (keyFocus || !!b.closest('.menu')); };
+
   document.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
@@ -944,7 +966,7 @@
     if (mod && k.toLowerCase() === 'a' && document.activeElement === app.canvas) { e.preventDefault(); app.selectAll(); return; }
     if (mod) return;
     if (k === ' ') {
-      if (tag === 'BUTTON') return;
+      if (onButton(e)) return;
       e.preventDefault();
       app.togglePlay();
       return;

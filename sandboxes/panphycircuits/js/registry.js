@@ -120,7 +120,7 @@
   // LAMP_TAU at the rated point, as for a small torch bulb: cold, the filament's resistance is
   // about 14 times lower, so switching on draws a brief surge, and switched off it goes dark
   // within about a third of a second.
-  const LAMP_T0 = 300, LAMP_TR = 2700, LAMP_EXP = 1.2, LAMP_TAU = 0.03, LAMP_COND = 0.2, LAMP_LIGHT = 7.5;
+  const LAMP_T0 = 300, LAMP_TR = 2700, LAMP_EXP = 1.2, LAMP_TAU = 0.03, LAMP_COND = 0.2, LAMP_LIGHT = 7.5, LAMP_TMAX = 20000;
   function lampParams(ratedV, ratedI) {
     const Rhot = ratedV / ratedI, P = ratedV * ratedI;
     const k = (1 - LAMP_COND) * P / (Math.pow(LAMP_TR, 4) - Math.pow(LAMP_T0, 4));
@@ -137,7 +137,7 @@
   function lampTemperature(p, V, guess, cdt = 0, Told = LAMP_T0) {
     const V2 = V * V;
     if (V2 < 1e-18 && !(cdt > 0)) return LAMP_T0;
-    let lo = LAMP_T0, hi = 20000;
+    let lo = LAMP_T0, hi = LAMP_TMAX;
     let T = Math.min(Math.max(guess || LAMP_T0 + 1, lo), hi);
     for (let k = 0; k < 60; k++) {
       const R = lampR(p, T);
@@ -177,7 +177,11 @@
         st.T = T;
         const R = lampR(p, T);
         const dTdV = absV > 1e-12 ? (2 * absV / R) / (LAMP_EXP * absV * absV / (R * T) + lampLossSlope(p, T) + cdt) : 0;
-        const g = Math.max(1 / R - (LAMP_EXP * absV / (R * T)) * dTdV, 1e-9);
+        // A filament far over its rating heats so fast that within one step a larger p.d. gives no
+        // more current. That slope sends the solver nowhere, so it follows the resistance instead,
+        // as it does at the highest temperature, where the resistance stops rising.
+        const slope = T > 0.999 * LAMP_TMAX ? 0 : 1 / R - (LAMP_EXP * absV / (R * T)) * dTdV;
+        const g = slope > 0.02 / R ? slope : 1 / R;
         const i = V / R;
         st.limited = false;
         return { i: [i, -i], J: [[g, -g], [-g, g]], v0: [v[0], v[1]] };

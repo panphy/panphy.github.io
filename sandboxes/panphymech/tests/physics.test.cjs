@@ -1385,3 +1385,72 @@ test('a very stiff undamped spring keeps oscillating', () => {
   run(sim, 5.1, () => { top = Math.max(top, sim.readBody(b.id).y); });
   assert.ok(Math.abs(top - 1.05) < 0.002, `amplitude ${top - 1} m, from 0.05 m`);
 });
+
+// Total energy after `seconds`, as a share of the swing: the start's energy above the lowest reached.
+function energyKept(scene, seconds) {
+  const sim = P.createSim(scene), start = sim.totals().E;
+  let low = Infinity;
+  while (sim.t < seconds) { sim.step(); const e = sim.totals(); low = Math.min(low, e.GPE + e.EPE); }
+  return 1 + (sim.totals().E - start) / (start - low);
+}
+function chain(kind, n, angle) {
+  const scene = S.createScene();
+  scene.world.floor = false;
+  let last = null;
+  for (let i = 1; i <= n; i++) {
+    const ball = Object.assign(S.makeBody(scene, 'ball', i * Math.sin(angle), 5 - i * Math.cos(angle)), { r: 0.1 });
+    scene.bodies.push(ball);
+    const l = S.makeLink(scene, kind, ball.id, { x: 0, y: 0 }, last && last.id, last ? { x: 0, y: 0 } : { x: 0, y: 5 });
+    l.length = 1;
+    scene.links.push(l);
+    last = ball;
+  }
+  return scene;
+}
+
+test('pendulums chained on ideal rods and ropes keep their energy', () => {
+  for (const [kind, n, angle] of [['rod', 2, Math.PI / 2], ['rod', 2, 0.4], ['rope', 2, 0.4], ['rod', 3, 0.4], ['rope', 3, 0.4]]) {
+    const kept = energyKept(chain(kind, n, angle), 20);
+    assert.ok(Math.abs(kept - 1) < 0.01, `${n} on ${kind}s from ${angle} rad kept ${kept}`);
+  }
+});
+
+test('an ideal rope sharing objects with a solid rope and a hinge runs', () => {
+  const scene = S.createScene();
+  scene.world.floor = false;
+  const a = S.makeBody(scene, 'box', 0, 4), b = S.makeBody(scene, 'ball', 1, 4);
+  scene.bodies.push(a, b);
+  const solid = S.makeLink(scene, 'rope', a.id, { x: 0, y: 0 }, b.id, { x: 0, y: 0 });
+  solid.solid = true; solid.length = 1.1; solid.mass = 0.1;
+  const hinge = S.makeLink(scene, 'hinge', a.id, { x: 0, y: 0 }, null, { x: 0, y: 4 });
+  const rope = S.makeLink(scene, 'rope', b.id, { x: 0, y: 0 }, null, { x: 1, y: 6 });
+  rope.length = 2;
+  scene.links.push(solid, hinge, rope);
+  const sim = P.createSim(scene);
+  sim.advance(2);
+  assert.ok(Number.isFinite(sim.totals().E));
+});
+
+test('a spring pressing on a bouncing contact feeds it no energy', () => {
+  for (const [k, gravity] of [[50, 0], [1000, 0], [50, 9.81]]) {
+    const scene = S.createScene();
+    scene.world.gravity = gravity;
+    const ball = Object.assign(S.makeBody(scene, 'ball', 0, 1), { restitution: 1, friction: 0, staticFriction: 0 });
+    scene.bodies.push(ball);
+    scene.links.push(Object.assign(S.makeLink(scene, 'spring', ball.id, { x: 0, y: 0 }, null, { x: 0, y: -0.75 }), { k, rest: 0.5, damping: 0 }));
+    const sim = P.createSim(scene), start = sim.totals().E;
+    sim.advance(20, null, Infinity);
+    const ratio = sim.totals().E / start;
+    assert.ok(ratio > 0.9 && ratio < 1.03, `k ${k}, g ${gravity}: energy ${ratio} of its start`);
+  }
+});
+
+test('the floor catches a throw that lands kilometers away', () => {
+  const scene = S.createScene();
+  const ball = Object.assign(S.makeBody(scene, 'ball', 0, 1), { vx: 150, vy: 150, restitution: 0 });
+  scene.bodies.push(ball);
+  const sim = P.createSim(scene);
+  sim.advance(35, null, Infinity);
+  const now = sim.readBody(ball.id);
+  assert.ok(now.x > 4000 && Math.abs(now.y - ball.r) < 0.01, `at ${now.x}, ${now.y}`);
+});

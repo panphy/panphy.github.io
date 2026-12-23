@@ -87,6 +87,13 @@
           const qa = { x: pa.x + (pb.x - pa.x) * ta, y: pa.y + (pb.y - pa.y) * ta };
           const qb = { x: pb.x + (pa.x - pb.x) * tb, y: pb.y + (pa.y - pb.y) * tb };
           d = segDist(sp, qa, qb);
+          // A slack rope is picked where it hangs, not along the line between its ends.
+          const hung = l.kind === 'rope' ? rr().ropePoints(l) : null;
+          if (hung) {
+            d = Infinity;
+            for (let i = 1; i < hung.length; i++) d = Math.min(d, segDist(sp, hung[i - 1], hung[i]));
+            if ((l.a && Math.hypot(sp.x - pa.x, sp.y - pa.y) < 14) || (l.b && Math.hypot(sp.x - pb.x, sp.y - pb.y) < 14)) d = Infinity;
+          }
         }
         if (d < bestD) { bestD = d; best = l; }
       });
@@ -989,7 +996,8 @@
       if (b.kind === 'custom') {
         // A custom shape scales evenly about its centroid.
         const k = S.clamp(Math.hypot(q.x, q.y) / Math.hypot(corner.x, corner.y), 0.05, 20);
-        b.paths = PPM.shapes.scalePaths(b.paths, k);
+        const paths = PPM.shapes.scalePaths(b.paths, k);
+        if (S.parsePaths(paths)) b.paths = paths; // no larger or smaller than a saved scene can hold
       } else if (b.kind === 'ball' || b.kind === 'polygon') {
         const k = Math.hypot(q.x, q.y) / Math.hypot(corner.x, corner.y);
         b.r = S.clamp(snapV(b0.r * k, SNAP_SIZE), L.r[0], L.r[1]);
@@ -999,7 +1007,6 @@
         b.w = S.clamp(snapV(b0.w * kx, SNAP_SIZE), L.w[0], L.w[1]);
         b.h = S.clamp(snapV(b0.h * ky, SNAP_SIZE), L.h[0], L.h[1]);
       }
-      S.refitLengths(app.scene, new Set([b.id]));
     }
 
     function zoomAt(sx, sy, factor) {
@@ -1285,6 +1292,7 @@
         if (gesture.kind === 'grab') app.sim.release();
         if (gesture.moved && gesture.orig) { restoreOrig(); app.cancelGesture(); }
         gesture = null;
+        app.requestDraw(); // a selection box being drawn goes with it
       }
     }
 

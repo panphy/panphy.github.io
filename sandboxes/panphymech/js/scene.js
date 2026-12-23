@@ -55,10 +55,11 @@
   };
 
   // Limits used by the inspector and by file import.
+  // A connector can be as long as the scene is wide (coord), or opening a file would shorten it.
   const LIMITS = {
     r: [0.02, 5], w: [0.02, 20], h: [0.02, 20], sides: [3, 8],
     mass: [0.001, 10000], friction: [0, 2], restitution: [0, 1], drag: [0, 50], linearDrag: [0, 1000],
-    k: [0.1, 100000], rest: [0, 50], damping: [0, 1000], length: [0.01, 50],
+    k: [0.1, 100000], rest: [0, 3000], damping: [0, 1000], length: [0.01, 3000],
     speed: [-100, 100], torque: [0, 100000], wheel: [0.02, 1], teeth: [6, 120],
     gravity: [0, 100], viscosity: [0, 1], coord: [-1000, 1000], angle: [-1e4, 1e4], velocity: [-500, 500], omega: [-200, 200]
   };
@@ -871,10 +872,11 @@
   }
 
   // Move or rotate a set of bodies rigidly, carrying the world anchors of their joints
-  // and refitting rods and ropes to the new distance.
+  // and refitting rods and ropes whose ends come to a new distance.
   // anchors (from a box selection) adds connector ends fixed to the background ({ id, end })
   // and pulley wheels (link ids), which move with the bodies.
   function transformBodies(scene, ids, fn, anchors) {
+    const before = spans(scene);
     scene.bodies.forEach((b) => {
       if (!ids.has(b.id)) return;
       const p = fn({ x: b.x, y: b.y }, b.angle);
@@ -904,7 +906,7 @@
         moved.add(l.id);
       });
     }
-    refitLengths(scene, ids, moved);
+    refitLengths(scene, ids, moved, before);
   }
 
   // What a selection box (world rectangle) holds: objects wholly inside it, connector ends
@@ -931,6 +933,7 @@
   // angles, shapes, attachment points, starting velocities and motor directions.
   // Connectors to bodies outside the set keep their outside end.
   function mirrorBodies(scene, ids, cx) {
+    const before = spans(scene);
     scene.bodies.forEach((b) => {
       if (!ids.has(b.id)) return;
       b.x = 2 * cx - b.x;
@@ -953,7 +956,7 @@
         if (l.kind === 'hinge') { l.dir = -l.dir; l.speed = -l.speed || 0; }
       }
     });
-    refitLengths(scene, ids);
+    refitLengths(scene, ids, null, before);
   }
 
   function linkLength(scene, l) {
@@ -972,8 +975,22 @@
     else if (!pair) l.length = Math.max(LIMITS.length[0], linkLength(scene, l));
   }
 
-  // linkIds: connectors whose background ends or wheel moved too.
-  function refitLengths(scene, ids, linkIds) {
+  // How far each rod, rope and pulley rope reaches now (with a joined spring, how far the pair
+  // is stretched).
+  function spans(scene) {
+    const out = new Map();
+    scene.links.forEach((l) => {
+      if (l.kind !== 'rod' && l.kind !== 'rope' && l.kind !== 'pulley') return;
+      const pair = joinPair(scene, l);
+      out.set(l.id, pair ? pairGeometry(scene, pair, null).X : linkLength(scene, l));
+    });
+    return out;
+  }
+
+  // linkIds: connectors whose background ends or wheel moved too. before: the spans before the
+  // change; a connector whose span is the same keeps its length, and so any slack it was given.
+  function refitLengths(scene, ids, linkIds, before) {
+    const now = before && spans(scene);
     scene.links.forEach((l) => {
       if (l.kind !== 'rod' && l.kind !== 'rope' && l.kind !== 'pulley') return;
       const pair = joinPair(scene, l);
@@ -981,6 +998,7 @@
       const ends = pair ? [pair.spring[farEnd(pair.se)], pair.other[farEnd(pair.oe)]] : [l.a, l.b];
       const touched = linkIds && (linkIds.has(l.id) || (pair && (linkIds.has(pair.spring.id) || linkIds.has(pair.other.id))));
       if (ids && !touched && !ends.some((id) => ids.has(id))) return;
+      if (before && Math.abs(now.get(l.id) - before.get(l.id)) < 1e-9) return;
       refitLink(scene, l);
     });
   }
@@ -1160,7 +1178,7 @@
 
   // A custom outline from a file: polygons of rings of [x, y], with a sane number of points.
   function parsePaths(src) {
-    if (!Array.isArray(src) || !src.length || src.length > 50) return null;
+    if (!Array.isArray(src) || !src.length || src.length > 500) return null;
     let count = 0;
     const out = [];
     for (const poly of src) {
@@ -1181,6 +1199,9 @@
     if (count > 5000) return null;
     return PPM.shapes && PPM.shapes.decompose(out).pieces.length ? out : null;
   }
+
+  // An angle after very many turns (a wheel left running) comes back as the same direction.
+  const turned = (a) => (Math.abs(a) > LIMITS.angle[1] ? a % (2 * Math.PI) : a);
 
   // Reads a saved scene. Unknown objects are skipped; every number is checked and clamped.
   function parse(text) {
@@ -1210,7 +1231,7 @@
       if (src.kind === 'custom' && !paths) { skipped++; return; }
       const b = {
         id: src.id, kind: src.kind, name: String(src.name || 'Object').slice(0, 40),
-        x: clamp(num(src.x, 0), ...LIMITS.coord), y: clamp(num(src.y, 0), ...LIMITS.coord), angle: clamp(num(src.angle, 0), ...LIMITS.angle),
+        x: clamp(num(src.x, 0), ...LIMITS.coord), y: clamp(num(src.y, 0), ...LIMITS.coord), angle: turned(num(src.angle, 0)),
         mass: clamp(num(src.mass, 1), ...LIMITS.mass), friction: clamp(num(src.friction, 0.4), ...LIMITS.friction),
         staticFriction: clamp(num(src.staticFriction, num(src.friction, 0.4)), ...LIMITS.friction),
         restitution: clamp(num(src.restitution, 0.2), ...LIMITS.restitution), drag: clamp(num(src.drag, 0), ...LIMITS.drag),
@@ -1289,7 +1310,7 @@
     GEAR_PITCH, MAX_RINGS, RING_GAP, gearRadius, rimTeeth, gearRings, ringTeeth, gearsOf, isGearWheel, gearAxles, gearMesh, gearProblem,
     gearPhases, freeRing, gearPairProblem, meshGear, ensureAxle, setFreeMotorSpin, tidyGears,
     bodyById, linkById, endPoint, rigidGroup,
-    JOIN_KINDS, joinedEnd, joinPair, pairGeometry, joinProblem, joinLinks, fitJoin, unjoin, minPulleyLength, tidyLinks, refitLink, transformBodies, boxContents, mirrorBodies, linkLength, refitLengths,
+    JOIN_KINDS, joinedEnd, joinPair, pairGeometry, joinProblem, joinLinks, fitJoin, unjoin, minPulleyLength, tidyLinks, refitLink, parsePaths, transformBodies, boxContents, mirrorBodies, linkLength, refitLengths,
     removeBody, removeLink, bounds, fitBox, serialize, defaultSolidMass, parse, clamp
   };
 })(typeof window !== 'undefined' ? window : globalThis);

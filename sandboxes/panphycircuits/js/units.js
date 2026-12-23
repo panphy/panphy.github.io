@@ -58,7 +58,7 @@
   // group thousands ("1,000"); any other single comma is a decimal one ("1,5").
   // Returns NaN when the text is not a number.
   function parseSI(text, unit = '') {
-    let s = String(text ?? '').trim().replace(/−/g, '-');
+    let s = String(text ?? '').trim().replace(/−/g, '-').replace(/\u2126/g, 'Ω'); // the Ohm sign, as the letter
     s = /^[+-]?[1-9]\d{0,2}(,\d{3})+(?!\d)/.test(s) ? s.replace(/,/g, '') : s.replace(/^([+-]?\d*),(\d+)(?![\d.,])/, '$1.$2');
     if (!s) return NaN;
     if (unit) {

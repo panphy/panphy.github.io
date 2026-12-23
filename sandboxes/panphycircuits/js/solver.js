@@ -1063,8 +1063,8 @@
         const entry = result.comp[c.id];
         const i = entry ? entry.i[def.terminals[0].id] : NaN;
         if (!Number.isFinite(i)) continue;
-        const h = sim.heat[c.id];
-        sim.heat[c.id] = h === undefined ? i * i : h + (i * i - h) * (1 - Math.exp(-dt / def.thermalTime));
+        const h = sim.heat[c.id] || 0; // a new fuse is cold, so a brief inrush does not blow it
+        sim.heat[c.id] = h + (i * i - h) * (1 - Math.exp(-dt / def.thermalTime));
       }
       sim.logic = ctx.logic;
       sim.inputs = ctx.inputs;

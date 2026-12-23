@@ -132,3 +132,33 @@ test('a file with impossible numbers and names opens with usable ones', () => {
   const ids = [0, 1, 2].map(() => S.newId(back, 'b'));
   assert.equal(new Set(ids).size, 3, ids.join());
 });
+
+test('a copy made during a run moves as its original does', () => {
+  const app = createApp();
+  app.scene.world.gravity = 9.81;
+  const ball = S.makeBody(app.scene, 'ball', 0, 20);
+  app.scene.bodies.push(ball);
+  app.sim = PPM.physics.createSim(app.scene);
+  app.sim.advance(1);
+  app.selection = { type: 'body', id: ball.id };
+  app.duplicateSelection();
+  const [a, b] = app.scene.bodies;
+  assert.ok(a.vy < -9 && Math.abs(a.vy - b.vy) < 1e-9, `${a.vy} and ${b.vy}`);
+});
+
+test('a merged shape always survives a reload', () => {
+  globalThis.earcut = globalThis.earcut || require('../js/vendor/earcut.min.js');
+  globalThis.polygonClipping = globalThis.polygonClipping || require('../js/vendor/polygon-clipping.min.js');
+  require('../js/shapes.js');
+  const merge = (count, gap) => {
+    const app = createApp();
+    for (let i = 0; i < count; i++) app.scene.bodies.push(S.makeBody(app.scene, 'box', i * gap, 1));
+    app.selection = { type: 'body', id: app.scene.bodies[0].id };
+    app.extra = app.scene.bodies.slice(1).map((b) => b.id);
+    app.mergeSelection();
+    assert.equal(S.parse(S.serialize(app.scene)).scene.bodies.length, app.scene.bodies.length);
+    return app.scene.bodies.length;
+  };
+  assert.equal(merge(60, 1), 1);
+  assert.equal(merge(2, 250), 2, 'too far apart: left as they were');
+});

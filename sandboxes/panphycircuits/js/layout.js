@@ -902,6 +902,10 @@
     return Math.hypot(w, h);
   }
 
+  // How far one of two overlapping boxes must move to clear the other.
+  function overlapDepth(a, b) {
+    return Math.min(a.x2 - b.x, b.x2 - a.x, a.y2 - b.y, b.y2 - a.y);
+  }
   function overlaps(a, b, margin) {
     return a.x < b.x2 + margin && b.x < a.x2 + margin && a.y < b.y2 + margin && b.y < a.y2 + margin;
   }
@@ -970,6 +974,8 @@
 
   // Keep diagram symbols apart during pointer and keyboard moves. Check the
   // whole selection at its proposed offset without mutating either layout.
+  // Two that already overlap (a copy lands beside its original) may still move
+  // together, or in any way that does not put them further onto each other.
   function canMove(doc, view, ids, dx, dy) {
     if (view !== 'schematic') return true;
     const moving = new Set(ids);
@@ -977,10 +983,12 @@
       const b = compBounds(doc, view, c.id);
       if (!b) return null;
       const mx = moving.has(c.id) ? dx : 0, my = moving.has(c.id) ? dy : 0;
-      return { id: c.id, b: { x: b.x + mx, x2: b.x2 + mx, y: b.y + my, y2: b.y2 + my } };
+      return { id: c.id, was: b, b: { x: b.x + mx, x2: b.x2 + mx, y: b.y + my, y2: b.y2 + my } };
     }).filter(Boolean);
     for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
-      if ((moving.has(parts[i].id) || moving.has(parts[j].id)) && overlaps(parts[i].b, parts[j].b, 4)) return false;
+      const p = parts[i], q = parts[j];
+      if (moving.has(p.id) === moving.has(q.id) || !overlaps(p.b, q.b, 4)) continue;
+      if (!overlaps(p.was, q.was, 4) || overlapDepth(p.b, q.b) > overlapDepth(p.was, q.was) + 1e-6) return false;
     }
     return true;
   }

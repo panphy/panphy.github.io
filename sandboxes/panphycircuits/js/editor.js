@@ -243,6 +243,7 @@
       if (ed.drag && ed.drag.type === 'touch-pending') { openTouchSettings(ed.drag); return; }
       // Right-click cancels a wire being drawn, also while one is dragged out.
       if (ed.wiring) { ed.drag = null; cancelWiring(); return; }
+      if (app.placing) { app.setPlacing(null); return; }
       const hit = hitOf(e);
       if (['comp', 'act', 'term'].includes(hit.kind)) {
         const id = hit.id || hit.c;
@@ -282,7 +283,8 @@
         deleteObject(hit);
         return;
       }
-      if (app.placing) {
+      if (app.placing && e.button === 2) { app.setPlacing(null); return; }
+      if (app.placing && e.button === 0) {
         placeAt(app.placing, p);
         if (!e.shiftKey) app.setPlacing(null);
         return;
@@ -851,7 +853,7 @@
         if (!layout.canMove(app.doc, view(), ids, dx, dy)) return;
         for (const id of ids) { const pl = app.doc.layouts[view()].comps[id]; if (pl) { pl.x += dx; pl.y += dy; } }
         shiftBends(innerWires(new Set(ids)), dx, dy);
-        app.commit('Move component', { merge: 'arrow' });
+        app.commit('Move component', { merge: `arrow ${ids.join(' ')}` });
         return;
       }
       // Tab steps through the components, then on past the last (or, with Shift, the first)
