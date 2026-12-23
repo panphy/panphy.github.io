@@ -782,6 +782,37 @@ test('a pendulum on an ideal rod or rope keeps its energy', () => {
   }
 });
 
+test('a ball drifting out through the last of an ideal rope’s slack never gains kinetic energy', () => {
+  const length = 1.77;
+  for (const accuracy of ['standard', 'veryFine']) {
+    for (const speed of [0.05, 0.5, 4, 15]) for (const angle of [0.01, 0.05, 0.15, 0.4]) for (const slack of [0.0005, 0.003, 0.0099]) {
+      const scene = emptyScene();
+      scene.world.gravity = 0; scene.world.accuracy = accuracy;
+      const ball = S.makeBody(scene, 'ball', 0, slack - length);
+      ball.r = 0.05; ball.vx = speed * Math.cos(angle); ball.vy = -speed * Math.sin(angle);
+      scene.bodies.push(ball);
+      const rope = S.makeLink(scene, 'rope', ball.id, { x: 0, y: 0 }, null, { x: 0, y: 0 });
+      rope.length = length;
+      scene.links.push(rope);
+      const sim = P.createSim(scene);
+      const what = `${accuracy}, ${speed} m/s at ${angle} rad, ${slack} m of slack`;
+      let most = 0, taut = false, now = 1;
+      for (let i = 0; i < 1500; i++) {
+        sim.step();
+        const r = sim.readBody(ball.id);
+        now = (r.vx * r.vx + r.vy * r.vy) / (speed * speed);
+        most = Math.max(most, now);
+        // Free until the rope pulls: still in a straight line at its own speed.
+        taut = taut || sim.readLink(rope.id).force > 0;
+        if (!taut) assert.ok(Math.abs(r.vx - ball.vx) < 1e-9 && Math.abs(r.vy - ball.vy) < 1e-9, `${what}: deflected while free`);
+      }
+      assert.ok(most <= 1 + 1e-9, `${what}: kinetic energy rose to ${most} of its start`);
+      // The jerk takes at most the outward part (sin² 0.4 = 0.15); the circling after it takes nothing.
+      if (taut) assert.ok(now > Math.cos(angle) ** 2 - 0.02, `${what}: circling lost energy, down to ${now}`);
+    }
+  }
+});
+
 // A ball (radius r) swinging on a solid rope from the origin, released at angle a from straight down.
 function ropePendulum({ a = Math.PI / 3, mass = 1, ropeMass = 0.1, length = 1, r = 0.25, accuracy } = {}) {
   const scene = emptyScene();
