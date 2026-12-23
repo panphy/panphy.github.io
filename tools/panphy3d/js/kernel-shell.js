@@ -1,12 +1,12 @@
 /* PanPhy3D kernel: Shell, with the ways tried where the engine's own fails, and booleans that go
    on to other ways. Part of kernel-core.js. */
 
-import { add, cross, dot, len, loopOrder, mul, sub, unit } from './geom.js?v=20261223g';
-import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261223g';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261223g';
-import { how, passed } from './kernel-engine.js?v=20261223g';
-import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261223g';
-import { EXPORT } from './kernel-mesh.js?v=20261223g';
+import { add, cross, dot, len, loopOrder, mul, sub, unit } from './geom.js?v=20261223h';
+import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261223h';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261223h';
+import { how, passed } from './kernel-engine.js?v=20261223h';
+import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261223h';
+import { EXPORT } from './kernel-mesh.js?v=20261223h';
 
 const DRAWN_FACES = [...FREE_FACES, 'EXTRUSION_SURFACE']; // the sides of a freehand drawing, pulled up straight too
 const SHELL_SEARCH_MS = 40000; // how long ways of hollowing a solid with facets on some of its faces are tried (partShell)

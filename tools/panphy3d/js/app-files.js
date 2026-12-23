@@ -1,29 +1,29 @@
 /* PanPhy3D app: saving, opening and exporting, and the autosave. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-chrome.js?v=20261223g';
-import { PRIM_DEFAULTS, cleanSizes } from './kernel-sizes.js?v=20261223g';
-import { DETAIL } from './low-poly.js?v=20261223g';
-import * as G from './geom.js?v=20261223g';
-import { stlBinary, threeMf, download, autosave, onOtherSave } from './files.js?v=20261223g';
-import * as O from './objects.js?v=20261223g';
-import * as U from './units.js?v=20261223g';
-import { cleanBed } from './beds.js?v=20261223g';
-import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261223g';
-import { cleanRulers, savedRulers, stepRulers, stepRulersInUse } from './rulers.js?v=20261223g';
-import { cleanSweep } from './sweep-path.js?v=20261223g';
+import './app-chrome.js?v=20261223h';
+import { PRIM_DEFAULTS, cleanSizes } from './kernel-sizes.js?v=20261223h';
+import { DETAIL } from './low-poly.js?v=20261223h';
+import * as G from './geom.js?v=20261223h';
+import { stlBinary, threeMf, download, autosave, onOtherSave } from './files.js?v=20261223h';
+import * as O from './objects.js?v=20261223h';
+import * as U from './units.js?v=20261223h';
+import { cleanBed } from './beds.js?v=20261223h';
+import { stepsToKeep, extraKeys, namedTexts, restoredSteps, smoothText, withSmooth, STEPS_KEPT } from './history-store.js?v=20261223h';
+import { cleanRulers, savedRulers, stepRulers, stepRulersInUse } from './rulers.js?v=20261223h';
+import { cleanSweep } from './sweep-path.js?v=20261223h';
 import {
   $, BOOL_OPS, MODEL_NAME, canvas, MOST_OBJECTS, NEW_WARN_KEY, NONE, NOZZLES, PALETTE, TEXT_MAX, WALLED, brepTexts,
   countNames, emptyDoc, forgetNames, kernel, newId, setColorCount, state, stored, toast, view
-} from './app-state.js?v=20261223g';
-import { keep, loadShapes, pieces, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261223g';
-import { refresh, setDoc } from './app-document.js?v=20261223g';
-import { withShown } from './app-values.js?v=20261223g';
-import { endLive } from './app-live.js?v=20261223g';
-import { setTool } from './app-tools.js?v=20261223g';
-import { clearRuler, rulersFrom, spotOn, takeRulers } from './app-ruler.js?v=20261223g';
-import { fontKnown, setInspectorKey } from './app-panels.js?v=20261223g';
-import { fitView, updateChrome } from './app-chrome.js?v=20261223g';
-import { closeMenus } from './app-wiring.js?v=20261223g';
+} from './app-state.js?v=20261223h';
+import { keep, loadShapes, pieces, remeshFromPrims, run, setFailText } from './app-kernel.js?v=20261223h';
+import { refresh, setDoc } from './app-document.js?v=20261223h';
+import { withShown } from './app-values.js?v=20261223h';
+import { endLive } from './app-live.js?v=20261223h';
+import { setTool } from './app-tools.js?v=20261223h';
+import { clearRuler, rulersFrom, spotOn, takeRulers } from './app-ruler.js?v=20261223h';
+import { fontKnown, setInspectorKey } from './app-panels.js?v=20261223h';
+import { fitView, updateChrome } from './app-chrome.js?v=20261223h';
+import { closeMenus } from './app-wiring.js?v=20261223h';
 
 // ---------- Files ----------
 
@@ -603,6 +603,8 @@ export async function exportModel(kind) {
     // Gaps no mesh setting closes are left as they are, and said so.
     const gapped = bodies.filter((_, i) => parts[i].open);
     if (gapped.length) toast(`${gapped.length === 1 ? gapped[0].name : `${gapped.length} objects`} could not be meshed without small gaps. Most slicers mend them.`);
+    const far = bodies.filter((_, i) => parts[i].far);
+    if (far.length) toast(`${far.length === 1 ? far[0].name : `${far.length} objects`} could not be meshed accurately. Check the file in your slicer.`);
     if (kind === 'stl') return stlBinary(parts);
     return threeMf(parts, bodies.map((b) => b.name), bodies.map((b) => b.color), bodies.map((b) => b.faceColors || null));
   });

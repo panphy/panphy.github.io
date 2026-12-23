@@ -4091,3 +4091,43 @@ kernelTest('a round that is refused leaves the solid as it was', async () => {
   assert.ok((await run('fillet', { key: solid.key, edges: all, radius: 0.5, most: true })).rounded > 0);
   close(await saved(), before, 1e-6);
 });
+
+// A round bar swept round one side of a twisted box: the kernel's mesher leaves whole stretches of its long
+// faces with no points inside, and the bar was exported pinched to a line there, closed and with no word of it.
+const barRound = async (twist, args = {}) => {
+  const box = await run('prim', { kind: 'box', p: { w: 30, d: 16, h: 25, twist }, steps: [] });
+  return run('sweepAll', { key: box.key, section: 'round', size: 1.5, ...args });
+};
+const ONE_SIDE = { edges: [0, 8, 10, 11] };
+for (const [name, twist, args] of [
+  ['round a side twisted 180', 180, ONE_SIDE],
+  ['round a side twisted 180 the other way', -180, ONE_SIDE],
+  ['round a side twisted 360', 360, ONE_SIDE],
+  ['round a side twisted 150', 150, ONE_SIDE], // right before too
+  ['along every edge of a box twisted 180', 180, {}],
+  ['of an ellipse, round a side twisted 180', 180, { ...ONE_SIDE, section: { profile: circle(0, 0, 1, 0.6), wall: null } }]
+]) {
+  kernelTest(`a bar swept is exported whole: ${name}`, async () => {
+    const bar = await barRound(twist, args);
+    const [fine] = await run('fine', { keys: [bar.key] });
+    close(meshVolumeOf(fine), bar.volume, 0.01);
+    assert.equal(openSides(fine), 0);
+    assert.deepEqual([fine.open, fine.far], [undefined, undefined]);
+  });
+}
+
+kernelTest('an export that is not the shape shown says so', async () => {
+  const bar = await barRound(180, ONE_SIDE);
+  // With no triangles to read, the faces that are pinched cannot be filled again.
+  const tool = engine.getOC().BRep_Tool;
+  const { Triangulation } = tool;
+  tool.Triangulation = () => null;
+  try {
+    const [fine] = await run('fine', { keys: [bar.key] });
+    assert.ok(Math.abs(meshVolumeOf(fine) / bar.volume - 1) > 0.015);
+    assert.equal(fine.far, true);
+  } finally {
+    tool.Triangulation = Triangulation;
+  }
+  assert.equal((await run('fine', { keys: [bar.key] }))[0].far, undefined);
+});

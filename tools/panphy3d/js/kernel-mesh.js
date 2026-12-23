@@ -1,11 +1,11 @@
 /* PanPhy3D kernel: display meshes: the triangles, faces and edges a shape is shown and picked by,
    evened where a curved face needs it, and the closed mesh of an export. Part of kernel-core.js. */
 
-import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261223g';
-import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261223g';
-import { threadStrip } from './kernel-thread.js?v=20261223g';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261223g';
-import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261223g';
+import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261223h';
+import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261223h';
+import { threadStrip } from './kernel-thread.js?v=20261223h';
+import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261223h';
+import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261223h';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 export const EXPORT = [
@@ -91,17 +91,30 @@ export function meshParts(kernel) {
   // want: the volume the shape is shown with, where it is known. The kernel's mesher cut the side of
   // a cone whose point had moved twice with a triangle through the inside, at every setting, as the
   // shape was made; the same shape read back meshed true. So triangles that enclose a volume far
-  // from the one shown are made again from the shape read back, and the nearer kept.
+  // from the one shown are made again from the shape read back, and the nearer kept. The one shown can be
+  // out itself (a bar round a side twisted twice round): the kernel's own volume will do as well.
   // heavy: whether it is shown with many triangles (HEAVY).
+  // far: set on a mesh that is still not the shape, by its volume or by a face it does not cover.
+  const FAR = 0.015; // of the volume
   function fineMesh(shape, want = null, faces = false, heavy = false) {
     const free = r.cast(shape).faces.some((face) => FREE_FACES.includes(String(face.geomType)));
     const mesh = closedMesh(shape, faces, free, heavy);
-    const off = (one) => Math.abs(Math.abs(meshVolume(one.positions, one.indices)) - Math.abs(want));
-    if (!(Math.abs(want) > TIGHT) || off(mesh) <= 0.015 * Math.abs(want)) return mesh;
+    let own = null; // the kernel's volume, once it is asked for
+    const off = (one) => {
+      const volume = Math.abs(meshVolume(one.positions, one.indices));
+      const miss = (from) => Math.abs(volume - Math.abs(from)) / Math.abs(from);
+      if (!(Math.abs(want) > TIGHT) || miss(want) <= FAR) return 0;
+      own ??= r.measureVolume(r.cast(shape));
+      return Math.abs(own) > TIGHT && miss(own) <= FAR ? 0 : miss(want);
+    };
+    const told = ({ short, ...one }, far) => (short || far ? { ...one, far: true } : one);
+    const miss = off(mesh);
+    if (!miss) return told(mesh, false);
     const copy = r.deserializeShape(r.cast(shape).serialize());
     try {
       const again = closedMesh(copy.wrapped, faces, false, heavy);
-      return again.open <= mesh.open && off(again) < off(mesh) ? again : mesh;
+      const less = off(again);
+      return again.open <= mesh.open && less < miss ? told(again, less > 0) : told(mesh, true);
     } finally {
       copy.delete();
     }
@@ -112,30 +125,100 @@ export function meshParts(kernel) {
   const FINER = [{ tolerance: 0.01, angularTolerance: 0.1 }, { tolerance: 0.005, angularTolerance: 0.1 }];
   const WIDE = Math.cos(0.25);
   const MANY_TRIANGLES = 30000; // a mesh of more is fine all over, and takes seconds to make finer
+  // short: how many faces the triangles do not cover, where filling them again (covered) failed.
   function closedMesh(shape, faces = false, evenly = false, heavy = false) {
     let best = null;
     const settings = heavy ? [...EXPORT.slice(2), ...EXPORT.slice(0, 2)] : EXPORT;
+    const round = roundFaces(shape);
+    const meshed = (setting, turns = false) => {
+      const raw = meshAt(shape, setting, faces || round.length > 0, turns);
+      if (!round.length) return { raw, mesh: uncollapsed(raw), filled: 0, short: 0 };
+      const { mesh, filled, short } = covered(raw, round, setting);
+      if (!faces) delete mesh.faceOf;
+      return { raw, mesh: uncollapsed(mesh), filled, short };
+    };
     if (evenly) {
       for (const setting of [settings[0], ...FINER]) {
-        const raw = meshAt(shape, setting, faces, true);
-        const mesh = uncollapsed(raw);
-        if (!openSides(mesh) && (!best || raw.turn > best.turn + 0.003)) best = { ...mesh, open: 0, turn: raw.turn };
-        if ((best && best.turn > WIDE) || raw.indices.length > 3 * MANY_TRIANGLES) break;
+        const { raw, mesh, filled, short } = meshed(setting, true);
+        if (!short && !openSides(mesh) && (!best || filled || raw.turn > best.turn + 0.003)) best = { ...mesh, open: 0, turn: raw.turn };
+        // The turn is that of the triangles that were replaced, so a face filled again ends the search too.
+        if (best && (filled || best.turn > WIDE)) break;
+        if (raw.indices.length > 3 * MANY_TRIANGLES) break;
       }
       if (best) return best;
     }
     for (const setting of settings) {
-      const mesh = uncollapsed(meshAt(shape, setting, faces));
+      const { mesh, short } = meshed(setting);
       const open = openSides(mesh);
-      if (!best || open < best.open) best = { ...mesh, open };
-      if (!open) break;
+      if (!best || open < best.open || (open === best.open && short < (best.short || 0))) best = { ...mesh, open, ...(short ? { short } : {}) };
+      if (!open && !short) break;
     }
     if (!best.open) return best;
     // What is still open may be no more than hairline gaps, which are filled.
     const { positions, indices } = mended(readStl(stlBytes(best)));
     const filled = { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
     const open = openSides(filled);
-    return open < best.open ? { ...filled, open } : best;
+    return open < best.open ? { ...filled, open, ...(best.short ? { short: best.short } : {}) } : best;
+  }
+  // The faces of a shape that bend freely and go all the way round to meet themselves, as the side of a
+  // round bar swept round a twisted solid does: [{ f, face, area }], f their place among its faces.
+  // The kernel's mesher can get these wrong with no sign of it. Where it puts no points inside a stretch of one, its
+  // triangles there run from the line where the face meets itself to that same line, the other way round,
+  // and have no width: the mesher takes such a triangle for done, and the bar is pinched to a line. That
+  // leaves no gap (the triangles either side meet at a point), so only the area they cover tells.
+  function roundFaces(shape) {
+    const oc = r.getOC();
+    return r.cast(shape).faces.flatMap((face, f) => {
+      if (String(face.geomType) !== 'BSPLINE_SURFACE') return [];
+      const own = oc.TopoDS.Face(face.wrapped);
+      const surface = new oc.BRepAdaptor_Surface(own, true);
+      try {
+        return surface.IsUClosed() || surface.IsVClosed() ? [{ f, face, area: r.measureArea(face) }] : [];
+      } finally {
+        surface.delete();
+        own.delete();
+      }
+    });
+  }
+  // A mesh just made of a shape (with faceOf), where those of its round faces that the triangles do not
+  // cover are filled again: { mesh, filled, short }, how many were, and how many could not be. The points
+  // on a face's border stay, so it still meets the faces beside it.
+  // A round face loses a little of its area to flat triangles: 0.07% at an angle of 0.1, 0.25% at 0.2.
+  const lost = ({ angularTolerance }) => 0.0025 + 0.07 * angularTolerance ** 2;
+  function covered(raw, round, setting) {
+    const { positions, indices, faceOf } = raw;
+    let [filled, short] = [0, 0];
+    const pieces = []; // the triangles of each face, in order
+    for (let from = 0, to; from < faceOf.length; from = to) {
+      const f = faceOf[from];
+      for (to = from + 1; to < faceOf.length && faceOf[to] === f;) to++;
+      let [first, last] = [Infinity, -1];
+      for (let i = from * 3; i < to * 3; i++) [first, last] = [Math.min(first, indices[i]), Math.max(last, indices[i])];
+      const piece = { f, positions: positions.slice(first * 3, (last + 1) * 3), indices: indices.slice(from * 3, to * 3).map((i) => i - first) };
+      pieces.push(piece);
+      const one = round.find((other) => other.f === f);
+      if (!one || meshArea(piece.positions, piece.indices) > one.area * (1 - lost(setting))) continue;
+      const entry = { ...piece, local: one.face.wrapped, reversed: reversedIn(one.face.wrapped) };
+      if (evenedBy(entry, false, { setting, area: one.area })) {
+        Object.assign(piece, { positions: entry.positions, indices: entry.indices });
+        filled++;
+      } else short++;
+    }
+    if (!filled) return { mesh: { ...raw }, filled, short };
+    const mesh = {
+      positions: new Float32Array(pieces.reduce((sum, one) => sum + one.positions.length, 0)),
+      indices: new Uint32Array(pieces.reduce((sum, one) => sum + one.indices.length, 0)),
+      faceOf: new Int32Array(pieces.reduce((sum, one) => sum + one.indices.length / 3, 0))
+    };
+    let [p, i] = [0, 0];
+    for (const one of pieces) {
+      mesh.positions.set(one.positions, p);
+      mesh.indices.set(one.indices.map((k) => k + p / 3), i);
+      mesh.faceOf.fill(one.f, i / 3, (i + one.indices.length) / 3);
+      p += one.positions.length;
+      i += one.indices.length;
+    }
+    return { mesh, filled, short };
   }
   const isHeavy = (key) => {
     let sides = 0;
@@ -573,8 +656,8 @@ export function meshParts(kernel) {
   // The fewest of m + 1 places along a set of lines (each { p, n } at every place, n of length 1,
   // or null where the line is off the face) that keep within the tolerances: the surface turns no
   // more than half the angle from one to the next, and sags no more than the tolerance between.
-  function rowsAlong(m, set) {
-    const turn = Math.cos(DISPLAY.angularTolerance / 2);
+  function rowsAlong(m, set, { tolerance, angularTolerance } = DISPLAY) {
+    const turn = Math.cos(angularTolerance / 2);
     const kept = [0];
     let from = 0;
     const within = (j) => set.every((line) => {
@@ -590,7 +673,7 @@ export function meshParts(kernel) {
       // At every place between them: a surface that waves can be back on the chord at each quarter.
       for (let at = i + 1; at < k; at++) {
         const q = line[at];
-        if (q && len(cross(sub(q.p, a.p), chord)) / l > DISPLAY.tolerance) return false;
+        if (q && len(cross(sub(q.p, a.p), chord)) / l > tolerance) return false;
       }
       return true;
     });
@@ -612,6 +695,8 @@ export function meshParts(kernel) {
   // triangles are chosen with the rows evenly spaced, so each spans about one row each way,
   // however much closer the rows are one way than the other. False where the kernel's triangles
   // are to stay: where the border is not clear, or the surface folds too much for any rows.
+  // whole: for a face of an export (covered), { setting, area }: the tolerances, and the area the
+  // triangles are to have in place of the kernel's. No point is then put on the border, so it stays closed.
   const meshArea = (p, indices) => {
     let sum = 0;
     const at = (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
@@ -623,8 +708,11 @@ export function meshParts(kernel) {
   };
   const FREEFORM = ['BSPLINE_SURFACE', 'BEZIER_SURFACE', 'EXTRUSION_SURFACE', 'REVOLUTION_SURFACE', 'OFFSET_SURFACE'];
   const EVENED_MOST = 10000; // places where rows cross
+  const FILLED_MOST = 60000; // the same for an export
   const evened = (entry) => { const done = evenedBy(entry, true); return done === null ? evenedBy(entry, false) === true : done; };
-  function evenedBy(entry, traced) {
+  function evenedBy(entry, traced, whole = null) {
+    const to = whole ? { ...whole.setting, angularTolerance: Math.min(DISPLAY.angularTolerance, 2 * whole.setting.angularTolerance) } : DISPLAY;
+    const most = whole ? FILLED_MOST : EVENED_MOST;
     const oc = r.getOC();
     const face = oc.TopoDS.Face(entry.local);
     const place = new oc.TopLoc_Location();
@@ -729,10 +817,10 @@ export function meshParts(kernel) {
         try { count = knots.call(surface); } catch { /* not a B-spline */ }
         return Math.max(96, Math.min(960, 8 * count));
       });
-      let us = rowsAlong(mu, lines(mu, 1, 9)).map((i) => u0 + ((u1 - u0) * i) / mu);
-      let vs = rowsAlong(mv, lines(mv, 0, 9)).map((i) => v0 + ((v1 - v0) * i) / mv);
+      let us = rowsAlong(mu, lines(mu, 1, 9), to).map((i) => u0 + ((u1 - u0) * i) / mu);
+      let vs = rowsAlong(mv, lines(mv, 0, 9), to).map((i) => v0 + ((v1 - v0) * i) / mv);
       // Rows are halved where the surface turns more than that, or twists, within a cell.
-      const turn = Math.cos(DISPLAY.angularTolerance / 2);
+      const turn = Math.cos(to.angularTolerance / 2);
       const read = new Map(); // "u,v" -> { p, n } on the face, or null off it
       const beyond = new Map(); // the same for places off the face, where the surface goes on
       const surfaceSpot = (u, v) => {
@@ -756,7 +844,7 @@ export function meshParts(kernel) {
           return read.get(key);
         });
       });
-      if (us.length * vs.length > EVENED_MOST) return false;
+      if (us.length * vs.length > most) return false;
       let grid = gridOf();
       for (let pass = 0; pass < 4; pass++) {
         const [splitU, splitV] = [new Set(), new Set()];
@@ -771,7 +859,7 @@ export function meshParts(kernel) {
             const bends = (one, other) => one && other && dot(one.n, other.n) < turn;
             if (bends(a, b) || bends(c, d)) splitU.add(i);
             if (bends(a, c) || bends(b, d)) splitV.add(j);
-            if (a && b && c && d && len(sub(add(a.p, d.p), add(b.p, c.p))) / 4 > DISPLAY.tolerance) {
+            if (a && b && c && d && len(sub(add(a.p, d.p), add(b.p, c.p))) / 4 > to.tolerance) {
               splitU.add(i);
               splitV.add(j);
             }
@@ -780,7 +868,7 @@ export function meshParts(kernel) {
         if (!splitU.size && !splitV.size) break;
         const halved = (list, split) => list.flatMap((value, i) => (split.has(i) ? [value, (value + list[i + 1]) / 2] : [value]));
         const [more, finer] = [halved(us, splitU), halved(vs, splitV)];
-        if (more.length * finer.length > EVENED_MOST) break;
+        if (more.length * finer.length > most) break;
         [us, vs] = [more, finer];
         grid = gridOf();
       }
@@ -814,7 +902,7 @@ export function meshParts(kernel) {
         const [p, q] = [spots[a].uv, spots[b].uv];
         const cuts = [];
         [us, vs].forEach((list, way) => {
-          if (Math.abs(q[way] - p[way]) < 1e-9 * (list[list.length - 1] - list[0])) return;
+          if (whole || Math.abs(q[way] - p[way]) < 1e-9 * (list[list.length - 1] - list[0])) return;
           for (const value of list) {
             const f = (value - p[way]) / (q[way] - p[way]);
             if (f > 0.02 && f < 0.98) cuts.push(f);
@@ -860,10 +948,10 @@ export function meshParts(kernel) {
       if (entry.reversed) for (let t = 0; t < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2], indices[t + 1]];
       const positions = Float32Array.from(points.flat());
       // Where the surface folds near the border, a part of the face can be lost.
-      const [had, has] = [meshArea(entry.positions, entry.indices), meshArea(positions, indices)];
-      if (Math.abs(has - had) > 0.02 * had) return false;
+      const [had, has] = [whole ? whole.area : meshArea(entry.positions, entry.indices), meshArea(positions, indices)];
+      if (Math.abs(has - had) > (whole ? lost(to) : 0.02) * had) return false;
       Object.assign(entry, { positions, normals: Float32Array.from(normals.flatMap((n) => mul(n, facing))), indices });
-      made.evened++;
+      if (!whole) made.evened++;
       return true;
     } catch {
       return false;
