@@ -1,20 +1,21 @@
 /* PanPhy3D kernel: Shell, with the ways tried where the engine's own fails, and booleans that go
    on to other ways. Part of kernel-core.js. */
 
-import { add, cross, dot, len, loopOrder, mul, sub, unit } from './geom.js?v=20261223c';
-import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261223c';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261223c';
-import { passed } from './kernel-engine.js?v=20261223c';
-import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261223c';
-import { EXPORT } from './kernel-mesh.js?v=20261223c';
+import { add, cross, dot, len, loopOrder, mul, sub, unit } from './geom.js?v=20261223d';
+import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261223d';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261223d';
+import { how, passed } from './kernel-engine.js?v=20261223d';
+import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261223d';
+import { EXPORT } from './kernel-mesh.js?v=20261223d';
 
+const DRAWN_FACES = [...FREE_FACES, 'EXTRUSION_SURFACE']; // the sides of a freehand drawing, pulled up straight too
 const SHELL_SEARCH_MS = 40000; // how long ways of hollowing a solid with facets on some of its faces are tried (partShell)
 
 export function shellParts(kernel) {
   const {
     r, lent, get, facePrism, prismOn, fresh, welded, meshVolume, shellsOf, facetedSize, facetedMesh, triples, patchOf, faceLowPoly, edgesRound, withFacets, joinedPatches,
-    nearestOf, facetGroups, transformed, compoundOf, knotsAlong, sideSurface, weighed, isValid, atOnce, circleThrough, CORNER_NEAR, straightEdge, offsetWire,
-    facePoints, loopWire, sewnShell, solidOfShells, boundsOf, shown, forget, partsOf, movedPoint, closedMesh, meshAt, normalBeside, roundOf, solidOf
+    nearestOf, facetGroups, transformed, compoundOf, knotsAlong, sideSurface, weighed, weighedDrawn, scaleFor, isValid, atOnce, circleThrough, CORNER_NEAR, straightEdge, offsetWire,
+    facePoints, loopWire, sewnShell, solidOfShells, boundsOf, shown, forget, partsOf, movedPoint, closedMesh, meshAt, normalBeside, roundOf, solidOf, unified, wallLoops, straightened
   } = kernel;
 
   // A solid as walls of the given thickness inside its outer surface, open at one face, or null
@@ -26,9 +27,14 @@ export function shellParts(kernel) {
   // only facetShell's walls; 'cut': it has been reshaped since, where they are worth trying after.
   // part: as partShell takes it, for a solid with some of its faces made low poly.
   function shelled(base, face, wall, facets = false, part = null) {
+    const hinges = part ? [] : hingesOn(base);
+    if (hinges.length) {
+      const out = besideHinges(base, face, wall, facets, hinges);
+      if (out || hinges.some((one) => one.out)) return out; // the ways below would hollow the knuckles too
+    }
     const joined = [() => shellJoined(base, face, wall, false), () => shellJoined(base, face, wall, true)];
     const flat = facets && base.faces.every((one) => String(one.geomType) === 'PLANE');
-    const ways = flat ? [() => facetShell(base, face, wall), ...(facets === 'cut' ? joined : [])] : [...joined,
+    const ways = flat ? [() => facetShell(base, face, wall), ...(facets === 'cut' ? joined : [])] : [...(facets ? [] : [() => prismShell(base, face, wall)]), ...joined,
       () => flatShell(base, face, wall), () => sideShell(base, face, wall),
       () => cappedShell(base, face, wall, false), () => cappedShell(base, face, wall, true),
       () => cappedShell(base, face, wall, false, { join: 'GeomAbs_Intersection' })];
@@ -55,6 +61,100 @@ export function shellParts(kernel) {
       out.delete();
     }
     return null;
+  }
+
+  // The hinges merged with a solid, told by their knuckles, which are part of a cylinder with a cone, or
+  // the socket for one, about the same axis: { at, dir, size (the radius), from, to (along the axis), out }.
+  // out: the way from the wall a hinge is on to its axis, and wall how far that is, where it is on one.
+  function hingesOn(base) {
+    const faces = base.faces;
+    // The engine does not hand over a cone's axis, so it is read from the circle round its wide end.
+    const cones = faces.filter((one) => String(one.geomType) === 'CONE').flatMap((one) => {
+      const rings = one.edges.filter((edge) => String(edge.geomType) === 'CIRCLE').map((edge) => circleThrough(...[0.1, 0.4, 0.7].map((t) => tuple(edge.pointAt(t))))).filter(Boolean);
+      return rings.sort((a, b) => b.radius - a.radius).slice(0, 1);
+    });
+    const found = [];
+    for (const one of cones.length ? faces : []) {
+      const round = String(one.geomType) === 'CYLINDRE' && roundOf(one);
+      if (!round) continue;
+      const { at, dir, size } = round;
+      const off = (p) => { const v = sub(p, at); return sub(v, mul(dir, dot(v, dir))); };
+      if (!cones.some((cone) => len(cross(cone.axis, dir)) < 1e-5 && len(off(cone.center)) < 1e-4)) continue;
+      const along = facePoints(one).map((p) => dot(sub(p, at), dir));
+      const [from, to] = [Math.min(...along), Math.max(...along)];
+      if (r.measureArea(one) > 0.97 * 2 * Math.PI * size * (to - from)) continue; // round all the way: no knuckle
+      const same = found.find((other) => len(cross(other.dir, dir)) < 1e-6 && len(off(other.at)) < 1e-5 && Math.abs(other.size - size) < 1e-5);
+      if (!same) {
+        found.push({ at, dir, size, from, to });
+        continue;
+      }
+      const shift = dot(sub(at, same.at), same.dir);
+      const ends = [from, to].map((t) => shift + t * Math.sign(dot(dir, same.dir)));
+      same.from = Math.min(same.from, ...ends);
+      same.to = Math.max(same.to, ...ends);
+    }
+    for (const one of found) {
+      for (const flat of faces) {
+        if (String(flat.geomType) !== 'PLANE') continue;
+        const n = unit(tuple(flat.normalAt()));
+        const wall = dot(n, sub(one.at, tuple(flat.center)));
+        if (Math.abs(dot(n, one.dir)) > 1e-6 || wall < one.size + 0.04 || wall > one.size + 1.01) continue; // as far off as a clearance can be
+        const along = facePoints(flat).map((p) => dot(sub(p, one.at), one.dir));
+        if (Math.min(...along) > one.to || Math.max(...along) < one.from) continue;
+        Object.assign(one, { out: n, wall });
+        break;
+      }
+    }
+    return found;
+  }
+
+  // Walls of a solid that is hinged, with the hinge left whole: the solid without it is hollowed, or else
+  // only what is straight behind the open face, and that hollow is taken out of the solid itself.
+  function besideHinges(base, face, wall, facets, hinges) {
+    const made = [];
+    const keep = (shape) => (made.push(shape), shape);
+    const open = base.faces[face];
+    if (String(open.geomType) !== 'PLANE') return null;
+    const [n, at] = [unit(tuple(open.normalAt())), tuple(open.center)];
+    const joined = (shape) => keep(unified(r.deserializeShape(shape.serialize()))); // on a copy: it can spoil the shape it is given
+    const bare = () => {
+      if (hinges.some((one) => !one.out)) return null;
+      return joined(keep(atOnce('BRepAlgoAPI_Cut', base, hinges.map(({ at: middle, dir, size, from, to, out, wall: gap }) => {
+        const [deep, up] = [gap + size * Math.SQRT2 + 0.1, cross(out, dir)];
+        const corner = (t, h) => add(add(add(middle, mul(out, -gap)), mul(dir, t)), mul(up, h));
+        return keep(facePrism(keep(r.makeFace(loopWire([corner(from, -deep), corner(to, -deep), corner(to, deep), corner(from, deep)]))), mul(out, gap + size + 0.1)));
+      }))));
+    };
+    const behind = () => {
+      const [low, high] = base.boundingBox.bounds;
+      return joined(keep(atOnce('BRepAlgoAPI_Common', base, [keep(facePrism(open, mul(n, -2 * len(sub(high, low)))))])));
+    };
+    try {
+      for (const way of [bare, behind]) {
+        try {
+          const plain = way();
+          if (!plain) continue;
+          // The solid with the open face, or what is left of it.
+          const solids = plain.solids.map((one) => ({ one, f: one.faces.findIndex((other) => String(other.geomType) === 'PLANE' && dot(unit(tuple(other.normalAt())), n) > 1 - 1e-9
+            && Math.abs(dot(n, sub(tuple(other.center), at))) < 1e-6 && r.measureDistanceBetween(other, open) < 1e-6) })).filter(({ f }) => f >= 0);
+          if (solids.length !== 1) continue;
+          const [{ one, f }] = solids;
+          const quick = facets ? null : prismShell(one, f, wall, base);
+          if (quick && closedWalls(base, quick)) return quick;
+          quick?.delete();
+          const walls = shelled(one, f, wall, facets && 'cut');
+          if (!walls) continue;
+          const hollow = keep(atOnce('BRepAlgoAPI_Cut', one, [keep(walls)]));
+          const out = atOnce('BRepAlgoAPI_Cut', base, [hollow]);
+          const lost = weighedDrawn(one) - weighedDrawn(walls);
+          if (out.solids.length === 1 && Math.abs(weighedDrawn(base) - weighedDrawn(out) - lost) < 3e-3 * weighedDrawn(base) && closedWalls(base, out)) return out;
+          out.delete();
+        } catch { /* the next */ }
+      }
+      return null;
+    } finally {
+      for (const one of made) one.delete();
+    }
   }
 
   // The domes and dishes of a solid (dome in kernel-core.js): where free faces that close up to a point meet,
@@ -636,8 +736,9 @@ export function shellParts(kernel) {
         r.getOC().BRepLib.SameParameter(walls.wrapped, 1e-5, true);
         if (!isValid(walls)) return false;
       }
-      const left = r.measureVolume(walls);
-      if (!(left > 0 && left < r.measureVolume(base) - 1e-6)) return false;
+      const measured = scaleFor(walls, base);
+      const left = measured(walls);
+      if (!(left > 0 && left < measured(base) - 1e-6)) return false;
       return !openSides(uncollapsed(meshAt(walls.wrapped, DISPLAY))) || !closedMesh(walls.wrapped).open;
     } catch {
       return false;
@@ -807,10 +908,18 @@ export function shellParts(kernel) {
     const off = told && told.slack + (exact ? 1e-6 : 2e-3) * want + (exact || op === 'intersect' ? 0 : 0.02 * (op === 'cut' ? [parts[0]] : parts).reduce((sum, part) => sum + r.measureArea(part), 0));
     if (op === 'cut' && told && !told.sizes) throw new Error('APART'); // not even their boxes meet
     const asTold = (volume) => !told || Math.abs(volume - want) <= off;
+    // The kernel measures a freehand drawing pulled up some percent out, and not the same before and after:
+    // a merge that is right can look wrong, so where it does the triangles of all are asked.
+    const drawn = op === 'fuse' && exact && told?.sizes && parts.some((part) => part.faces.some((face) => String(face.geomType) === 'EXTRUSION_SURFACE'));
+    const asDrawn = (out) => {
+      if (!drawn || !out.solids.length) return false;
+      const whole = told.sizes.reduce((sum, one) => sum + one, -told.shared);
+      return Math.abs(weighedDrawn(out) - whole) <= told.slack + 2e-3 * whole;
+    };
     const believed = (out) => {
-      if (!asTold(out.solids.length ? sizeOf(out) : 0)) return false;
+      if (!asTold(out.solids.length ? sizeOf(out) : 0) && !asDrawn(out)) return false;
       if (!out.solids.length) return op === 'intersect' ? parts.length > 2 || !share(...parts, hair) : op === 'cut' && around();
-      if (!right(out)) return false;
+      if (!right(out) && !asDrawn(out)) return false;
       if (!passed.has(out) && !isValid(out)) {
         broken ||= out;
         return false;
@@ -1540,6 +1649,97 @@ export function shellParts(kernel) {
       found.push({ sign, solid: () => solidOfShells([sewnShell([flat(low), flat(high), ...[0, 1, 2].map((i) => flat([low[i], low[(i + 1) % 3], high[(i + 1) % 3], high[i]]))])]) });
     });
     return found;
+  }
+
+  // A solid with a freehand side that goes straight down from the open face to a flat floor, as a drawing
+  // pulled up does: the outline of its hollow is worked out in the face's own plane, as a drawing's wall
+  // is, which is far surer than moving each side in, and quicker. Null for any other solid.
+  // whole: the solid the walls are wanted of, where base is that without its hinges (besideHinges).
+  function prismShell(base, face, wall, whole = null) {
+    const faces = base.faces;
+    const open = faces[face];
+    if (String(open.geomType) !== 'PLANE' || !faces.some((one) => DRAWN_FACES.includes(String(one.geomType)))) return null;
+    const [n, at] = [unit(tuple(open.normalAt())), tuple(open.center)];
+    const floors = faces.filter((one) => String(one.geomType) === 'PLANE' && dot(unit(tuple(one.normalAt())), n) < -1 + 1e-9);
+    if (floors.length !== 1) return null;
+    const deep = dot(n, sub(at, tuple(floors[0].center)));
+    const solid = weighedDrawn(base);
+    if (!(deep > wall + TIGHT) || Math.abs(solid - deep * r.measureArea(open)) > 3e-3 * solid) return null; // measured on triangles
+    const plane = { o: at, x: unit(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), n };
+    // The sides go straight down, so the walls are as thick as the outlines are apart: the curves themselves
+    // are asked, as triangles cut off far more of a tight bend than a thin wall allows.
+    const upright = (edge) => { const v = sub(tuple(edge.endPoint), tuple(edge.startPoint)); return len(cross(v, n)) < 1e-5 && Math.abs(len(v) - deep) < 1e-5; };
+    const inEnds = (edge) => [0, 0.5, 1].every((t) => { const h = dot(n, sub(at, tuple(edge.pointAt(t)))); return Math.abs(h) < 1e-5 || Math.abs(h - deep) < 1e-5; });
+    if (!base.edges.every((edge) => inEnds(edge) || upright(edge))) return null;
+    const pointsOn = (edges) => edges.map((edge) => {
+      const count = String(edge.geomType) === 'LINE' ? 1 : Math.max(8, Math.min(3000, Math.ceil(edge.length / Math.min(0.25, wall / 4))));
+      return Array.from({ length: count + 1 }, (_, i) => { const p = sub(tuple(edge.pointAt(i / count)), at); return [dot(p, plane.x), dot(p, y)]; });
+    });
+    const y = cross(n, plane.x);
+    const sides = pointsOn(open.edges);
+    // By the kernel's own outline of the hollow, and by one drawn anew where that comes too near the side.
+    for (const own of [true, false]) {
+      const made = [];
+      const keep = (shape) => (made.push(shape), shape);
+      const before = how.walls;
+      try {
+        how.walls = own;
+        const down = (wire) => keep(facePrism(keep(r.makeFace(wire)), mul(n, wall - deep)));
+        const inner = wallLoops(straightened(open.clone().outerWire()), plane, { t: wall, out: false }).map(down);
+        const holes = open.clone().innerWires().map((wire) => wallLoops(straightened(wire), plane, { t: wall, out: true })[0]).map(down);
+        if (!inner.length) return null;
+        const hollows = holes.length ? inner.map((one) => keep(atOnce('BRepAlgoAPI_Cut', one, holes))) : inner;
+        const rounds = inner.map((one) => pointsOn(one.faces.filter((side) => levelWith(side, n, at)).flatMap((side) => side.edges)));
+        const gaps = holes.map((one) => pointsOn(one.faces.filter((side) => levelWith(side, n, at)).flatMap((side) => side.edges)));
+        if (hollows.some((one) => !(weighedDrawn(one) > TIGHT)) || [...rounds, ...gaps].some((pts) => !clearOf(pts, sides, wall - Math.max(0.05 * wall, 0.03)))) continue;
+        const from = whole || base;
+        const right = (walls) => walls.solids.length === 1 && Math.abs(weighedDrawn(from) - hollows.reduce((sum, one) => sum + weighedDrawn(one), 0) - weighedDrawn(walls)) < 3e-3 * solid && isValid(walls);
+        // Put together from its faces, as cutting takes the kernel seconds where the walls are thin; and cut.
+        for (const way of [() => (holes.length ? null : openedInto(from, open, n, at, hollows)), () => atOnce('BRepAlgoAPI_Cut', from, hollows)]) {
+          let walls = null;
+          try { walls = way(); } catch { /* the next */ }
+          if (walls && right(walls)) return walls;
+          walls?.delete();
+        }
+      } catch { /* the other outline */ } finally {
+        how.walls = before;
+        for (const one of made) one.delete();
+      }
+    }
+    return null;
+  }
+
+  // Whether a face is flat and in the plane through at with n its way out.
+  const levelWith = (one, n, at) => String(one.geomType) === 'PLANE' && Math.abs(dot(unit(tuple(one.normalAt())), n)) > 1 - 1e-9 && Math.abs(dot(n, sub(tuple(one.center), at))) < 1e-6;
+
+  // Whether two sets of lines in a plane, each a list of points, are nowhere nearer than limit.
+  function clearOf(lines, others, limit) {
+    const segments = (list) => list.flatMap((pts) => pts.slice(1).map((q, i) => [pts[i], q]));
+    const off = ([x, y], [[a, b], [c, d]]) => {
+      const [u, v] = [c - a, d - b];
+      const t = Math.max(0, Math.min(1, ((x - a) * u + (y - b) * v) / (u * u + v * v || 1)));
+      return (x - a - t * u) ** 2 + (y - b - t * v) ** 2;
+    };
+    const [mine, theirs] = [segments(lines), segments(others)];
+    const near = (points, sides) => points.some((pts) => pts.some((p) => sides.some((side) => off(p, side) < limit * limit)));
+    return !near(lines, theirs) && !near(others, mine);
+  }
+
+  // A solid with hollows let into it at a flat face, or where that face (open, its way out n, a point of
+  // it at) is on it now: its own faces and theirs, and the rim round them.
+  function openedInto(solid, open, n, at, hollows) {
+    const level = (one) => levelWith(one, n, at) && dot(tuple(one.normalAt()), n) > 0;
+    const faces = solid.faces;
+    const top = faces.filter((one) => level(one) && r.measureDistanceBetween(one, open) < 1e-6);
+    if (top.length !== 1) return null;
+    const inside = hollows.map((one) => one.faces);
+    const mouths = inside.map((list) => list.filter(level));
+    if (mouths.some((list) => list.length !== 1) || top[0].clone().innerWires().length) return null;
+    const rims = atOnce('BRepAlgoAPI_Cut', top[0], mouths.map(([one]) => one)).faces;
+    if (rims.length !== 1) return null;
+    const walls = welded([...faces.filter((one) => one !== top[0]).map((one) => one.clone()), ...inside.flatMap((list, i) => list.filter((one) => one !== mouths[i][0]).map((one) => one.clone())), rims[0]]);
+    if (!isValid(walls)) r.getOC().BRepLib.SameParameter(walls.wrapped, 1e-5, true); // sewn edges can stray from their faces by more than they say
+    return walls;
   }
 
   // Whether two shapes lie a wall apart, give or take what their meshes cut off round curves: each

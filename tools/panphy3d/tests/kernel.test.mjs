@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { createKernel } from '../js/kernel-core.js';
 import { cleanSizes, FILE_LIMIT, meshShares, PRIM_DEFAULTS, stlTriangles, STL_LIMIT } from '../js/kernel-sizes.js';
 import { stlBinary, threeMf } from '../js/files.js';
-import { facingWalls, hingeOf, hingeThere, wallSizes } from '../js/hinge.js';
+import { facingWalls, hingeOf, hingeThere, leafSizes, wallSizes } from '../js/hinge.js';
 import { onTriangle } from '../js/low-poly.js';
 import { openSides, uncollapsed } from '../js/mesh-simplify.js';
 import { box2d, cornerPreview, faceToFace, gapFaces, isRodEnd, matchingPart, meshCentroid, meshGaps, outline2d, stretchAt, previewFolds, previewMesh, snapPoints, threadProfile, vec as G } from '../js/geom.js';
@@ -57,6 +57,7 @@ test('the sizes of a solid from a file keep an ISO thread, and nothing that is n
   assert.deepEqual(cleanSizes('coil', { ...rod, clear: 0 }), { ...rod, clear: 0 }); // no clearance is one too
   const leaf = { ...PRIM_DEFAULTS.hinge, side: 1, wall: true };
   assert.deepEqual(cleanSizes('hinge', { ...leaf, other: 1 }), leaf);
+  assert.deepEqual(cleanSizes('hinge', { ...leaf, lift: 1, inset: 2 }), { ...leaf, lift: 1, inset: 2 });
   assert.equal(cleanSizes('hinge', { ...leaf, side: 0.5 }), null);
   const hole = { dia: 20, h: 10, thread: 8, wire: 1.5, pitch: 1.25, clear: 0.2, iso: true };
   assert.deepEqual(cleanSizes('tapped', hole), hole);
@@ -3930,3 +3931,113 @@ kernelTest('a hinge joins a box to its lid, which closes onto it', async () => {
   const turned = [await run('xform', { key: box.key, steps: turn }), await run('xform', { key: lid.key, steps: turn })];
   close(facingWalls(...turned).gap, 2 * reach);
 });
+// A block or cup 20 mm high, all its edges but those on the bed rounded or beveled, moved by steps.
+const cup = async (steps, { round = 0, bevel = 0, size = 20, hollow = true } = {}) => {
+  let m = await run('prim', { kind: 'box', p: { w: size, d: size, h: 20 }, steps: [] });
+  const high = [...Array(m.edgeGroups.length / 2).keys()].filter((e) => {
+    const [first, count] = [m.edgeGroups[e * 2], m.edgeGroups[e * 2 + 1]];
+    return [...Array(count).keys()].some((i) => m.edgeLines[(first + i) * 3 + 2] > 0.01);
+  });
+  if (round) m = await run('fillet', { key: m.key, edges: high, radius: round });
+  if (bevel) m = await run('fillet', { key: m.key, edges: high, radius: bevel, chamfer: true });
+  if (hollow) m = await run('bool', { op: 'cut', keys: [m.key, (await run('prim', { kind: 'box', p: { w: size - 6, d: size - 6, h: 20 }, steps: [{ t: [0, 0, 3] }] })).key] });
+  return run('xform', { key: m.key, steps });
+};
+// Two solids that face each other along y, hinged as the app hinges them and joined: [a, b, found].
+const hinged = async (a, b) => {
+  const found = facingWalls(a, b);
+  assert.ok(found, 'they have walls to hinge');
+  const p = wallSizes(HINGE, found);
+  assert.ok(p, 'a hinge fits');
+  const { reach, up } = hingeOf(p);
+  const near = await run('xform', { key: b.key, steps: [{ t: [0, 2 * reach - found.gap, 0] }] });
+  const at = [(found.span[0] + found.span[1]) / 2, found.a.at[1] + reach, found.rim - up];
+  const made = [];
+  for (const [side, one] of [a, near].entries()) {
+    const leaf = await run('prim', { kind: 'hinge', p: leafSizes(p, side, { lift: found.lift[side], inset: found.inset[side] }), steps: [{ t: at }] });
+    const whole = await run('bool', { op: 'fuse', keys: [one.key, leaf.key] });
+    const [fine] = await run('fine', { keys: [whole.key] });
+    assert.equal(openSides(fine), 0);
+    assert.ok(whole.volume > one.volume + 0.8 * leaf.volume, 'the bracket is on the outside');
+    made.push(whole);
+  }
+  assert.equal(await shared(...made), 0);
+  const shut = await run('xform', { key: made[1].key, steps: [{ r: { angle: 180, axis: [1, 0, 0], center: [0, at[1], found.rim] } }] });
+  assert.ok(await shared(made[0], shut) < 1e-3, 'it closes');
+  assert.ok(hingeThere(facingWalls(...made)), 'and is known as a hinge');
+  return [...made, found];
+};
+
+kernelTest('a hinge goes on the outside of boxes with rounded or beveled edges, never inside them', async () => {
+  for (const edge of [{ round: 1 }, { round: 2.5 }, { bevel: 1.5 }]) {
+    const [, , found] = await hinged(await cup([], edge), await cup([{ t: [0, 30, 0] }], edge));
+    close(found.gap, 10);
+    close(found.rim, 20);
+  }
+  // A plain block and a rounded box: each side has its own edge.
+  const [, , found] = await hinged(await cup([], { hollow: false }), await cup([{ t: [0, 30, 0] }], { round: 2 }));
+  close(found.gap, 10);
+  assert.equal(found.lift[0], 0);
+  close(found.lift[1], 2);
+  // A box inside another has no outside wall of the larger one to be hinged to.
+  assert.equal(facingWalls(await cup([], { size: 60 }), await cup([], { size: 20 })), null);
+});
+
+kernelTest('a hinge goes on the flat sides of prisms and freehand solids', async () => {
+  const prism = (y) => run('prim', { kind: 'prism', p: { sides: 6, dia: 40, h: 20 }, steps: [{ r: { angle: 30, axis: [0, 0, 1], center: [0, 0, 0] } }, { t: [0, y, 0] }] });
+  await hinged(await prism(0), await prism(50));
+  // Curved all round but for one straight side, drawn and pulled up.
+  const half = (y, way) => run('extrude', { profile: { kind: 'free', runs: [[1, 6]], pts: [[-15, 0], [15, 0], [15, 6], [8, 14], [0, 17], [-8, 14], [-15, 6]].map(([x, d]) => [x, y + way * d]) }, plane: FLAT, dist: 20 });
+  await hinged(await half(0, -1), await half(12, 1));
+});
+
+kernelTest('Shell hollows a hinged solid and leaves its hinge whole, a freehand one too', async () => {
+  const top = (m) => [...m.facePlanar].map((flat, f) => ({ f, flat, z: Math.min(...[...m.indices.slice(m.faceGroups[f * 2], m.faceGroups[f * 2] + m.faceGroups[f * 2 + 1])].map((v) => m.positions[v * 3 + 2])) }))
+    .filter(({ flat, z }) => flat && Math.abs(z - 20) < 1e-3)[0].f; // the open top
+  const opened = async (m, wall) => {
+    assert.equal(await run('canHollow', { key: m.key, face: top(m), wall }), true);
+    const [out] = await run('load', { breps: [await run('hollowBrep', { key: m.key, face: top(m), wall })] });
+    assert.equal(openSides((await run('fine', { keys: [out.key] }))[0]), 0);
+    return out;
+  };
+  // Drawn by hand, with corners and tight bends: a flat side at y 0 and the rest beyond it, as pulled up.
+  const wavy = (y, way) => run('extrude', { profile: { kind: 'free', runs: [[1, 9], [9, 17], [17, 24]], pts: [[-20, 0], [20, 0], [22.1, 1.4], [21.6, 4.2], [22.7, 6.8], [24.4, 8.9], [27.1, 9.6], [26.8, 12.2], [27.4, 14.7],
+    [29.7, 16.3], [28, 18.4], [29.1, 21.1], [28.3, 24], [27.2, 26.6], [24.9, 28.4], [26.5, 30.7], [27.5, 33.3], [27.3, 36.2], [16.3, 37.5], [6.2, 43], [-3.2, 37.3], [-13.2, 35.8], [-20.3, 32], [-25.3, 30.7], [-34.7, 18.5]].map(([x, d]) => [x, y + way * d]) }, plane: FLAT, dist: 20 });
+  for (const [a, b] of [[await cup([], { hollow: false, size: 30 }), await cup([{ t: [0, 40, 0] }], { hollow: false, size: 30 })], [await wavy(0, -1), await wavy(12, 1)]]) {
+    const [first] = await hinged(a, b);
+    for (const wall of [0.4, 2]) {
+      const [whole, bare] = [await opened(first, wall), await opened(a, wall)];
+      // As much is taken out as without the hinge, and none of that from the knuckles.
+      assert.ok(Math.abs((first.volume - whole.volume) - (a.volume - bare.volume)) < 2e-3 * a.volume, `${first.volume - whole.volume} ${a.volume - bare.volume}`);
+    }
+  }
+});
+
+kernelTest('a freehand solid with tight bends is cut in two, hinged and shelled', async () => {
+  // Bends all round it, which the engine's own volume of it is some percent out on.
+  const pts = Array.from({ length: 60 }, (_, i) => { const a = (i / 60) * 2 * Math.PI; const d = 26 + 2.2 * Math.sin(9 * a) + 1.1 * Math.sin(17 * a + 1); return [d * Math.cos(a), 0.9 * d * Math.sin(a)]; });
+  const solid = await run('extrude', { profile: { kind: 'free', pts }, plane: FLAT, dist: 12 });
+  const parts = await run('split', { key: solid.key, o: [0, 0, 0], n: [0, 1, 0] });
+  const half = [...(parts.parts || parts)].find((one) => one.bbox[4] < 0.01);
+  const p = { ...HINGE, wall: true, length: 24, knuckles: 3 };
+  const { reach, up } = hingeOf(p);
+  const leaf = await run('prim', { kind: 'hinge', p, steps: [{ t: [0, reach, 12 - up] }] });
+  const whole = await run('bool', { op: 'fuse', keys: [half.key, leaf.key] });
+  const top = [...whole.facePlanar.keys()].find((f) => whole.facePlanar[f] && [...whole.indices.slice(whole.faceGroups[f * 2], whole.faceGroups[f * 2] + whole.faceGroups[f * 2 + 1])].every((v) => Math.abs(whole.positions[v * 3 + 2] - 12) < 1e-3));
+  for (const wall of [0.4, 2]) assert.equal(await run('canHollow', { key: whole.key, face: top, wall }), true);
+});
+
+kernelTest('a third box is hinged beside a hinge that is there already', async () => {
+  const [one, two] = await hinged(await cup([], { round: 1 }), await cup([{ t: [0, 30, 0] }], { round: 1 }));
+  // On the opposite side of the second box, and on the next side to the hinge.
+  const far = await cup([{ t: [0, 65, 0] }], { hollow: false });
+  const [middle] = await hinged(two, far);
+  assert.ok(hingeThere(facingWalls(one, middle)), 'the first is still known');
+  const side = await cup([{ t: [40, 26, 0] }], { hollow: false });
+  const walls = facingWalls(two, side);
+  assert.ok(walls.over > 1, 'the first hinge stands above the rims');
+  assert.deepEqual(walls.round, [0, 0]);
+  assert.equal(hingeThere(walls), null);
+  assert.ok(wallSizes(HINGE, walls));
+});
+

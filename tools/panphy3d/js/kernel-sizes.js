@@ -50,6 +50,7 @@ export function cleanSizes(kind, p) {
   if (kind === 'hinge') {
     if (out.side !== 0 && out.side !== 1) return null;
     if (p.wall === true) out.wall = true;
+    if (out.wall && size(p.lift) && p.lift && size(p.inset)) Object.assign(out, { lift: p.lift, inset: p.inset });
   }
   // A cylinder's or prism's top is kept once it is set.
   if ((kind === 'cylinder' || kind === 'prism') && size(p.top)) out.top = p.top;

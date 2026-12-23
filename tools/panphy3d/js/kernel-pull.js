@@ -1,13 +1,13 @@
 /* PanPhy3D kernel: a drawing or a face pulled, edges resized, and text wrapped round a cylinder.
    Part of kernel-core.js. */
 
-import { acrossOf, add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261223c';
-import { passed, tidied } from './kernel-engine.js?v=20261223c';
-import { FREE_FACES, TAU, TIGHT, tuple } from './kernel-base.js?v=20261223c';
+import { acrossOf, add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261223d';
+import { passed, tidied } from './kernel-engine.js?v=20261223d';
+import { FREE_FACES, TAU, TIGHT, tuple } from './kernel-base.js?v=20261223d';
 
 export function pullParts(kernel) {
   const {
-    r, lent, shapes, get, facePrism, prismOn, fresh, tidy, textDrawing, walled, areasOf, raised, together, weighed, isValid, firm, sewnShell, solidOfShells,
+    r, lent, shapes, get, facePrism, prismOn, fresh, tidy, textDrawing, walled, areasOf, raised, together, weighed, scaleFor, isValid, firm, sewnShell, solidOfShells,
     rounded, boundsOf, exactBox, shown, forget, movedPoint, partsOf, drop, emit
   } = kernel;
 
@@ -581,7 +581,8 @@ export function pullParts(kernel) {
   function pulledRight(key, base, face, n, dist, tool) {
     const joined = (one, solid = base) => (dist > 0 ? solid.fuse(one) : solid.cut(one));
     if (base.faces.every((one) => String(one.geomType) === 'PLANE')) return pulledInto(key, dist, joined(tool));
-    const was = weighed(base);
+    const scale = scaleFor(base);
+    const was = scale(base);
     const guess = pullEstimate(key, base, face, n, dist);
     const slack = guess && Math.max(0.04 * guess.most, 0.02 * guess.area, 1e-4 * was);
     const lap = dist > 0 ? -FACE_LAP : FACE_LAP;
@@ -606,7 +607,7 @@ export function pullParts(kernel) {
       if (k > 1 && performance.now() > until) break;
       try {
         const out = way();
-        if (guess && Math.abs(weighed(out) - was - guess.change) > slack) continue;
+        if (guess && Math.abs(scale(out) - was - guess.change) > slack) continue;
         if (!passed.has(out) && !isValid(out)) continue;
         const made = pulledInto(key, dist, out);
         // Now and then the solid is right and its triangles are not: they are what is seen and printed.

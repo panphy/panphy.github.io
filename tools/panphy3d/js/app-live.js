@@ -1,22 +1,22 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261223c';
-import * as G from './geom.js?v=20261223c';
-import * as O from './objects.js?v=20261223c';
-import * as U from './units.js?v=20261223c';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261223c';
+import './app-sizes.js?v=20261223d';
+import * as G from './geom.js?v=20261223d';
+import * as O from './objects.js?v=20261223d';
+import * as U from './units.js?v=20261223d';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261223d';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, roomFor, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261223c';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261223c';
-import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261223c';
-import { showCornerHints } from './app-tools.js?v=20261223c';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261223c';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261223c';
-import { renderInspector } from './app-inspector.js?v=20261223c';
-import { updateChrome } from './app-chrome.js?v=20261223c';
-import { scheduleSave } from './app-files.js?v=20261223c';
+} from './app-state.js?v=20261223d';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261223d';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261223d';
+import { showCornerHints } from './app-tools.js?v=20261223d';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261223d';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261223d';
+import { renderInspector } from './app-inspector.js?v=20261223d';
+import { updateChrome } from './app-chrome.js?v=20261223d';
+import { scheduleSave } from './app-files.js?v=20261223d';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 

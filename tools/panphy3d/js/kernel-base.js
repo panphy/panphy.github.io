@@ -1,9 +1,9 @@
 /* PanPhy3D kernel: the shapes kept under their keys, helpers every other part uses, and whether a
    solid is sound, its volume and its box. Part of kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261223c';
-import { FINE } from './sweep.js?v=20261223c';
-import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261223c';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261223d';
+import { FINE } from './sweep.js?v=20261223d';
+import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261223d';
 
 export const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 export const FREE_FACES = ['BSPLINE_SURFACE', 'BEZIER_SURFACE', 'OFFSET_SURFACE', 'OTHER_SURFACE']; // whose solids the kernel's volume can be far out on
@@ -222,9 +222,16 @@ export function baseParts(kernel) {
   // The same of a shape that is not drawn: the kernel's volume of a smooth loft is a sixth out.
   function weighed(shape) {
     if (!shape.faces.some((face) => FREE_FACES.includes(String(face.geomType)))) return r.measureVolume(shape);
+    return weighedDrawn(shape);
+  }
+  // Always by its triangles: the side of a freehand drawing pulled up is a face of its own kind, and the
+  // kernel's volume of one with tight bends can be a seventh out too.
+  function weighedDrawn(shape) {
     const { positions, indices } = meshAt(shape.wrapped, DISPLAY);
     return meshVolume(positions, indices);
   }
+  // How to weigh shapes that are compared: all by their triangles where one of them has such a side.
+  const scaleFor = (...shapes) => (shapes.some((shape) => shape.faces.some((face) => String(face.geomType) === 'EXTRUSION_SURFACE')) ? weighedDrawn : weighed);
 
   // What putting a piece on a solid (way 1), or cutting it out (-1), made, where it changed as it should:
   // the kernel can leave the piece out, or part of the solid with it, and call that sound. What it adds or
@@ -619,7 +626,7 @@ export function baseParts(kernel) {
 
   return {
     spares, lent, shapes, get, PULLS_SHARED, pulls, facePrism, prismOn, fresh, shellSolid, welded, unified, lineEdge, shellsOf, tidy, curvesOf,
-    transformed, readBrep, totalOf, relocated, volumeOf, meshVolume, weighed, changedBy, isValid, eatenAway, roundable, sound, firm, exactFrame, CORNER_FLAT,
+    transformed, readBrep, totalOf, relocated, volumeOf, meshVolume, weighed, weighedDrawn, scaleFor, changedBy, isValid, eatenAway, roundable, sound, firm, exactFrame, CORNER_FLAT,
     straightEdge, rounded, boundsOf, exactBox, HASH_MAX, meshAt, kernelMesh, widestTurn, movedPoint, turnedWay, wayBack, sampled
   };
 }

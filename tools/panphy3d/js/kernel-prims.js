@@ -1,11 +1,11 @@
 /* PanPhy3D kernel: primitives: the common solids, springs, threads, gears, text and revolved
    drawings. Part of kernel-core.js. */
 
-import { add, cross, len, mul, sub, threadProfile, unit } from './geom.js?v=20261223c';
-import { hingeIssue, hingeOf } from './hinge.js?v=20261223c';
-import { stepsRound } from './sweep.js?v=20261223c';
-import { COIL_SHAPES, COIL_WIRES, TWISTS } from './kernel-sizes.js?v=20261223c';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261223c';
+import { add, cross, len, mul, sub, threadProfile, unit } from './geom.js?v=20261223d';
+import { hingeIssue, hingeOf } from './hinge.js?v=20261223d';
+import { stepsRound } from './sweep.js?v=20261223d';
+import { COIL_SHAPES, COIL_WIRES, TWISTS } from './kernel-sizes.js?v=20261223d';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261223d';
 
 const MIN_WALL = 1; // mm, round a threaded hole
 
@@ -348,8 +348,11 @@ export function primParts(kernel) {
       const low = p.thick - radius; // the leaf's upper side, from the axis
       const first = p.wall ? 0 : Math.asin(low / radius) * (180 / Math.PI);
       const last = p.wall ? 225 : 270;
-      const [upper, lower] = p.wall ? [at(x, wall, 0), at(x, wall, -deep - WALL_LAP)] : [at(x, reach, low), at(x, reach, -radius)];
-      return r.assembleWire([lineEdge(upper, on(first)), r.makeThreePointArc(on(first), on((first + last) / 2), on(last)), lineEdge(on(last), lower), lineEdge(lower, upper)]);
+      // A bracket also fills the corner that a rounded or beveled edge leaves at the top of the wall.
+      const side = !p.wall ? [at(x, reach, -radius), at(x, reach, low)]
+        : [at(x, wall, -deep - WALL_LAP), ...(p.lift > 0 ? [at(x, wall, -p.lift), at(x, wall + p.inset, 0)] : [at(x, wall, 0)])];
+      const line = [on(last), ...side, on(first)];
+      return r.assembleWire([r.makeThreePointArc(on(first), on((first + last) / 2), on(last)), ...line.slice(1).map((to, i) => lineEdge(line[i], to))]);
     };
     // A cone about the axis, from its base at x, cut off at the tip.
     const spike = (x, base) => {
