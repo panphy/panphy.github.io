@@ -5,7 +5,7 @@
    leaves together, so the hinge is printed put together. wall: the leaves are not flat plates, but
    brackets on two walls, with the axis level with the rims so that they meet when it is closed. */
 
-import { cross, dot, len, sub } from './geom-base.js?v=20261223b';
+import { cross, dot, len, sub } from './geom-base.js?v=20261223c';
 
 const facing = (n, way) => dot(n, way) < 0 && len(cross(n, way)) < 1e-5; // as good as such normals are
 const NEAR = 1e-3; // mm, on points of a display mesh, which are single precision
