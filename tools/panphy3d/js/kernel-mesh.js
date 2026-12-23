@@ -1,11 +1,11 @@
 /* PanPhy3D kernel: display meshes: the triangles, faces and edges a shape is shown and picked by,
    evened where a curved face needs it, and the closed mesh of an export. Part of kernel-core.js. */
 
-import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261223h';
-import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261223h';
-import { threadStrip } from './kernel-thread.js?v=20261223h';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261223h';
-import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261223h';
+import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261223i';
+import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261223i';
+import { threadStrip } from './kernel-thread.js?v=20261223i';
+import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261223i';
+import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261223i';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 export const EXPORT = [
@@ -947,9 +947,11 @@ export function meshParts(kernel) {
       const indices = Uint32Array.from(triangles);
       if (entry.reversed) for (let t = 0; t < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2], indices[t + 1]];
       const positions = Float32Array.from(points.flat());
-      // Where the surface folds near the border, a part of the face can be lost.
-      const [had, has] = [whole ? whole.area : meshArea(entry.positions, entry.indices), meshArea(positions, indices)];
-      if (Math.abs(has - had) > (whole ? lost(to) : 0.02) * had) return false;
+      // Where the surface folds near the border, a part of the face can be lost. But it can be the kernel's
+      // triangles that are wrong (roundFaces), so the face's own area is asked before these are given up.
+      const has = meshArea(positions, indices);
+      const unlike = (area) => Math.abs(has - area) > (whole ? lost(to) : 0.02) * area;
+      if (whole ? unlike(whole.area) : unlike(meshArea(entry.positions, entry.indices)) && unlike(r.measureArea(r.cast(entry.local)))) return false;
       Object.assign(entry, { positions, normals: Float32Array.from(normals.flatMap((n) => mul(n, facing))), indices });
       if (!whole) made.evened++;
       return true;
