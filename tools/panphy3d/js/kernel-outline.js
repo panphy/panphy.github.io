@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: flat drawings made into areas and wires, and the solids that go up from them:
    turned, twisted, tapered and lofted. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261223c';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261223c';
-import { how } from './kernel-engine.js?v=20261223c';
-import { distanceTo, movedOutline } from './wall.js?v=20261223c';
+import { add, cross, dot, flatness, len, mul, polygonArea, sub, unit } from './geom.js?v=20261223d';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261223d';
+import { how } from './kernel-engine.js?v=20261223d';
+import { distanceTo, movedOutline } from './wall.js?v=20261223d';
 
 const TWIST_STEEP = 40; // how many times as far round as up a twisted solid's rim may go
 
@@ -1202,7 +1202,7 @@ export function outlineParts(kernel) {
   }
 
   return {
-    flatSided, lettersIn, hasLetters, placeOn, areaIn, sideEdge, textDrawing, drawing, smoothCurve, straightened, inradius, offsetWire, loopCurves,
+    flatSided, lettersIn, hasLetters, placeOn, areaIn, sideEdge, textDrawing, drawing, smoothCurve, straightened, inradius, offsetWire, wallLoops, loopCurves,
     walled, areasOf, faceBool, areasIn, AXIS_PLANE, axisAreas, spun, helixOf, twistSweep, raised, openEdges, HOME, middleOf, dist, near, pointsAround,
     knotsAlong, sideSurface, holesJoined, loftJoin, lofted
   };

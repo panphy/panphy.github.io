@@ -2,23 +2,23 @@
    sizes of one are always the other's (js/hinge.js). With two objects selected it goes on their
    walls, and Join, at the top of the canvas, makes each leaf one with its object. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-hollow.js?v=20261223c';
+import './app-hollow.js?v=20261223d';
 import * as THREE from 'three';
-import * as O from './objects.js?v=20261223c';
-import * as U from './units.js?v=20261223c';
-import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261223c';
-import { facingWalls, hingeIssue, hingeOf, hingeThere, isPair, wallBeside, wallSizes } from './hinge.js?v=20261223c';
+import * as O from './objects.js?v=20261223d';
+import * as U from './units.js?v=20261223d';
+import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261223d';
+import { facingWalls, hingeIssue, hingeOf, hingeThere, isPair, leafSizes, wallBeside, wallSizes } from './hinge.js?v=20261223d';
 import {
   body, isPart, kernel, lastGroup, meshOf, newId, nextColor, nextName, roomFor, selectedIds, state, stepsFromMatrix, toast, translation, withBody
-} from './app-state.js?v=20261223c';
-import { op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261223c';
-import { setDoc } from './app-document.js?v=20261223c';
-import { endLive } from './app-live.js?v=20261223c';
-import { landingSpot, movedPlane, movedPrim, primHalf } from './app-commands.js?v=20261223c';
-import { combined } from './app-hollow.js?v=20261223c';
-import { setTool } from './app-tools.js?v=20261223c';
-import { card, renderInspector } from './app-inspector.js?v=20261223c';
-import { numField, syncs } from './app-panels.js?v=20261223c';
+} from './app-state.js?v=20261223d';
+import { op, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261223d';
+import { setDoc } from './app-document.js?v=20261223d';
+import { endLive } from './app-live.js?v=20261223d';
+import { landingSpot, movedPlane, movedPrim, primHalf } from './app-commands.js?v=20261223d';
+import { combined } from './app-hollow.js?v=20261223d';
+import { setTool } from './app-tools.js?v=20261223d';
+import { card, renderInspector } from './app-inspector.js?v=20261223d';
+import { numField, syncs } from './app-panels.js?v=20261223d';
 
 const NEAR = 1e-3; // mm
 
@@ -33,14 +33,15 @@ export function hingeLeaves(ids = selectedIds()) {
   return other ? [b, other].sort((p, q) => p.prim.p.side - q.prim.p.side) : [b];
 }
 
-const leafOp = (p, side, m) => op('prim', { kind: 'hinge', p: { ...p, side }, steps: stepsFromMatrix(m) });
+const leafOp = (p, m) => op('prim', { kind: 'hinge', p, steps: stepsFromMatrix(m) });
 
-// The two leaves with these sizes, at m, as one group.
-async function hingeMade(p, m, colors) {
+// The two leaves with these sizes, at m. edges: each wall's lift and inset, for a hinge on two walls.
+async function hingeMade(p, m, colors, edges = []) {
   const bodies = [];
   for (const side of [0, 1]) {
-    const mesh = await leafOp(p, side, m);
-    bodies.push({ id: newId(), name: nextName('Hinge leaf'), color: colors[side], key: mesh.key, prim: { kind: 'hinge', p: { ...p, side }, m: m.toArray() } });
+    const own = leafSizes(p, side, edges[side]);
+    const mesh = await leafOp(own, m);
+    bodies.push({ id: newId(), name: nextName('Hinge leaf'), color: colors[side], key: mesh.key, prim: { kind: 'hinge', p: own, m: m.toArray() } });
   }
   return bodies;
 }
@@ -52,13 +53,67 @@ async function shifted(doc, b, matrix) {
   return { ...next, sketches: next.sketches.map((k) => (k.host === b.id ? { ...k, plane: movedPlane(k.plane, matrix) } : k)) };
 }
 
+// Everything an object is hinged to, directly or through others, itself included: the ids, with the
+// leaves of hinges not joined yet. but: a hinge's leaves to leave out.
+const lap = (a, b) => [0, 1, 2].every((i) => a[i] < b[i + 3] && b[i] < a[i + 3]);
+function hingedTo(id, but = []) {
+  const { bodies } = state.doc;
+  const links = bodies.filter((b) => b.prim?.kind === 'hinge' && b.prim.p.wall && b.prim.p.side === 0 && !but.includes(b)).flatMap((leaf) => {
+    const leaves = hingeLeaves([leaf.id]);
+    const on = hingeWalls(leaves);
+    return on ? [[on.box.id, on.lid.id, ...leaves.map((b) => b.id)]] : [];
+  });
+  const solids = bodies.filter((b) => b.prim?.kind !== 'hinge');
+  // Joined hinges are part of their objects, and are told by their knuckles.
+  const joined = (a, b) => {
+    const [p, q] = [meshOf(a), meshOf(b)];
+    const walls = lap(p.bbox, q.bbox) && facingWalls(p, q);
+    return Boolean(walls && hingeThere(walls));
+  };
+  const all = new Set([id]);
+  for (const one of all) {
+    for (const link of links) if (link.includes(one)) link.forEach((other) => all.add(other));
+    const b = solids.find((solid) => solid.id === one);
+    if (b) for (const other of solids) if (!all.has(other.id) && joined(b, other)) all.add(other.id);
+  }
+  return all;
+}
+
+// Moves two objects apart by a vector, or together, with all that is hinged to the one that moves:
+// the lid, unless only the lid is hinged to something else or it is held by something locked. Returns
+// { doc, lidMoved }, or null where neither can move.
+async function movedApart(doc, box, lid, by, but = []) {
+  const [stay, go] = [hingedTo(box.id, but), hingedTo(lid.id, but)];
+  if (stay.has(lid.id)) return null;
+  const free = (ids) => [...ids].every((id) => !body(id).locked);
+  const lidMoves = free(go) && (go.size === 1 || stay.size > 1 || !free(stay));
+  if (!lidMoves && !free(stay)) return null;
+  const shift = translation(...by.clone().multiplyScalar(lidMoves ? 1 : -1).toArray());
+  let next = doc;
+  for (const id of lidMoves ? go : stay) next = await shifted(next, next.bodies.find((b) => b.id === id), shift);
+  return { doc: next, lidMoved: lidMoves };
+}
+
+// Whether the lid, moved by a vector and turned over the hinge's axis (through at, along x), would
+// meet the box when it is closed.
+async function closedMeets(box, lid, by, at, x) {
+  const over = translation(...at.toArray()).multiply(new THREE.Matrix4().makeRotationAxis(x, Math.PI)).multiply(translation(...by.clone().sub(at).toArray()));
+  const { key } = await placed(lid.key, over);
+  try {
+    return (await combined('intersect', [box.key, key])).volume > 0.01;
+  } catch (error) {
+    if (error.message === 'EMPTY') return false;
+    throw error;
+  }
+}
+
 // A wall as the kernel has it, since a display mesh is single precision: the way it faces, how far
-// along that it lies, and how high its rim is.
-async function exactWall(b, wall) {
+// along that it lies, and how high its rim is, lift above it.
+async function exactWall(b, wall, lift) {
   const { n, lines } = await kernel.call('faceFrame', { key: b.key, face: wall.face, n: wall.n });
   const rim = Math.max(...lines.flat().map((p) => p[2]));
   const way = new THREE.Vector3(n[0], n[1], 0).normalize();
-  return { n: way, at: way.dot(new THREE.Vector3(...lines[0][0])), rim };
+  return { n: way, at: way.dot(new THREE.Vector3(...lines[0][0])), rim: rim + lift };
 }
 
 // The Hinge tile: with two objects selected, a hinge on their facing walls; or else one with flat
@@ -80,7 +135,8 @@ export function addHinge() {
   });
 }
 
-// The first object stays, and the second comes as near it, or goes as far from it, as the hinge needs.
+// The first object stays, and the second comes as near it, or goes as far from it, as the hinge
+// needs; but one that is hinged to something else stays, and the other moves (see movedApart).
 function addWallHinge(boxId, lidId) {
   if (!roomFor(2)) return undefined;
   return run(async () => {
@@ -88,27 +144,38 @@ function addWallHinge(boxId, lidId) {
     const [box, lid] = [body(boxId), body(lidId)];
     if (!box || !lid) return undefined;
     const found = facingWalls(meshOf(box), meshOf(lid));
-    if (!found) return toast('To hinge a box and its lid, stand them side by side, open side up, with straight walls facing each other and their rims level.');
+    if (!found) return toast('A hinge needs two flat, upright walls that face each other squarely, with straight top edges at the same height. Turn or move the objects first.');
     if (state.doc.bodies.some((b) => { const on = b.prim?.p.wall && b.prim.p.side === 0 && hingeWalls(hingeLeaves([b.id])); return on && [on.box.id, on.lid.id].every((id) => id === boxId || id === lidId); })) {
       return toast('Join the hinge these two already have first.');
     }
+    const there = hingeThere(found);
+    if (!there && hingedTo(boxId).has(lidId)) return toast('These two are already hinged to each other through another object, so a hinge between them could not turn.');
     const p = wallSizes(PRIM_DEFAULTS.hinge, found);
-    if (!p) return toast(hingeThere(found) ? 'There is no room left on these walls for another hinge.' : found.proud > NEAR ? 'Something stands above the rims, so the lid could not close.' : 'These walls are too short or too low for a hinge.');
+    if (!p) {
+      return toast(there ? 'There is no room left on these walls for another hinge.' : Math.max(...found.round) > NEAR ? 'Something between these walls is in the way of a hinge.'
+        : Math.max(...found.lift) > 0 ? 'These walls are too short or too low for a hinge, or their top edges too rounded.' : 'These walls are too short or too low for a hinge.');
+    }
     setTool('select', false);
     setFailText('A hinge could not be made there.');
-    const { a, b, span } = found;
+    const { a, b, span, lift, inset } = found;
     const { reach, up } = hingeOf(p);
-    const [near, far] = [await exactWall(box, a), await exactWall(lid, b)];
+    const [near, far] = [await exactWall(box, a, lift[0]), await exactWall(lid, b, lift[1])];
     const { n } = near;
     const x = new THREE.Vector3(n.y, -n.x, 0);
     const middle = Math.round((span[0] + span[1]) * 5e4) / 1e5; // along the rim, where nothing has to meet
     const at = x.clone().multiplyScalar(middle).addScaledVector(n, near.at + reach).setZ(near.rim - up);
-    const m = new THREE.Matrix4().makeBasis(x, n, new THREE.Vector3(0, 0, 1)).setPosition(at);
     setBusyAt(at.toArray());
     const by = n.clone().multiplyScalar(2 * reach + near.at + far.at).setZ(near.rim - far.rim); // far faces the other way
+    if (found.over > NEAR && await closedMeets(box, lid, by, at.clone().setZ(near.rim), x)) return toast('Something stands in the way above these edges, so the hinge could not close.');
     let doc = state.doc;
-    if (by.length() > 1e-9) doc = await shifted(doc, lid, translation(...by.toArray()));
-    const made = await hingeMade(p, m, [box.color, lid.color]);
+    if (by.length() > (there ? NEAR : 1e-9)) {
+      const apart = await movedApart(doc, box, lid, by);
+      if (!apart) return toast(there ? 'These two are hinged already, and no longer line up for another hinge.' : 'Both objects are held by something locked, so neither can move to where the hinge needs it.');
+      doc = apart.doc;
+      if (!apart.lidMoved) at.sub(by);
+    }
+    const m = new THREE.Matrix4().makeBasis(x, n, new THREE.Vector3(0, 0, 1)).setPosition(at);
+    const made = await hingeMade(p, m, [box.color, lid.color], [0, 1].map((i) => ({ lift: lift[i], inset: inset[i] })));
     state.multi = false;
     state.sel = { type: 'bodies', ids: made.map((b) => b.id) };
     setDoc(O.grouped({ ...doc, bodies: [...doc.bodies, ...made] }, state.sel.ids, lastGroup()));
@@ -116,7 +183,7 @@ function addWallHinge(boxId, lidId) {
   });
 }
 
-// The two objects whose walls a wall hinge is on, { box, lid, room, walls }: box beside leaf 0.
+// The two objects whose walls a wall hinge is on, { box, lid, room, high }: box beside leaf 0.
 // Null while either leaf is away from a wall that fits it.
 let wallsAt = { doc: null }; // the last asked for, since the toolbar asks at every change
 export function hingeWalls(leaves = hingeLeaves()) {
@@ -139,15 +206,14 @@ export function hingeWalls(leaves = hingeLeaves()) {
     }
   }
   const both = on[0] && on[1] && on[0].b !== on[1].b
-    ? { box: on[0].b, lid: on[1].b, room: Math.min(on[0].room, on[1].room), high: Math.min(...on.map(({ wall }) => wall.top - wall.low)),
-      proud: Math.max(...on.map(({ b, wall }) => meshOf(b).bbox[5] - wall.top)) } : null;
+    ? { box: on[0].b, lid: on[1].b, room: Math.min(on[0].room, on[1].room), high: Math.min(...on.map((one) => one.high)) } : null;
   wallsAt = { doc: state.doc, leaf: leaves[0], on: both };
   return both;
 }
 export const hingeJoinable = () => state.tool === 'select' && !state.multi && !state.live && Boolean(hingeWalls());
 
 // A size of the selected hinge, on both its leaves. One on two walls keeps its axis level with the
-// rims, and the lid moves to stay as far off as the knuckles need.
+// rims, and the objects move to stay as far apart as the knuckles need.
 export function setHinge(name, value) {
   const ids = selectedIds();
   return run(async () => {
@@ -160,21 +226,30 @@ export function setHinge(name, value) {
     const on = hingeWalls(leaves);
     const [old, next] = [hingeOf(was), hingeOf(p)];
     const by = next.reach - old.reach;
-    const room = on && on.room - (on.proud > NEAR ? 2 * p.clear : 0); // clear of a hinge already there
-    const issue = hingeIssue(p)
+    const walls = on && facingWalls(meshOf(on.box), meshOf(on.lid));
+    const there = Boolean(walls && hingeThere(walls));
+    const room = on && on.room - (there ? 2 * p.clear : 0); // clear of a hinge already there
+    const issue = leaves.map((leaf) => hingeIssue({ ...leaf.prim.p, [name]: value })).find(Boolean)
       || (on && p.length > was.length && p.length > room + 2 * NEAR ? `A hinge here can be ${U.length(Math.floor(room * 100 + 0.2) / 100)} long at most.` : '')
       || (on && next.deep > on.high + NEAR ? 'The knuckles are too wide for walls this low.' : '')
-      || (on && Math.abs(by) > 1e-9 && on.proud > NEAR ? 'These objects are already hinged, so another hinge needs the same knuckle diameter and clearance.' : '');
+      || (on && Math.abs(by) > 1e-9 && there ? 'These objects are already hinged, so another hinge needs the same knuckle diameter and clearance.' : '');
     if (issue) return refuse(issue);
     setFailText('A hinge cannot be made with those sizes.');
     const m = new THREE.Matrix4().fromArray(leaves[0].prim.m);
     const across = new THREE.Vector3().setFromMatrixColumn(m, 1);
-    if (p.wall) m.multiply(translation(0, on ? by : 0, old.up - next.up));
     let { doc } = state;
-    if (on && Math.abs(by) > 1e-9) doc = await shifted(doc, on.lid, translation(...across.multiplyScalar(2 * by).toArray()));
+    let along = 0; // how far the axis moves across the walls
+    if (on && Math.abs(by) > 1e-9) {
+      const apart = await movedApart(doc, on.box, on.lid, across.multiplyScalar(2 * by), leaves);
+      if (!apart) return refuse('These objects are held by something else, so they cannot move apart for that size.');
+      doc = apart.doc;
+      along = apart.lidMoved ? by : -by;
+    }
+    if (p.wall) m.multiply(translation(0, along, old.up - next.up));
     for (const leaf of leaves) {
-      const mesh = await leafOp(p, leaf.prim.p.side, m);
-      doc = withBody(doc, leaf.id, { key: mesh.key, prim: { kind: 'hinge', p: { ...p, side: leaf.prim.p.side }, m: m.toArray() } });
+      const own = { ...leaf.prim.p, [name]: value };
+      const mesh = await leafOp(own, m);
+      doc = withBody(doc, leaf.id, { key: mesh.key, prim: { kind: 'hinge', p: own, m: m.toArray() } });
     }
     setDoc(doc);
     return undefined;

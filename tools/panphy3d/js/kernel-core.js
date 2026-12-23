@@ -5,23 +5,23 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261223c';
-import { scaled } from './sweep.js?v=20261223c';
-import { readThreeMf } from './files.js?v=20261223c';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261223c';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261223c';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261223c';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261223c';
-import { meshParts } from './kernel-mesh.js?v=20261223c';
-import { cornerParts } from './kernel-corners.js?v=20261223c';
-import { outlineParts } from './kernel-outline.js?v=20261223c';
-import { sweepParts } from './kernel-sweep.js?v=20261223c';
-import { readParts } from './kernel-read.js?v=20261223c';
-import { threadParts } from './kernel-thread.js?v=20261223c';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261223c';
-import { primParts } from './kernel-prims.js?v=20261223c';
-import { pullParts } from './kernel-pull.js?v=20261223c';
-import { shellParts } from './kernel-shell.js?v=20261223c';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261223d';
+import { scaled } from './sweep.js?v=20261223d';
+import { readThreeMf } from './files.js?v=20261223d';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261223d';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261223d';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261223d';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261223d';
+import { meshParts } from './kernel-mesh.js?v=20261223d';
+import { cornerParts } from './kernel-corners.js?v=20261223d';
+import { outlineParts } from './kernel-outline.js?v=20261223d';
+import { sweepParts } from './kernel-sweep.js?v=20261223d';
+import { readParts } from './kernel-read.js?v=20261223d';
+import { threadParts } from './kernel-thread.js?v=20261223d';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261223d';
+import { primParts } from './kernel-prims.js?v=20261223d';
+import { pullParts } from './kernel-pull.js?v=20261223d';
+import { shellParts } from './kernel-shell.js?v=20261223d';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
@@ -57,7 +57,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
     spares, shapes, get, PULLS_SHARED, pulls, facePrism, prismOn, fresh, unified, lineEdge, tidy, primitive, lowPolyOf, facetedSize, threadedRod, threadRim,
     loadFont, transformed, readBrep, totalOf, relocated, placeOn, straightened, inradius, offsetWire, loopCurves, areasOf, faceBool, areasIn, changedBy,
     AXIS_PLANE, axisAreas, raised, compoundOf, HOME, middleOf, holesJoined, loftJoin, frameOf, spineStart, edgeSpine,
-    sweepableEdges, spineUp, pulled, FACE_LAP, onFace, loopOf, weighed, isValid, eatenAway, roundable, sound, firm, exactFrame, solidsBool, textOf,
+    sweepableEdges, spineUp, pulled, FACE_LAP, onFace, loopOf, weighed, scaleFor, isValid, eatenAway, roundable, sound, firm, exactFrame, solidsBool, textOf,
     hollowed, hollowable, circleThrough, resizeLine, taperLine, resizeCircle, wrappedInto, movableCorners, followPreview, foldsIn, sharedMesh,
     movedCorners, boundsOf, faceCache, edgeCache, shown, made, placeOf, rowsOf, fineMesh, isHeavy, meshAt, movedMesh, wayBack, oneAfter, twistedBeside,
     sidesParallelTo, pulledStraight, rejoined, sewnOn, exactNormal, drop, emit, pulledRight, pulledInto, standsMoved, moveBetween, digest, emitAll, solidsIn,
@@ -199,8 +199,9 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       const beyond = () => r.drawRectangle(size, size).sketchOnPlane(new r.Plane(at, across, n)).extrude(size);
       // Both parts are made before either is kept, so a cut that misses keeps nothing.
       const halves = [base.intersect(beyond()), base.cut(beyond())].map(tidy);
-      const whole = weighed(base);
-      const volumes = halves.map(weighed);
+      const scale = scaleFor(base);
+      const whole = scale(base);
+      const volumes = halves.map((half) => scale(half));
       if (!volumes.every((volume) => volume > 0) || Math.abs(volumes[0] + volumes[1] - whole) > whole * 0.1 || !halves.every(isValid)) throw new Error('FAILED');
       return emitAll(halves);
     },
