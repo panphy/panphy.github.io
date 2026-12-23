@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, levelFaces, faceOutline, pulledEnd, plainCylinder, alignTarget, axisMiddle, axisOnFace, matchingPart, threadProfile, MATCH_WALL, fillRegion } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, levelFaces, middleLevel, faceOutline, pulledEnd, plainCylinder, alignTarget, axisMiddle, axisOnFace, matchingPart, threadProfile, MATCH_WALL, fillRegion } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -575,6 +575,17 @@ test('the far end of a pulled drawing has its taper and its twist', () => {
   near(pulledEnd({ ...plate, twist: 90 }, 5).slice(0, 1), [[[15, -5], [15, 15], [5, 15], [5, -5]]]);
   near(pulledEnd({ ...plate, twist: 90 }, -5).slice(0, 1), [[[5, 15], [5, -5], [15, -5], [15, 15]]]);
   near(pulledEnd({ ...plate, twist: 90, taper: 45 }, 2.5).slice(0, 1), [[[12.5, 0], [12.5, 10], [7.5, 10], [7.5, 0]]]);
+});
+
+test('the middle of an object is half its height, or halfway through along a slanted way', () => {
+  const box = { bbox: [10, -10, 0, 30, 10, 17.3], positions: Float32Array.from([10, 30].flatMap((x) => [-10, 10].flatMap((y) => [0, 17.3].flatMap((z) => [x, y, z])))) };
+  const up = middleLevel(box, [0, 0, 1], [0, 0, 5]);
+  assert.equal(up.d, 3.65);
+  assert.deepEqual(up.outline.slice(0, 6), [10, -10, 8.65, 30, -10, 8.65]);
+  assert.equal(up.outline.length, 24);
+  assert.equal(middleLevel(box, [-1, 0, 0], [40, 0, 0]).d, 20);
+  const slant = middleLevel(box, [Math.SQRT1_2, Math.SQRT1_2, 0], [0, 0, 0]);
+  assert.ok(Math.abs(slant.d - 20 * Math.SQRT1_2) < 1e-5);
 });
 
 test('the outline of a face is its edges, without the seams', () => {

@@ -1,29 +1,29 @@
 /* PanPhy3D app: choosing a tool, the Revolve board, and what a tap selects. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-import.js?v=20261223e';
+import './app-import.js?v=20261223f';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261223e';
-import * as O from './objects.js?v=20261223e';
+import * as G from './geom.js?v=20261223f';
+import * as O from './objects.js?v=20261223f';
 import {
   FACE_HINTS, MEASURE_TOOLS, MESSAGES, NONE, TOOL_TILES, V, body, cornerLists, kernel, lineSketch, makeTool, meshOf, payloads, selectedIds, selectedSketches, isPart,
   faceHints, setFaceHints, sketchOf, sketchSel, state, toast, view
-} from './app-state.js?v=20261223e';
-import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261223e';
-import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261223e';
-import { dropGaps, dropDrag, partAt, renderDims } from './app-values.js?v=20261223e';
-import { endLive } from './app-live.js?v=20261223e';
-import { landingSpot, mateTap } from './app-commands.js?v=20261223e';
-import { MESH_TEXT } from './app-import.js?v=20261223e';
-import { dropStrokes, keepOutline, polyTap, showUpright } from './app-draw.js?v=20261223e';
-import { setHoverKey } from './app-gestures.js?v=20261223e';
+} from './app-state.js?v=20261223f';
+import { leaveBoard, refresh, select, showBodies } from './app-document.js?v=20261223f';
+import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261223f';
+import { dropGaps, dropDrag, partAt, renderDims } from './app-values.js?v=20261223f';
+import { endLive } from './app-live.js?v=20261223f';
+import { landingSpot, mateTap } from './app-commands.js?v=20261223f';
+import { MESH_TEXT } from './app-import.js?v=20261223f';
+import { dropStrokes, keepOutline, polyTap, showUpright } from './app-draw.js?v=20261223f';
+import { setHoverKey } from './app-gestures.js?v=20261223f';
 import {
   clearRuler, rulerAt, rulerEndAt, rulerGripAt, rulerLabelAt, rulerTap, selectRuler, showRuler
-} from './app-ruler.js?v=20261223e';
-import { closePeek, noteTarget, openNote } from './app-notes.js?v=20261223e';
-import { openHollowPad, syncCut } from './app-panels.js?v=20261223e';
-import { liveValue, openOffsetPad } from './app-inspector.js?v=20261223e';
-import { updateChrome } from './app-chrome.js?v=20261223e';
-import { closeMenus } from './app-wiring.js?v=20261223e';
+} from './app-ruler.js?v=20261223f';
+import { closePeek, noteTarget, openNote } from './app-notes.js?v=20261223f';
+import { openHollowPad, syncCut } from './app-panels.js?v=20261223f';
+import { liveValue, openOffsetPad } from './app-inspector.js?v=20261223f';
+import { updateChrome } from './app-chrome.js?v=20261223f';
+import { closeMenus } from './app-wiring.js?v=20261223f';
 
 // ---------- Tools ----------
 

@@ -2,9 +2,9 @@
    up, an object's own directions, and Face to face.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261223e';
-import { outline2d } from './geom-outline.js?v=20261223e';
-import { at, edgeMeasure, isSeam } from './geom-mesh.js?v=20261223e';
+import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261223f';
+import { outline2d } from './geom-outline.js?v=20261223f';
+import { at, edgeMeasure, isSeam } from './geom-mesh.js?v=20261223f';
 
 // ---------- Catching on other objects as one moves ----------
 
@@ -563,6 +563,27 @@ export function levelFaces(mesh, n, o, skip = -1) {
     out.push({ face: f, d: Math.abs(d - round) < 2e-5 ? round + 0 : d, back: dot(m, n) < 0 });
   }
   return out;
+}
+
+// Halfway through the solid of a display mesh along the way n (unit), as { d, outline }: how far along n
+// from the point o that is, and the rectangle round the solid there, [x, y, z, ...], two ends to a segment.
+export function middleLevel(mesh, n, o) {
+  const { bbox } = mesh;
+  // Along an axis of the bed the box is exact; the display mesh of a round solid falls a little short.
+  const span = (way) => {
+    const k = way.findIndex((value) => Math.abs(value) > 1 - 1e-9);
+    if (k < 0) return [-reachAlong(mesh, mul(way, -1)), reachAlong(mesh, way)];
+    return way[k] > 0 ? [bbox[k], bbox[k + 3]] : [-bbox[k + 3], -bbox[k]];
+  };
+  const u = Math.abs(n[2]) > 1 - 1e-9 ? [1, 0, 0] : unit(cross([0, 0, 1], n));
+  const v = cross(n, u);
+  const [low, high] = span(n);
+  const middle = (low + high) / 2;
+  const [[u0, u1], [v0, v1]] = [span(u), span(v)];
+  const ring = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([a, b]) => add(mul(n, middle), add(mul(u, a), mul(v, b))));
+  const d = middle - dot(o, n);
+  const round = Math.round(d * 1e4) / 1e4;
+  return { d: Math.abs(d - round) < 2e-5 ? round + 0 : d, outline: ring.flatMap((p, i) => [...p, ...ring[(i + 1) % 4]]) };
 }
 
 // The outline of a face of a display mesh, holes and all: [x, y, z, ...], two ends to a segment.
