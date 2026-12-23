@@ -1,11 +1,11 @@
 /* PanPhy3D kernel: display meshes: the triangles, faces and edges a shape is shown and picked by,
    evened where a curved face needs it, and the closed mesh of an export. Part of kernel-core.js. */
 
-import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261223f';
-import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261223f';
-import { threadStrip } from './kernel-thread.js?v=20261223f';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261223f';
-import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261223f';
+import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261223g';
+import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261223g';
+import { threadStrip } from './kernel-thread.js?v=20261223g';
+import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261223g';
+import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261223g';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
 export const EXPORT = [
@@ -734,6 +734,16 @@ export function meshParts(kernel) {
       // Rows are halved where the surface turns more than that, or twists, within a cell.
       const turn = Math.cos(DISPLAY.angularTolerance / 2);
       const read = new Map(); // "u,v" -> { p, n } on the face, or null off it
+      const beyond = new Map(); // the same for places off the face, where the surface goes on
+      const surfaceSpot = (u, v) => {
+        const key = `${u},${v}`;
+        if (!beyond.has(key)) {
+          const q = at(u, v);
+          const l = len(q.n);
+          beyond.set(key, l > 1e-12 ? { p: q.p, n: mul(q.n, 1 / l) } : null);
+        }
+        return beyond.get(key);
+      };
       const gridOf = () => vs.map((v) => {
         const cuts = crossings(1, v);
         return us.map((u) => {
@@ -751,8 +761,13 @@ export function meshParts(kernel) {
       for (let pass = 0; pass < 4; pass++) {
         const [splitU, splitV] = [new Set(), new Set()];
         for (let j = 0; j + 1 < vs.length; j++) {
+          const middle = crossings(1, (vs[j] + vs[j + 1]) / 2);
           for (let i = 0; i + 1 < us.length; i++) {
-            const [a, b, c, d] = [grid[j][i], grid[j][i + 1], grid[j + 1][i], grid[j + 1][i + 1]];
+            let cell = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].map(([x, y]) => grid[y][x]);
+            // A corner on the border can count as off the face, as the last row and column always do: a
+            // side with straight edges that twists, all one cell, was so left as two flat triangles.
+            if (cell.includes(null) && within(middle, (us[i] + us[i + 1]) / 2)) cell = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].map(([x, y], k) => cell[k] || surfaceSpot(us[x], vs[y]));
+            const [a, b, c, d] = cell;
             const bends = (one, other) => one && other && dot(one.n, other.n) < turn;
             if (bends(a, b) || bends(c, d)) splitU.add(i);
             if (bends(a, c) || bends(b, d)) splitV.add(j);

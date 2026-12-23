@@ -5,23 +5,23 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261223f';
-import { scaled } from './sweep.js?v=20261223f';
-import { readThreeMf } from './files.js?v=20261223f';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261223f';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261223f';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261223f';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261223f';
-import { meshParts } from './kernel-mesh.js?v=20261223f';
-import { cornerParts } from './kernel-corners.js?v=20261223f';
-import { outlineParts } from './kernel-outline.js?v=20261223f';
-import { sweepParts } from './kernel-sweep.js?v=20261223f';
-import { readParts } from './kernel-read.js?v=20261223f';
-import { threadParts } from './kernel-thread.js?v=20261223f';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261223f';
-import { primParts } from './kernel-prims.js?v=20261223f';
-import { pullParts } from './kernel-pull.js?v=20261223f';
-import { shellParts } from './kernel-shell.js?v=20261223f';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261223g';
+import { scaled } from './sweep.js?v=20261223g';
+import { readThreeMf } from './files.js?v=20261223g';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261223g';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261223g';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261223g';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261223g';
+import { meshParts } from './kernel-mesh.js?v=20261223g';
+import { cornerParts } from './kernel-corners.js?v=20261223g';
+import { outlineParts } from './kernel-outline.js?v=20261223g';
+import { sweepParts } from './kernel-sweep.js?v=20261223g';
+import { readParts } from './kernel-read.js?v=20261223g';
+import { threadParts } from './kernel-thread.js?v=20261223g';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261223g';
+import { primParts } from './kernel-prims.js?v=20261223g';
+import { pullParts } from './kernel-pull.js?v=20261223g';
+import { shellParts } from './kernel-shell.js?v=20261223g';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
@@ -534,16 +534,32 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       if (!picked.length) throw new Error('NO_ROUND');
       // The edges are given in the solid's own order, as replicad's fillet gives them (which
       // leaves a handle to every edge of the solid in the engine's memory at each call).
-      const made = (list, r0 = radius) => {
-        const builder = chamfer ? new oc.BRepFilletAPI_MakeChamfer(base.wrapped) : new oc.BRepFilletAPI_MakeFillet(base.wrapped, oc.ChFi3d_FilletShape.ChFi3d_Rational);
+      const madeOn = (solid, own, list, r0) => {
+        const builder = chamfer ? new oc.BRepFilletAPI_MakeChamfer(solid.wrapped) : new oc.BRepFilletAPI_MakeFillet(solid.wrapped, oc.ChFi3d_FilletShape.ChFi3d_Rational);
         try {
-          for (const edge of all) if (list.some((p) => p.isSame(edge))) builder.Add(r0, edge.wrapped);
+          all.forEach((edge, i) => { if (list.some((p) => p.isSame(edge))) builder.Add(r0, own[i].wrapped); });
           const shape = fresh(builder.Shape());
           if (!(shape instanceof r.Solid || shape instanceof r.Compound || shape instanceof r.CompSolid)) throw new Error('FAILED');
           return sound(shape);
         } finally {
           builder.delete();
         }
+      };
+      // A round that comes out wrong spoils the solid it was tried on, which is still shown, saved and
+      // gone back to by Undo: each is tried on a copy first. The one that works is then made on the solid
+      // itself, whose other faces it keeps, with their triangles.
+      const text = base.serialize();
+      const tried = (list, r0 = radius) => {
+        const copy = r.deserializeShape(text);
+        try {
+          return madeOn(copy, copy.edges, list, r0);
+        } finally {
+          copy.delete();
+        }
+      };
+      const made = (list) => {
+        tried(list).delete();
+        return madeOn(base, all, list, radius);
       };
       if (!most) {
         // A round that would leave nothing of a flat face is refused at once: the kernel can work at
@@ -553,7 +569,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
         try {
           shape = made(picked);
         } catch {
-          throw new Error(roundable(key, edges, picked, radius, chamfer, made) ? 'ROUND_TOO_LARGE' : 'NO_ROUND_HERE');
+          throw new Error(roundable(key, edges, picked, radius, chamfer, tried) ? 'ROUND_TOO_LARGE' : 'NO_ROUND_HERE');
         }
         return emit(shape);
       }
@@ -567,7 +583,7 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
         if (tries++ && performance.now() > until) return void (unfinished = true);
         let next = null;
         try {
-          next = made([...kept, ...list]);
+          next = tried([...kept, ...list]);
         } catch { /* split below */ }
         if (next) {
           if (shape) shape.delete();
@@ -582,7 +598,8 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       grow(picked);
       // Out of time before any group could be rounded: ROUND_TIMEOUT, not that none can be.
       if (!shape) throw new Error(unfinished ? 'ROUND_TIMEOUT' : 'NO_ROUND');
-      const out = emit(shape);
+      shape.delete();
+      const out = emit(madeOn(base, all, kept, radius));
       out.result.rounded = kept.length;
       if (unfinished) out.result.unfinished = true; // some edges were never tried
       return out;
