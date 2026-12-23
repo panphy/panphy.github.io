@@ -381,6 +381,27 @@ test('a ball on a taut rod or rope is struck as part of it', () => {
   }
 });
 
+test('balls struck on slack or taut ropes and rods never gain energy', () => {
+  let seed = 7;
+  const pick = (a, b) => { seed = (seed * 16807) % 2147483647; return a + ((b - a) * seed) / 2147483647; };
+  for (let k = 0; k < 120; k++) {
+    const scene = emptyScene();
+    scene.world.gravity = 0;
+    scene.world.accuracy = k % 2 ? 'veryFine' : 'standard';
+    const ball = (x, y, vx) => { const b = S.makeBody(scene, 'ball', x, y); Object.assign(b, { r: pick(0.1, 0.4), mass: pick(0.3, 4), restitution: pick(0.3, 1), vx }); scene.bodies.push(b); return b; };
+    ball(-1.5, 3 + pick(-0.25, 0.25), pick(2, 6));
+    const hung = ball(0, 3, 0);
+    const l = S.makeLink(scene, k % 3 ? 'rope' : 'rod', null, { x: pick(-1.5, 1.5), y: 4.5 }, hung.id, { x: 0, y: 0 });
+    l.length = S.linkLength(scene, l) + (k % 3 === 2 ? pick(0, 0.02) : 0);
+    scene.links.push(l);
+    const sim = P.createSim(scene);
+    const start = sim.totals().E;
+    let most = 0;
+    run(sim, 1, () => { most = Math.max(most, sim.totals().E / start); });
+    assert.ok(most <= 1 + 1e-3, `case ${k} (${l.kind}): energy rose to ${most} of its start`);
+  }
+});
+
 test('friction in a glancing impact turns both balls and keeps the angular momentum', () => {
   const spin = (r) => r.reduce((sum, q) => sum + 0.5 * 0.04 * q.omega + (q.x * q.vy - (q.y - 2) * q.vx), 0);
   const r = row([{ x: -1, y: 2.1, vx: 3, friction: 0.4, staticFriction: 0.4 }, { friction: 0.4, staticFriction: 0.4 }]);
@@ -863,6 +884,37 @@ test('a pendulum on an ideal rod or rope keeps its energy', () => {
     const swing = ball.mass * 9.81 * (1 - Math.cos(a));
     run(sim, 20);
     assert.ok(Math.abs(sim.totals().E - E0) < 0.02 * swing, `${kind}: ${E0} → ${sim.totals().E}`);
+  }
+});
+
+test('a ball drifting out through the last of an ideal rope’s slack never gains kinetic energy', () => {
+  const length = 1.77;
+  for (const accuracy of ['standard', 'veryFine']) {
+    for (const speed of [0.05, 0.5, 4, 15]) for (const angle of [0.01, 0.05, 0.15, 0.4]) for (const slack of [0.0005, 0.003, 0.0099]) {
+      const scene = emptyScene();
+      scene.world.gravity = 0; scene.world.accuracy = accuracy;
+      const ball = S.makeBody(scene, 'ball', 0, slack - length);
+      ball.r = 0.05; ball.vx = speed * Math.cos(angle); ball.vy = -speed * Math.sin(angle);
+      scene.bodies.push(ball);
+      const rope = S.makeLink(scene, 'rope', ball.id, { x: 0, y: 0 }, null, { x: 0, y: 0 });
+      rope.length = length;
+      scene.links.push(rope);
+      const sim = P.createSim(scene);
+      const what = `${accuracy}, ${speed} m/s at ${angle} rad, ${slack} m of slack`;
+      let most = 0, taut = false, now = 1;
+      for (let i = 0; i < 1500; i++) {
+        sim.step();
+        const r = sim.readBody(ball.id);
+        now = (r.vx * r.vx + r.vy * r.vy) / (speed * speed);
+        most = Math.max(most, now);
+        // Free until the rope pulls: still in a straight line at its own speed.
+        taut = taut || sim.readLink(rope.id).force > 0;
+        if (!taut) assert.ok(Math.abs(r.vx - ball.vx) < 1e-9 && Math.abs(r.vy - ball.vy) < 1e-9, `${what}: deflected while free`);
+      }
+      assert.ok(most <= 1 + 1e-9, `${what}: kinetic energy rose to ${most} of its start`);
+      // The jerk takes at most the outward part (sin² 0.4 = 0.15); the circling after it takes nothing.
+      if (taut) assert.ok(now > Math.cos(angle) ** 2 - 0.02, `${what}: circling lost energy, down to ${now}`);
+    }
   }
 });
 

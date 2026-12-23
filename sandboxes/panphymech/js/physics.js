@@ -836,12 +836,17 @@
         const dx = pb.x - pa.x; const dy = pb.y - pa.y;
         const L = Math.hypot(dx, dy);
         if (L < 1e-6) return;
-        if (rope && L < j.getMaxLength() - 2 * pl.Settings.linearSlop) return; // slack
+        // An end inside the rope's length is free, however little slack is left: only a rope that
+        // pulled in this step (impulse below zero) can have cost it any speed.
+        if (rope && !(j.m_impulse < 0)) return;
         const ux = dx / L; const uy = dy / L; const tx = -uy; const ty = ux;
         const va = A.getLinearVelocityFromWorldPoint(pa); const vb = B.getLinearVelocityFromWorldPoint(pb);
         const rvx = vb.x - va.x; const rvy = vb.y - va.y;
         const vr = rvx * ux + rvy * uy; const vt = rvx * tx + rvy * ty;
         if (rope && vr <= 0) return; // moving inward, so the rope goes slack and takes nothing
+        // In the step that takes up the last slack, the outward speed is what closed the gap, not
+        // drift: the jerk that follows really does take it.
+        if (rope && vr <= 10 * (j.getMaxLength() - j.m_length) / sim.h) return;
         if (Math.abs(vt) < 1e-9 || Math.abs(vr) > 0.5 * Math.abs(vt)) return; // not a swing
         const ca = A.getWorldCenter(); const cb = B.getWorldCenter();
         const ra = (pa.x - ca.x) * ty - (pa.y - ca.y) * tx; const rb = (pb.x - cb.x) * ty - (pb.y - cb.y) * tx;
