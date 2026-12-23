@@ -1,44 +1,45 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261223a';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261223a';
-import * as U from './units.js?v=20261223a';
-import { AXIS_COLORS } from './handles.js?v=20261223a';
-import { autosave, fontStore } from './files.js?v=20261223a';
-import { icon, shapeArt, picArt } from './icons.js?v=20261223a';
-import { createTips } from './tips.js?v=20261223a';
+import './app-context.js?v=20261223b';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261223b';
+import * as U from './units.js?v=20261223b';
+import { AXIS_COLORS } from './handles.js?v=20261223b';
+import { autosave, fontStore } from './files.js?v=20261223b';
+import { icon, shapeArt, picArt } from './icons.js?v=20261223b';
+import { createTips } from './tips.js?v=20261223b';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, thinnest, toast, view
-} from './app-state.js?v=20261223a';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261223a';
-import { objectsBox, refresh, select } from './app-document.js?v=20261223a';
-import { keepShownSize, rulerBack } from './app-ruler.js?v=20261223a';
-import { updateHandles } from './app-knobs.js?v=20261223a';
-import { dropGaps, dropDrag, numpad, typeDragValue } from './app-values.js?v=20261223a';
+} from './app-state.js?v=20261223b';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261223b';
+import { objectsBox, refresh, select } from './app-document.js?v=20261223b';
+import { keepShownSize, rulerBack } from './app-ruler.js?v=20261223b';
+import { updateHandles } from './app-knobs.js?v=20261223b';
+import { dropGaps, dropDrag, numpad, typeDragValue } from './app-values.js?v=20261223b';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261223a';
+} from './app-commands.js?v=20261223b';
 import {
   importFile, importPicture, nudge, openPickers, step, thinWalls, unsupported
-} from './app-import.js?v=20261223a';
-import { closeBoard, setTool } from './app-tools.js?v=20261223a';
-import { revolveAll, useSection } from './app-commands.js?v=20261223a';
-import { clearOutline, polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261223a';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261223a';
-import { closePeek, noteButton } from './app-notes.js?v=20261223a';
+} from './app-import.js?v=20261223b';
+import { closeBoard, setTool } from './app-tools.js?v=20261223b';
+import { revolveAll, useSection } from './app-commands.js?v=20261223b';
+import { clearOutline, polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261223b';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261223b';
+import { joinHinge } from './app-hinge.js?v=20261223b';
+import { closePeek, noteButton } from './app-notes.js?v=20261223b';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261223a';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261223a';
+} from './app-panels.js?v=20261223b';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261223b';
 import {
   buildCube, buildShapes, fitView, say, scrollHints, setIntroHidden, updateChrome, whyOff
-} from './app-chrome.js?v=20261223a';
+} from './app-chrome.js?v=20261223b';
 import {
   checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
-} from './app-files.js?v=20261223a';
+} from './app-files.js?v=20261223b';
 
 // ---------- Wiring ----------
 
@@ -291,6 +292,7 @@ function wireToolbar() {
   $('btn-angle').addEventListener('click', () => toggleMeasure('angle'));
   // Revolve, at the top of the view, makes a solid of every drawing on the Revolve board.
   $('btn-make-go').addEventListener('click', revolveAll);
+  $('btn-hinge-join').addEventListener('click', joinHinge);
   // In the prompt's place: Sweep finishes a line being drawn and sweeps it at once, Close shape an outline.
   $('btn-sweep').addEventListener('click', () => polyClose(false, true));
   $('btn-close-shape').addEventListener('click', () => {

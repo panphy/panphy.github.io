@@ -445,7 +445,7 @@
 <div class="reference-body">
 <p>Start from a ready-made solid and type its sizes.</p>
 <ul>
-<li>Tap a solid in the Solids list, then type its sizes in the Inspector. <a href="#gears">Gears</a>, <a href="#springs">springs</a> and <a href="#threads">threads</a> are under <strong>Parts</strong>, at the end of the list.</li>
+<li>Tap a solid in the Solids list, then type its sizes in the Inspector. <a href="#gears">Gears</a>, <a href="#springs">springs</a>, <a href="#threads">threads</a> and <a href="#hinges">hinges</a> are under <strong>Parts</strong>, at the end of the list.</li>
 <li>The link beside <strong>Size</strong> sets how a typed length acts: linked, the whole object scales evenly; unlinked, that size changes alone.</li>
 <li>To resize by eye, drag an orange knob on a top corner.</li>
 <li>Prism, Cylinder, Pyramid and Cone have a <strong>Top diameter</strong>, so their sides can lean in or out.</li>
@@ -662,7 +662,7 @@
 <li>Moving, turning or scaling keeps Detail. Once you cut, merge, stretch or shell the solid, its facets stay as they are and have no Detail. You can still make its other curved faces low poly.</li>
 <li><strong>Shell</strong> gives each facet a matching one inside. Small facets take only thinner walls, so use less detail for thick ones. With only some faces low poly, the others stay smooth inside, and walls may come out thicker so none is too thin.</li>
 <li>Around a hole that stays round, the facets follow its round edge. Along other smooth faces, narrow ledges fill the gaps.</li>
-<li>Parts (springs, threads and gears) cannot be made low poly, nor any of their faces: merge one with another solid first. Imported meshes cannot.</li>
+<li>Parts (springs, threads, gears and hinges) cannot be made low poly, nor any of their faces: merge one with another solid first. Imported meshes cannot.</li>
 </ul>
 </details>
 <figure class="screenshot">
@@ -741,8 +741,8 @@
 </ul>
 </details>
 <figure class="screenshot">
-<a class="screenshot-link screenshot-light" href="manual/gears-light.webp" target="_blank" rel="noopener" aria-label="Enlarge gears screenshot"><img src="manual/gears-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 20-tooth and a 12-tooth spur gear in mesh, with a rack meshing with the larger one behind them, and the Parts menu open beside the Solids list offering Spring, Threaded rod, Threaded hole, Spur gear, Rack and Worm."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
-<a class="screenshot-link screenshot-dark" href="manual/gears-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge gears screenshot"><img src="manual/gears-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 20-tooth and a 12-tooth spur gear in mesh, with a rack meshing with the larger one behind them, and the Parts menu open beside the Solids list offering Spring, Threaded rod, Threaded hole, Spur gear, Rack and Worm."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-light" href="manual/gears-light.webp" target="_blank" rel="noopener" aria-label="Enlarge gears screenshot"><img src="manual/gears-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 20-tooth and a 12-tooth spur gear in mesh, with a rack meshing with the larger one behind them, and the Parts menu open beside the Solids list offering Spring, Threaded rod, Threaded hole, Spur gear, Rack, Worm and Hinge."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/gears-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge gears screenshot"><img src="manual/gears-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: A 20-tooth and a 12-tooth spur gear in mesh, with a rack meshing with the larger one behind them, and the Parts menu open beside the Solids list offering Spring, Threaded rod, Threaded hole, Spur gear, Rack, Worm and Hinge."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
 <figcaption><strong>Gears in mesh.</strong> Two spur gears and a rack of module 2, with the Parts menu open.</figcaption>
 </figure>
 </div>
@@ -794,6 +794,35 @@
 <li>Scaling or moving a rod takes the holes it runs into along. To change one alone, turn off the rod button beside its <strong>Size</strong>.</li>
 </ul>
 </details>
+</div>
+</details>
+<details class="reference-item" id="hinges">
+<summary>Hinges</summary>
+<div class="reference-body">
+<p>A hinge that prints in one piece and turns as it comes off the bed, from <strong>Parts</strong> at the end of the Solids list.</p>
+<h4>On a box and its lid</h4>
+<ol>
+<li>Stand the box and the lid side by side, open side up, with two straight walls facing each other and their rims level.</li>
+<li>Select the box, then the lid, and tap <strong>Hinge</strong>. The lid moves to the right distance.</li>
+<li>Type the sizes on the <strong>Hinge</strong> card, or drag the hinge along the wall.</li>
+<li>Tap <strong>Join to the box and lid</strong>.</li>
+</ol>
+<h4>On its own</h4>
+<p>With nothing selected, <strong>Hinge</strong> makes one with two flat leaves, to merge with other objects or to screw or glue on.</p>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Cones inside the knuckles hold the two halves together. Print the hinge as it lies, without supports.</li>
+<li><strong>Clearance</strong> is the gap between the knuckles. Start with 0.3 mm, print a test piece and adjust.</li>
+<li>The sizes cannot be changed once the hinge is joined: undo first.</li>
+<li>For two hinges, shorten the first, drag it to one end and join it. Then select the box and the lid again and tap <strong>Hinge</strong>.</li>
+</ul>
+</details>
+<figure class="screenshot">
+<a class="screenshot-link screenshot-light" href="manual/hinge-light.webp" target="_blank" rel="noopener" aria-label="Enlarge hinge screenshot"><img src="manual/hinge-light.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: An open box and its lid side by side with a hinge of five knuckles between their rims, the Join to the box and lid button at the top of the canvas, and the Hinge card in the Inspector with a drawing cut through the knuckles."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<a class="screenshot-link screenshot-dark" href="manual/hinge-dark.webp" target="_blank" rel="noopener" aria-label="Enlarge hinge screenshot"><img src="manual/hinge-dark.webp" width="1440" height="960" loading="lazy" decoding="async" alt="PanPhy3D: An open box and its lid side by side with a hinge of five knuckles between their rims, the Join to the box and lid button at the top of the canvas, and the Hinge card in the Inspector with a drawing cut through the knuckles."><span class="screenshot-open">Enlarge screenshot ↗</span></a>
+<figcaption><strong>A hinged box.</strong> The hinge on the walls of a box and its lid, ready to join.</figcaption>
+</figure>
 </div>
 </details>
 <h3 class="reference-group">Finish</h3>
@@ -994,6 +1023,7 @@
 <li><a href="#gears">Gears</a></li>
 <li><a href="#springs">Springs</a></li>
 <li><a href="#threads">Threads and screw holes</a></li>
+<li><a href="#hinges">Hinges</a></li>
 </ul>
 <h3>Reference: Finish</h3>
 <ul>

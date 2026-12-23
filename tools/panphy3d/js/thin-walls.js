@@ -4,7 +4,7 @@
    its two sides face nearly opposite ways, so the tip of a wedge or of a cone, which every sharp edge
    has, is none. Works on a display mesh; lengths are millimeters. */
 
-import { add, cross, dot, len, mul, sub } from './geom-base.js?v=20261223a';
+import { add, cross, dot, len, mul, sub } from './geom-base.js?v=20261223b';
 
 const FACING = Math.cos((20 * Math.PI) / 180); // sides that face within 20° of opposite ways are a wall's
 const CLOSE = 0.01; // how much thinner counts: what rounding, and a curve shown in triangles, can take off

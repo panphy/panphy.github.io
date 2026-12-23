@@ -1,44 +1,45 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261223a';
-import { AXIS_COLORS } from './handles.js?v=20261223a';
-import * as G from './geom.js?v=20261223a';
-import { chosenOf } from './sweep-path.js?v=20261223a';
-import * as O from './objects.js?v=20261223a';
-import * as U from './units.js?v=20261223a';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261223a';
-import { TWISTS, TWIST_MOST } from './kernel-sizes.js?v=20261223a';
-import { icon, picArt } from './icons.js?v=20261223a';
+import './app-panels.js?v=20261223b';
+import { AXIS_COLORS } from './handles.js?v=20261223b';
+import * as G from './geom.js?v=20261223b';
+import { chosenOf } from './sweep-path.js?v=20261223b';
+import * as O from './objects.js?v=20261223b';
+import * as U from './units.js?v=20261223b';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261223b';
+import { TWISTS, TWIST_MOST } from './kernel-sizes.js?v=20261223b';
+import { icon, picArt } from './icons.js?v=20261223b';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view, lastGroup, isPart, PART_NOT
-} from './app-state.js?v=20261223a';
-import { run, setFailText } from './app-kernel.js?v=20261223a';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261223a';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261223a';
+} from './app-state.js?v=20261223b';
+import { run, setFailText } from './app-kernel.js?v=20261223b';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261223b';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261223b';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261223a';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261223a';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261223a';
+} from './app-values.js?v=20261223b';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261223b';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261223b';
 import {
   addMatching, cylinderOf, detailOf, dropToBed, edgeLinked, isLowPoly, lowPolyButton, mateShown, ownSizes, pickedFace, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setDetail, setEdgeSize, setMate, SPIN_MAX, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261223a';
+} from './app-commands.js?v=20261223b';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261223a';
-import { closeBoard, setTool } from './app-tools.js?v=20261223a';
-import { useSection } from './app-commands.js?v=20261223a';
-import { planeUV } from './app-draw.js?v=20261223a';
-import { cursor, idleGesture } from './app-gestures.js?v=20261223a';
+} from './app-import.js?v=20261223b';
+import { hingeCards, hingeLeaves } from './app-hinge.js?v=20261223b';
+import { closeBoard, setTool } from './app-tools.js?v=20261223b';
+import { useSection } from './app-commands.js?v=20261223b';
+import { planeUV } from './app-draw.js?v=20261223b';
+import { cursor, idleGesture } from './app-gestures.js?v=20261223b';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField, typedLength
-} from './app-panels.js?v=20261223a';
-import { updateChrome } from './app-chrome.js?v=20261223a';
-import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261223a';
+} from './app-panels.js?v=20261223b';
+import { updateChrome } from './app-chrome.js?v=20261223b';
+import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261223b';
 
 // ---------- Offset ----------
 
@@ -447,7 +448,9 @@ function bodyCards(id) {
     get: () => ownSizes(get())[axis],
     set: (value) => (sizesLinked || get().mesh ? scaleBody(id, (b) => value / ownSizes(b)[axis]) : stretchBody(id, axis, value))
   }));
-  if (b.prim && b.prim.kind === 'revolve') {
+  if (b.prim && b.prim.kind === 'hinge') {
+    [size] = hingeCards([id]);
+  } else if (b.prim && b.prim.kind === 'revolve') {
     // The angle is kept until the solid is reshaped, which scaling it does too.
     size = linkedCard([numField({
       label: 'Angle', unit: '°', digits: 1, min: 1, max: 360,
@@ -638,6 +641,7 @@ function groupCards(ids) {
   syncs.push(() => { head.textContent = O.wholeGroup(state.doc, ids) ? `Group ${body(ids[0]).group}` : `${ids.length} objects`; });
   return [
     h('section', { class: 'icard icard-top' }, head, list),
+    ...hingeCards(ids),
     card(null, readings([['Overall size', () => sizeText(boxOf(selectedIds()))]]))
   ];
 }
@@ -1462,6 +1466,7 @@ export function renderInspector() {
   }
   if (state.sweepBoard) key += ':board';
   if (s.type === 'bodies' && mateShown()) key += ':mate';
+  if (s.type === 'bodies') key += `:${hingeLeaves(s.ids).length}`;
   // A length that can be typed has a card of its own while its measurement is selected.
   if (s.type === 'none' && state.rulerSel != null && rulerMove(savedRuler(state.rulerSel))) key += `:ruler${state.rulerSel}`;
   if (key === inspectorKey) {

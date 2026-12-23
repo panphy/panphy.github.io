@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261223a';
-import { createHandles } from './handles.js?v=20261223a';
-import { createKernelClient } from './kernel.js?v=20261223a';
-import { STL_LIMIT } from './kernel-sizes.js?v=20261223a';
-import * as G from './geom.js?v=20261223a';
-import * as O from './objects.js?v=20261223a';
-import * as U from './units.js?v=20261223a';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261223a';
-import { failText } from './app-kernel.js?v=20261223a';
-import { numpad } from './app-values.js?v=20261223a';
+import { createView } from './view.js?v=20261223b';
+import { createHandles } from './handles.js?v=20261223b';
+import { createKernelClient } from './kernel.js?v=20261223b';
+import { STL_LIMIT } from './kernel-sizes.js?v=20261223b';
+import * as G from './geom.js?v=20261223b';
+import * as O from './objects.js?v=20261223b';
+import * as U from './units.js?v=20261223b';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261223b';
+import { failText } from './app-kernel.js?v=20261223b';
+import { numpad } from './app-values.js?v=20261223b';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -25,7 +25,7 @@ export const SOLIDS = [['box', 'Box'], ['sphere', 'Sphere'], ['prism', 'Prism'],
 export const FAMILY_STARTS = ['text', 'parts']; // a small gap above each
 // The Parts tile opens these. A threaded rod is a coil of triangle wire with a solid middle, and
 // a threaded hole a block that the same rod screws into; gears, racks and worms of one module mesh.
-export const PARTS = [['coil', 'Spring'], ['rod', 'Threaded rod'], ['tapped', 'Threaded hole'], ['gear', 'Spur gear'], ['rack', 'Rack'], ['worm', 'Worm']];
+export const PARTS = [['coil', 'Spring'], ['rod', 'Threaded rod'], ['tapped', 'Threaded hole'], ['gear', 'Spur gear'], ['rack', 'Rack'], ['worm', 'Worm'], ['hinge', 'Hinge']];
 // Tiles that make a primitive of another kind: [kind, its sizes].
 export const PRESETS = {
   rod: ['coil', { dia: 10, wire: 1.5, pitch: 1.75, turns: 12, shape: 'triangle', solid: true }],
@@ -52,7 +52,7 @@ export const SIZE_SLOT = { w: 'x', dia: 'x', size: 'x', d: 'y', tube: 'y', h: 'z
 // every length, bores and threads included, so the whole part grows evenly.
 export const SCALED = { box: ['w', 'd', 'h'], cylinder: ['dia', 'top', 'h'], cone: ['dia', 'top', 'h'], prism: ['dia', 'top', 'h'], sphere: ['dia'],
   torus: ['dia', 'tube'], coil: ['dia', 'wire', 'pitch'], text: ['size', 'h'], gear: ['module', 'h', 'bore'], rack: ['module', 'w', 'h'],
-  worm: ['module', 'dia', 'length', 'bore'], tapped: ['dia', 'h', 'thread', 'wire', 'pitch'] };
+  worm: ['module', 'dia', 'length', 'bore'], tapped: ['dia', 'h', 'thread', 'wire', 'pitch'], hinge: ['length', 'leaf', 'thick', 'dia'] };
 export const GEAR_KINDS = ['gear', 'rack', 'worm'];
 // The size a corner drag snaps to round steps, [field, name, step], so a part it fits can be typed
 // to match: a gear's module, and a threaded rod's or hole's pitch.
@@ -63,7 +63,7 @@ export function snapSize(prim) {
 }
 // Parts are made for what they do, not how they look: Low poly, Sweep all edges, moving corners,
 // Shell, Offset, Dome and rounded or chamfered edges are not for them, nor any of their faces. Merged with another solid, or reshaped, a Part is a solid like any other.
-const PART_KINDS = ['coil', 'tapped', 'gear', 'rack', 'worm'];
+const PART_KINDS = ['coil', 'tapped', 'gear', 'rack', 'worm', 'hinge'];
 export const isPart = (b) => Boolean(b?.prim) && (PART_KINDS.includes(b.prim.kind) || (b.prim.kind === 'lowpoly' && PART_KINDS.includes(b.prim.p.was?.kind)));
 export const PART_NOT = 'not for a Part. Merge it with another solid first.';
 export const solidName = (kind) => [...SOLIDS, ...PARTS, ['frustum', 'Frustum']].find(([k]) => k === kind)[1];
@@ -185,6 +185,7 @@ export const MESSAGES = {
   FAILED: 'That did not work on this shape.',
   FULL: 'A model can hold 5,000 objects at most.',
   EMPTY: 'Nothing would be left.',
+  BAD_HINGE: 'The knuckles of a hinge would be too small to hold together at that size.',
   NO_ROUND: 'This edge runs into a point and cannot be rounded.',
   NO_RESIZE: 'This edge cannot be resized directly. Push or pull a face instead.',
   NO_EDGE_TAPER: 'This edge cannot change on its own: each end needs a flat face square to it.',
