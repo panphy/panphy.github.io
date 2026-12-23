@@ -336,16 +336,15 @@
     ui.closeMenus = closeMenus;
     setupMenu('btn-file', 'menu-file');
     setupMenu('btn-display', 'display-menu');
-    // Settings that differ from the usual: objects with their own drag, and a finer World accuracy.
+    // Settings that differ from the usual: objects with their own drag, and gears that cannot run.
     function dragNotes() {
       const notes = app.scene.bodies.map((b) => ({ body: b, message: S.dragOverrideNote(app.scene, b) })).filter((n) => n.message);
       const gears = app.scene.links.filter((l) => l.kind === 'gear').map((l) => ({ link: l, message: `${l.name}: ${S.gearProblem(app.scene, l)}` })).filter((n) => S.gearProblem(app.scene, n.link));
-      const accuracy = S.accuracyNote(app.scene);
-      return accuracy ? [{ world: true, message: accuracy }, ...notes, ...gears] : [...notes, ...gears];
+      return [...notes, ...gears];
     }
     function renderDragNotes() {
       $('drag-notes-pop').innerHTML = '<div class="drag-notes-head"><strong>Notes</strong><button type="button" data-close-notes aria-label="Close notes">Close</button></div><ul>'
-        + dragNotes().map((n) => `<li><button type="button" ${n.world ? 'data-world-note' : n.link ? `data-gear-link="${esc(n.link.id)}"` : `data-drag-body="${esc(n.body.id)}"`}>${esc(n.message)}</button></li>`).join('') + '</ul>';
+        + dragNotes().map((n) => `<li><button type="button" ${n.link ? `data-gear-link="${esc(n.link.id)}"` : `data-drag-body="${esc(n.body.id)}"`}>${esc(n.message)}</button></li>`).join('') + '</ul>';
     }
     function syncDragNotes() {
       const notes = dragNotes();
@@ -368,13 +367,6 @@
     });
     $('drag-notes-pop').addEventListener('click', (event) => {
       if (event.target.closest('[data-close-notes]')) { closeMenus(); $('btn-drag-notes').focus(); return; }
-      if (event.target.closest('[data-world-note]')) {
-        closeMenus(); app.select(null);
-        setPanel('inspector', true);
-        const choice = $('inspector-body').querySelector('[data-accuracy]:checked');
-        if (choice) { choice.closest('.world-section').scrollIntoView({ block: 'start' }); choice.focus({ preventScroll: true }); }
-        return;
-      }
       const gearNote = event.target.closest('[data-gear-link]');
       if (gearNote) {
         closeMenus();
@@ -1152,7 +1144,7 @@
 
     function worldInspector() {
       const w = () => app.scene.world;
-      // One World card holds the scene-wide settings, in Gravity, Drag, Floor and Accuracy sections.
+      // One World card holds the scene-wide settings, in Gravity, Drag and Floor sections.
       const world = card('', 'world-card');
       const top = document.createElement('div');
       top.className = 'insp-head';
@@ -1166,7 +1158,7 @@
       reset.setAttribute('aria-label', reset.title);
       reset.innerHTML = icon('reset');
       reset.addEventListener('click', async () => {
-        if (!(await ui.confirm('Reset world settings?', 'This restores all World settings, including gravity, drag, floor and accuracy, to their defaults. You can undo it.', 'Reset world settings'))) return;
+        if (!(await ui.confirm('Reset world settings?', 'This restores all World settings, including gravity, drag and floor, to their defaults. You can undo it.', 'Reset world settings'))) return;
         const defaults = S.createScene().world;
         const restoreDefaults = () => { app.scene.world = defaults; };
         // Floor changes rebuild the scene; other settings can apply live.
@@ -1209,22 +1201,6 @@
       floor.appendChild(numField({ label: 'Static friction \\(\\mu_\\mathrm{s}\\)', plain: 'Floor static friction μs', unit: '', get: () => w().floorStaticFriction ?? w().floorFriction, set: (v, key) => app.editParam(() => { w().floorStaticFriction = v; }, key), min: 0, max: 2, slider: [0, 1.5], step: 0.01, disabled: () => !w().floor }));
       floor.appendChild(numField({ label: 'Dynamic friction \\(\\mu_\\mathrm{d}\\)', plain: 'Floor dynamic friction μd', unit: '', get: () => w().floorFriction, set: (v, key) => app.editParam(() => { w().floorFriction = v; }, key), min: 0, max: 2, slider: [0, 1.5], step: 0.01, disabled: () => !w().floor }));
       floor.appendChild(numField({ label: 'Restitution \\(e\\)', plain: 'Floor restitution e', unit: '', get: () => w().floorRestitution ?? 1, set: (v, key) => app.editParam(() => { w().floorRestitution = v; }, key), min: 0, max: 1, slider: [0, 1], step: 0.01, disabled: () => !w().floor, help: RESTITUTION_HELP }));
-      const accuracy = section('Accuracy');
-      const current = S.worldAccuracy(app.scene);
-      const name = 'r' + Math.random().toString(36).slice(2, 9);
-      const group = document.createElement('div');
-      group.className = 'drag-seg';
-      group.setAttribute('role', 'radiogroup');
-      group.setAttribute('aria-label', 'Simulation accuracy');
-      group.style.setProperty('--n', 3);
-      group.innerHTML = Object.entries(S.ACCURACY).map(([value, a]) => `<label><input type="radio" name="${name}" value="${value}" data-accuracy${value === current ? ' checked' : ''}><span>${esc(a.label)}</span></label>`).join('');
-      group.addEventListener('change', (e) => {
-        app.editParam(() => { w().accuracy = e.target.value; }, null, false, true);
-        const replacement = $('inspector-body').querySelector('[data-accuracy]:checked');
-        if (replacement) replacement.focus();
-      });
-      accuracy.appendChild(group);
-      accuracy.querySelector('.icard-label').title = `Time advances in steps of ${S.ACCURACY[current].text} or less. Finer steps resolve fast collisions better but need more computing time, so large scenes may run slower than real time.`;
       const sys = readingsCard('System energy now', [
         { key: 'KE', label: 'Kinetic \\(E_\\mathrm{k}\\)', plain: 'Kinetic' }, { key: 'GPE', label: 'Gravitational \\(E_\\mathrm{p}\\)', plain: 'Gravitational' },
         { key: 'EPE', label: 'Elastic \\(E_\\mathrm{e}\\)', plain: 'Elastic' }, '-', { key: 'E', label: 'Total \\(E\\)', plain: 'Total' }

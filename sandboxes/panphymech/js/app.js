@@ -155,7 +155,7 @@
   app.canRedo = () => redoStack.length > 0;
 
   // Fields that can change while time runs, without starting again from t = 0.
-  const PARAM_KEYS = { body: ['mass', 'friction', 'staticFriction', 'restitution', 'inertia', 'drag', 'dragModel', 'linearDragSource', 'linearDrag', 'viscosity', 'color', 'name', 'show'], link: ['k', 'rest', 'damping', 'speed', 'dir', 'torque', 'motor', 'name', 'length'], world: ['gravity', 'floorFriction', 'floorStaticFriction', 'floorRestitution', 'gpeZero', 'viscosity', 'dragModel', 'linearDragSource', 'linearDrag', 'drag', 'accuracy'] };
+  const PARAM_KEYS = { body: ['mass', 'friction', 'staticFriction', 'restitution', 'inertia', 'drag', 'dragModel', 'linearDragSource', 'linearDrag', 'viscosity', 'color', 'name', 'show'], link: ['k', 'rest', 'damping', 'speed', 'dir', 'torque', 'motor', 'name', 'length'], world: ['gravity', 'floorFriction', 'floorStaticFriction', 'floorRestitution', 'gpeZero', 'viscosity', 'dragModel', 'linearDragSource', 'linearDrag', 'drag'] };
   function setupSignature(data) {
     const strip = (o, keys) => { const c = { ...o }; keys.forEach((k) => delete c[k]); return c; };
     // A solid rod or rope is rebuilt from bodies, so its length and mass belong to the setup.

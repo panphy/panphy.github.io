@@ -124,16 +124,17 @@ test('a slack rope never pushes, and catches the masses cleanly when it goes tau
 });
 
 test('objects drifting out through the last of a pulley rope’s slack never gain kinetic energy', () => {
-  for (const accuracy of ['standard', 'veryFine']) for (const speed of [0.5, 4]) for (const angle of [0.05, 0.4]) for (const slack of [0.0005, 0.0099]) {
+  for (const step of [1 / 480, 1 / 1000]) for (const speed of [0.5, 4]) for (const angle of [0.05, 0.4]) for (const slack of [0.0005, 0.0099]) {
     const v = { vx: speed * Math.cos(angle), vy: -speed * Math.sin(angle) };
     const { scene, l } = atwood(1, 1, { a: { ...v, vx: -v.vx }, b: v });
-    scene.world.gravity = 0; scene.world.accuracy = accuracy;
+    scene.world.gravity = 0;
     l.length += slack;
     const sim = P.createSim(scene);
+    sim.h = step;
     const K0 = speed * speed; // two objects of 1 kg
     let most = 0;
     run(sim, 0.3, () => { most = Math.max(most, sim.totals().E / K0); });
-    assert.ok(most <= 1 + 1e-9, `${accuracy}, ${speed} m/s at ${angle} rad, ${slack} m of slack: energy rose to ${most} of its start`);
+    assert.ok(most <= 1 + 1e-9, `step ${step}, ${speed} m/s at ${angle} rad, ${slack} m of slack: energy rose to ${most} of its start`);
   }
 });
 
