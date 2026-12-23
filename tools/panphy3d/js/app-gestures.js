@@ -1,37 +1,37 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261223d';
+import './app-draw.js?v=20261223e';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261223d';
-import * as G from './geom.js?v=20261223d';
-import * as O from './objects.js?v=20261223d';
-import * as U from './units.js?v=20261223d';
+import { axisParam } from './handles.js?v=20261223e';
+import * as G from './geom.js?v=20261223e';
+import * as O from './objects.js?v=20261223e';
+import * as U from './units.js?v=20261223e';
 import {
-  AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, boxOf, canvas, centerOf, handles, meshOf, modelBox, onBoard, penSeen,
+  AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, bodyIn, boxOf, canvas, centerOf, handles, kernel, meshOf, modelBox, onBoard, payloads, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261223d';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261223d';
+} from './app-state.js?v=20261223e';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261223e';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261223d';
-import { dropGaps, holdGaps, holdDrag, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261223d';
-import { cornerGesture } from './app-sizes.js?v=20261223d';
-import { beginLive, cornerOffset, endLive, liveCommit, liveSet, pullStop, stopText } from './app-live.js?v=20261223d';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261223d';
-import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261223d';
+} from './app-knobs.js?v=20261223e';
+import { dropGaps, holdGaps, holdDrag, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261223e';
+import { cornerGesture } from './app-sizes.js?v=20261223e';
+import { beginLive, cornerOffset, endLive, faceMiddle, liveCommit, liveSet, pullStop, stopText, twistAt } from './app-live.js?v=20261223e';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261223e';
+import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261223e';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261223d';
+} from './app-draw.js?v=20261223e';
 import {
   rulerAt, rulerEndAt, rulerEndGesture, rulerHover, rulerLabelAt, rulerShown
-} from './app-ruler.js?v=20261223d';
-import { noteTarget } from './app-notes.js?v=20261223d';
-import { openContextAt } from './app-context.js?v=20261223d';
+} from './app-ruler.js?v=20261223e';
+import { noteTarget } from './app-notes.js?v=20261223e';
+import { openContextAt } from './app-context.js?v=20261223e';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261223d';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261223d';
+} from './app-panels.js?v=20261223e';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261223e';
 
 // ---------- Pointer gestures ----------
 
@@ -794,37 +794,168 @@ function turnDrawingsGesture(handle, start) {
   });
 }
 
-// The orange arrow: pull a face or a drawing, or round the selected edges.
-function opGesture(handle, start) {
+// Where a pulled face, or the end of a pulled drawing, comes level with another flat face, of its own
+// object or of one nearby, facing the same way or the other: at(raw, next) gives the level it catches on, or null, for a drag
+// that is raw along and at next in Snap steps. A level is { d, mesh, key, face, n, back, own };
+// cue(level) is the outline of both faces there, and settled(level) puts d right to the kernel's own
+// precision (a face a hair off the one it was brought to would leave slivers in a merge).
+function levelCatcher(live, touch) {
+  const { bodyId } = live;
+  const drawing = live.kind === 'extrude';
+  // A drawing's own object is the one it lies on, if any, as it was before the pull.
+  const key = drawing ? (live.isNew ? null : bodyIn(live.base, bodyId).key) : live.sel.key;
+  const face = drawing ? -1 : live.sel.face;
+  const n = drawing ? G.vec.unit(live.sketch.plane.n) : live.sel.n;
+  const mesh = key && payloads.get(key);
+  // The outline of what is pulled, once it has gone d.
+  const endAt = (d) => {
+    const out = [];
+    const { plane } = live.sketch;
+    for (const loop of G.pulledEnd(live.sketch, d)) {
+      const points = loop.map(([u, v]) => G.vec.add(G.fromPlane(plane, u, v), G.vec.mul(n, d)));
+      points.forEach((p, i) => out.push(...p, ...points[(i + 1) % points.length]));
+    }
+    return out;
+  };
+  const outline = drawing ? endAt(0) : G.faceOutline(mesh, face);
+  const boxAt = (points) => {
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    points.forEach((value, i) => {
+      box[i % 3] = Math.min(box[i % 3], value);
+      box[i % 3 + 3] = Math.max(box[i % 3 + 3], value);
+    });
+    return box;
+  };
+  const own = boxAt(outline);
+  const middle = drawing ? [0, 1, 2].map((k) => (own[k] + own[k + 3]) / 2) : faceMiddle(key, face);
+  const apart = (b) => Math.hypot(...[0, 1, 2].map((k) => Math.max(0, b[k] - own[k + 3], own[k] - b[k + 3])));
+  // Only the few nearest objects: beside many, every step would line up with something.
+  const around = O.shownBodies(state.doc).filter((b) => b.id !== bodyId && meshOf(b))
+    .map((b) => [apart(meshOf(b).bbox), b]).sort((p, q) => p[0] - q[0]).slice(0, MOST_CAUGHT).map(([, b]) => b);
+  const start = drawing ? 0 : mesh.indices[mesh.faceGroups[face * 2]] * 3;
+  const o = drawing ? live.sketch.plane.o : Array.from(mesh.positions.subarray(start, start + 3));
+  const mine = mesh ? G.levelFaces(mesh, n, o, face).map((level) => ({ ...level, mesh, key, own: true })) : [];
+  // The face a drawing lies on, from which the kernel pulls it.
+  const under = drawing ? mine.find((level) => !level.back && Math.abs(level.d) < 1e-3) : { face };
+  const levels = [
+    ...mine,
+    ...around.flatMap((b) => G.levelFaces(meshOf(b), n, o).map((level) => ({ ...level, mesh: meshOf(b), key: b.key })))
+  ].filter((level) => !drawing || Math.abs(level.d) > 1e-3); // a drawing not pulled at all makes nothing
+  // Of several faces at one level, the one nearest the pulled face.
+  const awayOf = (level) => {
+    if (level.away == null) {
+      level.outline = G.faceOutline(level.mesh, level.face);
+      const box = boxAt(level.outline);
+      const across = [0, 1, 2].map((k) => Math.max(0, box[k] - own[k + 3], own[k] - box[k + 3]));
+      const along = G.vec.dot(across, n.map(Math.abs));
+      level.away = Math.sqrt(Math.max(0, G.vec.dot(across, across) - along * along));
+    }
+    return level.away;
+  };
+  return {
+    at(raw, next) {
+      const [least, most] = touch ? [6, 1.6 * EDGE_REACH] : [4, EDGE_REACH];
+      const pixel = view.wpp(V(G.vec.add(middle, G.vec.mul(n, next))));
+      // Half a Snap step reaches a level between two steps, and leaves the steps beside it free.
+      const reach = Math.min(most * pixel, Math.max(least * pixel, state.snap / 2));
+      let best = null;
+      for (const level of levels) {
+        const off = Math.abs(level.d - next) < 1e-4 ? 0 : Math.abs(level.d - raw);
+        if (off > reach || (best && off > best.off + 1e-4)) continue;
+        // Not where a push stops short or goes through; behind the face, that is known once its wall is.
+        if (!drawing && level.d < 0 && level.own && level.back && live.wall == null) continue;
+        if (pullStop(live, level.d).target !== level.d) continue;
+        if (!best || off < best.off - 1e-4 || awayOf(level) < awayOf(best.level) - 1e-6) best = { level, off };
+      }
+      return best && best.level;
+    },
+    cue(level) {
+      awayOf(level);
+      if (drawing) return [...endAt(level.d), ...level.outline];
+      const twist = twistAt(live.sel, level.d) * Math.PI / 180;
+      const [cos, sin] = [Math.cos(twist), Math.sin(twist)];
+      const mine = [];
+      for (let i = 0; i < outline.length; i += 3) {
+        const p = G.vec.sub(outline.slice(i, i + 3), middle);
+        const up = G.vec.mul(n, G.vec.dot(p, n));
+        const flat = G.vec.sub(p, up);
+        const turned = twist ? G.vec.add(G.vec.mul(flat, cos), G.vec.mul(G.vec.cross(n, flat), sin)) : flat;
+        mine.push(...G.vec.add(G.vec.add(middle, up), G.vec.add(turned, G.vec.mul(n, level.d))));
+      }
+      return [...mine, ...level.outline];
+    },
+    settled(level) {
+      level.exact ??= Promise.all([
+        under ? kernel.call('faceFrame', { key, face: under.face, n }) : { c: o, n },
+        kernel.call('faceFrame', { key: level.key, face: level.face, n: level.back ? G.vec.mul(n, -1) : n })
+      ]).then(([mine, theirs]) => {
+        const d = mine && theirs ? G.vec.dot(G.vec.sub(theirs.c, mine.c), mine.n) : level.d;
+        if (Math.abs(d - level.d) > 1e-8 && Math.abs(d - level.d) < 1e-3) level.d = d;
+        level.known = true;
+      }, () => { level.known = true; });
+      return level.exact;
+    }
+  };
+}
+
+// The orange arrow: pull a face or a drawing, or round the selected edges. A face or a
+// drawing catches where it comes level with a flat face (levelCatcher), both outlined in lime.
+function opGesture(handle, start, touch = false) {
   const live = beginLive();
   if (!live) return idleGesture();
   const before = live.steps.value;
   const rounding = state.sel.type === 'edges';
   const stepSize = rounding && state.snap ? Math.min(state.snap, 0.5) : state.snap;
   const from = axisParam(view.ray(start.x, start.y), handle.base, handle.dir);
+  const levels = live.kind === 'pull' || (live.kind === 'extrude' && !live.sketch.wrap) ? levelCatcher(live, touch) : null;
+  let level = null;
   let value = before;
+  let last = null; // where the pointer is, while the drag goes on
   handles.setActive('op');
+  const stop = () => {
+    last = null;
+    handles.setActive(null);
+    view.setParallel(null);
+  };
+  const move = (pos) => {
+    if (state.live !== live) return;
+    last = pos;
+    const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), handle.base, handle.dir);
+    if (now == null) return;
+    const raw = before + now - from;
+    let next = G.snapTo(raw, stepSize);
+    if (rounding) next = Math.max(0, next);
+    const caught = levels && levels.at(raw, next);
+    if (caught) {
+      next = caught.d;
+      if (!caught.known) levels.settled(caught).then(() => { if (last && level === caught) move(last); });
+    }
+    if (caught !== level) {
+      level = caught;
+      view.setParallel(level ? levels.cue(level) : null);
+    }
+    if (next === value) return;
+    value = next;
+    const halt = pullStop(live, next);
+    setLabel(stopText(halt, live, value), null, halt.thin);
+    liveSet(live, value, true);
+  };
   return {
     type: 'handle',
-    move(pos) {
-      if (state.live !== live) return;
-      const now = from == null ? null : axisParam(view.ray(pos.x, pos.y), handle.base, handle.dir);
-      if (now == null) return;
-      let next = G.snapTo(before + now - from, stepSize);
-      if (rounding) next = Math.max(0, next);
-      if (next === value) return;
-      value = next;
-      const stop = pullStop(live, next);
-      setLabel(stopText(stop, live, value), null, stop.thin);
-      liveSet(live, value, true);
-    },
+    move,
     end() {
-      handles.setActive(null);
+      stop();
       if (state.live !== live) return setLabel(null);
-      liveCommit().then(() => setLabel(null));
+      const finish = () => liveCommit().then(() => setLabel(null));
+      if (!level || level.known) return finish();
+      return levels.settled(level).then(() => {
+        if (state.live !== live) return setLabel(null);
+        if (level.d !== value) liveSet(live, level.d, true);
+        return finish();
+      });
     },
     cancel() {
-      handles.setActive(null);
+      stop();
       setLabel(null);
       if (state.live !== live) return;
       liveSet(live, before);
@@ -1000,7 +1131,7 @@ function promote(pending) {
   // The ball at the corners' middle, one of them, or their plane itself slides them across it.
   if (!handle && state.sel.type === 'corners' && !pending.shift && (pending.pivot || selectedCornerAt(pending.start.x, pending.start.y, pending.touch) || onCornerPlane(pending.start.x, pending.start.y, pending.touch))) return cornerSlideGesture(pending.start);
   if (handle && handle.kind === 'knob') return knobGesture(handle, Boolean(pending.even));
-  if (handle) return handle.id === 'op' ? opGesture(handle, pending.start) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start, pending.touch);
+  if (handle) return handle.id === 'op' ? opGesture(handle, pending.start, pending.touch) : handle.kind === 'turn' ? rotateGesture(handle, pending.start) : moveGesture(handle, pending.start, pending.touch);
   // While a cut is set up, a drag away from its handles looks around.
   if (state.cut) return orbitGesture(pending.start, pending.shift);
   // With the Freehand and Line tools, and beside the Revolve axis, a drag draws a section of the

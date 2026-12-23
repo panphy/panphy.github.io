@@ -2,9 +2,9 @@
    up, an object's own directions, and Face to face.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261223d';
-import { outline2d } from './geom-outline.js?v=20261223d';
-import { at, edgeMeasure, isSeam } from './geom-mesh.js?v=20261223d';
+import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261223e';
+import { outline2d } from './geom-outline.js?v=20261223e';
+import { at, edgeMeasure, isSeam } from './geom-mesh.js?v=20261223e';
 
 // ---------- Catching on other objects as one moves ----------
 
@@ -545,6 +545,34 @@ export function flatNormals(mesh) {
     if (!out.some((m) => Math.abs(dot(m, n)) > 1 - 1e-6)) out.push(n);
   }
   flatCache.set(mesh, out);
+  return out;
+}
+
+// The flat faces of a display mesh that lie square to the way n (unit), facing along it or against
+// it (back), and how far along n from the point o each lies: [{ face, d, back }]. skip: a face left out.
+// A distance a hair off a ten-thousandth of a millimeter, by the mesh's single precision, is put on it.
+export function levelFaces(mesh, n, o, skip = -1) {
+  const out = [];
+  for (let f = 0; f < mesh.facePlanar.length; f++) {
+    if (f === skip || !mesh.facePlanar[f] || !mesh.faceGroups[f * 2 + 1]) continue;
+    const i = mesh.indices[mesh.faceGroups[f * 2]];
+    const m = unit(at(mesh.normals, i));
+    if (len(cross(m, n)) > 1e-5) continue;
+    const d = dot(sub(at(mesh.positions, i), o), n);
+    const round = Math.round(d * 1e4) / 1e4;
+    out.push({ face: f, d: Math.abs(d - round) < 2e-5 ? round + 0 : d, back: dot(m, n) < 0 });
+  }
+  return out;
+}
+
+// The outline of a face of a display mesh, holes and all: [x, y, z, ...], two ends to a segment.
+export function faceOutline(mesh, face) {
+  const out = [];
+  for (let e = 0; e < mesh.edgeGroups.length / 2; e++) {
+    if (isSeam(mesh, e) || (mesh.edgeFaces[e * 2] !== face && mesh.edgeFaces[e * 2 + 1] !== face)) continue;
+    const start = mesh.edgeGroups[e * 2] * 3;
+    for (let i = start; i < start + mesh.edgeGroups[e * 2 + 1] * 3; i++) out.push(mesh.edgeLines[i]);
+  }
   return out;
 }
 

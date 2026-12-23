@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, plainCylinder, alignTarget, axisMiddle, axisOnFace, matchingPart, threadProfile, MATCH_WALL, fillRegion } from '../js/geom.js';
+import { box2d, clearOfAxis, domeMiddle, tidyAngle, turnCenter, turnedProfile, turnedSketch, mirroredProfile, fromAxis, joinedToAxis, knobChange, movedProfile, outline2d, partsOf, planeFrom, planeShift, pointInside, polygonArea, profileCenter, profileKnobs, profileShape, scaledProfile, sketchCenter, straightBehind, textsIn, wallDepths, onFlatFace, reachAlong, isRodEnd, roundFrames, roundOutline, cellsOf, faceBorder, meshCentroid, straightSides, edgeCatches, caughtTurn, parallelPairs, lineSnap, lineSpan, levelFaces, faceOutline, pulledEnd, plainCylinder, alignTarget, axisMiddle, axisOnFace, matchingPart, threadProfile, MATCH_WALL, fillRegion } from '../js/geom.js';
 
 const rect = (cx, cy, w, h) => ({ kind: 'rect', cx, cy, w, h });
 const circle = (cx, cy, r, ry) => ({ kind: 'circle', cx, cy, r, ...(ry ? { ry } : {}) });
@@ -549,6 +549,37 @@ test('a turn catches where an edge comes to run the same way as another', () => 
   // Of edges that catch at one angle, the nearest pair is the one shown.
   const pair = edgeCatches([[[0, 0, 0], [1, 0, 0]]], [[[0, 50, 0], [1, 50, 0]], [[0, 2, 0], [1, 2, 0]]], z);
   assert.equal(caughtTurn(pair, 1, 2, (i, j) => [50, 2][j]).j, 1);
+});
+
+test('a pulled face comes level with the flat faces square to its way, whichever way they face', () => {
+  // One triangle to a face: tops at 10 and 25, an underside at 4, a side, a slope and a curved face.
+  const faces = [[[0, 0, 1], 10], [[0, 0, 1], 25.3], [[0, 0, -1], 4], [[1, 0, 0], 7], [[0, 0.01, 1], 12], [[0, 0, 1], 18]];
+  const mesh = {
+    positions: Float32Array.from(faces.flatMap(([, z]) => [0, 0, z, 5, 0, z, 0, 5, z])),
+    normals: Float32Array.from(faces.flatMap(([n]) => [...n, ...n, ...n])),
+    indices: Uint32Array.from(faces.flatMap((_, i) => [i * 3, i * 3 + 1, i * 3 + 2])),
+    faceGroups: Uint32Array.from(faces.flatMap((_, i) => [i * 3, 3])),
+    facePlanar: [1, 1, 1, 1, 1, 0]
+  };
+  // 25.3 is not a single-precision number, and comes back whole.
+  assert.deepEqual(levelFaces(mesh, [0, 0, 1], [0, 0, 10], 0), [{ face: 1, d: 15.3, back: false }, { face: 2, d: -6, back: true }]);
+});
+
+test('the far end of a pulled drawing has its taper and its twist', () => {
+  const plate = { shown: [{ outer: [[0, 0], [20, 0], [20, 10], [0, 10]], holes: [[[8, 4], [8, 6], [12, 6], [12, 4]]] }] };
+  const near = (got, want) => got.flat(2).forEach((value, i) => assert.ok(Math.abs(value - want.flat(2)[i]) < 1e-9, `${JSON.stringify(got)}`));
+  near(pulledEnd(plate, 5), [plate.shown[0].outer, plate.shown[0].holes[0]]);
+  // At 45° each side leans in as far as it rises, and the hole's sides out.
+  near(pulledEnd({ ...plate, taper: 45 }, -1), [[[1, 1], [19, 1], [19, 9], [1, 9]], [[7, 3], [7, 7], [13, 7], [13, 3]]]);
+  // A quarter turn about the middle (10, 5), the other way when pushed; with a taper it shrinks there.
+  near(pulledEnd({ ...plate, twist: 90 }, 5).slice(0, 1), [[[15, -5], [15, 15], [5, 15], [5, -5]]]);
+  near(pulledEnd({ ...plate, twist: 90 }, -5).slice(0, 1), [[[5, 15], [5, -5], [15, -5], [15, 15]]]);
+  near(pulledEnd({ ...plate, twist: 90, taper: 45 }, 2.5).slice(0, 1), [[[12.5, 0], [12.5, 10], [7.5, 10], [7.5, 0]]]);
+});
+
+test('the outline of a face is its edges, without the seams', () => {
+  const mesh = { edgeGroups: [0, 2, 2, 2, 4, 2, 6, 2], edgeFaces: [0, 1, 1, 2, 2, 0, 0, -1], edgeLines: Float32Array.from({ length: 24 }, (_, i) => i) };
+  assert.deepEqual(faceOutline(mesh, 0), [0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17]);
 });
 
 test('a move catches where a straight edge comes onto the line of a parallel one', () => {
