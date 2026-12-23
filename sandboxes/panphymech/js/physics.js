@@ -28,7 +28,7 @@
     // correction below keeps resting contacts quiet, so this only stops creeping contacts chattering.
     pl.Settings.velocityThreshold = 0.01;
     // Box2D caps each step's movement (2 m) and turn (π/2), which silently held speeds to
-    // 960 m/s and 754 rad/s at the longest step: below the start-speed limit, and below what a
+    // 480 m/s and 377 rad/s with steps of 1/240 s: below the start-speed limit, and below what a
     // gear train can reach. These caps sit far above anything the inputs or gears can produce.
     pl.Settings.maxTranslation = MAX_TRANSLATION;
     pl.Settings.maxRotation = MAX_ROTATION;
