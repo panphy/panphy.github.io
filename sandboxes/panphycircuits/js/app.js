@@ -920,8 +920,6 @@
     $('btn-delete').addEventListener('click', () => app.deleteSelection());
     $('btn-undo').addEventListener('click', () => app.undo());
     $('btn-redo').addEventListener('click', () => app.redo());
-    $('btn-zoom-in').addEventListener('click', () => app.editor.zoomBy(1.25));
-    $('btn-zoom-out').addEventListener('click', () => app.editor.zoomBy(0.8));
     $('btn-fit').addEventListener('click', () => app.fit());
     $('btn-snap').addEventListener('click', () => app.toggleSnap());
     $('btn-graph').addEventListener('click', () => app.showGraph($('graph-panel').hidden));
