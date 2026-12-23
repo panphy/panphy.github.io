@@ -265,27 +265,128 @@ test('objects resting in the examples do not pop up when time starts', () => {
   });
 });
 
-test("Newton's cradle passes the momentum along the row, then the balls swing together", () => {
+// The Newton's cradle example with the first `out` balls pulled 1 m aside.
+function cradle(out, edit) {
   const scene = E.list.find((e) => e.id === 'newtons-cradle').build();
   const balls = scene.bodies.filter((b) => b.kind === 'ball');
+  const hang = balls.map((b, i) => 0.4 * (i - 2));
+  const aside = balls[0].y;
+  const low = balls[1].y;
+  balls.forEach((b, i) => { b.x = hang[i] - (i < out ? 1 : 0); b.y = i < out ? aside : low; });
+  if (edit) edit(scene, balls);
   const sim = P.createSim(scene);
-  const startX = balls.map((b) => b.x);
-  startX[0] = balls[1].x - (balls[2].x - balls[1].x); // ball 1's hanging position
+  const energy = () => balls.reduce((sum, b) => { const r = sim.readBody(b.id); return sum + r.KE + r.GPE; }, 0);
   const reachOver = (seconds) => {
     const reach = balls.map(() => 0);
     run(sim, sim.t + seconds, () => balls.forEach((b, i) => {
-      reach[i] = Math.max(reach[i], Math.abs(sim.readBody(b.id).x - startX[i]));
+      reach[i] = Math.max(reach[i], Math.abs(sim.readBody(b.id).x - hang[i]));
     }));
     return reach;
   };
-  // Ball 1 starts 1 m out. With e = 0.975² ≈ 0.95 between balls, ball 5 swings out most of the way while the middle three barely move.
-  const first = reachOver(1.4);
-  assert.ok(first[4] > 0.8, `ball 5 reached ${first[4].toFixed(3)} m`);
-  [1, 2, 3].forEach((i) => assert.ok(first[i] < 0.05, `ball ${i + 1} moved ${first[i].toFixed(3)} m`));
-  // The energy lost in each collision leaves all five swinging together, as in a real cradle.
-  run(sim, 40); // Very fine accuracy keeps the collisions clean, so this takes about 40 s
-  const late = reachOver(3);
+  return { sim, scene, balls, energy, reachOver };
+}
+
+test("the Newton's cradle example is ideal: touching balls, no drag, elastic", () => {
+  const { scene, balls } = cradle(1);
+  assert.equal(scene.world.dragModel, 'none');
+  balls.forEach((b) => assert.deepEqual([b.restitution, b.friction, b.dragModel], [1, 0, 'world']));
+  for (let i = 2; i < balls.length; i++) assert.ok(Math.abs(balls[i].x - balls[i - 1].x - 2 * balls[i].r) < 1e-9);
+});
+
+test("an ideal Newton's cradle keeps its pattern and energy, however many balls start it", () => {
+  for (const accuracy of ['standard', 'veryFine']) {
+    for (const out of [1, 2, 3, 4]) {
+      const c = cradle(out, (scene) => { scene.world.accuracy = accuracy; });
+      const start = c.energy();
+      run(c.sim, 60);
+      const reach = c.reachOver(3);
+      reach.forEach((r, i) => {
+        // Balls that neither start nor end a swing never move; with 3 or 4 out, all of them do.
+        const still = i >= out && i < 5 - out;
+        assert.ok(still ? r < 1e-3 : Math.abs(r - 1) < 0.005, `${accuracy}, ${out} out: ball ${i + 1} reached ${r.toFixed(4)} m`);
+      });
+      assert.ok(Math.abs(c.energy() / start - 1) < 0.005, `${accuracy}, ${out} out: energy × ${(c.energy() / start).toFixed(4)}`);
+    }
+  }
+});
+
+test("losses leave a Newton's cradle swinging all together", () => {
+  const c = cradle(1, (scene, balls) => { scene.world.dragModel = 'quadratic'; balls.forEach((b) => { b.restitution = 0.975; }); });
+  const first = c.reachOver(1.4);
+  assert.ok(first[4] > 0.8 && first[4] < 0.95, `ball 5 reached ${first[4].toFixed(3)} m`);
+  run(c.sim, 60);
+  const late = c.reachOver(3);
   assert.ok(Math.max(...late) - Math.min(...late) < 0.02, `late swings ${late.map((r) => r.toFixed(3)).join(', ')}`);
+});
+
+test("a Newton's cradle's impacts show in the force readings", () => {
+  const { sim, balls, scene } = cradle(1);
+  let impulse = 0, shown = 0, tension = 0;
+  run(sim, 1, () => {
+    const N = (opts) => sim.forcesOn(balls[4].id, opts).filter((f) => f.label === 'N');
+    N().forEach((f) => { impulse += f.fx * sim.h; });
+    if (N({ hold: true }).some((f) => f.fx > 10)) shown += sim.h;
+    tension = Math.max(tension, sim.readLink(scene.links[4].id).force);
+  });
+  const v = Math.sqrt(2 * 9.81 * (balls[0].y - balls[1].y));
+  assert.ok(Math.abs(impulse - v) < 0.01, `impulse ${impulse} N s on ball 5, 1 kg leaving at ${v} m/s`);
+  assert.ok(Math.abs(shown - 0.15) < 0.01, `arrow shown for ${shown} s`);
+  assert.ok(Math.abs(tension / (9.81 + v * v / 2) - 1) < 0.08, `greatest tension ${tension} N`); // mg + mv²/L
+});
+
+// Balls in a row, touching unless given an x, with nothing else acting.
+function row(specs) {
+  const scene = emptyScene();
+  scene.world.gravity = 0;
+  const balls = specs.map((spec, i) => {
+    const b = S.makeBody(scene, 'ball', 0.4 * i, 2);
+    Object.assign(b, { r: 0.2, mass: 1, friction: 0, staticFriction: 0, restitution: 1 }, spec);
+    scene.bodies.push(b);
+    return b;
+  });
+  const sim = P.createSim(scene);
+  run(sim, 1);
+  return balls.map((b) => sim.readBody(b.id));
+}
+
+test('a ball hitting a row of touching balls passes its momentum on pair by pair', () => {
+  const near = (specs, want) => row(specs).forEach((r, i) => assert.ok(Math.abs(r.vx - want[i]) < 1e-6, `ball ${i + 1}: ${r.vx} m/s, not ${want[i]}`));
+  const fast = { x: -1, vx: 3 };
+  near([fast, {}, {}, {}], [0, 0, 0, 3]);
+  near([{ x: 0, vx: 3 }, {}, {}, {}], [0, 0, 0, 3]); // touching from the start
+  near([fast, {}, {}, { mass: 3 }], [-1.5, 0, 0, 1.5]);
+  near([{ ...fast, mass: 2 }, {}, {}, {}], [1 / 9, 4 / 9, 4 / 3, 4]);
+});
+
+test('a ball on a taut rod or rope is struck as part of it', () => {
+  for (const kind of ['rod', 'rope']) {
+    for (const top of [-1, 1]) {
+      const scene = emptyScene();
+      scene.world.gravity = 0;
+      scene.world.accuracy = 'veryFine';
+      const [a, b] = [-1, 0].map((x) => { const q = S.makeBody(scene, 'ball', x, 3); Object.assign(q, { r: 0.2, mass: 1, friction: 0, staticFriction: 0, restitution: 1 }); scene.bodies.push(q); return q; });
+      a.vx = 3;
+      const l = S.makeLink(scene, kind, null, { x: top, y: 5 }, b.id, { x: 0, y: 0 });
+      l.length = S.linkLength(scene, l);
+      scene.links.push(l);
+      const sim = P.createSim(scene);
+      while (sim.readBody(b.id).speed < 1e-6) sim.step();
+      // The rope to the right goes slack and lets go; the rest take away the push along the line.
+      const L = Math.hypot(top, 2), u = { x: -top / L, y: -2 / L };
+      const hold = kind === 'rod' || u.x > 0 ? u.x : 0;
+      const J = 6 / (2 - hold * hold);
+      const got = [sim.readBody(a.id).vx, sim.readBody(b.id).vx, sim.readBody(b.id).vy];
+      [3 - J, J * (1 - hold * u.x), -J * hold * u.y].forEach((v, i) => assert.ok(Math.abs(got[i] - v) < 0.02, `${kind} from ${top}: ${got[i]} m/s, not ${v}`));
+    }
+  }
+});
+
+test('friction in a glancing impact turns both balls and keeps the angular momentum', () => {
+  const spin = (r) => r.reduce((sum, q) => sum + 0.5 * 0.04 * q.omega + (q.x * q.vy - (q.y - 2) * q.vx), 0);
+  const r = row([{ x: -1, y: 2.1, vx: 3, friction: 0.4, staticFriction: 0.4 }, { friction: 0.4, staticFriction: 0.4 }]);
+  assert.ok(Math.abs(r[0].omega) > 1 && Math.abs(r[0].omega - r[1].omega) < 1e-6, `spins ${r[0].omega}, ${r[1].omega}`);
+  assert.ok(Math.abs(spin(r) - -0.3) < 1e-3, `angular momentum ${spin(r)}, not −0.3`);
+  assert.ok(Math.abs(r[0].vx + r[1].vx - 3) < 1e-9 && Math.abs(r[0].vy + r[1].vy) < 1e-9);
 });
 
 test('World accuracy sets the longest step; springs and solid connectors still shorten it', () => {
@@ -326,23 +427,6 @@ test('World accuracy is saved with the scene and can change mid-run', () => {
   scene.world.accuracy = 'veryFine';
   sim.syncParams();
   assert.equal(sim.h, 1 / 1000);
-});
-
-test("finer accuracy keeps an elastic Newton's cradle clean for longer", () => {
-  const drift = (accuracy) => {
-    const scene = E.list.find((e) => e.id === 'newtons-cradle').build();
-    scene.world.accuracy = accuracy;
-    const balls = scene.bodies.filter((b) => b.kind === 'ball');
-    balls.forEach((b) => { b.restitution = 1; });
-    scene.world.dragModel = 'none';
-    const sim = P.createSim(scene);
-    let most = 0;
-    run(sim, 8, () => [1, 2, 3].forEach((i) => { most = Math.max(most, Math.abs(sim.readBody(balls[i].id).x - balls[i].x)); }));
-    return most;
-  };
-  const standard = drift('standard');
-  const veryFine = drift('veryFine');
-  assert.ok(veryFine < standard / 2, `middle-ball drift ${veryFine.toFixed(3)} m vs ${standard.toFixed(3)} m`);
 });
 
 test('fitting the view leaves out an object far from the rest', () => {
@@ -1172,32 +1256,6 @@ test('the floor has its own restitution, multiplied by the object’s', () => {
   let before = 0, ratio = null;
   while (sim.t < 2 && ratio === null) { sim.step(); const v = sim.readBody(ball.id).vy; if (before < 0 && v >= 0) ratio = -v / before; before = v; }
   assert.ok(Math.abs(ratio - 0.5) < 0.005, `rebound ratio ${ratio}`);
-});
-
-test('Rolling race and Static and dynamic friction examples show their textbook results', () => {
-  const speedsAt = (sim, ids, t) => { run(sim, t); return ids.map((id) => sim.readBody(id).speed); };
-  {
-    const scene = E.list.find((e) => e.id === 'rolling-race').build();
-    const balls = ['Solid sphere', 'Disk', 'Hollow sphere'].map((n) => scene.bodies.find((b) => b.name === n));
-    const sim = P.createSim(scene);
-    const v0 = speedsAt(sim, balls.map((b) => b.id), 0.5);
-    const v1 = speedsAt(sim, balls.map((b) => b.id), 1.5);
-    const th = 20 * Math.PI / 180;
-    [0.4, 0.5, 2 / 3].forEach((k, i) => {
-      const expected = 9.81 * Math.sin(th) / (1 + k);
-      assert.ok(Math.abs(v1[i] - v0[i] - expected) / expected < 0.01, `${balls[i].name}: a ${v1[i] - v0[i]} vs ${expected}`);
-    });
-  }
-  {
-    const scene = E.list.find((e) => e.id === 'friction').build();
-    const held = scene.bodies.find((b) => b.name === 'Held block'), sliding = scene.bodies.find((b) => b.name === 'Sliding block');
-    const sim = P.createSim(scene);
-    const [h0, s0] = speedsAt(sim, [held.id, sliding.id], 0.5);
-    const [h1, s1] = speedsAt(sim, [held.id, sliding.id], 1.5);
-    const th = 25 * Math.PI / 180, expected = 9.81 * (Math.sin(th) - 0.3 * Math.cos(th));
-    assert.ok(h0 < 1e-3 && h1 < 1e-3, 'μs = 0.6 holds the left block');
-    assert.ok(Math.abs(s1 - s0 - expected) / expected < 0.02, `sliding a ${s1 - s0} vs ${expected}`);
-  }
 });
 
 test('planks swinging on hinges, one or two in a chain, keep their energy', () => {

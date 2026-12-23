@@ -43,6 +43,9 @@ Classic scripts on the global `PPM`, no build step. SI units, y upward, with the
   `keepPulleySpeeds` and `keepRopeSpeeds` give it back. Gears and running motors still lose energy slowly.
 - **Solid ropes:** Planck does not solve their pins one by one; the pins of ropes that share objects are
   solved together, exactly, in one banded solve (`jointRows`). See "Solid ropes" in `js/physics.js`.
+- **Ball impacts:** Planck solves all contacts of a step together, which spreads momentum along a row of touching
+  balls. So `sim.step` splits a step where two balls meet and passes the impact on pair by pair (see "Ball impacts"
+  in `js/physics.js`). Read joint forces with `jointForce` and its neighbors, which count every part of a split step.
 - **Joined connectors** are pairs only. The point where they join is worked out, never simulated, so it has no
   mass and two joined springs have no damping.
 - **A ball** is a disk by default (I = ½mr²), so it rolls at ⅔ g sin θ, not a sphere's 5/7.
