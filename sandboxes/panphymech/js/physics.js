@@ -82,6 +82,8 @@
     // Where gravity slows the approach instead (a ball rising into a ceiling), the scale
     // exceeds 1. It is capped at 2, which still covers approaches faster than 2·g·h (4 cm/s at
     // the longest step); slower ones bounce slightly less and cannot gain energy.
+    // Springs and drag are forces too, added to the velocities in the same way, so they count
+    // with gravity: a spring pressing an elastic ball to a wall would otherwise feed it energy.
     //
     // Each pair of surfaces also gets its own friction and restitution here. Friction uses the
     // geometric mean of the two surfaces' static coefficients μs while the contact does not
@@ -113,7 +115,8 @@
       const g = world.getGravity();
       const ga = A.isDynamic() ? A.getGravityScale() : 0;
       const gb = B.isDynamic() ? B.getGravityScale() : 0;
-      const vnAfter = vn + sim.h * ((gb - ga) * (g.x * n.x + g.y * n.y));
+      const push = (pb) => (pb.isDynamic() ? (pb.m_force.x * n.x + pb.m_force.y * n.y) * pb.m_invMass : 0);
+      const vnAfter = vn + sim.h * ((gb - ga) * (g.x * n.x + g.y * n.y) + push(B) - push(A));
       if (vnAfter >= 0) return;
       contact.setRestitution(Math.min(2, e * vn / vnAfter));
     });
@@ -133,7 +136,8 @@
       // the ground body, and Box2D stops joined bodies colliding, so a floor on the ground
       // body would let anything hung from the background (or grabbed) fall through it.
       // Its top sits inset below y = 0 like every object, so objects rest on the drawn floor.
-      floorFixture = world.createBody().createFixture(new pl.Box(2000, 10, pl.Vec2(0, -10 - INSET), 0), { friction: scene.world.floorFriction, restitution: floorRestitution(), userData: { mus: scene.world.floorStaticFriction } });
+      // It reaches far beyond the longest throw: the floor is drawn without an end.
+      floorFixture = world.createBody().createFixture(new pl.Box(1e6, 10, pl.Vec2(0, -10 - INSET), 0), { friction: scene.world.floorFriction, restitution: floorRestitution(), userData: { mus: scene.world.floorStaticFriction } });
     }
 
     const bodies = new Map(); // scene id → planck body
@@ -817,7 +821,7 @@
     const lineJoints = [];
     scene.links.forEach((l) => {
       const j = joints.get(l.id);
-      if (j && (l.kind === 'rod' || l.kind === 'rope')) lineJoints.push({ j, rope: l.kind === 'rope' });
+      if (j && (l.kind === 'rod' || l.kind === 'rope')) lineJoints.push({ j, line: true, rope: l.kind === 'rope' });
     });
     function invMassOf(pb) { return pb.isDynamic() && pb.getMass() > 0 ? 1 / pb.getMass() : 0; }
     function invInertiaOf(pb) {
@@ -826,8 +830,8 @@
       const I = pb.getInertia() - m * (lc.x * lc.x + lc.y * lc.y);
       return I > 0 ? 1 / I : 0;
     }
-    function keepLineSpeeds() {
-      lineJoints.forEach(({ j, rope }) => {
+    function keepLineSpeeds(list) {
+      list.forEach(({ j, rope }) => {
         const A = j.getBodyA(); const B = j.getBodyB();
         const pa = j.getAnchorA(); const pb = j.getAnchorB();
         const dx = pb.x - pa.x; const dy = pb.y - pa.y;
@@ -864,12 +868,17 @@
     // speed that costs back to the motion the joints allow. What the parts do as one free body is
     // no business of the joints between them: it keeps its momentum, and the spin it lost when
     // Planck pushed the parts back onto their pins without changing their speeds.
-    const swingGroups = (() => {
+    //
+    // Ideal rods and ropes that share an object with another joint belong here too. Put right one
+    // at a time, each would undo its neighbor's correction (a double pendulum lost a quarter of
+    // its energy in 20 s). One on its own keeps the simpler correction above.
+    function groupJoints(list) {
       const group = new Map(); // dynamic body → its group
-      swingJoints.forEach((s) => {
-        const ends = [s.j.getBodyA(), s.j.getBodyB()];
-        const moving = ends.filter((pb) => pb.isDynamic());
+      const fixed = []; // joints with no moving end
+      list.forEach((s) => {
+        const moving = [s.j.getBodyA(), s.j.getBodyB()].filter((pb) => pb.isDynamic());
         const g = { joints: [s], bodies: new Set(moving), pinned: moving.length < 2 };
+        if (!moving.length) fixed.push(g);
         moving.forEach((pb) => {
           const old = group.get(pb);
           if (!old || old === g) return;
@@ -877,11 +886,35 @@
         });
         g.bodies.forEach((pb) => group.set(pb, g));
       });
-      return [...new Set(group.values())].map((g) => ({ ...g, bodies: [...g.bodies] }));
-    })();
+      return [...new Set(group.values()), ...fixed].map((g) => ({ ...g, bodies: [...g.bodies] }));
+    }
+    const isLoneLine = (g) => g.joints.length === 1 && g.joints[0].line;
+    // Solid ropes solve the hinges and glue they share objects with (see Solid ropes), so a rod or
+    // rope tied to one of those objects stays on its own.
+    const withSolidRope = new Set(solidRopes.flatMap((x) => [x.A, x.B]).filter((pb) => pb.isDynamic()));
+    groupJoints(swingJoints).forEach((g) => { if (g.bodies.some((pb) => withSolidRope.has(pb))) g.bodies.forEach((pb) => withSolidRope.add(pb)); });
+    const bySolidRope = ({ j }) => withSolidRope.has(j.getBodyA()) || withSolidRope.has(j.getBodyB());
+    const allGroups = groupJoints([...swingJoints, ...lineJoints.filter((x) => !bySolidRope(x))]);
+    const loneLines = [...lineJoints.filter(bySolidRope), ...allGroups.filter(isLoneLine).map((g) => g.joints[0])];
+    const swingGroups = allGroups.filter((g) => !isLoneLine(g));
+    // A slack rope ties nothing together, so a group with ropes is worked out again each step
+    // from those that pulled in it (as in keepLineSpeeds).
+    function ropePulled({ j, rope }) {
+      if (!rope) return true;
+      if (!(j.m_impulse < 0)) return false;
+      const slack = j.getMaxLength() - j.m_length;
+      if (slack <= 0) return true;
+      const pa = j.getAnchorA(), pb = j.getAnchorB();
+      const va = j.getBodyA().getLinearVelocityFromWorldPoint(pa), vb = j.getBodyB().getLinearVelocityFromWorldPoint(pb);
+      const dx = pb.x - pa.x, dy = pb.y - pa.y;
+      return (vb.x - va.x) * dx + (vb.y - va.y) * dy > (10 * slack / sim.h) * Math.hypot(dx, dy);
+    }
+    const hasRope = new Set(swingGroups.filter((g) => g.joints.some((s) => s.rope)));
+    const swingLinks = swingGroups.flatMap((g) => g.joints);
+    const groupsNow = () => swingGroups.flatMap((g) => (hasRope.has(g) ? groupJoints(g.joints.filter(ropePulled)) : [g]));
     // A joint's force and torque in a step are those of the solver and of the impulses that bring
     // the velocities back into agreement after it (j.after: force on body B, and torque).
-    swingJoints.forEach(({ j }) => {
+    swingLinks.forEach(({ j }) => {
       const force = j.getReactionForce, torque = j.getReactionTorque;
       j.after = { x: 0, y: 0, z: 0 };
       j.getReactionForce = function getReactionForce(inv) { const f = force.call(j, inv); return pl.Vec2(f.x + inv * j.after.x, f.y + inv * j.after.y); };
@@ -892,14 +925,16 @@
     scene.links.forEach((l) => { if (l.kind === 'gear') [l.a, l.b].forEach((id) => tiedSpins.add(bodies.get(id))); });
     const centersBefore = new Map(); // bodies of unpinned groups → center of mass before the step
     function noteCenters() {
-      swingGroups.forEach((g) => { if (!g.pinned) g.bodies.forEach((pb) => { const c = pb.getWorldCenter(); centersBefore.set(pb, { x: c.x, y: c.y }); }); });
+      swingGroups.forEach((g) => { if (!g.pinned || hasRope.has(g)) g.bodies.forEach((pb) => { const c = pb.getWorldCenter(); centersBefore.set(pb, { x: c.x, y: c.y }); }); });
     }
     function keepSwingSpeeds() {
-      swingGroups.forEach((g) => g.joints.forEach(({ j }) => { j.after.x = 0; j.after.y = 0; j.after.z = 0; }));
+      swingLinks.forEach(({ j }) => { j.after.x = 0; j.after.y = 0; j.after.z = 0; });
       const touching = new Set();
       if (swingGroups.length) contactForces.forEach((f) => { touching.add(f.A); touching.add(f.B); });
-      swingGroups.forEach((g) => {
-        if (g.bodies.some((pb) => tiedSpins.has(pb)) || g.joints.some(({ j }) => j.isMotorEnabled && j.isMotorEnabled())) return;
+      groupsNow().forEach((g) => {
+        // Where the group cannot be put right as a whole, its rods and ropes are, one at a time.
+        const lines = g.joints.filter((s) => s.line);
+        if (isLoneLine(g) || g.bodies.some((pb) => tiedSpins.has(pb)) || g.joints.some(({ j }) => j.isMotorEnabled && j.isMotorEnabled())) { keepLineSpeeds(lines); return; }
         const at = new Map(g.bodies.map((pb) => { const v = pb.getLinearVelocity(), c = pb.getWorldCenter(); return [pb, { x: v.x, y: v.y, w: pb.getAngularVelocity(), cx: c.x, cy: c.y, im: invMassOf(pb), ii: invInertiaOf(pb) }]; }));
         const REST = { x: 0, y: 0, w: 0, cx: 0, cy: 0, im: 0, ii: 0 };
         const energy = (list) => list.reduce((sum, s) => sum + (s.im > 0 ? 0.5 * (s.x * s.x + s.y * s.y) / s.im : 0) + (s.ii > 0 ? 0.5 * s.w * s.w / s.ii : 0), 0);
@@ -908,13 +943,18 @@
         // How far each part was pushed back onto its pins, beyond its speed × the step.
         if (!g.pinned) at.forEach((s, pb) => { const c = centersBefore.get(pb); s.px = s.cx - c.x - sim.h * s.x; s.py = s.cy - c.y - sim.h * s.y; });
         if (!(before > 1e-12)) return;
-        const pins = g.joints.map(({ j, weld }) => {
+        const pins = g.joints.map(({ j, weld, line, rope }) => {
           const a = at.get(j.getBodyA()) || REST, b = at.get(j.getBodyB()) || REST;
           const pa = j.getAnchorA(), pb = j.getAnchorB();
           const ax = pa.x - a.cx, ay = pa.y - a.cy, bx = pb.x - b.cx, by = pb.y - b.cy;
           const k11 = a.im + b.im + a.ii * ay * ay + b.ii * by * by, k22 = a.im + b.im + a.ii * ax * ax + b.ii * bx * bx;
           const k12 = -a.ii * ax * ay - b.ii * bx * by;
-          return { j, a, b, weld, ax, ay, bx, by, k11, k12, k22, det: k11 * k22 - k12 * k12, Px: 0, Py: 0, L: 0 };
+          const pin = { j, a, b, weld, line, rope, ax, ay, bx, by, k11, k12, k22, det: k11 * k22 - k12 * k12, Px: 0, Py: 0, L: 0 };
+          if (!line) return pin;
+          // A rod or rope holds its ends only along itself (the unit vector u), not across.
+          const dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy);
+          const ux = d > 1e-6 ? dx / d : 0, uy = d > 1e-6 ? dy / d : 0;
+          return { ...pin, ux, uy, det: k11 * ux * ux + 2 * k12 * ux * uy + k22 * uy * uy, P: 0 };
         }).filter((p) => p.det > 0);
         const tiny = 1e-18 * before;
         for (let pass = 0; pass < 20; pass++) {
@@ -923,17 +963,26 @@
             const { a, b } = p;
             if (p.weld && a.ii + b.ii > 0) { const L = (a.w - b.w) / (a.ii + b.ii); a.w -= a.ii * L; b.w += b.ii * L; p.L += L; }
             const dx = b.x - b.w * p.by - a.x + a.w * p.ay, dy = b.y + b.w * p.bx - a.y - a.w * p.ax;
-            const Px = (p.k12 * dy - p.k22 * dx) / p.det, Py = (p.k12 * dx - p.k11 * dy) / p.det;
+            let Px = (p.k12 * dy - p.k22 * dx) / p.det, Py = (p.k12 * dx - p.k11 * dy) / p.det;
+            let off = dx * dx + dy * dy;
+            if (p.line) {
+              const old = p.P;
+              p.P -= (dx * p.ux + dy * p.uy) / p.det;
+              if (p.rope) p.P = Math.min(0, p.P); // a rope only pulls
+              Px = (p.P - old) * p.ux; Py = (p.P - old) * p.uy;
+              off = ((p.P - old) * p.det) ** 2;
+            }
             a.x -= a.im * Px; a.y -= a.im * Py; a.w -= a.ii * (p.ax * Py - p.ay * Px);
             b.x += b.im * Px; b.y += b.im * Py; b.w += b.ii * (p.bx * Py - p.by * Px);
             p.Px += Px; p.Py += Py;
-            worst = Math.max(worst, dx * dx + dy * dy);
+            worst = Math.max(worst, off);
           });
           if (worst < tiny) break;
         }
         const lost = before - energy(parts);
         // While something touches the parts a larger loss is a jolt, not a swing.
         const most = g.bodies.some((pb) => touching.has(pb)) ? 0.01 : 0.1;
+        if (lost > most * before) keepLineSpeeds(lines);
         if (!(lost > 0) || lost > most * before) return;
         // The motion of the whole group as one free body: its center of mass and its spin.
         const whole = { x: 0, y: 0, w: 0, cx: 0, cy: 0 };
@@ -1693,7 +1742,7 @@
       // Solid rods need more solver passes to stay on their pins; solid ropes are held exactly
       // (see Solid ropes) and need them only against contacts.
       world.step(dt, solidRods ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
-      keepLineSpeeds();
+      keepLineSpeeds(loneLines);
       keepSwingSpeeds();
       keepPulleySpeeds();
       keepRopeSpeeds();

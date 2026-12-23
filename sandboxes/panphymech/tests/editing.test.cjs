@@ -172,3 +172,30 @@ test('a selection box holds whole objects, fixed connector ends and whole pulley
   S.transformBodies(scene, new Set(found.bodies), (p, angle) => ({ x: p.x + 1, y: p.y, angle }));
   assert.ok(Math.abs(rope.length - before.rope) > 1e-3);
 });
+
+test('a slack rope keeps its length when its ends keep their distance', () => {
+  const h = setup();
+  const a = h.body('ball', 0, 2), b = h.body('ball', 1, 2);
+  const rope = S.makeLink(h.scene, 'rope', a.id, { x: 0, y: 0 }, b.id, { x: 0, y: 0 });
+  rope.length = 2;
+  h.scene.links.push(rope);
+  S.transformBodies(h.scene, new Set([a.id, b.id]), (p, angle) => ({ x: p.x + 3, y: p.y, angle }));
+  near(rope.length, 2);
+  S.mirrorBodies(h.scene, new Set([a.id]), a.x);
+  near(rope.length, 2);
+  S.transformBodies(h.scene, new Set([b.id]), (p, angle) => ({ x: p.x + 0.5, y: p.y, angle }));
+  near(rope.length, 1.5);
+});
+
+test('long connectors and much-turned objects come back from a file as they were', () => {
+  const h = setup();
+  const b = h.body('box', 0, 0, { angle: 10098.97 });
+  const rod = S.makeLink(h.scene, 'rod', b.id, { x: 0, y: 0 }, null, { x: 0, y: 60 });
+  const spring = Object.assign(S.makeLink(h.scene, 'spring', b.id, { x: 0, y: 0 }, null, { x: 0, y: 60 }), { rest: 60 });
+  S.refitLink(h.scene, rod);
+  h.scene.links.push(rod, spring);
+  const back = S.parse(S.serialize(h.scene)).scene;
+  near(back.links[0].length, 60); near(back.links[1].rest, 60);
+  assert.ok(Math.abs(Math.sin(back.bodies[0].angle) - Math.sin(10098.97)) < 1e-9);
+  assert.ok(Math.abs(Math.cos(back.bodies[0].angle) - Math.cos(10098.97)) < 1e-9);
+});

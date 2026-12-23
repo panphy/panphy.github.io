@@ -60,13 +60,18 @@
   }
   app.snapshot = snapshot;
 
+  // What belongs to the circuit now open rather than to a step in its history: every part it has
+  // had (by id), its simulation, settings and view. Opening an example or a file starts another,
+  // as ids are reused between circuits, and undoing that goes back to the first one's.
+  let own = null;
+  function ownCircuit() { return { parts: new Map(app.doc.components.map((c) => [c.id, c])), sim: app.sim, settings: app.doc.settings, cameras: null }; }
+
   // Restore a snapshot. Operational settings (switch positions, logic inputs,
-  // plot toggles) are not part of undo: components that still exist keep theirs.
+  // plot toggles) are not part of undo: components keep theirs, also while deleted.
   function applySnapshot(s) {
     const data = JSON.parse(s);
-    const current = new Map(app.doc.components.map((c) => [c.id, c]));
     for (const c of data.components) {
-      const cur = current.get(c.id);
+      const cur = own.parts.get(c.id);
       if (!cur || cur.type !== c.type) continue;
       for (const p of registry.get(c.type).props) if (p.operational) c.props[p.key] = cur.props[p.key];
     }
@@ -75,9 +80,30 @@
     app.doc.layouts = data.layouts;
   }
   app.restoreSnapshot = function (s) { applySnapshot(s); afterChange(); };
+  // Go to a step in the history, which may be in the circuit open before this one.
+  function goTo(entry) {
+    const moved = entry.own !== own;
+    if (moved) {
+      own.cameras = { ...app.cameras };
+      own = entry.own;
+      app.sim = own.sim;
+      app.doc.settings = Object.assign(own.settings, displayPreferences);
+      Object.assign(app.cameras, own.cameras);
+      app.pinned = new Set();
+      app.selection.comps.clear(); app.selection.wires.clear();
+      app.lastElecKey = '';
+    }
+    applySnapshot(entry.snap);
+    afterChange();
+    if (!moved) return;
+    if (app.cameras[app.doc.view].fitted) app.renderer.applyCamera(); else app.fit();
+    ui.renderLibrary();
+  }
 
   app.commit = function (label, opts = {}) {
     const h = app.history;
+    // Another edit made while a branch is being drawn keeps the junction the branch starts from.
+    if (app.editor.wiring) app.editor.wiring.snapshot = null;
     const snap = snapshot();
     const top = h.stack[h.index];
     const now = Date.now();
@@ -86,7 +112,7 @@
       top.snap = snap; top.time = now;
     } else {
       h.stack = h.stack.slice(0, h.index + 1);
-      h.stack.push({ snap, label, view: app.doc.view, time: now, merge: opts.merge || null });
+      h.stack.push({ snap, label, view: app.doc.view, time: now, merge: opts.merge || null, own });
       if (h.stack.length > HISTORY_MAX) h.stack.shift();
       h.index = h.stack.length - 1;
     }
@@ -101,8 +127,7 @@
     const undone = app.history.stack[app.history.index];
     app.history.index--;
     app.history.stack[app.history.index].merge = null;
-    applySnapshot(app.history.stack[app.history.index].snap);
-    afterChange();
+    goTo(app.history.stack[app.history.index]);
     ui.toast(`Undid: ${undone.label}${undone.view !== app.doc.view ? ` (in the ${viewName(undone.view)})` : ''}`);
   };
   app.redo = function () {
@@ -112,15 +137,14 @@
     app.history.index++;
     const redone = app.history.stack[app.history.index];
     redone.merge = null;
-    applySnapshot(redone.snap);
-    afterChange();
+    goTo(redone);
     ui.toast(`Redid: ${redone.label}${redone.view !== app.doc.view ? ` (in the ${viewName(redone.view)})` : ''}`);
   };
   // A command that changes the circuit first ends whatever is being dragged.
   function settleDrag() { if (app.editor.settleDrag) app.editor.settleDrag(); }
   function viewName(v) { return v === 'schematic' ? 'circuit diagram' : 'realistic view'; }
   function resetHistory(label) {
-    app.history = { stack: [{ snap: snapshot(), label, view: app.doc.view, time: Date.now() }], index: 0 };
+    app.history = { stack: [{ snap: snapshot(), label, view: app.doc.view, time: Date.now(), own }], index: 0 };
   }
 
   // What the solver depends on. Labels, wire colors, the drawing order and the scope's controls
@@ -140,6 +164,7 @@
   // tidy the selection, redraw and autosave.
   function afterChange() {
     ensureViewReady(app.doc.view);
+    for (const c of app.doc.components) own.parts.set(c.id, c);
     // A wire in progress cannot outlive the terminal it started from.
     const w = app.editor && app.editor.wiring;
     if (w && !circuit.getComp(app.doc, w.from.c)) app.editor.abortWiring();
@@ -674,16 +699,26 @@
   // ---------- Saving ----------
 
   let saveTimer = null;
+  function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    try {
+      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ doc: circuit.exportDoc(app.doc), cameras: app.cameras, savedAt: new Date().toISOString() }));
+    } catch (e) { /* Storage may be full or blocked; autosave is a convenience. */ }
+  }
   function scheduleSave() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try {
-        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ doc: circuit.exportDoc(app.doc), cameras: app.cameras, savedAt: new Date().toISOString() }));
-      } catch (e) { /* Storage may be full or blocked; autosave is a convenience. */ }
-    }, 400);
+    saveTimer = setTimeout(saveNow, 400);
   }
 
+  // With opts.before (a label), Undo goes back to the circuit open now.
   function loadDoc(doc, opts = {}) {
+    let before = null;
+    if (opts.before) {
+      if (app.editor.wiring) app.editor.cancelWiring();
+      own.cameras = { ...app.cameras };
+      before = { snap: snapshot(), label: opts.before, view: app.doc.view, time: Date.now(), own };
+    }
     // Personal display choices take precedence over a circuit's saved settings.
     Object.assign(doc.settings, displayPreferences);
     if (app.editor) app.editor.abortWiring();
@@ -693,6 +728,7 @@
     app.lastElecKey = '';
     app.sim = solver.createSim();
     app.sim.setDoc(doc);
+    own = ownCircuit();
     app.lastElecKey = electricalKey();
     app.lastLabelKey = labelKey();
     ensureViewReady(doc.view);
@@ -705,6 +741,7 @@
     lastFrame = performance.now();
     app.sim.setRunning(app.needsTime());
     resetHistory(opts.label || 'Open');
+    if (before) { app.history.stack.unshift(before); app.history.index = 1; }
     app.rev++;
     refreshProblems();
     app.renderer.renderAll();
@@ -758,10 +795,7 @@
       let result;
       try { result = circuit.importDoc(String(reader.result)); }
       catch (e) { ui.message('Could not open the file', [e.message]); return; }
-      const before = snapshot();
-      loadDoc(result.doc, { label: 'Open file' });
-      app.history.stack.unshift({ snap: before, label: 'Before opening file', view: app.doc.view, time: Date.now() });
-      app.history.index = 1;
+      loadDoc(result.doc, { label: 'Open file', before: 'Before opening file' });
       if (result.warnings.length) ui.message('Opened with changes', ['Some parts of the file could not be used:'].concat(result.warnings.slice(0, 12), result.warnings.length > 12 ? [`…and ${result.warnings.length - 12} more.`] : []));
       else ui.toast(`Opened ${file.name}.`);
     };
@@ -853,17 +887,12 @@
       ui.message('Could not open the example', [e instanceof TypeError ? 'The example file could not be loaded. Check your connection and try again.' : e.message]);
       return;
     }
-    const before = app.doc.components.length ? snapshot() : null;
     const doc = result.doc;
     // Open in the current view and keep the user's logic symbol style.
     doc.view = app.doc.view;
     doc.settings.logicStyle = app.doc.settings.logicStyle;
     app.showGraph(false);
-    loadDoc(doc, { label: `Open example: ${ex.title}` });
-    if (before) {
-      app.history.stack.unshift({ snap: before, label: 'Before example', view: app.doc.view, time: Date.now() });
-      app.history.index = 1;
-    }
+    loadDoc(doc, { label: `Open example: ${ex.title}`, before: app.doc.components.length ? 'Before example' : '' });
     ui.toast(ex.tip || ex.summary);
   };
 
@@ -903,6 +932,8 @@
     if (!restored) loadDoc(circuit.createDoc(), { label: 'New circuit' });
     app.setTool('select');
     window.addEventListener('resize', () => { app.renderer.applyCamera(); app.graph.draw(true); ui.renderLive(); });
+    // Leaving the page keeps a change made just before.
+    window.addEventListener('pagehide', () => { if (saveTimer !== null) saveNow(); });
     window.addEventListener('panphy:theme-change', () => { app.renderAll(); app.graph.draw(true); });
     requestAnimationFrame(frame);
   };
