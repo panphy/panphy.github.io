@@ -5,15 +5,15 @@
   const PPM = root.PPM = root.PPM || {};
   const S = PPM.scene;
 
-  const BASE_STEP = 1 / 240; // the Standard accuracy step, before stiff springs shorten it
+  const BASE_STEP = 1 / 480; // the longest step; stiff springs shorten it
   const MIN_STEP = 1 / 5000;
   const VELOCITY_ITERATIONS = 12;
   // Gear wheels share one collision group that never collides with itself: meshing rings
   // overlap on screen, as if each pair of gears turned in its own layer.
   const GEAR_GROUP = -100000;
   const POSITION_ITERATIONS = 5;
-  const MAX_TRANSLATION = 20; // m per step: 4800 m/s at Standard accuracy
-  const MAX_ROTATION = 40; // rad per step: about 9600 rad/s at Standard accuracy
+  const MAX_TRANSLATION = 20; // m per step: 9600 m/s at the longest step
+  const MAX_ROTATION = 40; // rad per step: about 19,000 rad/s at the longest step
   // Contacts slipping slower than this (m/s) hold with static friction. Below it, a sliding
   // object stops within a step; a resting one never creeps.
   const SLIP_SPEED = 0.01;
@@ -28,7 +28,7 @@
     // correction below keeps resting contacts quiet, so this only stops creeping contacts chattering.
     pl.Settings.velocityThreshold = 0.01;
     // Box2D caps each step's movement (2 m) and turn (π/2), which silently held speeds to
-    // 480 m/s and 377 rad/s at Standard accuracy: below the start-speed limit, and below what a
+    // 960 m/s and 754 rad/s at the longest step: below the start-speed limit, and below what a
     // gear train can reach. These caps sit far above anything the inputs or gears can produce.
     pl.Settings.maxTranslation = MAX_TRANSLATION;
     pl.Settings.maxRotation = MAX_ROTATION;
@@ -80,8 +80,8 @@
     // Scale each contact's restitution so it reflects the approach speed before that gravity.
     // Resting contacts, which approach only through gravity, then get no bounce at all.
     // Where gravity slows the approach instead (a ball rising into a ceiling), the scale
-    // exceeds 1. It is capped at 2, which still covers approaches faster than 2·g·h (8 cm/s at
-    // Standard accuracy); slower ones bounce slightly less and cannot gain energy.
+    // exceeds 1. It is capped at 2, which still covers approaches faster than 2·g·h (4 cm/s at
+    // the longest step); slower ones bounce slightly less and cannot gain energy.
     //
     // Each pair of surfaces also gets its own friction and restitution here. Friction uses the
     // geometric mean of the two surfaces' static coefficients μs while the contact does not
@@ -597,12 +597,9 @@
       floorFixture
     };
 
-    // The World accuracy sets the longest step; it is then short enough to keep the stiffest
-    // spring accurate: ω·h ≤ 0.05.
+    // The step is short enough to keep the stiffest spring accurate: ω·h ≤ 0.05.
     function chooseStep() {
-      const base = S.ACCURACY[S.worldAccuracy(scene)].step;
-      // Solid connectors are chains of joints, which hold together better with finer steps.
-      let h = solids.size ? base / 2 : base;
+      let h = BASE_STEP;
       new Set(pairs.values()).forEach((st) => {
         const g = pairNow(st);
         const inv = invMass(st.sEnd.id) + invMass(st.oEnd.id);
@@ -815,7 +812,7 @@
     // Ideal rods and ropes. Each step moves their ends along straight lines, so a swinging end
     // drifts outward and the joint pulls it back. Its velocity, still square to the old rod,
     // then points slightly outward from the new one, and the next step would delete that part:
-    // a pendulum would lose about a fifth of its energy in 20 s at Standard accuracy. Turning
+    // a pendulum would lose about a fifth of its energy in 20 s with steps of 1/240 s. Turning
     // that outward part back into speed along the swing removes this numerical loss.
     const lineJoints = [];
     scene.links.forEach((l) => {
@@ -863,7 +860,7 @@
     // Hinges and glue lose energy the same way: after each step the parts, still moving along
     // straight lines, no longer quite agree on the velocity of the pin they share, and the next
     // step would delete the difference (a plank swinging on a pin lost a third of its energy in
-    // 20 s at Standard accuracy). So bring the velocities back into agreement here, then give the
+    // 20 s with steps of 1/240 s). So bring the velocities back into agreement here, then give the
     // speed that costs back to the motion the joints allow. What the parts do as one free body is
     // no business of the joints between them: it keeps its momentum, and the spin it lost when
     // Planck pushed the parts back onto their pins without changing their speeds.
@@ -1002,7 +999,7 @@
     // A solid rope is a chain of segments pinned end to end. Box2D solves one joint at a time,
     // which passes a pull along a chain only a few segments per pass, so a loaded rope stretched;
     // and as with hinges, each step deleted part of a swing (a mass on a rope lost a quarter of its
-    // energy in 20 s at Standard accuracy). So the pins of ropes that share objects are solved
+    // energy in 20 s with steps of 1/240 s). So the pins of ropes that share objects are solved
     // here together, exactly, and after each step the swing gets back what the step cost it.
     //
     // jointRows holds the constraints of a set of pins and glue joints as the rows of J, with

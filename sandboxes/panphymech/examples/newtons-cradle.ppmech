@@ -10,8 +10,7 @@
   "viscosity": 0,
   "floor": true,
   "floorFriction": 0.5,
-  "gpeZero": 1.2000000000000002,
-  "accuracy": "veryFine"
+  "gpeZero": 1.2000000000000002
  },
  "bodies": [
   {

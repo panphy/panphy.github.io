@@ -15,6 +15,9 @@ function emptyScene(floor = false) {
   return scene;
 }
 
+// Step lengths to check: the app's own, and a shorter one as stiff springs need.
+const STEPS = [1 / 480, 1 / 1000];
+
 function run(sim, seconds, onStep) {
   while (sim.t < seconds - 1e-12) {
     sim.step();
@@ -294,18 +297,19 @@ test("the Newton's cradle example is ideal: touching balls, no drag, elastic", (
 });
 
 test("an ideal Newton's cradle keeps its pattern and energy, however many balls start it", () => {
-  for (const accuracy of ['standard', 'veryFine']) {
+  for (const step of STEPS) {
     for (const out of [1, 2, 3, 4]) {
-      const c = cradle(out, (scene) => { scene.world.accuracy = accuracy; });
+      const c = cradle(out);
+      c.sim.h = step;
       const start = c.energy();
       run(c.sim, 60);
       const reach = c.reachOver(3);
       reach.forEach((r, i) => {
         // Balls that neither start nor end a swing never move; with 3 or 4 out, all of them do.
         const still = i >= out && i < 5 - out;
-        assert.ok(still ? r < 1e-3 : Math.abs(r - 1) < 0.005, `${accuracy}, ${out} out: ball ${i + 1} reached ${r.toFixed(4)} m`);
+        assert.ok(still ? r < 1e-3 : Math.abs(r - 1) < 0.005, `step ${step}, ${out} out: ball ${i + 1} reached ${r.toFixed(4)} m`);
       });
-      assert.ok(Math.abs(c.energy() / start - 1) < 0.005, `${accuracy}, ${out} out: energy × ${(c.energy() / start).toFixed(4)}`);
+      assert.ok(Math.abs(c.energy() / start - 1) < 0.005, `step ${step}, ${out} out: energy × ${(c.energy() / start).toFixed(4)}`);
     }
   }
 });
@@ -363,7 +367,6 @@ test('a ball on a taut rod or rope is struck as part of it', () => {
     for (const top of [-1, 1]) {
       const scene = emptyScene();
       scene.world.gravity = 0;
-      scene.world.accuracy = 'veryFine';
       const [a, b] = [-1, 0].map((x) => { const q = S.makeBody(scene, 'ball', x, 3); Object.assign(q, { r: 0.2, mass: 1, friction: 0, staticFriction: 0, restitution: 1 }); scene.bodies.push(q); return q; });
       a.vx = 3;
       const l = S.makeLink(scene, kind, null, { x: top, y: 5 }, b.id, { x: 0, y: 0 });
@@ -387,7 +390,6 @@ test('balls struck on slack or taut ropes and rods never gain energy', () => {
   for (let k = 0; k < 120; k++) {
     const scene = emptyScene();
     scene.world.gravity = 0;
-    scene.world.accuracy = k % 2 ? 'veryFine' : 'standard';
     const ball = (x, y, vx) => { const b = S.makeBody(scene, 'ball', x, y); Object.assign(b, { r: pick(0.1, 0.4), mass: pick(0.3, 4), restitution: pick(0.3, 1), vx }); scene.bodies.push(b); return b; };
     ball(-1.5, 3 + pick(-0.25, 0.25), pick(2, 6));
     const hung = ball(0, 3, 0);
@@ -395,6 +397,7 @@ test('balls struck on slack or taut ropes and rods never gain energy', () => {
     l.length = S.linkLength(scene, l) + (k % 3 === 2 ? pick(0, 0.02) : 0);
     scene.links.push(l);
     const sim = P.createSim(scene);
+    sim.h = STEPS[k % 2];
     const start = sim.totals().E;
     let most = 0;
     run(sim, 1, () => { most = Math.max(most, sim.totals().E / start); });
@@ -410,44 +413,30 @@ test('friction in a glancing impact turns both balls and keeps the angular momen
   assert.ok(Math.abs(r[0].vx + r[1].vx - 3) < 1e-9 && Math.abs(r[0].vy + r[1].vy) < 1e-9);
 });
 
-test('World accuracy sets the longest step; springs and solid connectors still shorten it', () => {
-  const stepFor = (accuracy, extra) => {
+test('steps are 1/480 s, shortened only by stiff springs; an old file’s accuracy is ignored', () => {
+  const stepFor = (extra) => {
     const scene = emptyScene();
-    scene.world.accuracy = accuracy;
     const ball = S.makeBody(scene, 'ball', 0, 2);
     scene.bodies.push(ball);
     if (extra) extra(scene, ball);
     return P.createSim(scene).h;
   };
-  assert.equal(stepFor('standard'), 1 / 240);
-  assert.equal(stepFor('fine'), 1 / 480);
-  assert.equal(stepFor('veryFine'), 1 / 1000);
-  assert.equal(stepFor('unknown'), 1 / 240);
+  assert.equal(stepFor(), 1 / 480);
   const solidRope = (scene, ball) => {
     const l = S.makeLink(scene, 'rope', null, { x: 0, y: 3 }, ball.id, { x: 0, y: 0 });
     l.length = S.linkLength(scene, l); l.solid = true; scene.links.push(l);
   };
-  assert.equal(stepFor('fine', solidRope), 1 / 960);
+  assert.equal(stepFor(solidRope), 1 / 480);
   const stiffSpring = (scene, ball) => {
     const l = S.makeLink(scene, 'spring', null, { x: 0, y: 3 }, ball.id, { x: 0, y: 0 });
     l.k = 100000; scene.links.push(l);
   };
-  assert.ok(stepFor('veryFine', stiffSpring) < 1 / 1000);
-});
-
-test('World accuracy is saved with the scene and can change mid-run', () => {
-  const scene = emptyScene();
-  scene.world.accuracy = 'fine';
-  assert.equal(S.parse(S.serialize(scene)).scene.world.accuracy, 'fine');
-  const old = JSON.parse(S.serialize(scene));
-  delete old.world.accuracy;
-  assert.equal(S.parse(JSON.stringify(old)).scene.world.accuracy, 'standard');
-  scene.bodies.push(S.makeBody(scene, 'ball', 0, 2));
-  const sim = P.createSim(scene);
-  run(sim, 0.1);
-  scene.world.accuracy = 'veryFine';
-  sim.syncParams();
-  assert.equal(sim.h, 1 / 1000);
+  assert.ok(stepFor(stiffSpring) < 1 / 1000);
+  const old = JSON.parse(S.serialize(emptyScene()));
+  old.world.accuracy = 'veryFine';
+  const { scene } = S.parse(JSON.stringify(old));
+  assert.ok(!('accuracy' in scene.world));
+  assert.equal(P.createSim(scene).h, 1 / 480);
 });
 
 test('fitting the view leaves out an object far from the rest', () => {
@@ -794,7 +783,8 @@ test('objects settle exactly on their drawn outlines, and thin planks keep their
   const yb = sim.readBody(box.id).y, yp = sim.readBody(plank.id).y, yt = sim.readBody(top.id).y;
   // Within Box2D's resting band, so the outlines look flush.
   assert.ok(Math.abs(yb - 0.2) < 2e-3, `box rests on the floor (${yb})`);
-  assert.ok(Math.abs(yp - 0.01) < 2e-3, `thin plank rests on the floor (${yp})`);
+  // A plank this thin cannot be inset fully, so it may rest up to linearSlop (5 mm) high.
+  assert.ok(Math.abs(yp - 0.01) < 5e-3, `thin plank rests on the floor (${yp})`);
   assert.ok(Math.abs(yt - (yb + 0.35)) < 2e-3, `box rests on the box below (${yt - yb})`);
 });
 
@@ -858,17 +848,17 @@ test('slow restitution-1 collisions still bounce', () => {
 });
 
 test('a restitution-1 ball bounces back to its drop height every time', () => {
-  for (const accuracy of ['standard', 'fine']) {
+  for (const step of STEPS) {
     const scene = S.createScene();
-    scene.world.accuracy = accuracy;
     const ball = S.makeBody(scene, 'ball', 0, 2); ball.r = 0.2; ball.restitution = 1;
     scene.bodies.push(ball);
     const sim = P.createSim(scene);
+    sim.h = step;
     const peaks = [];
     let last = sim.readBody(ball.id);
     run(sim, 10, () => { const r = sim.readBody(ball.id); if (last.vy > 0 && r.vy <= 0) peaks.push(r.y); last = r; });
-    assert.ok(peaks.length >= 4, `${accuracy}: ${peaks.length} bounces`);
-    peaks.forEach((y) => assert.ok(Math.abs(y - 2) < 0.005, `${accuracy}: peak ${y}`));
+    assert.ok(peaks.length >= 4, `step ${step}: ${peaks.length} bounces`);
+    peaks.forEach((y) => assert.ok(Math.abs(y - 2) < 0.005, `step ${step}: peak ${y}`));
   }
 });
 
@@ -889,10 +879,10 @@ test('a pendulum on an ideal rod or rope keeps its energy', () => {
 
 test('a ball drifting out through the last of an ideal rope’s slack never gains kinetic energy', () => {
   const length = 1.77;
-  for (const accuracy of ['standard', 'veryFine']) {
+  for (const step of STEPS) {
     for (const speed of [0.05, 0.5, 4, 15]) for (const angle of [0.01, 0.05, 0.15, 0.4]) for (const slack of [0.0005, 0.003, 0.0099]) {
       const scene = emptyScene();
-      scene.world.gravity = 0; scene.world.accuracy = accuracy;
+      scene.world.gravity = 0;
       const ball = S.makeBody(scene, 'ball', 0, slack - length);
       ball.r = 0.05; ball.vx = speed * Math.cos(angle); ball.vy = -speed * Math.sin(angle);
       scene.bodies.push(ball);
@@ -900,7 +890,8 @@ test('a ball drifting out through the last of an ideal rope’s slack never gain
       rope.length = length;
       scene.links.push(rope);
       const sim = P.createSim(scene);
-      const what = `${accuracy}, ${speed} m/s at ${angle} rad, ${slack} m of slack`;
+      sim.h = step;
+      const what = `step ${step}, ${speed} m/s at ${angle} rad, ${slack} m of slack`;
       let most = 0, taut = false, now = 1;
       for (let i = 0; i < 1500; i++) {
         sim.step();
@@ -919,22 +910,23 @@ test('a ball drifting out through the last of an ideal rope’s slack never gain
 });
 
 // A ball (radius r) swinging on a solid rope from the origin, released at angle a from straight down.
-function ropePendulum({ a = Math.PI / 3, mass = 1, ropeMass = 0.1, length = 1, r = 0.25, accuracy } = {}) {
+function ropePendulum({ a = Math.PI / 3, mass = 1, ropeMass = 0.1, length = 1, r = 0.25, step } = {}) {
   const scene = emptyScene();
-  if (accuracy) scene.world.accuracy = accuracy;
   const ball = S.makeBody(scene, 'ball', length * Math.sin(a), -length * Math.cos(a));
   ball.mass = mass; ball.r = r;
   scene.bodies.push(ball);
   const rope = S.makeLink(scene, 'rope', ball.id, { x: 0, y: 0 }, null, { x: 0, y: 0 });
   rope.length = length; rope.solid = true; rope.mass = ropeMass;
   scene.links.push(rope);
-  return { scene, ball, rope, sim: P.createSim(scene) };
+  const sim = P.createSim(scene);
+  if (step) sim.h = step;
+  return { scene, ball, rope, sim };
 }
 
 test('a mass swinging on a solid rope keeps its energy and length, never gaining any', () => {
   const cases = [
     {}, { a: Math.PI / 2 }, { mass: 0.01 }, { mass: 100 }, { ropeMass: 1 }, { ropeMass: 0.01 },
-    { length: 4.8, ropeMass: 0.48 }, { length: 0.3, ropeMass: 0.03, r: 0.05 }, { accuracy: 'fine' }, { accuracy: 'veryFine' }
+    { length: 4.8, ropeMass: 0.48 }, { length: 0.3, ropeMass: 0.03, r: 0.05 }, { step: 1 / 960 }, { step: 1 / 2000 }
   ];
   for (const c of cases) {
     const { sim, rope, scene } = ropePendulum(c);
