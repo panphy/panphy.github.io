@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: low-poly solids: curved faces remeshed as facets (low-poly.js), all of them or
    some. Part of kernel-core.js. */
 
-import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261222t';
-import { DETAIL, INTO, lowPoly, lowPolyFace } from './low-poly.js?v=20261222t';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222t';
-import { TIGHT, tuple } from './kernel-base.js?v=20261222t';
+import { add, cross, dot, flatness, len, mul, sub, unit } from './geom.js?v=20261223a';
+import { DETAIL, INTO, lowPoly, lowPolyFace, SAME } from './low-poly.js?v=20261223a';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261223a';
+import { TIGHT, tuple } from './kernel-base.js?v=20261223a';
 
 // The settings a solid's mesh is made at for its low-poly version, until one is closed: coarser than
 // an export's, as its facets are far larger. tolerance: for an object 100 mm across.
@@ -14,6 +14,8 @@ export const FACETED = [
   { tolerance: 0.1, angularTolerance: 0.15 },
   { tolerance: 0.1, angularTolerance: 0.1 }
 ];
+
+const NARROW = 0.01; // millimeters: about half the width of a flat face too narrow for straight sides, as a merge can leave
 
 export function lowPolyParts(kernel) {
   const {
@@ -89,15 +91,15 @@ export function lowPolyParts(kernel) {
     return up.map((_, f) => root(f));
   }
 
-  // The mesh of a solid that its facets are made from, with faceOf.
+  // The mesh of a solid that its facets are made from, with faceOf. light: with few triangles on the
+  // sides of threads, where those stay as they are.
   const facetedSize = (solid) => { const [low, high] = boundsOf(solid); return Math.max(...sub(high, low)) / 100; };
-  function facetedMesh(solid, size = facetedSize(solid)) {
+  function facetedMesh(solid, size = facetedSize(solid), light = false) {
     for (const { tolerance, angularTolerance } of FACETED) {
-      const one = uncollapsed(meshAt(solid.wrapped, { tolerance: tolerance * size, angularTolerance, plain: true }, true));
-      if (!openSides(one)) return one;
+      const one = uncollapsed(meshAt(solid.wrapped, { tolerance: tolerance * size, angularTolerance, plain: !light, near: SAME }, true));
+      if (!openSides(one, SAME)) return one;
     }
-    // Edges whose two sides are a rounding error apart count as open above, but are joined.
-    return uncollapsed(meshAt(solid.wrapped, { ...FACETED[0], tolerance: FACETED[0].tolerance * size, plain: true }, true));
+    return uncollapsed(meshAt(solid.wrapped, { ...FACETED[0], tolerance: FACETED[0].tolerance * size, plain: !light, near: SAME }, true));
   }
 
   // A shape with some of its faces made low poly (only, as lowPolyOf takes it), and told filled.
@@ -144,7 +146,7 @@ export function lowPolyParts(kernel) {
   function faceLowPoly(solid, size, face, want, given, about = false) {
     const faces = solid.faces;
     const borders = edgesRound(faces, new Set([face]));
-    let mesh = facetedMesh(solid, size);
+    let mesh = facetedMesh(solid, size, !kernel.threadOf(faces[face]));
     let fine = 1; // how many times finer than the rest the face is meshed
     // The corners its neighbors have on the edges between, which are its own there.
     const fixed = new Map();
@@ -375,11 +377,12 @@ export function lowPolyParts(kernel) {
   // little off the edge. A curved one keeps its own edge, and a sliver of a face (a ledge) fills what is
   // between that and each straight side; or, where such a side would cross an opening, as round a hole
   // that stays, the facet there has the edge itself as a side.
-  function withFacets(solid, patches) {
+  // kept: flat faces that keep their own edges too, as those too narrow for straight sides do.
+  function withFacets(solid, patches, kept = new Set()) {
     const oc = r.getOC();
     const faces = solid.faces;
     const only = new Set(patches.keys());
-    const flat = faces.map((face) => String(face.geomType) === 'PLANE');
+    const flat = faces.map((face, f) => String(face.geomType) === 'PLANE' && !kept.has(f));
     let borders = edgesRound(faces, only);
     const slivers = sliversBeside(faces, borders, only);
     if (slivers.size) {
@@ -449,13 +452,20 @@ export function lowPolyParts(kernel) {
 
     // The faces round them, made again where an edge has been replaced.
     const instead = (edge) => replaced.get(edge.hashCode)?.find((one) => one.edge.isSame(edge))?.sides;
+    const narrow = [];
     faces.forEach((face, f) => {
       if (only.has(f)) return;
       if (!face.edges.some(instead)) return void made.push({ face, from: f });
       const outline = (wire) => wireRound(wire.edges.flatMap((edge) => instead(edge)?.map(([c, d]) => ({ ends: [c.p, d.p] }))
         || [{ edge, ends: [tuple(edge.startPoint), tuple(edge.endPoint)] }]));
-      made.push({ face: flatWithOutline(face, outline), from: f });
+      try {
+        made.push({ face: flatWithOutline(face, outline), from: f });
+      } catch (error) {
+        if (r.measureArea(face) > NARROW * r.measureLength(face.clone().outerWire())) throw error;
+        narrow.push(f);
+      }
     });
+    if (narrow.length) return withFacets(solid, patches, new Set([...kept, ...narrow]));
 
     for (const { list, loop, from } of groups) {
       const side = roundOf.get(list[0]);

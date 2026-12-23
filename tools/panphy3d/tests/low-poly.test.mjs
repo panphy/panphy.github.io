@@ -251,3 +251,20 @@ test('the walls of a box are just those of a box, and walls that do not fit are 
   const opening = Math.max(...Array.from({ length: lid.positions.length / 3 }, (_, i) => lid.positions.slice(i * 3, i * 3 + 3)).filter(([x, , z]) => Math.abs(z - 22) < 1e-6 && x < 8 - 1e-6).map(([x]) => x));
   near(opening, 6, 1e-6);
 });
+
+test('one face is made low poly on a solid of more triangles than a call takes arguments', () => {
+  // As a threaded part has: they are all on the faces that stay.
+  const sheet = { nu: 400, nv: 200, at: (u, v) => [100 + 50 * u, 50 * v, 5 * Math.sin(6 * u) * Math.cos(5 * v)] };
+  const low = lowPolyFace(meshOf(tube(10, 20), ring(0, 10, 0, false), ring(0, 10, 20, true), sheet), 0, 60);
+  assert.equal(flatFaces(low), 60);
+});
+
+test('sides whose corners are a rounding error apart are closed where that is allowed', () => {
+  const [low, high] = [post(10, 20), post(10, 20)];
+  assert.equal(openSides(low, 1e-5), 0);
+  high.positions.forEach((x, i) => { high.positions[i] = x + 3e-6 * Math.sin(i); });
+  assert.ok(openSides(high) > 0);
+  assert.equal(openSides(high, 1e-5), 0);
+  high.positions[2] += 1e-3;
+  assert.ok(openSides(high, 1e-5) > 0);
+});

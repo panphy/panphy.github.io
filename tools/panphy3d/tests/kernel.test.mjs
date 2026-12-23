@@ -1548,6 +1548,32 @@ kernelTest('single curved faces are made low poly, and every other face stays as
   assert.ok((await run('prim', { kind: 'lowpoly', p: { brep, only: { [outside]: null } }, steps: [] })).facets[outside] > 40);
 });
 
+kernelTest('a face is made low poly beside a thread, and beside a step too narrow for straight sides', async () => {
+  // A threaded cap: its round side, then the round at the top of it. The thread stays as it is.
+  const cup = await run('prim', { kind: 'tapped', p: { dia: 26, h: 20, thread: 20, wire: 1.6, pitch: 1.75, clear: 0.2 }, steps: [] });
+  const rim = [...Array(cup.edgeGroups.length / 2).keys()].find((e) => { const at = cup.edgeGroups[2 * e]; const p = cup.edgeLines.subarray(3 * at, 3 * at + 3); return Math.abs(p[2] - 20) < 1e-3 && Math.hypot(p[0], p[1]) > 12.9; });
+  const cap = await run('fillet', { key: cup.key, edges: [rim], radius: 1 });
+  // A bar with a round corner on one just like it, 0.005 mm to the side.
+  const block = await run('prim', { kind: 'box', p: { w: 10, d: 10, h: 10 }, steps: [] });
+  const bar = await run('fillet', { key: block.key, edges: [...Array(block.edgeGroups.length / 2).keys()].filter((e) => { const at = block.edgeGroups[2 * e]; return Math.abs(block.edgeLines[3 * at + 2] - block.edgeLines[3 * at + 5]) > 1; }), radius: 2 });
+  const other = await run('place', { key: bar.key, steps: [{ t: [0.005, 0, 10] }] });
+  const step = await run('bool', { op: 'fuse', keys: [bar.key, other.key] });
+  for (const [solid, sides] of [[cap, 2], [step, 8]]) {
+    const [brep] = await run('brep', { keys: [solid.key] });
+    const kinds = engine.deserializeShape(brep).faces.map((face) => String(face.geomType));
+    const round = [...kinds.keys()].filter((f) => ['CYLINDRE', 'TORUS'].includes(kinds[f]));
+    assert.equal(round.length, sides);
+    for (const face of round) {
+      const low = await run('prim', { kind: 'lowpoly', p: { brep, only: { [face]: null } }, steps: [] });
+      assert.ok(low.facets[face] > 2, `face ${face}`);
+      close(low.volume, solid.volume, 0.1);
+      const [fine] = await run('fine', { keys: [low.key] });
+      assert.equal(fine.open, undefined);
+      for (const f of kinds.keys()) if (f !== face) assert.equal(low.from.filter((one) => one === f).length, 1, `face ${f}`);
+    }
+  }
+});
+
 kernelTest('a face made low poly has just the facets asked for', async () => {
   const cyl = await run('prim', { kind: 'cylinder', p: { dia: 40, h: 30 }, steps: [] });
   const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 30 }, steps: [] });

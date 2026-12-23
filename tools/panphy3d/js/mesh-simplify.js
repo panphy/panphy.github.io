@@ -33,19 +33,30 @@ export function uncollapsed(mesh) {
 }
 
 // How many sides of a mesh's triangles have no triangle against them: none where it is closed.
-// Corners that share a place are one point.
-export function openSides({ positions: p, indices }) {
+// Corners that share a place are one point, and so are those nearer than near to one another.
+export function openSides({ positions: p, indices }, near = 0) {
   const places = new Map();
   const points = new Uint32Array(p.length / 3);
+  const cells = new Map(); // with near: the points in each cell of a grid a hundred times that, as { at, i }
+  const known = (i) => {
+    const at = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+    // A point beside a side of its cell is looked for past that too.
+    const ways = at.map((x) => { const cell = x / (100 * near); const low = Math.floor(cell); return cell - low < 0.02 ? [low, low - 1] : cell - low > 0.98 ? [low, low + 1] : [low]; });
+    for (const x of ways[0]) for (const y of ways[1]) for (const z of ways[2]) for (const one of cells.get(`${x},${y},${z}`) || []) if (Math.hypot(...one.at.map((v, k) => v - at[k])) < near) return one.i;
+    const name = ways.map(([low]) => low).join();
+    cells.set(name, [...(cells.get(name) || []), { at, i: places.size }]);
+    return places.size;
+  };
   for (let i = 0; i < points.length; i++) {
     const name = `${p[i * 3]},${p[i * 3 + 1]},${p[i * 3 + 2]}`;
-    if (!places.has(name)) places.set(name, places.size);
+    if (!places.has(name)) places.set(name, near ? known(i) : places.size);
     points[i] = places.get(name);
   }
   // Each side counts one way round, and the triangle against it counts the other way.
   const sides = new Map();
   for (let i = 0; i < indices.length; i++) {
     const [a, b] = [points[indices[i]], points[indices[i % 3 === 2 ? i - 2 : i + 1]]];
+    if (near && a === b) continue; // the other two sides of its triangle are against each other
     const name = Math.min(a, b) * places.size + Math.max(a, b);
     sides.set(name, (sides.get(name) || 0) + (a < b ? 1 : -1));
   }

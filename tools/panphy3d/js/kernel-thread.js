@@ -3,10 +3,10 @@
    straight from its root to its crest, so triangles from one edge to the other are as true with a
    few hundred. Part of kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261222t';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261222t';
-import { stepsRound } from './sweep.js?v=20261222t';
-import { TAU, tuple } from './kernel-base.js?v=20261222t';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261223a';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261223a';
+import { stepsRound } from './sweep.js?v=20261223a';
+import { TAU, tuple } from './kernel-base.js?v=20261223a';
 
 const TRUE_TO = 5e-3; // how far a face may stray from a thread's side, in millimeters
 const SAME_CORNER = 1e-3; // the ends of edges this near are one corner
@@ -190,7 +190,8 @@ export function threadParts(kernel) {
   }
 
   // A closed shape's triangles, as meshAt gives them, with the sides of its threads made here and
-  // only the rest by the kernel; or null where it has no thread, or its mesh would not close.
+  // only the rest by the kernel; or null where it has no thread, or its mesh would not close
+  // (setting.near: as openSides takes it).
   function threadMesh(shape, setting, faces, turns) {
     const all = r.cast(shape).faces;
     const threads = all.map(threadOf);
@@ -266,7 +267,7 @@ export function threadParts(kernel) {
         return out;
       };
       const out = { positions: joined(Float32Array, positions), indices: joined(Uint32Array, indices), ...(faces ? { faceOf: joined(Int32Array, faceOf) } : {}), ...(turns ? { turn } : {}) };
-      return openSides(uncollapsed(out)) ? null : out;
+      return openSides(uncollapsed(out), setting.near) ? null : out;
     } catch {
       return null;
     } finally {
