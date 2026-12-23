@@ -1,9 +1,9 @@
 /* PanPhy3D kernel: the shapes kept under their keys, helpers every other part uses, and whether a
    solid is sound, its volume and its box. Part of kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261223f';
-import { FINE } from './sweep.js?v=20261223f';
-import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261223f';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261223g';
+import { FINE } from './sweep.js?v=20261223g';
+import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261223g';
 
 export const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 export const FREE_FACES = ['BSPLINE_SURFACE', 'BEZIER_SURFACE', 'OFFSET_SURFACE', 'OTHER_SURFACE']; // whose solids the kernel's volume can be far out on
@@ -320,14 +320,14 @@ export function baseParts(kernel) {
     return false;
   }
 
-  function roundable(key, edges, picked, radius, chamfer, made) {
+  function roundable(key, edges, picked, radius, chamfer, tried) {
     if (!(radius > 0)) return false;
     const id = `${key}|${chamfer ? 'c' : 'r'}|${edges.join(',')}`;
     if (!roundables.has(id)) {
       if (roundables.size > 64) roundables.clear();
       let ok = false;
       try {
-        made(picked, Math.min(radius / 10, 0.05)).delete();
+        tried(picked, Math.min(radius / 10, 0.05)).delete();
         ok = true;
       } catch { /* not even that */ }
       roundables.set(id, ok);
@@ -404,7 +404,7 @@ export function baseParts(kernel) {
   const PAD = 0.06;
   function exactBox(shape, parts = null) {
     const faces = parts ? parts.map((part) => part.face) : shape.faces;
-    const free = faces.map((face) => ['BSPLINE_SURFACE', 'SPHERE', 'TORUS'].includes(String(face.geomType)));
+    const free = faces.map((face) => ['BSPLINE_SURFACE', 'REVOLUTION_SURFACE', 'SPHERE', 'TORUS'].includes(String(face.geomType)));
     if (!free.includes(true)) return shape.boundingBox.bounds;
     const own = new Map();
     const ownBox = (i) => {

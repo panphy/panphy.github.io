@@ -4041,3 +4041,53 @@ kernelTest('a third box is hinged beside a hinge that is there already', async (
   assert.ok(wallSizes(HINGE, walls));
 });
 
+
+kernelTest('a twisted side is drawn where it is, inside a shell and on a cone that a thread runs out of', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 40, d: 40, h: 40 }, steps: [] });
+  const bent = await run('moveCorners', { key: box.key, corners: [[20, 20, 40]], by: [10, 0, 0] });
+  const below = [...bent.facePlanar.keys()].find((f) => bent.facePlanar[f] && bent.normals[3 * bent.indices[bent.faceGroups[2 * f]] + 2] < -0.99);
+  const [shell] = await run('load', { breps: [await run('hollowBrep', { key: bent.key, face: below, wall: 2 })] });
+  // The wall inside the bent side was drawn as two flat triangles.
+  const exact = async (key) => engine.measureVolume(engine.deserializeShape((await run('brep', { keys: [key] }))[0]));
+  const cone = await run('prim', { kind: 'cone', p: { dia: 20, top: 0, h: 16 }, steps: [] });
+  const leaning = await run('moveCorners', { key: cone.key, corners: [[0, 0, 16]], by: [1, -1, -2] });
+  const threaded = await run('threadHole', { key: leaning.key, plane: { o: [2.9, 9.45, 0], x: [0, 1, 0], n: [0, 0, -1] }, at: [0, 0], thread: 6, wire: 0.8, pitch: 1, clear: 0.2, depth: 60 });
+  for (const solid of [shell, threaded]) close(solid.volume, await exact(solid.key), 3e-3);
+});
+
+kernelTest('the box of a cut vase is its own, however it is cut and turned', async () => {
+  const profile = { kind: 'free', runs: [[1, 6]], pts: [[0, 0], [8, 0], [11, 6], [8, 14], [6, 20], [9, 26], [0, 26]] };
+  const vase = await run('prim', { kind: 'revolve', p: { profile, angle: 360 }, steps: [] });
+  for (const n of [[1, 0, 0], [0.6, 0, 0.8]]) {
+    for (const half of (await run('split', { key: vase.key, o: [2, 0, 13], n })).flat()) {
+      const turned = await run('xform', { key: half.key, steps: [{ r: { angle: 45, axis: [0, 1, 0], center: [0, 0, 0] } }] });
+      for (const solid of [half, turned]) {
+        const [{ positions }] = await run('fine', { keys: [solid.key] });
+        for (let k = 0; k < 6; k++) {
+          let far = k < 3 ? Infinity : -Infinity;
+          for (let i = k % 3; i < positions.length; i += 3) far = k < 3 ? Math.min(far, positions[i]) : Math.max(far, positions[i]);
+          assert.ok(Math.abs(solid.bbox[k] - far) < 0.05, `${n}: ${solid.bbox[k]} is not ${far}`);
+        }
+      }
+    }
+  }
+});
+
+kernelTest('a round that is refused leaves the solid as it was', async () => {
+  const at = (kind, p, t) => run('prim', { kind, p, steps: [{ t }] });
+  const fused = async (a, b) => run('bool', { op: 'fuse', keys: [a.key, b.key] });
+  const ring = await run('prim', { kind: 'torus', p: { dia: 20, tube: 6 }, steps: [] });
+  const solid = await fused(await fused(ring, await at('cylinder', { dia: 10, top: 12, h: 10 }, [-2, -5, -4])), await at('prism', { sides: 5, dia: 20, h: 12 }, [6, 8, 6]));
+  const saved = async () => (await run('load', { breps: await run('brep', { keys: [solid.key] }) }))[0].volume;
+  const before = await saved();
+  let refused = 0;
+  for (let edge = 0; edge < solid.edgeGroups.length / 2; edge++) {
+    await run('fillet', { key: solid.key, edges: [edge], radius: 0.5 }).then(freed, () => refused++);
+    close(await saved(), before, 1e-6); // one refused took an eighth of it
+  }
+  assert.ok(refused > 0);
+  // Rounding every edge it can tries some that cannot be rounded, too.
+  const all = [...Array(solid.edgeGroups.length / 2).keys()];
+  assert.ok((await run('fillet', { key: solid.key, edges: all, radius: 0.5, most: true })).rounded > 0);
+  close(await saved(), before, 1e-6);
+});

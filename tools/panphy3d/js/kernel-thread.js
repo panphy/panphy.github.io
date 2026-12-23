@@ -3,10 +3,10 @@
    straight from its root to its crest, so triangles from one edge to the other are as true with a
    few hundred. Part of kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261223f';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261223f';
-import { stepsRound } from './sweep.js?v=20261223f';
-import { TAU, tuple } from './kernel-base.js?v=20261223f';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261223g';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261223g';
+import { stepsRound } from './sweep.js?v=20261223g';
+import { TAU, tuple } from './kernel-base.js?v=20261223g';
 
 const TRUE_TO = 5e-3; // how far a face may stray from a thread's side, in millimeters
 const SAME_CORNER = 1e-3; // the ends of edges this near are one corner
