@@ -1,37 +1,37 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261223e';
+import './app-draw.js?v=20261223f';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261223e';
-import * as G from './geom.js?v=20261223e';
-import * as O from './objects.js?v=20261223e';
-import * as U from './units.js?v=20261223e';
+import { axisParam } from './handles.js?v=20261223f';
+import * as G from './geom.js?v=20261223f';
+import * as O from './objects.js?v=20261223f';
+import * as U from './units.js?v=20261223f';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, bodyIn, boxOf, canvas, centerOf, handles, kernel, meshOf, modelBox, onBoard, payloads, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261223e';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261223e';
+} from './app-state.js?v=20261223f';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261223f';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261223e';
-import { dropGaps, holdGaps, holdDrag, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261223e';
-import { cornerGesture } from './app-sizes.js?v=20261223e';
-import { beginLive, cornerOffset, endLive, faceMiddle, liveCommit, liveSet, pullStop, stopText, twistAt } from './app-live.js?v=20261223e';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261223e';
-import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261223e';
+} from './app-knobs.js?v=20261223f';
+import { dropGaps, holdGaps, holdDrag, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261223f';
+import { cornerGesture } from './app-sizes.js?v=20261223f';
+import { beginLive, cornerOffset, endLive, faceMiddle, liveCommit, liveSet, pullStop, stopText, twistAt } from './app-live.js?v=20261223f';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261223f';
+import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261223f';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261223e';
+} from './app-draw.js?v=20261223f';
 import {
   rulerAt, rulerEndAt, rulerEndGesture, rulerHover, rulerLabelAt, rulerShown
-} from './app-ruler.js?v=20261223e';
-import { noteTarget } from './app-notes.js?v=20261223e';
-import { openContextAt } from './app-context.js?v=20261223e';
+} from './app-ruler.js?v=20261223f';
+import { noteTarget } from './app-notes.js?v=20261223f';
+import { openContextAt } from './app-context.js?v=20261223f';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261223e';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261223e';
+} from './app-panels.js?v=20261223f';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261223f';
 
 // ---------- Pointer gestures ----------
 
@@ -795,7 +795,7 @@ function turnDrawingsGesture(handle, start) {
 }
 
 // Where a pulled face, or the end of a pulled drawing, comes level with another flat face, of its own
-// object or of one nearby, facing the same way or the other: at(raw, next) gives the level it catches on, or null, for a drag
+// object or of one nearby, or with the middle of one of those objects (as half its height), facing the same way or the other: at(raw, next) gives the level it catches on, or null, for a drag
 // that is raw along and at next in Snap steps. A level is { d, mesh, key, face, n, back, own };
 // cue(level) is the outline of both faces there, and settled(level) puts d right to the kernel's own
 // precision (a face a hair off the one it was brought to would leave slivers in a merge).
@@ -839,7 +839,9 @@ function levelCatcher(live, touch) {
   const under = drawing ? mine.find((level) => !level.back && Math.abs(level.d) < 1e-3) : { face };
   const levels = [
     ...mine,
-    ...around.flatMap((b) => G.levelFaces(meshOf(b), n, o).map((level) => ({ ...level, mesh: meshOf(b), key: b.key })))
+    ...around.flatMap((b) => G.levelFaces(meshOf(b), n, o).map((level) => ({ ...level, mesh: meshOf(b), key: b.key }))),
+    // After any face at the same level; there is no face to be exactly flush with.
+    ...[mesh, ...around.map(meshOf)].filter(Boolean).map((m) => ({ ...G.middleLevel(m, n, o), away: Infinity, known: true }))
   ].filter((level) => !drawing || Math.abs(level.d) > 1e-3); // a drawing not pulled at all makes nothing
   // Of several faces at one level, the one nearest the pulled face.
   const awayOf = (level) => {
