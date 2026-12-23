@@ -274,7 +274,8 @@
       data.forEach(({ v }) => { if (!v) return; for (let i = i0; i < i1; i++) { const y = v[i]; if (Number.isFinite(y)) { if (y < yMin) yMin = y; if (y > yMax) yMax = y; } } });
       if (!Number.isFinite(yMin)) { yMin = 0; yMax = 1; }
       if (app.graphGroup === 'energy') { yMin = Math.min(0, yMin); yMax = Math.max(0, yMax); }
-      if (yMax - yMin < 1e-9) { const m = Math.abs(yMax) || 1; yMin -= m * 0.5; yMax += m * 0.5; }
+      // Steady apart from rounding: a scale that fine could not step from one tick to the next.
+      if (yMax - yMin < 1e-9 * Math.max(1, Math.abs(yMin), Math.abs(yMax))) { const m = Math.abs(yMax) || 1; yMin -= m * 0.5; yMax += m * 0.5; }
       const span = yMax - yMin;
       yMin -= span * 0.06; yMax += span * 0.06;
       const X = (t) => pad.l + ((t - tMin) / (tMax - tMin)) * pw;

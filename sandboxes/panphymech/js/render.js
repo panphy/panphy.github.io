@@ -386,6 +386,24 @@
       [A, B].forEach((p) => { ctx.fillStyle = r.colors.pin; ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2); ctx.fill(); });
     }
 
+    // The control point of a slack rope: a parabola with the rope's length, sagging under gravity.
+    function ropeSag(A, B, d, length) {
+      if (!(length > d * 1.003 && d > 1e-6)) return null;
+      const sag = Math.sqrt((3 * d * (length - d)) / 8) * cam().scale;
+      return { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 + 2 * sag };
+    }
+    // Points along a slack rope as drawn, on screen; null for a taut one.
+    r.ropePoints = function ropePoints(l) {
+      const solid = l.solid && app.sim && !app.simStale ? app.sim.solidPoints(l.id) : null;
+      if (solid) return solid.map((p) => r.toScreen(p));
+      if (S.joinPair(app.scene, l)) return null;
+      const pa = S.endPoint(app.scene, l.a, l.la, app.poseOf), pb = S.endPoint(app.scene, l.b, l.lb, app.poseOf);
+      const A = r.toScreen(pa), B = r.toScreen(pb);
+      const C = ropeSag(A, B, Math.hypot(pb.x - pa.x, pb.y - pa.y), l.length);
+      if (!C) return null;
+      return Array.from({ length: 25 }, (_, i) => { const t = i / 24, u = 1 - t; return { x: u * u * A.x + 2 * u * t * C.x + t * t * B.x, y: u * u * A.y + 2 * u * t * C.y + t * t * B.y }; });
+    };
+
     function drawRope(pa, pb, length, color, dashed = false) {
       const A = r.toScreen(pa);
       const B = r.toScreen(pb);
@@ -395,13 +413,9 @@
       ctx.setLineDash(dashed ? [5, 4] : []);
       ctx.beginPath();
       ctx.moveTo(A.x, A.y);
-      if (length > d * 1.003 && d > 1e-6) {
-        // Slack: a parabola with the rope's length, sagging under gravity.
-        const sag = Math.sqrt((3 * d * (length - d)) / 8) * cam().scale;
-        ctx.quadraticCurveTo((A.x + B.x) / 2, (A.y + B.y) / 2 + 2 * sag, B.x, B.y);
-      } else {
-        ctx.lineTo(B.x, B.y);
-      }
+      const C = ropeSag(A, B, d, length);
+      if (C) ctx.quadraticCurveTo(C.x, C.y, B.x, B.y);
+      else ctx.lineTo(B.x, B.y);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -666,16 +680,19 @@
         const last = r.toScreen({ x: xs[n - 1], y: ys[n - 1] });
         ctx.lineTo(last.x, last.y);
         ctx.stroke();
-        // Strobe dots every 0.1 s, like a multiflash photograph.
+        // Strobe dots every 0.1 s, like a multiflash photograph. One to a pixel, and none off the
+        // screen: a long run passes the same places over and over, and painting every dot slows it.
         ctx.globalAlpha = 0.8;
         ctx.fillStyle = col.stroke;
         const every = Math.max(1, Math.round(0.1 / rec.interval));
-        let lastDot = null;
+        const drawn = new Set();
         ctx.beginPath();
         for (let i = 0; i < n; i += every) {
           const q = r.toScreen({ x: xs[i], y: ys[i] });
-          if (lastDot && Math.abs(q.x - lastDot.x) < 0.5 && Math.abs(q.y - lastDot.y) < 0.5) continue; // at rest
-          lastDot = q;
+          if (q.x < -2 || q.y < -2 || q.x > r.w + 2 || q.y > r.h + 2) continue;
+          const pixel = Math.round(q.x) * 1e5 + Math.round(q.y);
+          if (drawn.has(pixel)) continue;
+          drawn.add(pixel);
           ctx.moveTo(q.x + 2, q.y);
           ctx.arc(q.x, q.y, 2, 0, Math.PI * 2);
         }
@@ -869,8 +886,9 @@
         if (!named && !tag) return;
         const text = !named ? tag : tag && tag !== String(b.name).trim() ? `${b.name} (${tag})` : b.name;
         const pose = app.poseOf(b);
-        const e = S.extent(b);
-        const q = r.toScreen({ x: pose.x, y: pose.y + Math.hypot(e.x, e.y) });
+        // Just above the object's highest point as it is turned now.
+        const top = b.kind === 'ball' ? pose.y + b.r : Math.max(...S.vertices(b).map((p) => S.toWorld(pose, p).y));
+        const q = r.toScreen({ x: pose.x, y: top });
         ctx.lineWidth = 3;
         ctx.strokeStyle = r.colors.bg;
         ctx.strokeText(text, q.x, q.y - 6);

@@ -18,7 +18,7 @@ function setup(withLink = false) {
   const canvas = { dataset: {}, style: {}, focus() {}, setPointerCapture() {}, releasePointerCapture() {}, getBoundingClientRect: () => ({ left: 0, right: 600, top: 0, bottom: 400 }), addEventListener: (type, fn) => listeners.set(type, fn) };
   const app = {
     scene, selection: null, extra: [], running: false, snap: false, emptyDismissed: true,
-    renderer: { w: 600, h: 400, toWorld: (x, y) => ({ x: (x - 300) / 100, y: (200 - y) / 100 }), toScreen: (p) => ({ x: 300 + p.x * 100, y: 200 - p.y * 100 }) },
+    renderer: { w: 600, h: 400, toWorld: (x, y) => ({ x: (x - 300) / 100, y: (200 - y) / 100 }), toScreen: (p) => ({ x: 300 + p.x * 100, y: 200 - p.y * 100 }), ropePoints: () => null },
     ui: { syncToolbar() {}, syncTools() {}, closeQuick() {}, showQuick: (...args) => menus.push(args) },
     poseOf: (b) => b, canEditGeometry: () => true, isSelected: () => false, selectedBodies: () => [body.id],
     select(sel) { this.selection = sel; }, edit(fn) { fn(); }, setHint() {}, requestDraw() {}, toast() {},

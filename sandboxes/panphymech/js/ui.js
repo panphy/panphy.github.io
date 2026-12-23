@@ -878,7 +878,7 @@
       drag.appendChild(dragFields(b));
       const geo = card('Size and position');
       const k = b().kind;
-      if (k === 'ball' || k === 'polygon') geo.appendChild(numField({ label: 'Radius \\(r\\)', plain: 'Radius r', unit: 'm', get: () => b().r, set: setup((x, v) => { x.r = v; S.refitLengths(app.scene, new Set([x.id])); }), min: L.r[0], max: L.r[1], slider: [0.05, 2], step: 0.01 }));
+      if (k === 'ball' || k === 'polygon') geo.appendChild(numField({ label: 'Radius \\(r\\)', plain: 'Radius r', unit: 'm', get: () => b().r, set: setup((x, v) => { x.r = v; }), min: L.r[0], max: L.r[1], slider: [0.05, 2], step: 0.01 }));
       if (k === 'custom') {
         // A merged or cut shape keeps its outline; width scales it evenly.
         const widthOf = (x) => { const v = S.vertices(x); return Math.max(...v.map((p) => p.x)) - Math.min(...v.map((p) => p.x)); };
@@ -975,7 +975,6 @@
         if ((l.a === x.id ? l.ra : l.rb) !== ring) return;
         if (!S.meshGear(app.scene, l, l.a === x.id ? l.b : l.a)) S.meshGear(app.scene, l, x.id);
       });
-      S.refitLengths(app.scene, new Set([x.id]));
     }
     const ringName = (b, i) => (i === 0 ? 'Rim' : `Ring ${i + 1}`);
 

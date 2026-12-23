@@ -49,7 +49,7 @@ function wire(doc, a, at, b, bt) {
 }
 
 test('AC fuses blow by r.m.s. heating, at the same time whatever the frame length', () => {
-  // 10 V peak across 1 Ω: 7.07 A r.m.s. heats a 5 A fuse past its rating after ln 2 ≈ 0.69 s
+  // 10 V peak across 1 Ω and the fuse's 0.01 Ω: 7.00 A r.m.s. heats a 5 A fuse past its rating after 0.714 s
   // (heat = I² averaged over 1 s). Steps are checked inside frames, so the frame length does not matter.
   for (const frameMs of [10, 20, 40]) {
     const doc = circuit.createDoc();
@@ -61,7 +61,7 @@ test('AC fuses blow by r.m.s. heating, at the same time whatever the frame lengt
     let blownAt = null, now = 0;
     while (app.sim.t < 2 && blownAt === null) { frame(now += frameMs); if (fuse.props.blown) blownAt = app.sim.t; }
     assert.ok(blownAt !== null, `${frameMs} ms frame: the fuse never blew`);
-    assert.ok(Math.abs(blownAt - Math.LN2) < 0.01 + frameMs / 1000, `${frameMs} ms frame: blew at ${blownAt} s`);
+    assert.ok(Math.abs(blownAt - 0.7145) < 0.005 + frameMs / 1000, `${frameMs} ms frame: blew at ${blownAt} s`);
     assert.ok(app.sim.result.ok);
     assert.ok(Math.abs(solver.reader(app.sim.result, load).i('a')) < 1e-8);
   }
@@ -201,4 +201,78 @@ test('moving, renaming or recoloring keeps the scope trace; a new part never tak
   assert.notEqual(app.sim.scopes[scope.id], trace, 'an electrical change starts afresh');
   circuit.removeComponents(app.doc, [scope.id]); app.commit('Delete');
   assert.notEqual(circuit.addComponent(app.doc, 'scope').id, scope.id);
+});
+
+test('Undo across an opened circuit goes back to the first one’s switches, charge and settings', () => {
+  const build = (closed, v0) => {
+    const doc = circuit.createDoc();
+    circuit.addComponent(doc, 'switch', { props: { closed } });
+    circuit.addComponent(doc, 'capacitor', { props: { v0 } });
+    return doc;
+  };
+  const { app } = setup(build(false, 0));
+  const [sw, cap] = app.doc.components;
+  sw.props.closed = true;
+  app.sim.capHist[cap.id] = { v1: 7 };
+  app.doc.settings.speed = 0.5;
+  const other = build(false, 2);
+  app.loadDoc(other, { label: 'Open', before: 'Before' });
+  assert.equal(app.doc.components[0].id, sw.id, 'ids are reused between circuits');
+  app.sim.capHist[cap.id] = { v1: 2 };
+  app.undo();
+  assert.equal(app.doc.components[0].props.closed, true);
+  assert.equal(app.sim.capHist[cap.id].v1, 7);
+  assert.equal(app.doc.settings.speed, 0.5);
+  app.redo();
+  assert.equal(app.doc.components[0].props.closed, false);
+  assert.equal(app.sim.capHist[cap.id].v1, 2);
+});
+
+test('undoing a delete brings a switch back as it was last set', () => {
+  const doc = circuit.createDoc();
+  const sw = circuit.addComponent(doc, 'switch');
+  const { app } = setup(doc);
+  sw.props.closed = true;
+  app.selection.comps.add(sw.id);
+  app.deleteSelection();
+  assert.equal(app.doc.components.length, 0);
+  app.undo();
+  assert.equal(app.doc.components[0].props.closed, true);
+});
+
+// Run a circuit for a while, checking every step.
+function runFor(doc, seconds, onStep) {
+  const sim = solver.createSim();
+  sim.setDoc(doc);
+  sim.setRunning(true);
+  while (sim.t < seconds) sim.advance(0.01, 1e9, () => 0, (result) => onStep(sim, result));
+  return sim;
+}
+
+test('a new fuse starts cold: a lamp’s inrush does not blow it, a steady overload does', () => {
+  const blownAt = (type, props) => {
+    const doc = circuit.createDoc();
+    const source = circuit.addComponent(doc, 'battery', { props: { emf: 3 } });
+    const fuse = circuit.addComponent(doc, 'fuse', { props: { rating: 1 } });
+    const load = circuit.addComponent(doc, type, { props });
+    circuit.addComponent(doc, 'capacitor'); // so that time matters
+    wire(doc, source, 'p', fuse, 'a'); wire(doc, fuse, 'b', load, 'a'); wire(doc, load, 'b', source, 'n');
+    let at = null;
+    runFor(doc, 1, (sim) => { if (at === null && registry.get('fuse').blows(fuse, null, sim.heat[fuse.id])) at = sim.t; });
+    return at;
+  };
+  assert.equal(blownAt('lamp', { ratedV: 2.5, ratedI: 0.3 }), null);
+  const at = blownAt('resistor', { R: 1.49 }); // 2 A
+  assert.ok(Math.abs(at - Math.log(4 / 3)) < 0.02, `blew at ${at} s`);
+});
+
+test('a coil switched off discharges through a lamp far over its rating', () => {
+  const doc = circuit.createDoc();
+  const coil = circuit.addComponent(doc, 'inductor', { props: { L: 1, R: 2, i0: 3 } });
+  const lamp = circuit.addComponent(doc, 'lamp', { props: { ratedV: 6, ratedI: 0.06 } });
+  wire(doc, coil, 'a', lamp, 'a'); wire(doc, coil, 'b', lamp, 'b');
+  let failed = 0, last = NaN;
+  runFor(doc, 1.5, (sim, result) => { if (result.errors.length) failed++; last = Math.abs(solver.reader(result, coil).i('a')); });
+  assert.equal(failed, 0, 'steps with no solution');
+  assert.ok(last < 1e-3, `coil current ${last} A`);
 });
