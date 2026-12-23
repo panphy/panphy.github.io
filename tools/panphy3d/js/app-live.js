@@ -1,22 +1,22 @@
 /* PanPhy3D app: live operations: pulling a face, rounding edges, pulling a drawing, moving
    corners. One of the app's parts, which run in the order js/app.js lists. */
-import './app-sizes.js?v=20261223d';
-import * as G from './geom.js?v=20261223d';
-import * as O from './objects.js?v=20261223d';
-import * as U from './units.js?v=20261223d';
-import { createLiveSteps, previewsDrag } from './live.js?v=20261223d';
+import './app-sizes.js?v=20261223e';
+import * as G from './geom.js?v=20261223e';
+import * as O from './objects.js?v=20261223e';
+import * as U from './units.js?v=20261223e';
+import { createLiveSteps, previewsDrag } from './live.js?v=20261223e';
 import {
   MESSAGES, body, bodyIn, isLine, kernel, meshOf, newId, nextColor, nextName, onBoard, payloads, roomFor, sketchOf, state, thinnest,
   threaded, toast, view, withBody
-} from './app-state.js?v=20261223d';
-import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261223d';
-import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261223d';
-import { showCornerHints } from './app-tools.js?v=20261223d';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261223d';
-import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261223d';
-import { renderInspector } from './app-inspector.js?v=20261223d';
-import { updateChrome } from './app-chrome.js?v=20261223d';
-import { scheduleSave } from './app-files.js?v=20261223d';
+} from './app-state.js?v=20261223e';
+import { chain, collect, pending, run, setBusyAt, slowNotice } from './app-kernel.js?v=20261223e';
+import { pushHistory, refresh, showCornerMarks, tellReshaped, withFaceColors } from './app-document.js?v=20261223e';
+import { showCornerHints } from './app-tools.js?v=20261223e';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261223e';
+import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261223e';
+import { renderInspector } from './app-inspector.js?v=20261223e';
+import { updateChrome } from './app-chrome.js?v=20261223e';
+import { scheduleSave } from './app-files.js?v=20261223e';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -52,7 +52,7 @@ export function twistSlow(s) {
 
 // The twist a pull of the face s goes with at a distance: pushed in, a face goes straight (a twisted
 // push left thin fins round the edge, loose ones where a gear turned by a tooth).
-const twistAt = (s, value) => (value > 0 && s.twist) || 0;
+export const twistAt = (s, value) => (value > 0 && s.twist) || 0;
 
 export function beginLive() {
   if (state.live?.finishing) return null;
@@ -132,7 +132,7 @@ function ridden(live, k) {
 }
 
 // The middle of the box round a face, about which a twisted pull turns it.
-function faceMiddle(key, face) {
+export function faceMiddle(key, face) {
   const mesh = payloads.get(key);
   const [start, count] = [mesh.faceGroups[face * 2], mesh.faceGroups[face * 2 + 1]];
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];

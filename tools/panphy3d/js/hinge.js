@@ -7,7 +7,7 @@
    a wall's top edge is rounded or beveled, its rim is lift above the wall and inset behind it, and
    the bracket on that side fills the corner. */
 
-import { cross, dot, len, sub } from './geom-base.js?v=20261223d';
+import { cross, dot, len, sub } from './geom-base.js?v=20261223e';
 
 const facing = (n, way) => dot(n, way) < 0 && len(cross(n, way)) < 1e-5; // as good as such normals are
 const NEAR = 1e-3; // mm, on points of a display mesh, which are single precision

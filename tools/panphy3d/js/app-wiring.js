@@ -1,45 +1,45 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261223d';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261223d';
-import * as U from './units.js?v=20261223d';
-import { AXIS_COLORS } from './handles.js?v=20261223d';
-import { autosave, fontStore } from './files.js?v=20261223d';
-import { icon, shapeArt, picArt } from './icons.js?v=20261223d';
-import { createTips } from './tips.js?v=20261223d';
+import './app-context.js?v=20261223e';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261223e';
+import * as U from './units.js?v=20261223e';
+import { AXIS_COLORS } from './handles.js?v=20261223e';
+import { autosave, fontStore } from './files.js?v=20261223e';
+import { icon, shapeArt, picArt } from './icons.js?v=20261223e';
+import { createTips } from './tips.js?v=20261223e';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, thinnest, toast, view
-} from './app-state.js?v=20261223d';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261223d';
-import { objectsBox, refresh, select } from './app-document.js?v=20261223d';
-import { keepShownSize, rulerBack } from './app-ruler.js?v=20261223d';
-import { updateHandles } from './app-knobs.js?v=20261223d';
-import { dropGaps, dropDrag, numpad, typeDragValue } from './app-values.js?v=20261223d';
+} from './app-state.js?v=20261223e';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261223e';
+import { objectsBox, refresh, select } from './app-document.js?v=20261223e';
+import { keepShownSize, rulerBack } from './app-ruler.js?v=20261223e';
+import { updateHandles } from './app-knobs.js?v=20261223e';
+import { dropGaps, dropDrag, numpad, typeDragValue } from './app-values.js?v=20261223e';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261223d';
+} from './app-commands.js?v=20261223e';
 import {
   importFile, importPicture, nudge, openPickers, step, thinWalls, unsupported
-} from './app-import.js?v=20261223d';
-import { closeBoard, setTool } from './app-tools.js?v=20261223d';
-import { revolveAll, useSection } from './app-commands.js?v=20261223d';
-import { clearOutline, polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261223d';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261223d';
-import { joinHinge } from './app-hinge.js?v=20261223d';
-import { closePeek, noteButton } from './app-notes.js?v=20261223d';
+} from './app-import.js?v=20261223e';
+import { closeBoard, setTool } from './app-tools.js?v=20261223e';
+import { revolveAll, useSection } from './app-commands.js?v=20261223e';
+import { clearOutline, polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261223e';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261223e';
+import { joinHinge } from './app-hinge.js?v=20261223e';
+import { closePeek, noteButton } from './app-notes.js?v=20261223e';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261223d';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261223d';
+} from './app-panels.js?v=20261223e';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261223e';
 import {
   buildCube, buildShapes, fitView, say, scrollHints, setIntroHidden, updateChrome, whyOff
-} from './app-chrome.js?v=20261223d';
+} from './app-chrome.js?v=20261223e';
 import {
   checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
-} from './app-files.js?v=20261223d';
+} from './app-files.js?v=20261223e';
 
 // ---------- Wiring ----------
 

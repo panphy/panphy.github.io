@@ -2,8 +2,8 @@
    freehand strokes.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import * as U from './units.js?v=20261223d';
-import { fromPlane, planeShift, snapTo, vec } from './geom-base.js?v=20261223d';
+import * as U from './units.js?v=20261223e';
+import { fromPlane, planeShift, snapTo, vec } from './geom-base.js?v=20261223e';
 
 // ---------- Flat outlines ----------
 
@@ -266,6 +266,40 @@ export function partsOf(sketch) {
   if (f.kind === 'shape') return f.parts.map((part) => ({ outer: loopPoints(part.outer), holes: part.holes.map(loopPoints) }));
   if (['path', 'line', 'text', 'combo'].includes(f.kind)) return [];
   return [{ outer: outline2d(f), holes: [] }];
+}
+
+// The outline at the far end of a drawing pulled dist along its plane's normal, as loops of points
+// in the plane's coordinates: with a taper each side has moved in (out round a hole), and with a twist the
+// whole has turned about its middle, shrinking about it instead where it tapers too (pulled and
+// raised in the kernel).
+export function pulledEnd(sketch, dist) {
+  const { taper = 0, twist = 0 } = sketch;
+  const lean = Math.abs(dist) * Math.tan((taper * Math.PI) / 180);
+  const parts = partsOf(sketch);
+  const loops = parts.flatMap(({ outer, holes }) => [[outer, 1], ...holes.map((hole) => [hole, -1])]);
+  if (!twist) return lean ? loops.map(([loop, side]) => movedIn(loop, side * lean)) : loops.map(([loop]) => loop);
+  const [x0, y0, x1, y1] = box2d(parts.flatMap(({ outer }) => outer));
+  const at = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const size = 1 - lean / (Math.min(x1 - x0, y1 - y0) / 2);
+  const turn = (Math.sign(dist) * twist * Math.PI) / 180; // counterclockwise about the way it is pulled
+  const [c, s] = [size * Math.cos(turn), size * Math.sin(turn)];
+  return loops.map(([loop]) => loop.map(([x, y]) => [at[0] + c * (x - at[0]) - s * (y - at[1]), at[1] + s * (x - at[0]) + c * (y - at[1])]));
+}
+
+// A closed loop with every side moved in by a distance (out, for a negative one), its corners kept.
+function movedIn(loop, by) {
+  const pts = loop.filter((p, i) => Math.hypot(p[0] - loop[(i + 1) % loop.length][0], p[1] - loop[(i + 1) % loop.length][1]) > 1e-9);
+  const side = Math.sign(polygonArea(pts)) * by;
+  const inward = pts.map((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    return [-(q[1] - p[1]) / long, (q[0] - p[0]) / long];
+  });
+  return pts.map((p, i) => {
+    const [a, b] = [inward[(i + pts.length - 1) % pts.length], inward[i]];
+    const k = side / Math.max(0.02, 1 + a[0] * b[0] + a[1] * b[1]);
+    return [p[0] + k * (a[0] + b[0]), p[1] + k * (a[1] + b[1])];
+  });
 }
 
 // Every point on the outside of a drawing: the outlines of its areas.
