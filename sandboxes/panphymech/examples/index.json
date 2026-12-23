@@ -63,7 +63,7 @@
   {
     "file": "newtons-cradle.ppmech",
     "title": "Newton's cradle",
-    "text": "Ball 1 swings in and Ball 5 swings out. Small losses slowly set them all swinging together.",
+    "text": "Ball 1 swings in and Ball 5 swings out just as far. With elastic collisions and no drag, it never stops.",
     "track": {
       "name": "Ball 5",
       "group": "velocity",
@@ -80,38 +80,6 @@
     "track": {
       "name": "Block",
       "group": "velocity"
-    }
-  },
-  {
-    "file": "friction.ppmech",
-    "title": "Static and dynamic friction",
-    "text": "Both blocks have \\(\\mu_\\mathrm{d} = 0.3\\) on 25° slopes, where \\(\\tan\\theta = 0.47\\). Static friction \\(\\mu_\\mathrm{s} = 0.6\\) holds the left one; with \\(\\mu_\\mathrm{s} = 0.4\\) the right one slides. Compare its acceleration with \\(g(\\sin\\theta - \\mu_\\mathrm{d}\\cos\\theta)\\).",
-    "plain": "Both blocks have μd = 0.3 on 25° slopes, where tan θ = 0.47. Static friction μs = 0.6 holds the left one; with μs = 0.4 the right one slides. Compare its acceleration with g(sin θ − μd cos θ).",
-    "track": {
-      "name": "Sliding block",
-      "group": "velocity"
-    },
-    "view": {
-      "minX": -7,
-      "maxX": 7,
-      "minY": 0,
-      "maxY": 3
-    }
-  },
-  {
-    "file": "rolling-race.ppmech",
-    "title": "Rolling race",
-    "text": "A solid sphere, a disk and a hollow sphere of equal mass and radius roll down identical 20° ramps. Compare each acceleration with \\(\\dfrac{g\\sin\\theta}{1 + k}\\), where \\(I = kmr^2\\).",
-    "plain": "A solid sphere, a disk and a hollow sphere of equal mass and radius roll down identical 20° ramps. Compare each acceleration with g sin θ / (1 + k), where I = kmr².",
-    "track": {
-      "name": "Solid sphere",
-      "group": "velocity"
-    },
-    "view": {
-      "minX": -5,
-      "maxX": 5,
-      "minY": 0,
-      "maxY": 7.8
     }
   },
   {
