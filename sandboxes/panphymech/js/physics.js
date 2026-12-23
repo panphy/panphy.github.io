@@ -575,7 +575,7 @@
       const l = S.linkById(scene, id);
       if (!g || !l || !(sim.t > 0)) return null;
       // Planck reports the torque on the gear's body A: wheel a, or its base when sa is −1.
-      const T = g.joint.getReactionTorque(1 / sim.lastH);
+      const T = jointTorque(g.joint);
       const ta = g.sa * T;
       const tb = (g.nb / g.na) * ta;
       const pa = g.wa.getPosition(), pb = g.wb.getPosition();
@@ -777,7 +777,7 @@
     // arrows would rarely reach the screen. Each contact keeps its strongest force from when it
     // began, and force arrows go on showing a contact that has ended until IMPACT_HOLD after that.
     const IMPACT_HOLD = 0.15; // s of simulated time
-    const recentContacts = new Map(); // planck contact → { f, start, peak, ended }
+    const recentContacts = new Map(); // planck contact (or impact, see Ball impacts) → { f, start, peak, ended }
     function noteContacts() {
       contactForces.forEach((f, contact) => {
         const n = Math.hypot(f.nx, f.ny);
@@ -1502,24 +1502,222 @@
       });
     }
 
-    sim.step = function step() {
-      const h = sim.h;
-      quadDrag.clear();
-      contactForces.clear();
-      sim.lastStep = h;
+    // ---------- Ball impacts ----------
+    // Planck solves every contact of a step together, so in a row of touching balls the momentum
+    // spreads along the row. Rigid balls hit one pair at a time: in a Newton's cradle the ball at
+    // the far end leaves and the rest stay still. So a step that brings two balls together is split
+    // at the moment they touch, and the impact is passed on from pair to pair until no touching
+    // balls approach. Planck then finds them already parting. It still solves impacts slower than
+    // its own threshold, those without any bounce, and those of balls held by a hinge, glue, a
+    // gear, a pulley or a solid connector, whose joints must be solved together with the impact.
+    const TOUCHING = 2e-5; // m: balls this close are in contact
+    const MAX_SPLITS = 32; // per step
+    const heldBalls = new Set(); // bodies whose impacts are left to Planck
+    const lines = new Map(); // planck body → its ideal rods and ropes
+    scene.links.forEach((l) => {
+      if (l.free || l.kind === 'spring' || pairs.has(l.id)) return;
+      const ends = [bodyFor(l.a), bodyFor(l.b)], j = joints.get(l.id);
+      if ((l.kind === 'rod' || l.kind === 'rope') && !l.solid) {
+        if (j) ends.forEach((pb) => lines.set(pb, [...(lines.get(pb) || []), { j, rope: l.kind === 'rope' }]));
+      } else ends.forEach((pb) => heldBalls.add(pb));
+    });
+
+    // How two balls near each other approach: gap, normal from A to B and speed along it.
+    function approach(contact) {
+      const fA = contact.getFixtureA(), fB = contact.getFixtureB();
+      if (fA.getType() !== 'circle' || fB.getType() !== 'circle') return null;
+      const A = fA.getBody(), B = fB.getBody();
+      if (heldBalls.has(A) || heldBalls.has(B) || !(A.isDynamic() || B.isDynamic())) return null;
+      const e = fA.getRestitution() * fB.getRestitution();
+      if (!(e > 0)) return null;
+      const a = A.getPosition(), b = B.getPosition(), va = A.getLinearVelocity(), vb = B.getLinearVelocity();
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      if (!(d > 1e-9)) return null;
+      const ra = fA.getShape().getRadius(), rb = fB.getShape().getRadius();
+      const n = { x: dx / d, y: dy / d }, ux = vb.x - va.x, uy = vb.y - va.y;
+      return { contact, fA, fB, A, B, e, a, ra, rb, n, dx, dy, ux, uy, gap: d - ra - rb, vn: ux * n.x + uy * n.y };
+    }
+    const fast = (s) => s && s.vn < -pl.Settings.velocityThreshold;
+
+    // The first impact within dt at the present velocities, and when.
+    function nextImpact(dt, skip) {
+      let first = null;
+      for (let c = world.getContactList(); c; c = c.getNext()) {
+        const s = approach(c);
+        if (!fast(s) || skip.has(c)) continue;
+        s.t = 0;
+        if (s.gap > 0) {
+          const v2 = s.ux * s.ux + s.uy * s.uy, dv = s.dx * s.ux + s.dy * s.uy, R = s.ra + s.rb;
+          const D = dv * dv - v2 * (s.dx * s.dx + s.dy * s.dy - R * R);
+          if (D < 0) continue; // they pass each other
+          s.t = (-dv - Math.sqrt(D)) / v2;
+        }
+        if (s.t <= dt && (!first || s.t < first.t)) first = s;
+      }
+      return first;
+    }
+
+    // The velocity changes when a ball gets an impulse (x, y) and an angular one, with the
+    // impulses its taut rods and ropes answer with. They scale with the impulse.
+    function kick(pb, x, y, turn) {
+      const moved = new Map();
+      const push = (body, px, py, L) => {
+        if (!moved.has(body)) moved.set(body, { x: 0, y: 0, w: 0 });
+        const m = moved.get(body), im = invMassOf(body);
+        m.x += im * px; m.y += im * py; m.w += invInertiaOf(body) * L;
+      };
+      push(pb, x, y, turn);
+      const taut = pb.isDynamic() ? (lines.get(pb) || []).map(({ j, rope }) => {
+        const A = j.getBodyA(), B = j.getBodyB(), pa = j.getAnchorA(), pb2 = j.getAnchorB();
+        const dx = pb2.x - pa.x, dy = pb2.y - pa.y, L = Math.hypot(dx, dy);
+        if (L < 1e-6 || (rope && L < j.getMaxLength() - 1e-4)) return null;
+        const u = { x: dx / L, y: dy / L }, ca = A.getWorldCenter(), cb = B.getWorldCenter();
+        const la = (pa.x - ca.x) * u.y - (pa.y - ca.y) * u.x, lb = (pb2.x - cb.x) * u.y - (pb2.y - cb.y) * u.x;
+        const k = invMassOf(A) + invMassOf(B) + invInertiaOf(A) * la * la + invInertiaOf(B) * lb * lb;
+        push(A, 0, 0, 0); push(B, 0, 0, 0);
+        return { j, rope, A, B, u, la, lb, k, T: 0 };
+      }).filter((q) => q && q.k > 0) : [];
+      for (let pass = 0; pass < (taut.length > 1 ? 50 : 1); pass++) {
+        taut.forEach((q) => {
+          const a = moved.get(q.A), b = moved.get(q.B);
+          const rate = (b.x - a.x) * q.u.x + (b.y - a.y) * q.u.y + b.w * q.lb - a.w * q.la; // lengthening
+          const old = q.T;
+          q.T = q.rope ? Math.max(0, old + rate / q.k) : old + rate / q.k; // a rope only pulls
+          const dT = q.T - old;
+          push(q.A, dT * q.u.x, dT * q.u.y, dT * q.la);
+          push(q.B, -dT * q.u.x, -dT * q.u.y, -dT * q.lb);
+        });
+      }
+      return { moved, taut, on: moved.get(pb) };
+    }
+    function applyKick({ moved, taut }, P) {
+      moved.forEach((m, pb) => {
+        if (!pb.isDynamic()) return;
+        const v = pb.getLinearVelocity();
+        pb.setLinearVelocity(pl.Vec2(v.x + P * m.x, v.y + P * m.y));
+        pb.setAngularVelocity(pb.getAngularVelocity() + P * m.w);
+      });
+      taut.forEach((q) => { const e = earlierOf(q.j); e.x -= P * q.T * q.u.x; e.y -= P * q.T * q.u.y; });
+    }
+
+    // One impact: restitution along the normal, then friction up to μ times that impulse.
+    // False if the balls cannot move apart.
+    function hit(s) {
+      const { A, B, n, ra, rb } = s;
+      const nA = kick(A, -n.x, -n.y, 0), nB = kick(B, n.x, n.y, 0);
+      const kn = (nB.on.x - nA.on.x) * n.x + (nB.on.y - nA.on.y) * n.y;
+      if (!(kn > 1e-9 * (invMassOf(A) + invMassOf(B)))) return false;
+      const P = -(1 + s.e) * s.vn / kn;
+      const t = { x: -n.y, y: n.x };
+      const slide = (va, wa, vb, wb) => (vb.x - va.x) * t.x + (vb.y - va.y) * t.y - wa * ra - wb * rb;
+      const slip = () => slide(A.getLinearVelocity(), A.getAngularVelocity(), B.getLinearVelocity(), B.getAngularVelocity());
+      const mu = Math.sqrt(Math.abs(slip()) < SLIP_SPEED ? staticFriction(s.fA) * staticFriction(s.fB) : s.fA.getFriction() * s.fB.getFriction());
+      applyKick(nA, P); applyKick(nB, P);
+      let J = 0;
+      const vt = slip();
+      if (mu > 0 && Math.abs(vt) > 1e-12) {
+        const d = -Math.sign(vt);
+        const tA = kick(A, -d * t.x, -d * t.y, -d * ra), tB = kick(B, d * t.x, d * t.y, -d * rb);
+        const kt = d * slide(tA.on, tA.on.w, tB.on, tB.on.w);
+        if (kt > 0) {
+          const size = Math.min(Math.abs(vt) / kt, mu * P);
+          applyKick(tA, size); applyKick(tB, size);
+          J = d * size;
+        }
+      }
+      // Its force, like any contact's, is the impulse over the whole step.
+      const inv = 1 / sim.lastStep;
+      const key = impactKey(s.contact), prev = contactForces.get(key);
+      contactForces.set(key, {
+        impact: true, A, B, x: s.a.x + n.x * ra, y: s.a.y + n.y * ra,
+        nx: P * n.x * inv + (prev ? prev.nx : 0), ny: P * n.y * inv + (prev ? prev.ny : 0),
+        tx: J * t.x * inv + (prev ? prev.tx : 0), ty: J * t.y * inv + (prev ? prev.ty : 0)
+      });
+      return true;
+    }
+    // Impacts are kept apart from the lasting contact of the same two balls, which goes on after.
+    const impactKeys = new WeakMap();
+    function impactKey(contact) {
+      if (!impactKeys.has(contact)) impactKeys.set(contact, {});
+      return impactKeys.get(contact);
+    }
+
+    // Pass an impact on, the fastest approach first, until no touching balls approach.
+    function passImpacts(first, skip) {
+      if (!hit(first)) skip.add(first.contact);
+      for (let i = 0; i < 1000; i++) {
+        let next = null;
+        for (let c = world.getContactList(); c; c = c.getNext()) {
+          const s = approach(c);
+          if (fast(s) && s.gap < TOUCHING && !skip.has(c) && (!next || s.vn < next.vn)) next = s;
+        }
+        if (!next) return;
+        if (!hit(next)) skip.add(next.contact);
+      }
+    }
+
+    // Joint impulses of the parts of a split step before its last, and those of its impacts, so
+    // that a joint's force is its whole impulse in the step over the step's length.
+    const earlier = new Map(); // joint, or pulley state → { x, y, torque, motor, pull }
+    function earlierOf(key) {
+      if (!earlier.has(key)) earlier.set(key, { x: 0, y: 0, torque: 0, motor: 0, pull: 0 });
+      return earlier.get(key);
+    }
+    function noteEarlier() {
+      for (let j = world.getJointList(); j; j = j.getNext()) {
+        const e = earlierOf(j), f = j.getReactionForce(1);
+        e.x += f.x; e.y += f.y; e.torque += j.getReactionTorque(1);
+        if (j.getMotorTorque) e.motor += j.getMotorTorque(1);
+      }
+      pulleys.forEach((st) => { earlierOf(st).pull += st.lambda + st.after; });
+    }
+    const NONE = { x: 0, y: 0, torque: 0, motor: 0, pull: 0 };
+    const before = (key) => earlier.get(key) || NONE;
+    function jointForce(j) { const f = j.getReactionForce(1), e = before(j); return { x: (f.x + e.x) / sim.lastH, y: (f.y + e.y) / sim.lastH }; }
+    function jointTorque(j) { return (j.getReactionTorque(1) + before(j).torque) / sim.lastH; }
+    function motorTorque(j) { return (j.getMotorTorque(1) + before(j).motor) / sim.lastH; }
+    function pulleyTension(st) { return (st.lambda + st.after + before(st).pull) / sim.lastH; }
+
+    // One step of Planck's, dt long: a whole step, or the part of it up to or after an impact.
+    function stepPart(dt) {
+      const whole = sim.h;
+      sim.h = dt;
       applyForces();
       noteCenters();
       noteRopes();
       // Two objects that move a good part of their own size in a step could pass through each
       // other between steps, so those are checked along their whole path, as balls always are.
-      fastBodies.forEach(({ pb, size }) => { const v = pb.getLinearVelocity(); pb.setBullet(Math.hypot(v.x, v.y) * h > 0.2 * size); });
+      fastBodies.forEach(({ pb, size }) => { const v = pb.getLinearVelocity(); pb.setBullet(Math.hypot(v.x, v.y) * dt > 0.2 * size); });
       // Solid rods need more solver passes to stay on their pins; solid ropes are held exactly
       // (see Solid ropes) and need them only against contacts.
-      world.step(h, solidRods ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
+      world.step(dt, solidRods ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
       keepLineSpeeds();
       keepSwingSpeeds();
       keepPulleySpeeds();
       keepRopeSpeeds();
+      sim.h = whole;
+    }
+
+    sim.step = function step() {
+      const h = sim.h;
+      quadDrag.clear();
+      contactForces.clear();
+      earlier.clear();
+      sim.lastStep = h;
+      if (!(sim.t > 0)) world.findNewContacts(); // balls placed touching count from the start
+      const skip = new Set();
+      const tiny = 1e-3 * h; // parts shorter than this are not worth a step
+      let left = h, parts = 0;
+      const go = (dt) => { if (parts++) noteEarlier(); stepPart(dt); };
+      for (let i = 0; i < MAX_SPLITS && left > 0; i++) {
+        const s = nextImpact(left, skip);
+        if (!s) break;
+        const dt = s.t < tiny ? 0 : s.t > left - tiny ? left : s.t;
+        if (dt) { go(dt); left -= dt; }
+        const now = dt ? approach(s.contact) : s;
+        if (fast(now)) passImpacts(now, skip);
+      }
+      if (left > 0) go(left);
       sim.lastH = h;
       sim.t += h;
       noteContacts();
@@ -1607,13 +1805,10 @@
         add('N', f, sign * f.nx, sign * f.ny);
         add('f', f, sign * f.tx, sign * f.ty);
       };
-      contactForces.forEach(addContact);
-      if (opts.hold) {
-        recentContacts.forEach((r, contact) => {
-          if (r.ended && sim.t - r.start < IMPACT_HOLD) addContact(r.f);
-        });
-      }
-      const inv = 1 / sim.lastH;
+      // Balls often stay touching after an impact: its arrow then stands in for that contact's.
+      const held = opts.hold ? [...recentContacts.values()].filter((r) => r.ended && sim.t - r.start < IMPACT_HOLD).map((r) => r.f) : [];
+      contactForces.forEach((f) => { if (!held.some((o) => o.impact && o.A === f.A && o.B === f.B)) addContact(f); });
+      held.forEach(addContact);
       // A rod, rope or spring often joins an object at its center, but its pull acts where it
       // meets the object's surface: the first point of the object on the way in from the
       // connector's other end (or, for a solid one, its next joint).
@@ -1677,7 +1872,7 @@
           // Tension along each straight part, toward its tangent point on the wheel.
           const ps = pulleys.get(l.id);
           if (!ps) return;
-          const T = (ps.lambda + ps.after) * inv;
+          const T = pulleyTension(ps);
           const g = S.pulleyGeometry({ x: l.px, y: l.py }, l.r, pa, pbw, ps.wind, ps.turn);
           if (atA) add('T', surfacePoint(pa, g.ta), -T * g.ua.x, -T * g.ua.y);
           if (atB) add('T', surfacePoint(pbw, g.tb), -T * g.ub.x, -T * g.ub.y);
@@ -1691,7 +1886,7 @@
         }
         const label = l.kind === 'rod' || l.kind === 'rope' ? 'T' : 'R';
         const solid = solids.get(l.id);
-        const sum = (list) => list.reduce((acc, { j, sign }) => { const f = j.getReactionForce(inv); acc.x += sign * f.x; acc.y += sign * f.y; return acc; }, { x: 0, y: 0 });
+        const sum = (list) => list.reduce((acc, { j, sign }) => { const f = jointForce(j); acc.x += sign * f.x; acc.y += sign * f.y; return acc; }, { x: 0, y: 0 });
         let fa, fb;
         if (solid) {
           fa = sum(solid.endJoints.map((j) => ({ j, sign: -1 })));
@@ -1700,7 +1895,7 @@
           const j = joints.get(l.id);
           if (!j) return;
           // Planck reports the force on the joint's body B. Hinges and glue join b (body A) to a (body B).
-          const f = j.getReactionForce(inv);
+          const f = jointForce(j);
           const onLinkB = l.kind === 'rod' || l.kind === 'rope';
           fb = onLinkB ? { x: f.x, y: f.y } : { x: -f.x, y: -f.y };
           // Planck aims a rod or rope's force along the line at the start of the step, a
@@ -1748,7 +1943,7 @@
         // One tension all along an ideal rope over a frictionless wheel.
         const ps = pulleys.get(id);
         const path = sim.pulleyPath(id);
-        const force = ps && sim.t > 0 ? (ps.lambda + ps.after) / sim.lastH : 0;
+        const force = ps && sim.t > 0 ? pulleyTension(ps) : 0;
         return { length: path.total, slack: Math.max(0, l.length - path.total), sideA: path.segA, sideB: path.segB, force, pa: path.pa, pb: path.pb };
       }
       if (l.kind === 'gear') {
@@ -1772,10 +1967,10 @@
         try {
           // A solid connector's tension is the pull of all its joints at end a.
           let fx = 0; let fy = 0;
-          (solid ? solid.endJoints : [j]).forEach((jj) => { const f = jj.getReactionForce(1 / sim.lastH); fx += f.x; fy += f.y; });
+          (solid ? solid.endJoints : [j]).forEach((jj) => { const f = jointForce(jj); fx += f.x; fy += f.y; });
           out.force = Math.hypot(fx, fy);
           if (l.kind === 'hinge') {
-            out.torque = l.motor ? j.getMotorTorque(1 / sim.lastH) : 0;
+            out.torque = l.motor ? motorTorque(j) : 0;
             out.rate = j.getJointSpeed();
           }
         } catch (e) {
