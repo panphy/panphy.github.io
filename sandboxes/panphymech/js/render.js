@@ -388,9 +388,15 @@
 
     // The control point of a slack rope: a parabola with the rope's length, sagging under gravity.
     function ropeSag(A, B, d, length) {
-      if (!(length > d * 1.003 && d > 1e-6)) return null;
-      const sag = Math.sqrt((3 * d * (length - d)) / 8) * cam().scale;
-      return { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 + 2 * sag };
+      if (!(length > d * 1.003)) return null;
+      const s = cam().scale;
+      // The parabola's length for a sag h, from its slope, which changes evenly along x.
+      const across = Math.max(Math.abs(B.x - A.x) / s, 1e-6), down = (B.y - A.y) / s;
+      const part = (v) => (v * Math.hypot(v, across) + across * across * Math.asinh(v / across)) / 2;
+      const long = (h) => (part(down + 4 * h) - part(down - 4 * h)) / (8 * h);
+      let lo = 0, hi = length;
+      for (let i = 0; i < 40; i++) { const h = (lo + hi) / 2; if (long(h) < length) lo = h; else hi = h; }
+      return { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 + (lo + hi) * s };
     }
     // Points along a slack rope as drawn, on screen; null for a taut one.
     r.ropePoints = function ropePoints(l) {
@@ -509,7 +515,10 @@
       // A rope that has come off the wheel runs straight from end to end.
       if (!path.offWheel) {
         const R = Math.max(4, (Math.hypot(path.ta.x - path.c.x, path.ta.y - path.c.y)) * cam().scale);
-        ctx.arc(q.x, q.y, R, -path.angleA, -path.angleA + path.wind * path.wrap, path.wind < 0);
+        // An arc of more than a whole turn would end where it starts, so whole turns are drawn first.
+        const turn = 2 * Math.PI;
+        if (path.wrap >= turn) ctx.arc(q.x, q.y, R, -path.angleA, -path.angleA + path.wind * turn, path.wind < 0);
+        ctx.arc(q.x, q.y, R, -path.angleA, -path.angleA + path.wind * (path.wrap % turn), path.wind < 0);
       }
       ropePart(path.tb, path.pb, share(path.segB), path.c, radius, path.offWheel ? null : 'start');
       ctx.stroke();

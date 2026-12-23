@@ -77,3 +77,35 @@ test('raster exports use a separate canvas and omit body and connector editing c
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
   }
 });
+
+const COLORS = new Proxy({}, { get: () => '#abcdef' });
+function rendererFor(scene, sim) {
+  const app = { scene, sim, display: {}, poseOf: S.poseOf || ((b) => b), velocityOf: () => ({ vx: 0, vy: 0, omega: 0 }), isSelected: () => false, selection: null, canEditGeometry: () => true, extra: [], editor: {} };
+  return Object.assign(PPM.render.createRenderer(app, {}, PPM.svg.createContext(800, 500)), { w: 800, h: 500, colors: COLORS });
+}
+
+test('a slack rope is drawn at its own length, however slack and whichever way it runs', () => {
+  for (const [dx, dy, length] of [[0.1, 0, 1], [0.5, 0, 2], [1, 0, 1.01], [0, 1, 1.5], [0.6, -0.8, 3]]) {
+    const scene = S.createScene();
+    const a = S.makeBody(scene, 'ball', 0, 3); scene.bodies.push(a);
+    const b = S.makeBody(scene, 'ball', dx, 3 + dy); scene.bodies.push(b);
+    const l = Object.assign(S.makeLink(scene, 'rope', a.id, { x: 0, y: 0 }, b.id, { x: 0, y: 0 }), { length }); scene.links.push(l);
+    const points = rendererFor(scene, null).ropePoints(l);
+    const drawn = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i].x, p.y - points[i].y), 0) / scene.camera.scale;
+    assert.ok(Math.abs(drawn - length) < 0.02 * length, `${dx}, ${dy}: ${length} m drawn as ${drawn.toFixed(3)} m`);
+  }
+});
+
+test('a rope wound more than a whole turn leaves its wheel where it should', () => {
+  const scene = S.createScene();
+  const l = Object.assign(S.makeLink(scene, 'pulley', null, { x: -1, y: 0 }, null, { x: 1, y: 0 }), { px: 0, py: 2, r: 0.3, length: 20 });
+  scene.links.push(l);
+  for (const wind of [1, -1]) {
+    const path = S.pulleyGeometry({ x: 0, y: 2 }, 0.3, { x: -1, y: 0 }, { x: 1, y: 0 }, wind, 9);
+    assert.ok(path.wrap > 2 * Math.PI);
+    const renderer = rendererFor(scene, { t: 1, pulleyPath: () => ({ ...path, pa: { x: -1, y: 0 }, pb: { x: 1, y: 0 }, c: { x: 0, y: 2 } }), linkState: () => null });
+    const leaves = renderer.toScreen(path.tb);
+    const ends = [...renderer.exportSvg().matchAll(/A[\d.]+ [\d.]+ 0 0 [01] (-?[\d.e-]+) (-?[\d.e-]+) (?!A)/g)].map((m) => Math.hypot(m[1] - leaves.x, m[2] - leaves.y));
+    assert.ok(Math.min(...ends) < 0.01, `wind ${wind}: the last arc ends ${Math.min(...ends).toFixed(1)} px away`);
+  }
+});
