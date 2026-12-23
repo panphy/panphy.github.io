@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { createKernel } from '../js/kernel-core.js';
 import { cleanSizes, FILE_LIMIT, meshShares, PRIM_DEFAULTS, stlTriangles, STL_LIMIT } from '../js/kernel-sizes.js';
 import { stlBinary, threeMf } from '../js/files.js';
+import { facingWalls, hingeOf, hingeThere, wallSizes } from '../js/hinge.js';
 import { onTriangle } from '../js/low-poly.js';
 import { openSides, uncollapsed } from '../js/mesh-simplify.js';
 import { box2d, cornerPreview, faceToFace, gapFaces, isRodEnd, matchingPart, meshCentroid, meshGaps, outline2d, stretchAt, previewFolds, previewMesh, snapPoints, threadProfile, vec as G } from '../js/geom.js';
@@ -54,6 +55,9 @@ test('the sizes of a solid from a file keep an ISO thread, and nothing that is n
   const rod = { dia: 8, wire: 1.5, pitch: 1.25, turns: 12, shape: 'triangle', solid: true, iso: true };
   assert.deepEqual(cleanSizes('coil', { ...rod, clear: 0.3 }), { ...rod, clear: 0.3 });
   assert.deepEqual(cleanSizes('coil', { ...rod, clear: 0 }), { ...rod, clear: 0 }); // no clearance is one too
+  const leaf = { ...PRIM_DEFAULTS.hinge, side: 1, wall: true };
+  assert.deepEqual(cleanSizes('hinge', { ...leaf, other: 1 }), leaf);
+  assert.equal(cleanSizes('hinge', { ...leaf, side: 0.5 }), null);
   const hole = { dia: 20, h: 10, thread: 8, wire: 1.5, pitch: 1.25, clear: 0.2, iso: true };
   assert.deepEqual(cleanSizes('tapped', hole), hole);
   // Only a thread is ISO, and only where the file says just that.
@@ -3851,4 +3855,78 @@ kernelTest('an object with many small rounds is exported closed and true, with n
     six += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
   }
   close(six / 6, volume, 1e-3);
+});
+
+const HINGE = PRIM_DEFAULTS.hinge;
+const leaves = async (p, steps = []) => {
+  const leaf = (side) => run('prim', { kind: 'hinge', p: { ...HINGE, ...p, side }, steps });
+  return [await leaf(0), await leaf(1)];
+};
+// How much two solids share: by the volumes, as nothing in common is an error.
+const shared = async (a, b) => {
+  try {
+    return (await run('bool', { op: 'intersect', keys: [a.key, b.key] })).volume;
+  } catch (error) {
+    if (error.message !== 'EMPTY') throw error;
+    return 0;
+  }
+};
+
+kernelTest('the leaves of a hinge are clear of each other however far it is closed', async () => {
+  for (const p of [{}, { thick: 2 }, { knuckles: 2, length: 15 }, { dia: 10, clear: 0.5, knuckles: 7, length: 90 }, { wall: true }, { wall: true, dia: 5, knuckles: 3, length: 25 }]) {
+    const [a, b] = await leaves(p);
+    const { r, up, reach } = hingeOf({ ...HINGE, ...p });
+    assert.ok(Math.abs(a.bbox[2]) < 1e-3 || p.wall, 'it stands on the bed');
+    if (!p.wall) {
+      close(a.bbox[5], 2 * r);
+      close(b.bbox[4], reach + HINGE.leaf);
+      close(a.volume, (await run('prim', { kind: 'hinge', p: { ...HINGE, ...p, side: 0 }, steps: [] })).volume);
+    }
+    for (const angle of [0, 30, 90, 150, 180]) {
+      // Turned up about the axis, leaf 1 comes over leaf 0.
+      const turned = await run('xform', { key: b.key, steps: [{ r: { angle, axis: [1, 0, 0], center: [0, 0, up] } }] });
+      const both = await shared(a, turned);
+      assert.ok(both < 1e-3, `${JSON.stringify(p)} at ${angle} degrees: ${both}`);
+    }
+    // The cones hold them together: leaf 1 cannot be lifted off.
+    const lifted = await run('xform', { key: b.key, steps: [{ t: [0, 0, 1] }] });
+    assert.ok(await shared(a, lifted) > 0.05, JSON.stringify(p));
+  }
+  for (const p of [{ thick: 4 }, { knuckles: 20 }, { dia: 2, thick: 1 }, { clear: 0 }]) await assert.rejects(leaves(p), /BAD_HINGE/, JSON.stringify(p));
+});
+
+kernelTest('a hinge joins a box to its lid, which closes onto it', async () => {
+  const tray = async (y) => {
+    const outside = await run('prim', { kind: 'box', p: { w: 60, d: 38, h: 20 }, steps: [{ t: [0, y, 0] }] });
+    const inside = await run('prim', { kind: 'box', p: { w: 56, d: 34, h: 20 }, steps: [{ t: [0, y, 2] }] });
+    return run('bool', { op: 'cut', keys: [outside.key, inside.key] });
+  };
+  const found = facingWalls(await tray(-30), await tray(30));
+  close(found.gap, 22);
+  close(found.span[1] - found.span[0], 60);
+  const p = wallSizes(HINGE, found);
+  assert.deepEqual([p.length, p.dia, p.knuckles, p.wall], [40, 6, 5, true]);
+  const { reach, up } = hingeOf(p);
+  const [box, lid] = [await tray(-19 - reach), await tray(19 + reach)];
+  const [a, b] = await leaves(p, [{ t: [0, 0, 20 - up] }]);
+  const joined = [await run('bool', { op: 'fuse', keys: [box.key, a.key] }), await run('bool', { op: 'fuse', keys: [lid.key, b.key] })];
+  for (const [whole, part, leaf] of [[joined[0], box, a], [joined[1], lid, b]]) {
+    close(whole.volume, part.volume + leaf.volume, 2e-3);
+    const [fine] = await run('fine', { keys: [whole.key] });
+    assert.equal(openSides(fine), 0);
+  }
+  assert.equal(await shared(...joined), 0);
+  const shut = await run('xform', { key: joined[1].key, steps: [{ r: { angle: 180, axis: [1, 0, 0], center: [0, 0, 20] } }] });
+  close(shut.bbox[5], 40);
+  assert.ok(await shared(joined[0], shut) < 1e-3);
+  // The walls are found again with the hinge on them, as far apart as it needs, clear of it.
+  const again = facingWalls(...joined);
+  close(again.gap, 2 * reach);
+  assert.ok(again.span[1] - again.span[0] < 11);
+  assert.deepEqual(hingeThere(again), { dia: 6, clear: 0.3 });
+  assert.equal(wallSizes(HINGE, again), null); // 10 mm of rim is too short for three such knuckles, clear of the first
+  // Turned to any angle, the walls still face each other.
+  const turn = [{ r: { angle: 33, axis: [0, 0, 1], center: [0, 0, 0] } }];
+  const turned = [await run('xform', { key: box.key, steps: turn }), await run('xform', { key: lid.key, steps: turn })];
+  close(facingWalls(...turned).gap, 2 * reach);
 });

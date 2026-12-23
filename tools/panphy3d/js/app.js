@@ -18,6 +18,7 @@
      app-live.js        live operations: pulling a face, rounding edges, pulling a drawing
      app-commands.js    the commands that add, move, size, copy, combine and remove
      app-hollow.js      the second kernel: Shell's checks, and combining on it
+     app-hinge.js       a hinge, loose or on the walls of a box and its lid
      app-import.js      cut in two, screw and threaded holes, importing, Repeat, print checks, the bed
      app-tools.js       choosing a tool, the Revolve board, and what a tap selects
      app-draw.js        drawing flat shapes, and outlines a section at a time
@@ -45,7 +46,7 @@ if (PHONE.matches) {
 } else {
   // Where a part or a library does not come, or the browser has no WebGL, the loader says so rather than
   // going on for good. (An engine that does not come is told of in start.)
-  import('./app-wiring.js?v=20261223a').then(({ start }) => start()).catch((error) => {
+  import('./app-wiring.js?v=20261223b').then(({ start }) => start()).catch((error) => {
     console.error(error);
     const drawn = document.createElement('canvas').getContext('webgl2');
     document.getElementById('loader').classList.add('is-error');

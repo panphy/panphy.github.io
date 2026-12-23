@@ -1,10 +1,11 @@
 /* PanPhy3D kernel: primitives: the common solids, springs, threads, gears, text and revolved
    drawings. Part of kernel-core.js. */
 
-import { add, cross, len, mul, sub, threadProfile, unit } from './geom.js?v=20261223a';
-import { stepsRound } from './sweep.js?v=20261223a';
-import { COIL_SHAPES, COIL_WIRES, TWISTS } from './kernel-sizes.js?v=20261223a';
-import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261223a';
+import { add, cross, len, mul, sub, threadProfile, unit } from './geom.js?v=20261223b';
+import { hingeIssue, hingeOf } from './hinge.js?v=20261223b';
+import { stepsRound } from './sweep.js?v=20261223b';
+import { COIL_SHAPES, COIL_WIRES, TWISTS } from './kernel-sizes.js?v=20261223b';
+import { TAU, TIGHT, tuple } from './kernel-base.js?v=20261223b';
 
 const MIN_WALL = 1; // mm, round a threaded hole
 
@@ -41,6 +42,7 @@ export function primParts(kernel) {
       case 'gear': return spurGear(p);
       case 'rack': return rack(p);
       case 'worm': return worm(p);
+      case 'hinge': return hingeLeaf(p);
       case 'lowpoly': return lowPolyOf(p);
       default: throw new Error('UNKNOWN_PRIMITIVE');
     }
@@ -328,6 +330,41 @@ export function primParts(kernel) {
     });
     const solid = twisted(section, curves, lead, length / lead);
     return bore > 0 ? sound(tidy(bored(solid, bore, length))) : solid;
+  }
+
+  // One leaf of a hinge (see hinge.js), standing on z = 0 with the axis over the x axis. Each knuckle
+  // is one outline, round over the axis and running straight into the leaf or down to the wall at
+  // 45°, since a round knuckle merged with a flat arm would only touch it along a line.
+  const WALL_LAP = 0.05; // mm a bracket reaches into its wall, so that merging them never meets a gap
+  function hingeLeaf(p) {
+    if (!(p.length > 0) || !(p.clear > 0) || !(p.knuckles >= 2) || !(p.wall || (p.leaf > 0 && p.thick > 0)) || hingeIssue(p)) throw new Error('BAD_HINGE');
+    const { r: radius, c, reach, deep, up, cone, socket, tip, knuckles } = hingeOf(p);
+    const way = p.side ? 1 : -1;
+    const at = (x, y, z) => [x, way * y, z + up];
+    // The outline of a knuckle at x, from the leaf's side over the top and back.
+    const outline = (x) => {
+      const on = (degrees) => at(x, radius * Math.cos((degrees * Math.PI) / 180), radius * Math.sin((degrees * Math.PI) / 180));
+      const wall = reach + WALL_LAP;
+      const low = p.thick - radius; // the leaf's upper side, from the axis
+      const first = p.wall ? 0 : Math.asin(low / radius) * (180 / Math.PI);
+      const last = p.wall ? 225 : 270;
+      const [upper, lower] = p.wall ? [at(x, wall, 0), at(x, wall, -deep - WALL_LAP)] : [at(x, reach, low), at(x, reach, -radius)];
+      return r.assembleWire([lineEdge(upper, on(first)), r.makeThreePointArc(on(first), on((first + last) / 2), on(last)), lineEdge(on(last), lower), lineEdge(lower, upper)]);
+    };
+    // A cone about the axis, from its base at x, cut off at the tip.
+    const spike = (x, base) => {
+      const corners = [[x, 0], [x, base], [x + base - tip, tip], [x + base - tip, 0]].map(([along, out]) => at(along, 0, out));
+      const wire = r.assembleWire(corners.map((corner, i) => lineEdge(corner, corners[(i + 1) % 4])));
+      return r.revolution(r.makeFace(wire), at(0, 0, 0), [1, 0, 0], 360);
+    };
+    const parts = knuckles.filter((one) => one.side === p.side).map((one) => {
+      let solid = prismOn(r.makeFace(outline(one.x0)), new r.Vector([one.x1 - one.x0, 0, 0]));
+      if (one.cone) solid = solid.fuse(spike(one.x1, cone));
+      return one.socket ? solid.cut(spike(one.x0, socket)) : solid;
+    });
+    if (p.wall) return sound(parts.length > 1 ? compoundOf(parts) : tidy(parts[0]));
+    const plate = r.makeBaseBox(p.length, p.leaf, p.thick).translate([0, way * (reach + p.leaf / 2), 0]);
+    return sound(tidy(parts.reduce((all, one) => all.fuse(one), plate)));
   }
 
   // Text standing on z = 0, reading along +x, centered on the origin in x and y: size is the

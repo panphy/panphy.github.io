@@ -147,6 +147,11 @@ test('an operation run over and over leaves nothing of a shape in the engine, an
       freed(await run('prim', { kind: 'coil', p: { dia: 8, wire: 1.2, pitch: 1.5, turns: 3 + (i % 3), shape: 'triangle', solid: true, clear: 0 }, steps: [] }));
       freed(await run('prim', { kind: 'tapped', p: { dia: 20, h: 8 + (i % 3), thread: 8, wire: 1.2, pitch: 1.5, clear: 0.2 }, steps: [] }));
     },
+    'a hinge, flat and on walls': async (i) => {
+      const p = { length: 40 + (i % 3), leaf: 15, thick: 3, dia: 6, knuckles: 5, clear: 0.3 };
+      freed(await run('prim', { kind: 'hinge', p: { ...p, side: 0 }, steps: [] }));
+      freed(await run('prim', { kind: 'hinge', p: { ...p, side: 1, wall: true }, steps: [] }));
+    },
     'text round a post': async (i) => freed(await run('extrude', { profile: { kind: 'text', text: 'A', size: 6, cx: 0, cy: 0 }, plane: around.plane, wrap: around.wrap, dist: 1 + (i % 3) * 0.1, host: post.key })),
     'lofts between unlike outlines': async (i) => {
       const a = { profile: { kind: 'rect', cx: 0, cy: 0, w: 20, h: 12 } };

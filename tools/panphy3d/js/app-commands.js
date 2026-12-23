@@ -1,46 +1,49 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261223a';
+import './app-live.js?v=20261223b';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261223a';
-import { DETAIL } from './low-poly.js?v=20261223a';
-import * as G from './geom.js?v=20261223a';
-import * as O from './objects.js?v=20261223a';
-import * as U from './units.js?v=20261223a';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261223a';
+import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261223b';
+import { DETAIL } from './low-poly.js?v=20261223b';
+import { hingeOf } from './hinge.js?v=20261223b';
+import * as G from './geom.js?v=20261223b';
+import * as O from './objects.js?v=20261223b';
+import * as U from './units.js?v=20261223b';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261223b';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, drawnOutlines, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
-} from './app-state.js?v=20261223a';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261223a';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261223a';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261223a';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261223a';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261223a';
-import { endLive } from './app-live.js?v=20261223a';
-import { combined, framedAlong } from './app-hollow.js?v=20261223a';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261223a';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261223a';
-import { hover, hoverPos } from './app-gestures.js?v=20261223a';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261223a';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261223a';
+} from './app-state.js?v=20261223b';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261223b';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261223b';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261223b';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261223b';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261223b';
+import { endLive } from './app-live.js?v=20261223b';
+import { combined, framedAlong } from './app-hollow.js?v=20261223b';
+import { addHinge } from './app-hinge.js?v=20261223b';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261223b';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261223b';
+import { hover, hoverPos } from './app-gestures.js?v=20261223b';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261223b';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261223b';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261223a';
+} from './app-panels.js?v=20261223b';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261223a';
+} from './app-inspector.js?v=20261223b';
 
 // ---------- Commands ----------
 
 const LANDING_GAP = 5; // millimeters kept between a new solid and what is already on the bed
 
 // Half the width and depth of a primitive's footprint.
-function primHalf(kind, p) {
+export function primHalf(kind, p) {
   if (kind === 'box') return [p.w / 2, p.d / 2];
   if (kind === 'rack') return [(Math.round(p.teeth) * Math.PI * p.module) / 2, p.w / 2];
+  if (kind === 'hinge') return [p.length / 2, hingeOf(p).reach + p.leaf];
   if (kind === 'gear') return Array(2).fill((p.module * (Math.round(p.teeth) + 2)) / 2);
   const r = kind === 'torus' ? (p.dia + p.tube) / 2 : p.dia / 2;
   return [r, r];
@@ -98,6 +101,7 @@ export function landingSpot(hw = 10, hd = 10, near = null, grid = true, level = 
 }
 
 export function addSolid(part) {
+  if (part === 'hinge') return addHinge();
   const [kind, sizes] = PRESETS[part] || [part, PRIM_DEFAULTS[part]];
   return run(async () => {
     endLive();
@@ -518,7 +522,7 @@ export function endPreview() {
   updateHandles();
 }
 
-function movedPlane(plane, matrix) {
+export function movedPlane(plane, matrix) {
   const turned = (dir) => V(dir).transformDirection(matrix).toArray().map((value) => Math.round(value * 1e9) / 1e9);
   return { o: V(plane.o).applyMatrix4(matrix).toArray(), x: turned(plane.x), n: turned(plane.n) };
 }
@@ -1818,7 +1822,7 @@ export function setName(id, name) {
 
 // A body's own sizes after a rigid transform, or null if the transform mirrors it and its shape
 // is not symmetric.
-function movedPrim(b, matrix) {
+export function movedPrim(b, matrix) {
   if (!b.prim) return null;
   let m = matrix.clone().multiply(new THREE.Matrix4().fromArray(b.prim.m));
   if (matrix.determinant() < 0) {

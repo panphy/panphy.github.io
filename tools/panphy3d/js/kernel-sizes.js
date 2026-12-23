@@ -13,7 +13,9 @@ export const PRIM_DEFAULTS = {
   tapped: { dia: 20, h: 10, thread: 10, wire: 1.5, pitch: 1.75, clear: 0.2 },
   gear: { teeth: 20, module: 2, h: 8, bore: 5 },
   rack: { teeth: 10, module: 2, w: 8, h: 10 },
-  worm: { module: 2, starts: 1, dia: 20, length: 30, bore: 5 }
+  worm: { module: 2, starts: 1, dia: 20, length: 30, bore: 5 },
+  // One leaf of a hinge, on side 0 or 1 (see hinge.js).
+  hinge: { length: 40, leaf: 15, thick: 3, dia: 6, knuckles: 5, clear: 0.3, side: 0 }
 };
 
 // The wires a coil can be made of, as [radial depth, outline]: wire is the size along the axis,
@@ -45,6 +47,10 @@ export function cleanSizes(kind, p) {
   }
   // A threaded rod's or hole's thread is PanPhy3D's unless it says it is ISO metric.
   if ((kind === 'tapped' || (kind === 'coil' && out.solid && out.shape === 'triangle')) && p.iso === true) out.iso = true;
+  if (kind === 'hinge') {
+    if (out.side !== 0 && out.side !== 1) return null;
+    if (p.wall === true) out.wall = true;
+  }
   // A cylinder's or prism's top is kept once it is set.
   if ((kind === 'cylinder' || kind === 'prism') && size(p.top)) out.top = p.top;
   if (TWISTS.includes(kind) && Number.isFinite(p.twist) && p.twist && Math.abs(p.twist) <= TWIST_MOST) out.twist = p.twist;

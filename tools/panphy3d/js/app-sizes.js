@@ -1,28 +1,29 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261223a';
+import './app-values.js?v=20261223b';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261223a';
-import * as O from './objects.js?v=20261223a';
-import * as U from './units.js?v=20261223a';
+import * as G from './geom.js?v=20261223b';
+import * as O from './objects.js?v=20261223b';
+import * as U from './units.js?v=20261223b';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261223a';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261223a';
-import { setDoc } from './app-document.js?v=20261223a';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261223a';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261223a';
-import { endLive } from './app-live.js?v=20261223a';
+} from './app-state.js?v=20261223b';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261223b';
+import { setDoc } from './app-document.js?v=20261223b';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261223b';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261223b';
+import { endLive } from './app-live.js?v=20261223b';
 import {
   detailOf, endPreview, grownLowPoly, ownSizes, pickedFace, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261223a';
-import { closable, sweepable } from './app-draw.js?v=20261223a';
-import { cursor, idleGesture } from './app-gestures.js?v=20261223a';
-import { placeRuler } from './app-ruler.js?v=20261223a';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261223a';
-import { sizesLinked } from './app-inspector.js?v=20261223a';
+} from './app-commands.js?v=20261223b';
+import { hingeLeaves, setHinge } from './app-hinge.js?v=20261223b';
+import { closable, sweepable } from './app-draw.js?v=20261223b';
+import { cursor, idleGesture } from './app-gestures.js?v=20261223b';
+import { placeRuler } from './app-ruler.js?v=20261223b';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261223b';
+import { sizesLinked } from './app-inspector.js?v=20261223b';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -46,6 +47,9 @@ function soleGroup() {
 
 // What scales as one: a single selected solid or a whole group, with the box around it.
 function scaledSet() {
+  // A hinge scales whole, though one of its leaves is selected.
+  const leaves = hingeLeaves();
+  if (leaves.length === 2) return { ids: leaves.map((one) => one.id), box: G.unionBox(leaves.map((one) => meshOf(one).bbox)), b: null, wall: leaves[0].prim.p.wall };
   const b = soleBody();
   if (b) return { ids: [b.id], box: meshOf(b).bbox, b };
   const list = soleGroup();
@@ -54,6 +58,8 @@ function scaledSet() {
 
 function sizeList() {
   if (state.tool !== 'select') return [];
+  const leaves = hingeLeaves();
+  if (leaves.length) return hingeSizes(leaves[0].prim);
   const b = soleBody();
   const list = b ? null : soleGroup();
   if (list) {
@@ -104,6 +110,14 @@ function sizeList() {
   }));
   // A low-poly one has its Detail too, a count over its top.
   return detailOf(b) ? [...own, detailSize(b)] : own;
+}
+
+// A hinge's own sizes, each beside the edge it runs along.
+function hingeSizes({ p, m }) {
+  const swapped = Math.abs(m[1]) > Math.abs(m[0]);
+  return [['Length', 'L', 'length', swapped ? 'y' : 'x'], ['Leaf width', 'Leaf', 'leaf', swapped ? 'x' : 'y'], ['Knuckle diameter', 'Ø', 'dia', 'z']]
+    .filter(([, , field]) => !(p.wall && field === 'leaf'))
+    .map(([name, short, field, slot]) => ({ name, short, slot, value: p[field], min: 0.1, max: 2000, apply: (value) => setHinge(field, value) }));
 }
 
 const detailSize = (b, face = null) => ({ name: 'Detail', short: 'Detail', slot: 'top', ...detailOf(b, face), count: face == null ? 'faces' : 'facets', apply: (value) => setDetail(b.id, Math.round(value), face) });
@@ -201,7 +215,7 @@ function placeSizes(taken) {
 // dragging. Each sits on its corner; one too near another on the screen to tell them apart is hidden.
 export function cornerKnobs() {
   const set = scaledSet();
-  if (!set) return [];
+  if (!set || set.wall) return []; // a hinge on two walls is as big as they let it be
   const [x0, y0, , x1, y1, z1] = set.box;
   return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y], i) => {
     const origin = V([x, y, z1]);

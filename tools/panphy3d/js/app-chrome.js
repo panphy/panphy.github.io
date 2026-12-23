@@ -1,31 +1,32 @@
 /* PanPhy3D app: the status line, the toolbar's state, the shapes rail and the view cube. One of
    the app's parts, which run in the order js/app.js lists. */
-import './app-inspector.js?v=20261223a';
+import './app-inspector.js?v=20261223b';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261223a';
-import * as O from './objects.js?v=20261223a';
-import { shapeArt } from './icons.js?v=20261223a';
-import { problemSummary } from './beds.js?v=20261223a';
+import * as G from './geom.js?v=20261223b';
+import * as O from './objects.js?v=20261223b';
+import { shapeArt } from './icons.js?v=20261223b';
+import { problemSummary } from './beds.js?v=20261223b';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
   TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
-} from './app-state.js?v=20261223a';
-import { workText } from './app-kernel.js?v=20261223a';
-import { objectsBox, refresh } from './app-document.js?v=20261223a';
-import { activeSketch } from './app-knobs.js?v=20261223a';
-import { endLive } from './app-live.js?v=20261223a';
-import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261223a';
-import { canDome, canHollow, canOffset, hollowPending } from './app-hollow.js?v=20261223a';
-import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261223a';
-import { cursor } from './app-gestures.js?v=20261223a';
-import { printIssues } from './app-import.js?v=20261223a';
-import { canNote, syncNotes } from './app-notes.js?v=20261223a';
-import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261223a';
-import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261223a';
-import { isBlank } from './app-files.js?v=20261223a';
-import { changeSketch } from './app-values.js?v=20261223a';
-import { closable, outlineAway, strokeHistory, sweepable } from './app-draw.js?v=20261223a';
+} from './app-state.js?v=20261223b';
+import { workText } from './app-kernel.js?v=20261223b';
+import { objectsBox, refresh } from './app-document.js?v=20261223b';
+import { activeSketch } from './app-knobs.js?v=20261223b';
+import { endLive } from './app-live.js?v=20261223b';
+import { addSolid, allLowPoly, boxesApart, lowPolyTargets, matchOf } from './app-commands.js?v=20261223b';
+import { canDome, canHollow, canOffset, hollowPending } from './app-hollow.js?v=20261223b';
+import { BOARD_SHAPES, LINE_SHAPES, boardTile, drawTool, lineTile, setTool } from './app-tools.js?v=20261223b';
+import { cursor } from './app-gestures.js?v=20261223b';
+import { printIssues } from './app-import.js?v=20261223b';
+import { hingeJoinable } from './app-hinge.js?v=20261223b';
+import { canNote, syncNotes } from './app-notes.js?v=20261223b';
+import { cutTarget, syncAlign, syncMoreTool } from './app-panels.js?v=20261223b';
+import { flashHidden, sizeText, syncGroupButton } from './app-inspector.js?v=20261223b';
+import { isBlank } from './app-files.js?v=20261223b';
+import { changeSketch } from './app-values.js?v=20261223b';
+import { closable, outlineAway, strokeHistory, sweepable } from './app-draw.js?v=20261223b';
 
 // ---------- Toolbar, shapes rail and status ----------
 
@@ -37,7 +38,7 @@ function toolPrompt() {
   if (!state.ready || state.busy) return '';
   if (said && (said.tool !== state.tool || said.sel !== state.sel || said.points !== (state.poly?.pts.length ?? 0))) said = null;
   if (said) return said.text;
-  if (closable() || sweepable() || revolvable()) return '';
+  if (closable() || sweepable() || revolvable() || hingeJoinable()) return '';
   // On an upright board the drawing tools draw on the board alone.
   return state.upright?.plane ? toolHint().replace('on the bed or a flat face', 'on the board') : toolHint();
 }
@@ -303,6 +304,9 @@ export function updateChrome() {
   // Revolve, at the top of the view, makes solids of what is drawn on the Revolve board.
   $('btn-make-go').hidden = !revolvable();
   $('btn-make-go').disabled = !state.ready || state.busy;
+  // Join, there too, makes the hinge that is selected one with the box and lid it is on.
+  $('btn-hinge-join').hidden = !state.ready || !hingeJoinable();
+  $('btn-hinge-join').disabled = state.busy;
   $('btn-ruler').setAttribute('aria-pressed', String(state.tool === 'ruler'));
   $('btn-angle').setAttribute('aria-pressed', String(state.tool === 'angle'));
   $('btn-new').disabled = isBlank();

@@ -1,6 +1,6 @@
 # PanPhy3D manual screenshots
 
-Twenty-three light and dark WebP pairs for `../manual.html`. Retake them all when the app's interface changes (a new
+Twenty-four light and dark WebP pairs for `../manual.html`. Retake them all when the app's interface changes (a new
 tile, tool or panel). The script drives the real app through the manual's own steps and needs Chrome and `cwebp`:
 
 ```sh

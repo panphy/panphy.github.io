@@ -2,7 +2,7 @@
 // DevTools protocol with the pointer and keyboard, as the manual's steps describe. Needs Chrome,
 // cwebp and a local server at the repository root:
 //   python3 -m http.server 8000
-//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|sweep-edges|trace|measure|angle|dome|lowpoly|lowpoly-face|gears|objects|notes|mate|more]
+//   node tools/panphy3d/manual/capture.mjs [tag|pot|loft|sweep|sweep-edges|trace|measure|angle|dome|lowpoly|lowpoly-face|gears|hinge|objects|notes|mate|more]
 // Set CHROME to the browser binary and BASE to another server if needed, and PORT to a debugging
 // port of its own for each group taken at the same time as another. Where jsDelivr cannot be
 // reached, set CDN_DIR to a node_modules folder holding three, replicad and replicad-opencascadejs
@@ -563,6 +563,41 @@ async function gears() {
   await capture('gears');
 }
 
+// An open box and its lid, each a box with a smaller one cut out of it, and the hinge between them.
+async function hinge() {
+  await open();
+  await press('#btn-hide-intro');
+  const box = async (sizes, y, z) => {
+    await press('.part', 'Box');
+    await unlinkSizes().catch(() => {}); // already off, after the first
+    for (const [i, name] of ['Width', 'Depth', 'Height'].entries()) await field(name, sizes[i]);
+    await field('X', 0);
+    await field('Y', y);
+    await field('Z', z);
+  };
+  const pick = (names) => evaluate(`(async () => {
+    const v = new URL(document.querySelector('script[src*="js/app.js"]').src).search;
+    const s = await import('/tools/panphy3d/js/app-state.js' + v);
+    const d = await import('/tools/panphy3d/js/app-document.js' + v);
+    d.select({ type: 'bodies', ids: ${JSON.stringify(names)}.map((name) => s.state.doc.bodies.find((b) => b.name === name).id) });
+    return true;
+  })()`);
+  for (const [y, outer, inner] of [[-25, 'Box 1', 'Box 2'], [25, 'Box 3', 'Box 4']]) {
+    await box([60, 38, 20], y, 0);
+    await box([56, 34, 20], y, 2);
+    await pick([outer, inner]);
+    await press('#btn-subtract');
+    await idle();
+  }
+  await pick(['Box 1', 'Box 3']);
+  await press('#btn-parts');
+  await press('#menu-parts .part', 'Hinge');
+  await idle();
+  await fit();
+  await zoom(-500);
+  await capture('hinge');
+}
+
 // A round bar swept along an open four-cornered path: the solid selected, with its Size card.
 async function sweep() {
   await open();
@@ -822,6 +857,7 @@ try {
   if (!only || only === 'lowpoly') await lowpoly();
   if (!only || only === 'lowpoly-face') await lowpolyFace();
   if (!only || only === 'gears') await gears();
+  if (!only || only === 'hinge') await hinge();
   if (!only || only === 'objects') await objects();
   if (!only || only === 'notes') await notes();
   if (!only || only === 'mate') await mate();
