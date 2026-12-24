@@ -2,9 +2,9 @@
    up, an object's own directions, and Face to face.
    Part of geom.js, which other files import. Points are [x, y, z] arrays in millimeters. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261223i';
-import { outline2d } from './geom-outline.js?v=20261223i';
-import { at, edgeMeasure, isSeam } from './geom-mesh.js?v=20261223i';
+import { add, cross, dot, len, mul, sub, unit } from './geom-base.js?v=20261223j';
+import { outline2d } from './geom-outline.js?v=20261223j';
+import { at, edgeMeasure, isSeam } from './geom-mesh.js?v=20261223j';
 
 // ---------- Catching on other objects as one moves ----------
 
@@ -567,7 +567,9 @@ export function levelFaces(mesh, n, o, skip = -1) {
 
 // Halfway through the solid of a display mesh along the way n (unit), as { d, outline }: how far along n
 // from the point o that is, and the rectangle round the solid there, [x, y, z, ...], two ends to a segment.
-export function middleLevel(mesh, n, o) {
+// face: one of its faces about to be pulled along n, from o on it. null where the solid ends at that face
+// alone: its height goes with the pull, so half the height it had means nothing.
+export function middleLevel(mesh, n, o, face = -1) {
   const { bbox } = mesh;
   // Along an axis of the bed the box is exact; the display mesh of a round solid falls a little short.
   const span = (way) => {
@@ -578,6 +580,7 @@ export function middleLevel(mesh, n, o) {
   const u = Math.abs(n[2]) > 1 - 1e-9 ? [1, 0, 0] : unit(cross([0, 0, 1], n));
   const v = cross(n, u);
   const [low, high] = span(n);
+  if (face >= 0 && high - dot(o, n) < 1e-3 && !levelFaces(mesh, n, o, face).some((level) => !level.back && Math.abs(level.d) < 1e-3)) return null;
   const middle = (low + high) / 2;
   const [[u0, u1], [v0, v1]] = [span(u), span(v)];
   const ring = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([a, b]) => add(mul(n, middle), add(mul(u, a), mul(v, b))));

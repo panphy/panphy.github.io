@@ -588,6 +588,25 @@ test('the middle of an object is half its height, or halfway through along a sla
   assert.ok(Math.abs(slant.d - 20 * Math.SQRT1_2) < 1e-5);
 });
 
+test('a pulled face that alone sets the height has no middle to catch on', () => {
+  // Flat faces looking up, a triangle each, at the given heights, in a box 20 high.
+  const solid = (...heights) => ({
+    bbox: [0, 0, 0, 10, 10, 20],
+    positions: Float32Array.from(heights.flatMap((z) => [0, 0, z, 10, 0, z, 0, 10, z])),
+    normals: Float32Array.from(heights.flatMap(() => [0, 0, 1, 0, 0, 1, 0, 0, 1])),
+    indices: heights.flatMap((_, f) => [f * 3, f * 3 + 1, f * 3 + 2]),
+    faceGroups: heights.flatMap((_, f) => [f * 3, 3]),
+    facePlanar: heights.map(() => 1)
+  });
+  const up = [0, 0, 1];
+  assert.equal(middleLevel(solid(20), up, [0, 0, 20], 0), null);
+  assert.equal(middleLevel(solid(20, 6), up, [0, 0, 20], 0), null);
+  // A lower step, one of two equal tops, or a drawing on the top leaves the height as it is.
+  assert.equal(middleLevel(solid(20, 6), up, [0, 0, 6], 1).d, 4);
+  assert.equal(middleLevel(solid(20, 20), up, [0, 0, 20], 0).d, -10);
+  assert.equal(middleLevel(solid(20), up, [0, 0, 20]).d, -10);
+});
+
 test('the outline of a face is its edges, without the seams', () => {
   const mesh = { edgeGroups: [0, 2, 2, 2, 4, 2, 6, 2], edgeFaces: [0, 1, 1, 2, 2, 0, 0, -1], edgeLines: Float32Array.from({ length: 24 }, (_, i) => i) };
   assert.deepEqual(faceOutline(mesh, 0), [0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17]);

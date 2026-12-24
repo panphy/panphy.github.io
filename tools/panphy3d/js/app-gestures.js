@@ -1,37 +1,37 @@
 /* PanPhy3D app: pointer gestures: looking round, dragging objects, arrows and arcs, and hovering.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-draw.js?v=20261223i';
+import './app-draw.js?v=20261223j';
 import * as THREE from 'three';
-import { axisParam } from './handles.js?v=20261223i';
-import * as G from './geom.js?v=20261223i';
-import * as O from './objects.js?v=20261223i';
-import * as U from './units.js?v=20261223i';
+import { axisParam } from './handles.js?v=20261223j';
+import * as G from './geom.js?v=20261223j';
+import * as O from './objects.js?v=20261223j';
+import * as U from './units.js?v=20261223j';
 import {
   AXES, MEASURE_TOOLS, PEN_SEEN_KEY, PICK_TOOLS, TAP_SLOP, V, body, bodyIn, boxOf, canvas, centerOf, handles, kernel, meshOf, modelBox, onBoard, payloads, penSeen,
   pencilOnly, selectedIds, setPenSeen, sketchOf, state, store, translation, turnAbout, view
-} from './app-state.js?v=20261223i';
-import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261223i';
+} from './app-state.js?v=20261223j';
+import { refresh, showCornerMarks, shownSketches, syncSection } from './app-document.js?v=20261223j';
 import {
   activeSketch, knobDraft, knobEven, knobGesture, setKnobDraft, setLabel, shownPlane, turnTarget, turnedDrawings, updateHandles, withProfile
-} from './app-knobs.js?v=20261223i';
-import { dropGaps, holdGaps, holdDrag, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261223i';
-import { cornerGesture } from './app-sizes.js?v=20261223i';
-import { beginLive, cornerOffset, endLive, faceMiddle, liveCommit, liveSet, pullStop, stopText, twistAt } from './app-live.js?v=20261223i';
-import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261223i';
-import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261223i';
+} from './app-knobs.js?v=20261223j';
+import { dropGaps, holdGaps, holdDrag, moveSketch, partAt, shiftedSketch, slideProfile } from './app-values.js?v=20261223j';
+import { cornerGesture } from './app-sizes.js?v=20261223j';
+import { beginLive, cornerOffset, endLive, faceMiddle, liveCommit, liveSet, pullStop, stopText, twistAt } from './app-live.js?v=20261223j';
+import { endPreview, showPreview, transformBodies, turnDrawings } from './app-commands.js?v=20261223j';
+import { drawTool, onCornerPlane, revolveHalf, selectedCornerAt, setTool, tap, targetAt } from './app-tools.js?v=20261223j';
 import {
   HOLD_MS, bendGesture, boardCenters, drawGesture, faceCenters, planeRaw, polyBack, polyClose, polyDraft, polyPoint,
   polySideAt, strokeEnded, strokeGesture
-} from './app-draw.js?v=20261223i';
+} from './app-draw.js?v=20261223j';
 import {
   rulerAt, rulerEndAt, rulerEndGesture, rulerHover, rulerLabelAt, rulerShown
-} from './app-ruler.js?v=20261223i';
-import { noteTarget } from './app-notes.js?v=20261223i';
-import { openContextAt } from './app-context.js?v=20261223i';
+} from './app-ruler.js?v=20261223j';
+import { noteTarget } from './app-notes.js?v=20261223j';
+import { openContextAt } from './app-context.js?v=20261223j';
 import {
   cutAt, cutAxisOf, cutRing, cutSides, cutSync, cutTarget, setCutPlane, showCut
-} from './app-panels.js?v=20261223i';
-import { domeTopGesture, liveValue } from './app-inspector.js?v=20261223i';
+} from './app-panels.js?v=20261223j';
+import { domeTopGesture, liveValue } from './app-inspector.js?v=20261223j';
 
 // ---------- Pointer gestures ----------
 
@@ -841,7 +841,8 @@ function levelCatcher(live, touch) {
     ...mine,
     ...around.flatMap((b) => G.levelFaces(meshOf(b), n, o).map((level) => ({ ...level, mesh: meshOf(b), key: b.key }))),
     // After any face at the same level; there is no face to be exactly flush with.
-    ...[mesh, ...around.map(meshOf)].filter(Boolean).map((m) => ({ ...G.middleLevel(m, n, o), away: Infinity, known: true }))
+    ...[mesh && G.middleLevel(mesh, n, o, face), ...around.map((b) => G.middleLevel(meshOf(b), n, o))].filter(Boolean)
+      .map((level) => ({ ...level, away: Infinity, known: true }))
   ].filter((level) => !drawing || Math.abs(level.d) > 1e-3); // a drawing not pulled at all makes nothing
   // Of several faces at one level, the one nearest the pulled face.
   const awayOf = (level) => {
