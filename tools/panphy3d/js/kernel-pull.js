@@ -15,7 +15,8 @@ export function pullParts(kernel) {
   // gets one side face and not a facet for every point. An outline that crosses itself, as one from
   // a file can, makes no solid.
   const pulled = (...args) => walled(() => pulledWith(...args));
-  function pulledWith(profile, plane, dist, wall, taper, twist) {
+  // lap: as raised takes it.
+  function pulledWith(profile, plane, dist, wall, taper, twist, lap = 0) {
     const areas = areasOf(profile, plane, wall);
     let turn = null;
     if (twist) {
@@ -25,7 +26,7 @@ export function pullParts(kernel) {
       const at = add(plane.o, add(mul(plane.x, (x0 + x1) / 2), mul(cross(plane.n, plane.x), (y0 + y1) / 2)));
       turn = { angle: twist, at, reach: Math.max(TIGHT, Math.min(x1 - x0, y1 - y0) / 2) };
     }
-    return firm(together(areas.map((area) => raised(area, plane.n, dist, taper, turn))));
+    return firm(together(areas.map((area) => raised(area, plane.n, dist, taper, turn, lap))));
   }
 
   // A drawing on a face takes its plane from a point tapped on the display mesh, which can lie a

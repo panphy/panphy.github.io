@@ -277,6 +277,59 @@ function edgeBetween(mesh, a, b) {
   return -1;
 }
 
+// Pulled on a face, it starts 0.01 mm inside (or above, for a cut), and was the size asked for there and not at the face.
+kernelTest('a tapered or twisted drawing has its size at the face it is pulled on', async () => {
+  const c = Math.SQRT1_2;
+  for (const [turn, plane] of [[[], { ...FLAT, o: [0, 0, 10] }], [[{ r: { angle: 45, center: [0, 0, 0], axis: [1, 0, 0] } }], { o: [0, -10 * c, 10 * c], x: [1, 0, 0], n: [0, -c, c] }]]) {
+    const box = await run('prim', { kind: 'box', p: { w: 60, d: 60, h: 10 }, steps: turn });
+    for (const taper of [10, -10, 30]) {
+      const lean = Math.tan((taper * Math.PI) / 180);
+      for (const dist of [3, -3, -10.5]) {
+        const deep = Math.min(10, Math.abs(dist)); // the last goes through
+        const far = 7 - deep * lean;
+        const pulls = [[circle(0, 0, 7), (Math.PI * deep * (49 + 7 * far + far * far)) / 3], [rect(0, 0, 14, 14), (4 * deep * (49 + 7 * far + far * far)) / 3]];
+        for (const [profile, want] of pulls) {
+          const out = await run('extrude', { profile, plane, dist, host: box.key, taper });
+          assert.ok(Math.abs(Math.abs(out.volume - 36000) - want) < 1e-3, `${profile.kind} ${taper}° ${dist}: ${out.volume - 36000}, not ${want}`);
+        }
+      }
+    }
+  }
+  const box = await run('prim', { kind: 'box', p: { w: 60, d: 60, h: 10 }, steps: [] });
+  for (const taper of [0, 10]) {
+    const out = await run('extrude', { profile: rect(0, 0, 20, 20), plane: { ...FLAT, o: [0, 0, 10] }, dist: 3, host: box.key, twist: 60, taper });
+    const [{ positions: p }] = await run('fine', { keys: [out.key] });
+    const corners = [];
+    for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i + 2] - 10) < 1e-5 && Math.hypot(p[i], p[i + 1]) < 20) corners.push(Math.hypot(Math.abs(p[i]) - 10, Math.abs(p[i + 1]) - 10));
+    assert.ok(corners.filter((off) => off < 1e-4).length >= 4 && corners.every((off, i) => off < 1e-4 || off > 0.1), `${Math.min(...corners)}`);
+  }
+});
+
+// The kernel joined the drawing to its far outline the wrong way round, and a crumpled solid of 2 mm³ came of this one, not 166.
+kernelTest('a freehand drawing pulled with a taper is whole', async () => {
+  let checked = 0;
+  for (let k = 0; k < 12; k++) {
+    const pts = Array.from({ length: 12 }, (_, i) => { const t = (Math.PI * i) / 6; const far = 7.5 + 1.4 * Math.sin(3 * i * i + k); return [far * Math.cos(t), far * Math.sin(t)]; });
+    const profile = { kind: 'free', pts, runs: [[0, 11]] };
+    const straight = (await run('extrude', { profile, plane: FLAT, dist: 2 })).volume;
+    for (const taper of [3, -5]) {
+      const { volume } = await run('extrude', { profile, plane: FLAT, dist: 2, taper });
+      const change = 48 * 2 * Math.tan((-taper * Math.PI) / 180); // about its outline's length, times half of how far it leans in all
+      assert.ok(Math.abs(volume - straight - change) < 0.35 * Math.abs(change), `${k}, ${taper}°: ${volume} from ${straight}`);
+      checked++;
+    }
+  }
+  assert.equal(checked, 24);
+});
+
+// Cut together, these letters left only the middle of one of them, and could not be raised.
+kernelTest('letters that the kernel cannot cut together are cut one by one', async () => {
+  const box = await run('prim', { kind: 'box', p: { w: 80, d: 80, h: 10 }, steps: [] });
+  const [cut, raised] = [-1, 1].map((dist) => () => run('extrude', { profile: { kind: 'text', cx: 0, cy: 0, text: '4&A', size: 13.398208742961287 }, plane: { ...FLAT, o: [0, 0, 10] }, dist, host: box.key }));
+  assert.ok(Math.abs(64000 - (await cut()).volume - 270.5) < 1);
+  assert.ok(Math.abs((await raised()).volume - 64000 - 270.5) < 1);
+});
+
 kernelTest('an edge alone tapers, centered over the edge across the face toward the viewer', async () => {
   const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
   // The top front edge, seen from the front: the front face becomes a trapezoid.

@@ -642,30 +642,59 @@ export function outlineParts(kernel) {
   // the outline by that many degrees as it rises, about twist.at, the middle of the whole drawing,
   // so its areas turn together; with a taper as well, the outline shrinks about that middle
   // instead, by as much as the taper moves in the nearest side (twist.reach away).
-  function raised(area, n, dist, taper, twist) {
+  // lap: how far before the outline the solid starts, so that at the outline it has just that size: with
+  // sides that turn there as they do past it, or straight where they only lean.
+  function raised(area, n, dist, taper, twist, lap = 0) {
     const up = mul(n, dist);
+    const slope = Math.tan(((taper || 0) * Math.PI) / 180);
+    const back = mul(up, -lap / Math.abs(dist));
     if (twist && twist.angle) {
-      const lean = Math.abs(dist) * Math.tan(((taper || 0) * Math.PI) / 180);
-      const end = 1 - lean / twist.reach;
+      const end = 1 - (Math.abs(dist) * slope) / twist.reach;
       if (!(end > 0.01)) throw new Error('NO_TAPER');
-      const swept = (wire) => firm(twistSweep(wire, twist.angle, twist.at, up, taper ? end : 1));
+      const start = 1 + (lap * slope) / twist.reach;
+      const more = lap / Math.abs(dist);
+      const first = (wire) => (lap ? wire.clone().scale(start, twist.at).rotate(-twist.angle * more, twist.at, unit(up)).translate(back) : wire);
+      const swept = (wire) => firm(twistSweep(first(wire), twist.angle * (1 + more), add(twist.at, back), sub(up, back), taper ? end / start : 1));
       let solid = swept(area.outer);
       for (const hole of area.holes) solid = solid.cut(swept(hole));
       return solid;
     }
-    if (!taper) return solidFrom(area, (face) => prismOn(face, new r.Vector(up)));
-    const lean = Math.abs(dist) * Math.tan((taper * Math.PI) / 180);
+    if (!taper) return solidFrom(area, (face) => prismOn(lap ? face.translate(back) : face, new r.Vector(sub(up, back))));
+    const lean = Math.abs(dist) * slope;
     const between = (wire, grow) => {
       // Moved in further than the outline is wide, it closes up before the top (an ellipse's offset
       // comes back all the same, and the sides then fail).
       if (!grow && Math.abs(lean) >= inradius(wire, n) * (1 - 1e-3)) throw new Error('NO_TAPER');
       const top = offsetWire(wire, Math.abs(lean), grow);
       if (!top) throw new Error('NO_TAPER');
-      return flatSided(r.loft([wire.clone(), top.translate(up)], { ruled: true }));
+      return leaning(wire, top.translate(up), Math.abs(dist));
     };
     let solid = between(area.outer, lean < 0);
     for (const hole of area.holes) solid = solid.cut(between(hole, lean > 0));
-    return solid;
+    return lap ? footed(solid, solidFrom(area, (face) => prismOn(face.translate(back), new r.Vector(mul(back, -1)))), unit(n), dot(tuple(area.outer.startPoint), unit(n))) : solid;
+  }
+
+  // The solid between an outline and the same one moved in or out, dist from it. Where one is a smooth curve
+  // and the other came out in many pieces, the kernel can join them the wrong way round and give a crumpled
+  // solid with next to nothing in it, and does not from the other's side, or from another of its corners. A
+  // right one holds between dist times the one's area and dist times the other's.
+  function leaning(wire, top, dist) {
+    const [least, most] = [areaIn(wire), areaIn(top)].sort((a, b) => a - b);
+    const from = (k) => r.assembleWire([...top.edges.slice(k), ...top.edges.slice(0, k)].map((edge) => edge.clone()));
+    for (const ends of [() => [wire.clone(), top.clone()], () => [top.clone(), wire.clone()], () => [wire.clone(), from(top.edges.length - 1)], () => [wire.clone(), from(1)]]) {
+      try {
+        const solid = r.loft(ends(), { ruled: true });
+        const volume = r.measureVolume(solid);
+        if (volume > 0.95 * least * dist && volume < 1.05 * most * dist) return flatSided(solid);
+      } catch { /* the next way */ }
+    }
+    throw new Error('FAILED');
+  }
+
+  // Two solids that meet in one flat face each, the same one, at the height at along n: all their other faces as one solid.
+  function footed(solid, foot, n, at) {
+    const meets = (face) => String(face.geomType) === 'PLANE' && Math.abs(Math.abs(dot(tuple(face.normalAt()), n)) - 1) < 1e-9 && Math.abs(dot(tuple(face.center), n) - at) < 1e-6;
+    return solidOfShells([sewnShell([solid, foot].flatMap((one) => one.faces.filter((face) => !meets(face))))]);
   }
 
   // An open outline as edges in space, in order: runs give each curved stretch's [first, last]

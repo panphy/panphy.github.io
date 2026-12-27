@@ -173,9 +173,21 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       // raised letters left part of the face inside them (a line across a letter). A raised part
       // that reaches past an edge of the face so sinks 0.01 mm below it there, far less than prints.
       const on = onFace(base, plane);
-      const lap = dist < 0 ? FACE_LAP : -FACE_LAP;
-      const tool = pulled(profile, { ...on, o: add(on.o, mul(unit(on.n), lap)) }, dist - lap, wall, taper, twist);
-      return pulledInto(host, dist, dist > 0 ? base.fuse(tool) : base.cut(tool));
+      const tool = pulled(profile, on, dist, wall, taper, twist, FACE_LAP);
+      const into = (one, other) => (dist > 0 ? one.fuse(other) : one.cut(other));
+      const made = (shape) => {
+        const [before, out] = [shown.get(host)?.volume, pulledInto(host, dist, shape)];
+        if (!(before > 0) || shown.get(out.result.key).volume > before * 0.99 - 1.1 * r.measureVolume(tool)) return out;
+        drop([out.result.key]);
+        throw new Error('FAILED');
+      };
+      // Now and then the kernel cuts several letters and keeps only what was inside one, or fails: each by itself then.
+      try {
+        return made(into(base, tool));
+      } catch (error) {
+        if (tool.solids.length < 2) throw error;
+        return made(tool.solids.reduce(into, base));
+      }
     },
 
     // What a drawing with a wall, or of text, looks like: the outline of each of its areas and of
