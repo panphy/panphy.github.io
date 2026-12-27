@@ -603,7 +603,8 @@
     'kin-hero': () => {
       const points = arcPoints(70, 470, 490, 340, 8);
       let s = `<line x1="30" y1="488" x2="530" y2="488" class="tick"/>` + `<path d="${sampled(t => [70 + 420 * t, 470 - 1360 * t * (1 - t)])}" class="guide"/>`;
-      s += arrow(70, 470, 100, 373, 'brand-primary', 5) + arrow(280, 130, 372, 130, 'brand-primary', 5);
+      // Both velocities to one scale: 50 across, the same at launch and at the top, and 162 up at launch.
+      s += arrow(70, 470, 120, 308, 'brand-primary', 5) + arrow(280, 130, 330, 130, 'brand-primary', 5);
       points.forEach(([x, y]) => { s += body(x, y, 16); });
       return svg('0 0 560 560', s, 'A ball following a curved projectile path, shown at equal time intervals');
     },
@@ -620,13 +621,13 @@
 
     // Two legs at right angles; the straight line from start to finish is left as a question.
     'a1-two-legs': () => {
-      const [ax, ay, bx, by, cx, cy] = [110, 400, 410, 400, 410, 80];
+      const [ax, ay, bx, by, cx, cy] = [170, 400, 410, 400, 410, 80]; // 40 px for each km
       let s = `<path d="M${ax},${ay} L${cx},${cy}" class="guide" style="stroke-width:3.5;stroke-dasharray:12 10"/>`;
       s += arrow(ax, ay, bx - 16, by, 'brand-primary', 5) + arrow(bx, by, cx, cy + 16, 'brand-primary', 5);
       s += body(ax, ay, 14) + body(bx, by, 10) + body(cx, cy, 14);
       s += text(ax - 22, ay + 10, 'A', 'lbl strong', 'end') + text(bx + 22, by + 10, 'B', 'lbl strong', 'start') + text(cx + 22, cy + 10, 'C', 'lbl strong', 'start');
       s += text((ax + bx) / 2, ay + 44, '6 km east', 'lbl mono') + text(bx + 22, (by + cy) / 2 + 10, '8 km north', 'lbl mono', 'start');
-      s += text(228, 216, '?', 'lbl display a', 'middle');
+      s += text(258, 216, '?', 'lbl display a', 'middle');
       s += arrow(560, 150, 560, 70, 'text-secondary', 2.5) + text(560, 182, 'N', 'lbl small');
       return svg('0 0 640 470', s, 'A walk from A 6 kilometers east to B, then 8 kilometers north to C, with a dashed line from A to C marked with a question mark');
     },
@@ -821,20 +822,21 @@
 
     // ---- A.2: forces and momentum ----
 
-    // Also the small picture for part 1, with data-plain. data-view crops it for a narrower panel.
+    // Also the small picture for part 1, with data-plain. data-view crops it for a narrower panel;
+    // data-balanced makes the applied force equal to the friction, for a block that stays at rest.
     'fbd-block': el => {
-      const on = labeled(el);
+      const on = labeled(el), balanced = 'balanced' in el.dataset;
       // The floor line stays inside a cropped view: the figure's SVG is not clipped.
       const [vx, , vw] = (el.dataset.view || '0 0 800 460').split(' ').map(Number);
       let s = `<line x1="${Math.max(90, vx + 10)}" y1="302" x2="${Math.min(710, vx + vw - 10)}" y2="302" class="guide"/>` + box(380, 245, 170, 110);
-      s += arrow(380, 245, 380, 412, 'brand-primary', 5) + arrow(412, 300, 412, 133, 'brand-primary', 5) + arrow(465, 245, 660, 245, 'brand-primary', 5) + arrow(348, 300, 196, 300, 'brand-primary', 5) + dot(380, 245);
+      s += arrow(380, 245, 380, 412, 'brand-primary', 5) + arrow(412, 300, 412, 133, 'brand-primary', 5) + arrow(465, 245, balanced ? 617 : 660, 245, 'brand-primary', 5) + arrow(348, 300, 196, 300, 'brand-primary', 5) + dot(380, 245);
       if (on) {
         s += text(430, 152, sub('F', 'N'), 'lbl display', 'start') + text(488, 150, 'normal force', 'lbl small', 'start');
         s += text(398, 408, sub('F', 'g'), 'lbl display', 'start') + text(452, 406, 'weight', 'lbl small', 'start');
         s += text(572, 224, 'F', 'lbl display') + text(572, 284, 'applied force', 'lbl small');
         s += text(236, 280, sub('F', 'f'), 'lbl display') + text(236, 338, 'friction', 'lbl small');
       }
-      return svg(el.dataset.view || '0 0 800 460', s, 'Free-body diagram of a block pulled along a table, each force drawn from where it acts: the weight down from the center of the block, the normal force up from its base, the applied force forwards from its front face and a smaller friction force backwards along its base');
+      return svg(el.dataset.view || '0 0 800 460', s, `Free-body diagram of a block pulled along a table, each force drawn from where it acts: the weight down from the center of the block, the normal force up from its base, the applied force forwards from its front face and ${balanced ? 'an equal' : 'a smaller'} friction force backwards along its base`);
     },
 
     resultant: () => {
@@ -877,13 +879,16 @@
     // example, data-angle replaces θ with a value and adds the acceleration, and data-view crops it.
     'slope-fbd': el => {
       const on = labeled(el), angle = el.dataset.angle || 'θ';
+      // To one scale. At rest the friction equals mg sin θ (80 long); in the example the block speeds up
+      // down the slope, so it is smaller: 0.25 × mg cos 20° against mg sin 20°, or 55.
+      const [fx, fy] = el.dataset.angle ? [570, 180.8] : [592.8, 170.2];
       let s = `<path d="M700,120 L100,400 H760" class="tick" style="stroke-width:4;fill:none"/>` + box(507.3, 176.9, 90, 60, 'transform="rotate(-25 507.3 176.9)"');
       s += `<path d="M507.3,366.9 L434.5,210.8 M507.3,366.9 L580.1,333" class="guide"/>`;
       s += arrow(507.3, 176.9, 434.5, 210.8, 'brand-accent', 3.5, 'stroke-dasharray="9 7"') + arrow(507.3, 176.9, 580.1, 333, 'brand-accent', 3.5, 'stroke-dasharray="9 7"');
-      s += arrow(507.3, 176.9, 507.3, 361, 'brand-primary', 5) + arrow(520, 204.1, 449, 52, 'brand-primary', 5) + arrow(520, 204.1, 615, 159.8, 'brand-primary', 5) + dot(507.3, 176.9);
+      s += arrow(507.3, 176.9, 507.3, 361, 'brand-primary', 5) + arrow(520, 204.1, 447.2, 48, 'brand-primary', 5) + arrow(520, 204.1, fx, fy, 'brand-primary', 5) + dot(507.3, 176.9);
       if (on) {
         s += `<path d="M190,400 A90,90 0 0 0 181.6,362" class="guide accent"/>` + (el.dataset.angle ? text(206, 390, angle, 'lbl mono', 'start') + arrow(300, 262, 227.5, 295.8, 'brand-accent', 4) + text(250, 256, 'a', 'lbl display', 'end') : text(216, 390, 'θ', 'lbl greek'));
-        s += text(432, 62, sub('F', 'N'), 'lbl display', 'end') + text(612, 134, sub('F', 'f'), 'lbl display', 'start') + text(492, 380, 'mg', 'lbl display', 'end');
+        s += text(432, 62, sub('F', 'N'), 'lbl display', 'end') + text(fx + 14, fy - 36, sub('F', 'f'), 'lbl display', 'start') + text(492, 380, 'mg', 'lbl display', 'end');
         s += text(420, 204, `mg sin ${angle}`, 'lbl mono', 'end') + text(598, 366, `mg cos ${angle}`, 'lbl mono', 'start');
       }
       return svg(el.dataset.view || '0 0 800 460', s, 'A block on a slope at angle theta: the weight m g acts straight down and is resolved into m g sine theta down the slope and m g cosine theta into the slope; the normal force acts at right angles to the slope and friction acts up the slope');
@@ -901,10 +906,10 @@
     atwood: () => {
       let s = `<line x1="230" y1="8" x2="230" y2="90" class="tick" style="stroke-width:5"/><path d="M180,355 V90 A50,50 0 0 1 280,90 V245" class="cable"/><circle cx="230" cy="90" r="50" class="node" style="stroke:var(--text-secondary);stroke-width:3"/>` + dot(230, 90, 6);
       s += box(180, 400, 90, 90) + box(280, 280, 70, 70);
-      s += arrow(180, 355, 180, 250, 'brand-primary', 5) + arrow(180, 400, 180, 536, 'brand-primary', 5) + arrow(280, 245, 280, 140, 'brand-primary', 5) + arrow(280, 280, 280, 386, 'brand-primary', 5) + dot(180, 400) + dot(280, 280);
+      s += arrow(180, 355, 180, 250, 'brand-primary', 5) + arrow(180, 400, 180, 536, 'brand-primary', 5) + arrow(280, 245, 280, 140, 'brand-primary', 5) + arrow(280, 280, 280, 371, 'brand-primary', 5) + dot(180, 400) + dot(280, 280);
       s += text(164, 306, 'T', 'lbl display', 'end') + text(296, 196, 'T', 'lbl display', 'start');
       s += text(120, 410, '3.0 kg', 'lbl mono strong', 'end') + text(330, 290, '2.0 kg', 'lbl mono strong', 'start');
-      s += text(198, 524, '29.4 N', 'lbl mono', 'start') + text(298, 378, '19.6 N', 'lbl mono', 'start');
+      s += text(198, 524, '29.4 N', 'lbl mono', 'start') + text(298, 366, '19.6 N', 'lbl mono', 'start');
       s += arrow(60, 470, 60, 544, 'brand-accent', 4) + text(60, 458, 'a', 'lbl display') + arrow(462, 320, 462, 246, 'brand-accent', 4) + text(462, 358, 'a', 'lbl display');
       return svg('0 0 500 560', s, 'A light string over a pulley joins a 3.0 kilogram mass, weight 29.4 newtons, to a 2.0 kilogram mass, weight 19.6 newtons. The same tension T pulls up on each from the point where the string is attached, and each weight acts from the center of its mass; the heavier mass accelerates down and the lighter one up');
     },
@@ -993,7 +998,7 @@
       const puck = (x, y, r, color) => ball(x, y, r, color, '');
       let s = `<path d="M60,227 H342.4 M400,250 H770" class="guide"/>` + arrow(144, 227, 304, 227, a, 5) + text(236, 264, '5.0 m s⁻¹', 'lbl mono strong');
       s += arrow(70, 430, 140, 430, 'text-secondary', 2.5) + arrow(70, 430, 70, 360, 'text-secondary', 2.5) + text(154, 438, 'x', 'lbl mono', 'start') + text(70, 344, 'y', 'lbl mono');
-      const after = `<path d="M510,250 A110,110 0 0 1 502.1,290.9" class="guide accent"/>` + arrow(342.4, 193, 342.4, 105, a, 5) + arrow(435.3, 264.1, 648, 349, b, 5) + text(362, 156, '2.0 m s⁻¹', 'lbl mono strong', 'start') + text(530, 356, 'v₂ = ?', 'lbl mono strong', 'end') + text(556, 284, 'θ', 'lbl greek');
+      const after = `<path d="M510,250 A110,110 0 0 1 502.1,290.9" class="guide accent"/>` + arrow(342.4, 193, 342.4, 129, a, 5) + arrow(435.3, 264.1, 542, 306.8, b, 5) + text(362, 156, '2.0 m s⁻¹', 'lbl mono strong', 'start') + text(530, 356, 'v₂ = ?', 'lbl mono strong', 'end') + text(556, 284, 'θ', 'lbl greek');
       const ghost = (x, y, r, color) => `<circle cx="${x}" cy="${y}" r="${r}" style="fill:none;stroke:var(--${color});stroke-width:2.5;stroke-dasharray:5 6"/>`;
       let still = after + puck(110, 227, 28, a) + ghost(342.4, 227, 28, a) + ghost(400, 250, 34, b) + puck(342.4, 67, 28, a) + puck(688, 365, 34, b);
       still += text(110, 290, '2.0 kg', 'lbl mono') + text(400, 318, '3.0 kg', 'lbl mono') + text(400, 346, 'at rest', 'lbl small') + text(382, 76, '2.0 kg', 'lbl mono', 'start') + text(688, 428, '3.0 kg', 'lbl mono');
@@ -1028,8 +1033,8 @@
       let s = surface(130, 40, 330, 40) + `<line x1="230" y1="40" x2="230" y2="334" class="guide"/><ellipse cx="230" cy="334" rx="170" ry="34" class="guide"/><line x1="230" y1="40" x2="400" y2="334.4" class="cable"/>`;
       s += `<path d="M230,110 A70,70 0 0 0 265,100.6" class="guide accent"/><path d="M318,192.4 H390 M318,192.4 V317.1" class="guide"/>`;
       s += arrow(390, 317.1, 390, 198, 'brand-accent', 3.5, 'stroke-dasharray="9 7"') + arrow(390, 317.1, 324, 317.1, 'brand-accent', 3.5, 'stroke-dasharray="9 7"');
-      s += body(400, 334.4, 20) + arrow(390, 317.1, 318, 192.4, 'brand-primary', 5) + arrow(400, 334.4, 400, 476, 'brand-primary', 5) + `<circle cx="400" cy="334.4" r="5" style="fill:var(--viewer-bg)"/>`;
-      s += text(296, 214, 'T', 'lbl display', 'end') + text(418, 476, 'mg', 'lbl display', 'start') + text(418, 262, 'T cos θ', 'lbl mono', 'start') + text(330, 398, 'T sin θ', 'lbl mono') + text(254, 150, 'θ', 'lbl greek');
+      s += body(400, 334.4, 20) + arrow(390, 317.1, 318, 192.4, 'brand-primary', 5) + arrow(400, 334.4, 400, 459, 'brand-primary', 5) + `<circle cx="400" cy="334.4" r="5" style="fill:var(--viewer-bg)"/>`;
+      s += text(296, 214, 'T', 'lbl display', 'end') + text(418, 462, 'mg', 'lbl display', 'start') + text(418, 262, 'T cos θ', 'lbl mono', 'start') + text(330, 398, 'T sin θ', 'lbl mono') + text(254, 150, 'θ', 'lbl greek');
       return svg('0 0 560 520', s, 'A conical pendulum: a bob on a string moves in a horizontal circle with the string at angle theta to the vertical. The tension T is resolved into T cosine theta upwards, which balances the weight m g, and T sine theta towards the center of the circle');
     },
 
