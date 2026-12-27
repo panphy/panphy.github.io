@@ -1397,6 +1397,8 @@
         document.addEventListener("click", (event) => {
             const btn = event.target.closest("button");
             if (btn && event.detail > 0) btn.blur();
+            // A switch clicked with the mouse keeps no focus either, or Space would flip it back.
+            if (event.target.matches('input[type="checkbox"]') && !event.target.matches(':focus-visible')) event.target.blur();
         });
 
         document.addEventListener("keydown", (event) => {

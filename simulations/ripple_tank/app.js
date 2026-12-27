@@ -1561,6 +1561,8 @@ function animate(now) {
   last = now;
   if (state.playing) {
     if (state.mode === 'diffraction') advance(dt * state.rate);
+  // A switch clicked with the mouse keeps no focus either, or Space would flip it back instead of playing.
+  if (e.target.matches('input[type="checkbox"]') && !e.target.matches(':focus-visible')) e.target.blur();
     else state.t += dt * state.rate;
   }
   controls.update();
