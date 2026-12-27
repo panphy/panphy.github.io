@@ -79,9 +79,11 @@ export function shellParts(kernel) {
     const [whole, middle] = [r.measureArea(base.faces[face]), tuple(base.faces[face].center)];
     const n = kind === 'PLANE' && unit(tuple(base.faces[face].normalAt()));
     const high = (p) => dot(sub(tuple(p), middle), n);
-    // Only a face of its own kind can be it: the middle of a curved one takes the kernel a while to find.
-    return !out.faces.some((one) => String(one.geomType) === kind && ((len(sub(tuple(one.center), middle)) < 1e-4 && Math.abs(r.measureArea(one) - whole) < whole * 1e-6)
-      || (n && Math.abs(high(one.center)) < 1e-4 && len(cross(unit(tuple(one.normalAt())), n)) < 1e-6 && one.edges.some((edge) => Math.abs(high(edge.startPoint)) > 1e-3))));
+    // Only a face of its own kind can be it, and a flat one only where it faces the same way: that is quick to
+    // tell, and the middle of a face is not.
+    return !out.faces.some((one) => String(one.geomType) === kind && !(n && len(cross(unit(tuple(one.normalAt())), n)) > 1e-6)
+      && ((len(sub(tuple(one.center), middle)) < 1e-4 && Math.abs(r.measureArea(one) - whole) < whole * 1e-6)
+        || (n && Math.abs(high(one.center)) < 1e-4 && one.edges.some((edge) => Math.abs(high(edge.startPoint)) > 1e-3))));
   }
 
   // Whether something stands out of a solid, or a ball has been cut out of it: two of its faces then meet in
