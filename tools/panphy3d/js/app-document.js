@@ -45,7 +45,8 @@ export function leaveBoard() {
   view.setBoard(null);
   const at = state.history.indexOf(board.from);
   if (at >= 0) {
-    state.history.length = at + 1;
+    // With nothing drawn on it, what was undone before it came up can still be redone.
+    if (state.history[at + 1] !== board.later) state.history.length = at + 1;
     state.at = at;
     state.doc = board.from;
   } else state.doc = { ...state.doc, sketches: state.doc.sketches.filter((k) => board.old.has(k.id)) };

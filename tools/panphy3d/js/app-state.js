@@ -436,11 +436,17 @@ export function faceLoft() {
 // combined, but not pulled up or lofted.
 export const onBoard = (k) => Boolean(state.sweepBoard && k && !state.sweepBoard.old.has(k.id));
 export const boardDrawings = () => (state.sweepBoard ? state.doc.sketches.filter(onBoard) : []);
-// Undo goes back no further than the step the board came up on.
 // The outline or line each drawing was closed from, as it was before that (polyClose), so that Undo
 // can open it again. Kept until the page is reloaded.
 export const drawnOutlines = new WeakMap();
+// Undo goes back no further than the step the board came up on, and until something is drawn on it
+// Redo goes no further on: the steps undone before are the model's, out of sight, and wait for the
+// board to be put away.
 export const historyFloor = () => (state.sweepBoard ? Math.max(0, state.history.indexOf(state.sweepBoard.from)) : 0);
+export function historyTop() {
+  const at = historyFloor();
+  return state.sweepBoard?.later && state.history[at + 1] === state.sweepBoard.later ? at : state.history.length - 1;
+}
 
 // 'revolve' while Revolve is on, with a tool drawing on its board or not; else null.
 export const makeTool = () => (state.tool === 'revolve' ? 'revolve' : state.resume);

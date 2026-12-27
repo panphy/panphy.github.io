@@ -197,7 +197,7 @@ export async function sectionBoard(edgeTarget = null) {
   return undefined;
 }
 function putBoard(plane, target) {
-  state.sweepBoard = { plane, half: SECTION_HALF, target, back: view.pose(), from: state.doc, old: new Set(state.doc.sketches.map((k) => k.id)) };
+  state.sweepBoard = { plane, half: SECTION_HALF, target, back: view.pose(), from: state.doc, later: state.history[state.at + 1], old: new Set(state.doc.sketches.map((k) => k.id)) };
   state.sel = NONE;
   setTool('section');
   view.setBoard(state.sweepBoard);
