@@ -1,38 +1,38 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-notes.js?v=20261227b';
-import { AXIS_COLORS } from './handles.js?v=20261227b';
-import * as G from './geom.js?v=20261227b';
-import { fontStore } from './files.js?v=20261227b';
-import * as O from './objects.js?v=20261227b';
-import * as U from './units.js?v=20261227b';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261227b';
-import { icon, alignArt, picArt } from './icons.js?v=20261227b';
+import './app-notes.js?v=20261227c';
+import { AXIS_COLORS } from './handles.js?v=20261227c';
+import * as G from './geom.js?v=20261227c';
+import { fontStore } from './files.js?v=20261227c';
+import * as O from './objects.js?v=20261227c';
+import * as U from './units.js?v=20261227c';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261227c';
+import { icon, alignArt, picArt } from './icons.js?v=20261227c';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody, PART_NOT, isPart
-} from './app-state.js?v=20261227b';
-import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261227b';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261227b';
-import { updateHandles } from './app-knobs.js?v=20261227b';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261227b';
-import { endLive } from './app-live.js?v=20261227b';
+} from './app-state.js?v=20261227c';
+import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261227c';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261227c';
+import { updateHandles } from './app-knobs.js?v=20261227c';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261227c';
+import { endLive } from './app-live.js?v=20261227c';
 import {
   addMatching, alignSelection, faceToFaceTool, isLowPoly, loftHeight, loftSketches, loftSmooth, loftTwist, lowPolyButton, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim
-} from './app-commands.js?v=20261227b';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261227b';
+} from './app-commands.js?v=20261227c';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261227c';
 import {
   cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
-} from './app-import.js?v=20261227b';
-import { setTool } from './app-tools.js?v=20261227b';
+} from './app-import.js?v=20261227c';
+import { setTool } from './app-tools.js?v=20261227c';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261227b';
-import { updateChrome } from './app-chrome.js?v=20261227b';
-import { scheduleSave } from './app-files.js?v=20261227b';
-import { closeMenus } from './app-wiring.js?v=20261227b';
+} from './app-inspector.js?v=20261227c';
+import { updateChrome } from './app-chrome.js?v=20261227c';
+import { scheduleSave } from './app-files.js?v=20261227c';
+import { closeMenus } from './app-wiring.js?v=20261227c';
 
 // ---------- Inspector ----------
 
@@ -100,9 +100,15 @@ export function numField({ label: text, labelHtml, unit = 'mm', get, set, min = 
     h('div', { class: 'num' }, input, unit ? h('span', { class: 'unit' }, length ? U.unitName() : unit) : null)));
 }
 
-export function textField({ label: text, get, set, title, disabled }) {
+// A name still being typed when the page is closed, or put behind another app, is kept (a field marked data-keep).
+document.addEventListener('visibilitychange', () => {
+  const field = document.activeElement;
+  if (document.visibilityState === 'hidden' && field?.matches('[data-keep]')) field.dispatchEvent(new Event('change'));
+});
+
+export function textField({ label: text, get, set, title, disabled, keep }) {
   const id = `field-${++fieldCount}`;
-  const input = h('input', { id, type: 'text', class: 'text-input', maxlength: String(TEXT_MAX), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+  const input = h('input', { id, type: 'text', class: 'text-input', 'data-keep': keep ? '' : undefined, maxlength: String(TEXT_MAX), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
   const sync = () => {
     if (disabled) input.disabled = disabled();
     if (document.activeElement !== input) input.value = get();
@@ -326,7 +332,7 @@ export function drawAlignPanel(root = $('menu-align')) {
     faceToFaceTool();
   });
   const row = (axis, names) => [
-    h('span', { class: 'axis', style: `color:${AXIS_COLORS[axis]}` }, axis.toUpperCase()),
+    h('span', { class: 'axis', style: `--axis:${AXIS_COLORS[axis]}` }, axis.toUpperCase()),
     ...names.map(([text, title], k) => button(`align${axis.toUpperCase()}${['Low', 'Mid', 'High'][k]}`, text, `Line up the ${title}`, () => alignSelection(axis, k / 2), axis))
   ];
   root.classList.add('menu-panel');

@@ -565,6 +565,9 @@ footer.panphy-footer .panphy-footer-legal { grid-column: 3; white-space: nowrap;
 .text-input:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
 .menu-panel:has(> .align-grid) { width: auto; }
 .align-grid { display: grid; grid-template-columns: 14px repeat(3, 54px); gap: 4px; align-items: center; justify-content: center; }
+/* An axis letter in its axis's color, darker on the light theme's panels, where the arrows' own colors are too pale to read. */
+:root span.axis[style] { color: color-mix(in srgb, var(--axis) 74%, #000); }
+:root[data-theme="dark"] span.axis[style] { color: color-mix(in srgb, var(--axis) 80%, #FFF); }
 .align-grid > .axis { font-family: var(--font-mono); font-weight: 700; text-align: center; }
 .align-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0 3px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); color: var(--ink); font-size: 0.68rem; font-weight: 600; cursor: pointer; }
 :where(:root:not(.pen-pointer)) .align-btn:hover { background: var(--surface-3); }

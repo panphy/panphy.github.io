@@ -8,7 +8,7 @@ function setup() {
   const b = S.makeBody(scene, 'ball', 0, 0); b.mass = 1; b.r = 0.25; b.vx = 2; scene.bodies.push(b);
   return { scene, b };
 }
-const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+const close = (a, b, by = 1e-9) => assert.ok(Math.abs(a - b) < by, `${a} != ${b}`);
 
 test('new objects inherit World, and each mode enables exactly one force law', () => {
   const { scene, b } = setup(); assert.equal(b.dragModel, 'world');
@@ -28,8 +28,8 @@ test('linear override suppresses World quadratic drag; None suppresses all drag'
     const { scene, b } = setup(); scene.world.dragModel = 'quadratic'; scene.world.drag = 0.4;
     b.dragModel = mode; b.linearDrag = 3;
     const sim = P.createSim(scene); sim.step();
-    const expected = mode === 'none' ? 2 : mode === 'linear' ? 2 / (1 + sim.h * 3) : 2 - sim.h * 0.4 * 4;
-    close(sim.readBody(b.id).vx, expected);
+    const expected = mode === 'none' ? 2 : mode === 'linear' ? 2 / (1 + sim.h * 3) : 2 / (1 + sim.h * 0.4 * 2); // as v = v₀ / (1 + kv₀t/m)
+    close(sim.readBody(b.id).vx, expected, 1e-8);
   }
 });
 
@@ -37,7 +37,7 @@ test('quadratic override suppresses World Stokes drag, including after a live sw
   const { scene, b } = setup(); scene.world.dragModel = 'linear'; scene.world.linearDragSource = 'stokes'; scene.world.viscosity = 1;
   b.dragModel = 'quadratic'; b.drag = 0.5;
   const sim = P.createSim(scene); assert.equal(sim.bodies.get(b.id).getLinearDamping(), 0);
-  sim.step(); close(sim.readBody(b.id).vx, 2 - sim.h * 0.5 * 4);
+  sim.step(); close(sim.readBody(b.id).vx, 2 / (1 + sim.h * 0.5 * 2), 1e-8);
   const t = sim.t; b.dragModel = 'world'; sim.syncParams(); assert.equal(sim.t, t);
   close(sim.bodies.get(b.id).getLinearDamping(), 6 * Math.PI * b.r);
   b.dragModel = 'none'; sim.syncParams(); assert.equal(sim.bodies.get(b.id).getLinearDamping(), 0);
@@ -82,7 +82,7 @@ test('World quadratic drag also reaches solid connector segments', () => {
   let applied;
   const original = segment.applyForceToCenter;
   segment.applyForceToCenter = function (force, wake) { applied = force; return original.call(this, force, wake); };
-  sim.step(); close(applied.x, 0); close(applied.y, -0.3);
+  sim.step(); close(applied.x, 0); close(applied.y, -0.3 / (1 + 0.5 * 0.3 * sim.h / segment.getMass()) ** 2, 1e-5); // at its speed halfway through the step
   assert.equal(segment.getLinearDamping(), 0);
 });
 
@@ -93,5 +93,20 @@ test('the largest direct linear coefficient stays stable at minimum mass', () =>
   for (let i = 0; i < 240; i++) {
     sim.step(); const v = sim.readBody(b.id).vx;
     assert.ok(Number.isFinite(v) && v >= 0 && v <= previous); previous = v;
+  }
+});
+
+// The drag used to be that of the speed at the start of each step: 0.2% too slow after a second at 30 m/s.
+test('quadratic drag slows a throw as v₀ / (1 + kv₀t/m), and a fall as vₜ tanh(gt/vₜ)', () => {
+  for (const g of [0, 9.81]) {
+    const { scene, b } = setup(); scene.world.gravity = g; scene.world.floor = false;
+    Object.assign(b, { mass: 1, vx: g ? 0 : 30, vy: 0, omega: 0, drag: 0.1, dragModel: 'quadratic' });
+    const sim = P.createSim(scene), top = Math.sqrt(g / 0.1);
+    for (const T of [0.5, 1, 3]) {
+      while (sim.t < T - 1e-9) sim.step();
+      const { vx, vy } = sim.readBody(b.id);
+      const [got, want] = g ? [-vy, top * Math.tanh((g * sim.t) / top)] : [vx, 30 / (1 + 3 * sim.t)];
+      assert.ok(Math.abs(got - want) < 2e-5 * want, `g ${g}, ${T} s: ${got}, not ${want}`);
+    }
   }
 });

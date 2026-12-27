@@ -33,19 +33,21 @@ window.DeckFigures.add(P => {
     },
 
     // Bodies in rotational equilibrium. data-kind: seesaw (two weights about a pivot) or plank (a loaded plank on two supports).
+    // The arrows of each are to one scale: the forces up match those down (plank: 0.75 per newton, F1 = 163 N and F2 = 97 N).
     'a4-beam': el => {
       const plank = el.dataset.kind === 'plank', y = 250;
-      let s = `<rect x="110" y="${y - 12}" width="620" height="24" rx="6" style="${BODY}"/>`;
+      const LIGHT = BODY.replace('30%', '14%'); // the arrows over it stay clear on the light theme
+      let s = `<rect x="110" y="${y - 12}" width="620" height="24" rx="6" style="${LIGHT}"/>`;
       if (plank) {
-        s += `<path d="M130,${y + 12} l-26,60 h52 Z M710,${y + 12} l-26,60 h52 Z" style="fill:var(--text-secondary)"/>` + `<rect x="298" y="${y - 72}" width="70" height="60" rx="8" style="${BODY}"/>`;
-        s += arrow(130, y + 12, 130, y - 110, 'brand-primary', 6) + arrow(710, y + 12, 710, y - 90, 'brand-primary', 6) + dot(420, y) + arrow(420, y, 420, y + 90, 'brand-primary', 6) + dot(333, y - 42, 6) + arrow(333, y - 42, 333, y + 150, 'brand-primary', 6);
-        s += text(130, y - 124, sub('F', '1'), 'lbl display') + text(710, y - 104, sub('F', '2'), 'lbl display') + text(436, y + 96, '60 N', 'lbl mono', 'start') + text(349, y + 156, '200 N', 'lbl mono', 'start') + both(130, y + 200, 333, y + 200) + text(231, y + 236, '1.0 m', 'lbl mono') + both(130, y + 250, 710, y + 250) + text(420, y + 286, '3.0 m', 'lbl mono');
+        s += `<path d="M130,${y + 12} l-26,60 h52 Z M710,${y + 12} l-26,60 h52 Z" style="fill:var(--text-secondary)"/>` + `<rect x="288.3" y="${y - 72}" width="70" height="60" rx="8" style="${LIGHT}"/>`;
+        s += arrow(130, y + 12, 130, y - 110.5, 'brand-primary', 6) + arrow(710, y + 12, 710, y - 60.5, 'brand-primary', 6) + dot(420, y) + arrow(420, y, 420, y + 45, 'brand-primary', 6) + dot(323.3, y - 42, 6) + arrow(323.3, y - 42, 323.3, y + 108, 'brand-primary', 6);
+        s += text(130, y - 124, sub('F', '1'), 'lbl display') + text(710, y - 74, sub('F', '2'), 'lbl display') + text(436, y + 51, '60 N', 'lbl mono', 'start') + text(339, y + 114, '200 N', 'lbl mono', 'start') + both(130, y + 200, 323.3, y + 200) + text(227, y + 236, '1.0 m', 'lbl mono') + both(130, y + 250, 710, y + 250) + text(420, y + 286, '3.0 m', 'lbl mono');
         return svg('60 80 720 470', s, 'A uniform plank 3.0 meters long and of weight 60 newtons rests on a support at each end. A 200 newton load sits 1.0 meter from the left-hand support. The supports push up with forces F 1 and F 2');
       }
-      s += `<path d="M420,${y + 12} l-34,80 h68 Z" style="fill:var(--text-secondary)"/>` + `<rect x="240" y="${y - 92}" width="90" height="80" rx="8" style="${BODY}"/><rect x="600" y="${y - 62}" width="60" height="50" rx="8" style="${BODY}"/>`;
-      s += dot(285, y - 52, 6) + arrow(285, y - 52, 285, y + 130, 'brand-primary', 6) + dot(630, y - 37, 6) + arrow(630, y - 37, 630, y + 80, 'brand-primary', 6) + arrow(420, y + 12, 420, y - 130, 'brand-primary', 6);
-      s += text(301, y + 136, sub('W', '1'), 'lbl display', 'start') + text(646, y + 86, sub('W', '2'), 'lbl display', 'start') + both(285, y + 190, 420, y + 190) + text(352, y + 228, sub('d', '1'), 'lbl display') + both(420, y + 190, 630, y + 190) + text(525, y + 228, sub('d', '2'), 'lbl display') + turn(300, y - 130, 44, -20, -160) + turn(540, y - 130, 44, -160, -20) + text(420, y - 144, 'pivot force', 'lbl small');
-      return svg('80 60 680 440', s, 'A seesaw balanced on a pivot. A heavy weight W 1 sits a short distance d 1 to the left of the pivot and a lighter weight W 2 a longer distance d 2 to the right. The counterclockwise torque of W 1 equals the clockwise torque of W 2');
+      s += `<path d="M420,${y + 12} l-34,80 h68 Z" style="fill:var(--text-secondary)"/>` + `<rect x="240" y="${y - 92}" width="90" height="80" rx="8" style="${LIGHT}"/><rect x="600" y="${y - 62}" width="60" height="50" rx="8" style="${LIGHT}"/>`;
+      s += dot(285, y - 52, 6) + arrow(285, y - 52, 285, y + 54, 'brand-primary', 6) + dot(630, y - 37, 6) + arrow(630, y - 37, 630, y + 31, 'brand-primary', 6) + arrow(420, y + 12, 420, y - 162, 'brand-primary', 6);
+      s += text(301, y + 64, sub('W', '1'), 'lbl display', 'start') + text(646, y + 48, sub('W', '2'), 'lbl display', 'start') + both(285, y + 190, 420, y + 190) + text(352, y + 228, sub('d', '1'), 'lbl display') + both(420, y + 190, 630, y + 190) + text(525, y + 228, sub('d', '2'), 'lbl display') + turn(300, y - 130, 44, -20, -160) + turn(540, y - 130, 44, -160, -20) + text(420, y - 180, 'pivot force', 'lbl small');
+      return svg('80 40 680 460', s, 'A seesaw balanced on a pivot. A heavy weight W 1 sits a short distance d 1 to the left of the pivot and a lighter weight W 2 a longer distance d 2 to the right. The counterclockwise torque of W 1 equals the clockwise torque of W 2');
     },
 
     // Angular velocity against time: the gradient is the angular acceleration and the area is the angular displacement.
