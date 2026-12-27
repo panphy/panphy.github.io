@@ -849,6 +849,7 @@
   // Unless the analyzer is running, the plots are drawn again only after something changes.
   let needsDraw = true;
   function requestDraw() { needsDraw = true; }
+  let freqSelectPointer = null;
   window.addEventListener('panphy:theme-change', requestDraw);
   document.fonts?.ready.then(requestDraw);
 
@@ -968,13 +969,6 @@
 
   window.addEventListener('keydown', handleGlobalSpaceShortcut, true);
 
-  freqCanvas.addEventListener('mousemove', onCanvasHover);
-  freqCanvas.addEventListener('mouseleave', hideTooltip);
-  freqCanvas.addEventListener('pointerdown', onFreqPointerDown);
-  freqCanvas.addEventListener('pointermove', onFreqPointerMove);
-  freqCanvas.addEventListener('pointerup', onFreqPointerUp);
-  freqCanvas.addEventListener('pointercancel', onFreqPointerCancel);
-
   // A mouse or touch click leaves no focus on a button, so Space then starts or pauses instead of
   // pressing the button again. Keyboard presses keep focus.
   document.addEventListener('click', (event) => {
@@ -988,6 +982,13 @@
   window.addEventListener('pointerup', onWaveformPointerUp);
   window.addEventListener('pointercancel', onWaveformPointerUp);
   waveCanvas.addEventListener('touchstart', onWaveformTouchStart, { passive: false });
+  freqCanvas.addEventListener('mousemove', onCanvasHover);
+  freqCanvas.addEventListener('mouseleave', hideTooltip);
+  freqCanvas.addEventListener('pointerdown', onFreqPointerDown);
+  freqCanvas.addEventListener('pointermove', onFreqPointerMove);
+  freqCanvas.addEventListener('pointerup', onFreqPointerUp);
+  freqCanvas.addEventListener('pointercancel', onFreqPointerCancel);
+
   waveCanvas.addEventListener('touchmove', onWaveformTouchMove, { passive: false });
   waveCanvas.addEventListener('touchend', onWaveformTouchEnd);
   waveCanvas.addEventListener('touchcancel', onWaveformTouchEnd);
@@ -1383,7 +1384,8 @@
   }
 
   function onFreqPointerDown(event) {
-    if (!analyzer) return;
+    if (!analyzer || isSelectingFreq) return; // a second finger takes no part in the zoom
+    freqSelectPointer = event.pointerId;
     const rect = freqCanvas.getBoundingClientRect();
     freqSelectStartX = event.clientX - rect.left;
     freqSelectCurrentX = freqSelectStartX;
@@ -1394,21 +1396,22 @@
   }
 
   function onFreqPointerMove(event) {
-    if (!isSelectingFreq) return;
+    if (!isSelectingFreq || event.pointerId !== freqSelectPointer) return;
     const rect = freqCanvas.getBoundingClientRect();
     freqSelectCurrentX = event.clientX - rect.left;
     requestDraw();
   }
 
   // The browser has taken the touch to scroll the page: it was not a zoom.
-  function onFreqPointerCancel() {
+  function onFreqPointerCancel(event) {
+    if (event.pointerId !== freqSelectPointer) return;
     isSelectingFreq = false;
     requestDraw();
   }
 
   const TAP_DISTANCE = 6; // px
   function onFreqPointerUp(event) {
-    if (!isSelectingFreq) return;
+    if (!isSelectingFreq || event.pointerId !== freqSelectPointer) return;
     isSelectingFreq = false;
     requestDraw();
     // A finger cannot hover, so a tap on the paused spectrum shows the value there.
