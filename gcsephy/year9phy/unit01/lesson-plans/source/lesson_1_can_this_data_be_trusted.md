@@ -83,7 +83,7 @@ Expected discussion:
 
 - Data set A is precise because the readings are close together.
 - Data set B is less precise because the readings are spread out.
-- Data set C is precise, but could be inaccurate if the true fall time is closer to 1.21 s.
+- Data set C is precise, but could be inaccurate if the true time is closer to 1.21 s.
 - Repeats help us spot variation and calculate a mean that is closer to the true value.
 
 ## Main teaching: Precision and accuracy

@@ -1323,8 +1323,8 @@
     const title = document.title;
     const kind = state.sheetKind;
     await Promise.all([...els.sheet.querySelectorAll("img")].map((image) => image.decode().catch(() => {})));
-    // The PDF takes its file name from the page title.
-    document.title = `Do Now ${kind === "key" ? "answer key" : "worksheet"} ${new Date().toISOString().slice(0, 10)}`;
+    // The PDF takes its file name from the page title. en-CA writes the local date as YYYY-MM-DD.
+    document.title = `Do Now ${kind === "key" ? "answer key" : "worksheet"} ${new Date().toLocaleDateString("en-CA")}`;
     // print() blocks in some browsers and returns at once in others.
     await new Promise((resolve) => {
       window.addEventListener("afterprint", resolve, { once: true });

@@ -124,7 +124,7 @@
         ["What is power?", "The rate of energy transfer: joules per second."],
         ["600 J is transferred in 10 s. Calculate the power.", "60 W"],
         ["A 40 W fan runs for 5.0 minutes. Calculate the energy transferred.", R`\(40 \times 300 = 12\,000\) J`],
-        ["A 1500 W motor transfers 45 000 J. How long does it take?", R`\(\dfrac{45\,000}{1500} = 30\) s`],
+        ["A 1500 W motor transfers 45&nbsp;000 J. How long does it take?", R`\(\dfrac{45\,000}{1500} = 30\) s`],
         ["Write 3.0 kW in watts.", "3000 W"],
         ["A more powerful motor does the same job. What is different?", "The same energy is transferred, in less time."],
       ] },
@@ -208,7 +208,7 @@
       keywords: ["efficiency", "useful output", "wasted output", "total input", "Sankey diagram"],
       story: { title: "Lamps", text: "A filament lamp transfers only about 1 joule in every 10 by light. The rest heats the room. An LED transfers several times more of its energy by light, so it needs much less energy for the same brightness." },
       doNow: [
-        ["A 2000 W heater is on for 30 s. Calculate the energy transferred.", "E = P t = 2000 × 30 = 60 000 J"],
+        ["A 2000 W heater is on for 30 s. Calculate the energy transferred.", "E = P t = 2000 × 30 = 60&nbsp;000 J"],
         ["Where does most wasted energy end up?", "The thermal store of the surroundings."],
         ["Give one way to reduce friction in a machine.", "Lubricate it with oil or grease."],
       ],
@@ -241,7 +241,7 @@
       try: [
         { t: "q", p: "Draw a ring around the correct answer in each box.", ring: [["An efficiency of 1.4 is", ["possible", "impossible"], 1], ["Efficiency has the unit", ["joules", "watts", "no unit"], 2]] },
         { t: "q", p: "This is the Sankey diagram for an electric motor. Calculate its efficiency.", fig: F.sankey({ blend: true, input: 200, useful: 50, wasted: 150, s: 0.8, useLabel: "kinetic", wasteLabel: "thermal" }), figCls: "fig-small", frame: frame3, frameA: [R`\(\text{efficiency} = \dfrac{\text{useful}}{\text{total}}\)`, R`\(\text{efficiency} = \dfrac{50}{200}\)`, "0.25 (25%)"] },
-        { t: "q", p: "A kettle is supplied with 2000 J. It transfers 1800 J to the thermal store of the water, and 200 J heats the kettle and the room. Draw its Sankey diagram. Let 1 square = 100 J.", box: 56, grid: true, a: "Input arrow 20 squares wide; useful arrow 18 squares wide straight on (water); wasted arrow 2 squares wide bending down (kettle and room)." },
+        { t: "q", p: "A kettle is supplied with 2000 J. It transfers 1800 J to the thermal store of the water, and 200 J heats the kettle and the room. Draw its Sankey diagram. Let 1 square = 200 J.", box: 64, grid: true, a: "Input arrow 10 squares wide; useful arrow 9 squares wide straight on (water); wasted arrow 1 square wide bending down (kettle and room)." },
         { t: "q", p: "Complete the table. Show your working underneath.", table: { head: ["Device", "Total input", "Useful output", "Efficiency"], rows: [["TV", "200 J", "60 J", null], ["Electric motor", "1000 J", null, "0.75"], ["Solar panel", null, "30 W", "0.15"]], ans: [[null, null, null, "0.30 (30%)"], [null, null, "750 J", null], [null, "200 W", null, null]] }, lines: 3 },
         { t: "q", p: "Complete the sentences. The choices are after each gap.", fill: [R`Oiling the gears of a machine [[increases|increases / decreases]] its efficiency, because less energy is transferred by [[friction|friction / light]].`, R`An LED is [[more|more / less]] efficient than a filament lamp, because [[less|more / less]] energy is wasted heating the room.`] },
       ],
