@@ -492,7 +492,7 @@ const ASSETS_TO_CACHE = [
   '/simulations/standing_wave.html',
   '/simulations/states.html',
   '/simulations/states/style.css?v=20261217a',
-  '/simulations/states/app.js?v=20261221a',
+  '/simulations/states/app.js?v=20261227a',
   '/simulations/states/physics.js?v=20261221a',
   '/simulations/lorentz.html',
   '/simulations/lorentz/app.css',
