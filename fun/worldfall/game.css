@@ -529,9 +529,11 @@ footer a { color: inherit; }
   .patch { display: none; }
   #results { width: min(620px, 72vw); }
   #stamps { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
-  #stamps b { font-size: 8px; }
-  #stamps span { font-size: 12px; }
+  #stamps b { font-size: 6.5px; letter-spacing: 0; }
+  #stamps span { font-size: 11px; }
   #stamps small { display: none; }
+  .stampOutline { transform: scale(1.06); }
+  .stampOutline g + g { display: none; }
   #intro { width: min(390px, 52vw); }
   #stamp { padding: 6px 16px; }
   #slipFields dd { font-size: 22px; }
@@ -554,9 +556,12 @@ footer a { color: inherit; }
   #hudLeft { padding-left: 0; }
   #routeCard { width: 100%; }
   .panel { max-height: calc(100dvh - var(--top) - 88px); }
-  #stamps b { font-size: 8px; }
-  #stamps span { font-size: 12px; }
+  .logHead .kicker { letter-spacing: .1em; white-space: nowrap; }
+  #stamps b { font-size: 6.5px; letter-spacing: 0; }
+  #stamps span { font-size: 11px; }
   #stamps small { font-size: 8px; letter-spacing: 0; }
+  .stampOutline { transform: scale(1.06); }
+  .stampOutline g + g { display: none; }
   #stamps li.smashed small { letter-spacing: 0; }
 }
 
