@@ -4,7 +4,7 @@
    few hundred. Part of kernel-core.js. */
 
 import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261223j';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261223j';
+import { openSides, uncollapsed, unfolded } from './mesh-simplify.js?v=20261223j';
 import { stepsRound } from './sweep.js?v=20261223j';
 import { TAU, tuple } from './kernel-base.js?v=20261223j';
 
@@ -266,7 +266,9 @@ export function threadParts(kernel) {
         for (const list of lists) { out.set(list, at); at += list.length; }
         return out;
       };
-      const out = { positions: joined(Float32Array, positions), indices: joined(Uint32Array, indices), ...(faces ? { faceOf: joined(Int32Array, faceOf) } : {}), ...(turns ? { turn } : {}) };
+      // Where a thread is cut, a triangle of its side can have three corners in a row on the cut, and so can
+      // one of the cut's own, at its back.
+      const out = unfolded({ positions: joined(Float32Array, positions), indices: joined(Uint32Array, indices), ...(faces ? { faceOf: joined(Int32Array, faceOf) } : {}), ...(turns ? { turn } : {}) });
       return openSides(uncollapsed(out), setting.near) ? null : out;
     } catch {
       return null;

@@ -1961,6 +1961,21 @@ kernelTest('a threaded hole goes through a face, the thread of the Threaded hole
   close(30 * 30 * 15 - (await exact(across)), taken * 2, 1e-3);
 });
 
+kernelTest('every edge of an exported threaded rod has two triangles', async () => {
+  for (const p of [{ dia: 10, pitch: 1.75, turns: 10 }, { dia: 12.4, pitch: 2.3, turns: 5.5 }]) {
+    const rod = await run('prim', { kind: 'coil', p: { wire: 1.5, shape: 'triangle', solid: true, ...p }, steps: [] });
+    const [{ positions, indices }] = await run('fine', { keys: [rod.key] });
+    const place = (i) => positions.subarray(3 * i, 3 * i + 3).join();
+    const sides = new Map();
+    for (let i = 0; i < indices.length; i++) {
+      const name = [place(indices[i]), place(indices[i % 3 === 2 ? i - 2 : i + 1])].sort().join(' ');
+      sides.set(name, (sides.get(name) || 0) + 1);
+    }
+    // Two lay back to back on an end, with four triangles against each of their sides.
+    assert.deepEqual([...new Set(sides.values())], [2]);
+  }
+});
+
 kernelTest('ISO metric threads: rods, holes and holes in a face, with the clearance where it belongs', async () => {
   const exact = async (made) => engine.measureVolume(engine.deserializeShape((await run('brep', { keys: [made.key] }))[0]));
   // A thread's cross-section, twisted as it rises, holds its area all the way up: pi / pitch

@@ -32,6 +32,32 @@ export function uncollapsed(mesh) {
   return { ...mesh, indices: indices.constructor.from(kept), ...(faceOf ? { faceOf: faceOf.constructor.from(faces) } : {}) };
 }
 
+// A mesh without the triangles that lie back to back on the same three places. The two cover nothing, and
+// a side of theirs has four triangles against it, which a slicer reads as a fault. A faceOf keeps in step.
+export function unfolded(mesh) {
+  const { positions: p, indices, faceOf } = mesh;
+  const places = new Map();
+  const points = new Uint32Array(p.length / 3);
+  for (let i = 0; i < points.length; i++) {
+    const name = `${p[i * 3]},${p[i * 3 + 1]},${p[i * 3 + 2]}`;
+    if (!places.has(name)) places.set(name, places.size);
+    points[i] = places.get(name);
+  }
+  const alone = new Map(); // the triangles with none at their back so far, named from their first place round
+  const folded = new Set();
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [points[indices[t]], points[indices[t + 1]], points[indices[t + 2]]];
+    const [u, v, w] = a < b && a < c ? [a, b, c] : b < c ? [b, c, a] : [c, a, b];
+    const back = `${u},${w},${v}`;
+    if (alone.has(back)) {
+      folded.add(t / 3).add(alone.get(back));
+      alone.delete(back);
+    } else alone.set(`${u},${v},${w}`, t / 3);
+  }
+  if (!folded.size) return mesh;
+  return { ...mesh, indices: indices.filter((_, i) => !folded.has(Math.floor(i / 3))), ...(faceOf ? { faceOf: faceOf.filter((_, t) => !folded.has(t)) } : {}) };
+}
+
 // How many sides of a mesh's triangles have no triangle against them: none where it is closed.
 // Corners that share a place are one point, and so are those nearer than near to one another.
 export function openSides({ positions: p, indices }, near = 0) {
