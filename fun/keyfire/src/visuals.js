@@ -2,8 +2,8 @@
 // the gradient sky, stars, drifting motes, and the pooled hit effects
 // (sparks, rings, glow flashes, light pulses).
 import * as THREE from 'three';
-import { OPEN_SKY, SKY_ORDER, skyDepth } from './sky-layers.js?v=64';
-import { setLightingActive } from './lighting.js?v=64';
+import { OPEN_SKY, SKY_ORDER, skyDepth } from './sky-layers.js?v=65';
+import { setLightingActive } from './lighting.js?v=65';
 
 // Anything brighter than 1.0 in the linear frame blooms, so glowing things are
 // drawn with colours multiplied by one of these gains and nothing else glows.
@@ -154,7 +154,13 @@ function createSky(scene) {
     return texture;
   }
 
-  return { dome, sync, bakeEnvironment };
+  // After the graphics context is lost, the generator and every still it made are blank.
+  function forgetEnvironments() {
+    pmrem?.dispose();
+    pmrem = null;
+  }
+
+  return { dome, sync, bakeEnvironment, forgetEnvironments };
 }
 
 // All the way round, since the sky turns with the player.
@@ -624,6 +630,7 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
   let shafts = null;
   let shaftPass = null;
   const environments = new Map();
+  let shownPlace = null; // whose sky the scene reflects now
   const sunOnScreen = new THREE.Vector3();
   let maxSamples = 0;
   let quality = 'high';
@@ -813,7 +820,18 @@ export function createVisuals({ renderer, scene, camera, available, onQualityCha
   function setEnvironment(lit) {
     if (!available) return;
     prepareEnvironment(lit);
+    shownPlace = lit;
     scene.environment = environments.get(lit.name);
+  }
+
+  // A restored graphics context keeps the scene but not the baked skies: without them every
+  // shaded face goes dark. The place in view gets its sky again now, the others at next use.
+  if (available) {
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      environments.clear();
+      sky.forgetEnvironments();
+      if (shownPlace) setEnvironment(shownPlace);
+    });
   }
 
   // Light shafts from the moon or sun, on high quality, while it is in or near the view.
