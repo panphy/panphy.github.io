@@ -380,6 +380,7 @@ let bossFight = null;
 let bossDeath = null;
 let slowMoTimer = 0;
 let kickTimer = 0;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let finalStageScenery = null;
 let sceneLeafMaterials = [];
 let sceneTrunkMaterial = null;
@@ -4168,7 +4169,7 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
   updateMeteors(envDelta);
   emberLight.intensity = seasonEmberIntensityBase + Math.sin(seconds * 5.8) * 0.34;
   if (kickTimer > 0) kickTimer = Math.max(0, kickTimer - delta);
-  const shake = Math.max(damageTimer > 0 ? damageTimer * 0.45 : 0, kickTimer * 0.6);
+  const shake = reducedMotion.matches ? 0 : Math.max(damageTimer > 0 ? damageTimer * 0.45 : 0, kickTimer * 0.6);
   // A walking bob while the camera travels between stops.
   const walking = rail.state === 'travel' && mode === 'running' ? Math.sin(Math.PI * rail.t) : 0;
   const bob = Math.abs(Math.sin(rail.walkPhase)) * 0.09 * walking;
@@ -5581,7 +5582,7 @@ function updateDepartingMedics(delta) {
 
 // Hearts fly from a healer to the life meter, which swells as they land.
 function flyHeartsToMeter(from, healed) {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (reducedMotion.matches) return;
   const start = from.clone().project(camera);
   const x = (start.x * 0.5 + 0.5) * window.innerWidth;
   const y = (-start.y * 0.5 + 0.5) * window.innerHeight;
@@ -7191,6 +7192,7 @@ function burstChain(chain) {
 
 // A white flash over the whole view (styles.css: .lightning-flash.show).
 function flashLightning() {
+  if (reducedMotion.matches) return;
   lightningFlash.classList.add('show');
   window.setTimeout(() => lightningFlash.classList.remove('show'), 140);
 }
