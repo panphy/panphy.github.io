@@ -1031,10 +1031,10 @@ function handleKeyDown(event) {
   }
 
   if (event.key === 'Backspace') {
+    // Inside a composing word it arrives again as beforeinput.
+    if (event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
-    typedBuffer = typedBuffer.slice(0, -1);
-    playBackspaceSound();
-    selectTarget();
+    eraseTyped(1);
     return;
   }
 
@@ -1069,6 +1069,13 @@ function handleBeforeInput(event) {
   // composing word each time, so enter only the characters added since the last event.
   if (event.inputType === 'insertCompositionText' && typeof event.data === 'string') {
     const data = event.data;
+    if (composedText.startsWith(data)) {
+      // Letters deleted inside the composing word.
+      const removed = composedText.length - data.length;
+      composedText = data;
+      if (removed > 0) eraseTyped(removed);
+      return;
+    }
     const fresh = data.startsWith(composedText) ? data.slice(composedText.length) : data.slice(-1);
     composedText = data;
     for (const character of fresh) typeOrHurry(character);
@@ -1078,9 +1085,7 @@ function handleBeforeInput(event) {
 
   if (event.inputType === 'deleteContentBackward' || event.inputType === 'deleteWordBackward') {
     event.preventDefault();
-    typedBuffer = typedBuffer.slice(0, -1);
-    playBackspaceSound();
-    selectTarget();
+    eraseTyped(1);
     return;
   }
 
@@ -1090,6 +1095,12 @@ function handleBeforeInput(event) {
       typeOrHurry(character);
     }
   }
+}
+
+function eraseTyped(count) {
+  typedBuffer = typedBuffer.slice(0, -count);
+  playBackspaceSound();
+  selectTarget();
 }
 
 // A key typed on a touch keyboard: it hurries a storyteller on, or else it is a letter.
