@@ -4,8 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   MASS_MIN, MASS_MAX, CHANDRASEKHAR_MASS, OPPENHEIMER_VOLKOFF_MASS, SUN_T, SUN_RADIUS_KM, AU_IN_RSUN, SN_COLLAPSE_END, SN_BREAKOUT,
   buildLife, lifeState, hrTrack, mainSequence, blackbodyRGB
-} from './physics.js';
-import { STAGES, ELEMENT, fmt } from './content.js';
+} from './physics.js?v=20261227a';
+import { STAGES, ELEMENT, fmt } from './content.js?v=20261227a';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
@@ -859,7 +859,7 @@ function applyVisuals(st, dt, time) {
 /* ───────────────────────── Interface ───────────────────────── */
 
 const context = (st, M = state.mass, life = state.life) => ({ M, life, ms: life.ms, stage: st.stage, st, gas: state.gas });
-const compactYears = y => fmt.years(y).replace(' years', ' yr');
+const compactYears = y => fmt.years(y).replace(/ years?$/, ' yr');
 const chipDuration = stage => {
   if (stage.id === 'sn') return 'seconds, then months';
   if (stage.id === 'bh') return 'the end';
