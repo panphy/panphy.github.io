@@ -19,7 +19,6 @@ window.DeckSvgTex = {
 };
 (() => {
   const F = window.EnergyFigures;
-  const NS = 'http://www.w3.org/2000/svg';
   const fmt = (n, dp = 0) => Number(n).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp }).replace(/,/g, '\u2009');
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const typeset = el => { if (window.MathJax?.typesetPromise) window.MathJax.typesetPromise([el]).catch(() => {}); };

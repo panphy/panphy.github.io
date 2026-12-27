@@ -1,39 +1,39 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261223j';
+import './app-live.js?v=20261227b';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261223j';
-import { DETAIL } from './low-poly.js?v=20261223j';
-import { hingeOf } from './hinge.js?v=20261223j';
-import * as G from './geom.js?v=20261223j';
-import * as O from './objects.js?v=20261223j';
-import * as U from './units.js?v=20261223j';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261223j';
+import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261227b';
+import { DETAIL } from './low-poly.js?v=20261227b';
+import { hingeOf } from './hinge.js?v=20261227b';
+import * as G from './geom.js?v=20261227b';
+import * as O from './objects.js?v=20261227b';
+import * as U from './units.js?v=20261227b';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261227b';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, drawnOutlines, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
-} from './app-state.js?v=20261223j';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261223j';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261223j';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261223j';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261223j';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261223j';
-import { endLive } from './app-live.js?v=20261223j';
-import { combined, framedAlong } from './app-hollow.js?v=20261223j';
-import { addHinge } from './app-hinge.js?v=20261223j';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261223j';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261223j';
-import { hover, hoverPos } from './app-gestures.js?v=20261223j';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261223j';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261223j';
+} from './app-state.js?v=20261227b';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261227b';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261227b';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261227b';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261227b';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261227b';
+import { endLive } from './app-live.js?v=20261227b';
+import { combined, framedAlong } from './app-hollow.js?v=20261227b';
+import { addHinge } from './app-hinge.js?v=20261227b';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261227b';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261227b';
+import { hover, hoverPos } from './app-gestures.js?v=20261227b';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261227b';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261227b';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261223j';
+} from './app-panels.js?v=20261227b';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261223j';
+} from './app-inspector.js?v=20261227b';
 
 // ---------- Commands ----------
 
@@ -1758,7 +1758,7 @@ export function boxesApart(kind, boxes) {
 // As boxesApart, from the objects' surfaces, for an intersection or a cut, which the kernel can take
 // seconds over to refuse (a threaded rod in a nut, with a clearance). Only objects further apart than
 // their meshes can be off are taken to be apart.
-const MESH_OFF = 0.06; // the display mesh is made to within 0.05 mm (DISPLAY in kernel-base.js)
+const MESH_OFF = 0.1; // each display mesh is made to within 0.05 mm (DISPLAY in kernel-base.js), and there are two
 function meshesApart(kind, list) {
   if (kind === 'merge') return null;
   const [first, ...rest] = list.map(meshOf);
@@ -1938,21 +1938,27 @@ export function mirrorSelection(axis) {
 }
 
 // Lines the selected objects up on one axis: by their low sides (at = 0), centers (0.5) or high
-// sides (1), within the box around them all.
+// sides (1), within the box around them all. A group lines up as one, so that its objects, as the
+// two leaves of a hinge, stay as they are put together.
 function alignBodies(ids, axis, at) {
-  if (ids.length < 2) return undefined;
+  if (O.alignUnits(state.doc, ids).length < 2) return undefined;
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
   // Centers are true centers (centroids), not the middles of boxes, which are off for a pentagon;
   // a part that turns about an axis, such as a threaded rod, is centered on the middle of its axis.
-  const placeOf = (b) => {
-    const mesh = meshOf(b);
-    return at === 0.5 ? (G.axisMiddle(b.prim) ?? G.meshCentroid(mesh))[i] : mesh.bbox[i] + at * (mesh.bbox[i + 3] - mesh.bbox[i]);
-  };
-  const target = G.alignTarget(ids.map(body).filter(Boolean).map((b) => ({ bbox: meshOf(b).bbox, place: placeOf(b) })), box, i, at);
+  const middleOf = (b) => (G.axisMiddle(b.prim) ?? G.meshCentroid(meshOf(b)))[i];
+  const units = O.alignUnits(state.doc, ids).map((unit) => {
+    const bbox = boxOf(unit);
+    const list = unit.map(body);
+    // An open mesh has no volume to weigh, or one below zero.
+    const weights = list.map((b) => Math.max(1e-9, meshOf(b).volume || 0));
+    const middle = list.reduce((sum, b, k) => sum + middleOf(b) * weights[k], 0) / weights.reduce((sum, w) => sum + w, 0);
+    return { ids: unit, bbox, place: at === 0.5 ? middle : bbox[i] + at * (bbox[i + 3] - bbox[i]) };
+  });
+  const target = G.alignTarget(units, box, i, at);
   return transformEach(ids, (b) => {
     const d = [0, 0, 0];
-    d[i] = target - placeOf(b);
+    d[i] = target - units.find((unit) => unit.ids.includes(b.id)).place;
     return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
   });
 }

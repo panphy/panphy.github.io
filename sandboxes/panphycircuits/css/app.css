@@ -110,7 +110,6 @@ a.atool { text-decoration: none; }
 .pane-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; flex: 1; }
 .pane-heading { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 0.98rem; letter-spacing: -0.02em; white-space: nowrap; }
 .pane-hint { margin: 0; min-width: 0; font-size: 0.8rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.head-spacer { flex: 1; }
 .panel-top { display: none; align-items: center; justify-content: space-between; padding: 4px 4px 8px; }
 .icon-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 0; background: transparent; cursor: pointer; color: var(--ink-2); }
 .icon-btn:hover { background: var(--surface-3); color: var(--ink); }
@@ -375,7 +374,6 @@ a.atool { text-decoration: none; }
 .display-menu { width: 280px; padding: 12px 14px 10px; }
 .display-menu .icard-label { margin-bottom: 4px; }
 .display-menu .row select { max-width: 58%; }
-.menu-note { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 0.74rem; color: var(--ink-3); line-height: 1.4; }
 
 /* Clear circuit: red text at the right end of the toolbar, as in PanPhyPlot. */
 .tool-clear {
@@ -476,7 +474,6 @@ a.atool { text-decoration: none; }
 .problems-btn[data-level="error"] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: var(--danger-soft); }
 .problems-btn[data-level="warn"] { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 .zoom-readout { flex: none; color: var(--ink-3); width: 12ch; text-align: right; }
-.statusbar-legal { white-space: nowrap; }
 .statusbar a { color: var(--ink-2); }
 .statusbar a:hover { text-decoration: underline; }
 
@@ -543,7 +540,6 @@ a.atool { text-decoration: none; }
 .reading.is-strong { padding: 2px 0 8px; }
 .reading.is-strong dd { font-size: 1.25rem; font-weight: 600; }
 .readings-card .toggle { border-top: 1px solid var(--line); margin-top: 6px; }
-.readings-empty { margin: 0; font-size: 0.84rem; color: var(--ink-3); }
 
 /* Shown above the settings when nothing is selected. */
 /* Live displays: a selected meter or scope, and pinned ones above the cards. */
@@ -667,7 +663,6 @@ html:has(#dlg-phone[open]), html:has(#dlg-phone[open]) body { overflow: hidden; 
   .app { --statusbar-h: 68px; }
   .statusbar { flex-direction: column; align-items: stretch; gap: 2px; }
   .statusbar-status { flex: none; width: 100%; min-height: 20px; }
-  .statusbar-legal { white-space: normal; line-height: 1.3; }
 }
 
 @media (max-width: 640px) {

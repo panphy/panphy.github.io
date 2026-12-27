@@ -560,13 +560,6 @@ button.cl-preset:hover:not(:disabled) {
     color: var(--ink);
 }
 
-.cl-preset-note {
-    font-size: 0.78rem;
-    font-weight: 500;
-    line-height: 1.3;
-    color: var(--ink-2);
-}
-
 .cl-spinner {
     display: none;
     width: 28px;

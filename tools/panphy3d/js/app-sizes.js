@@ -1,29 +1,29 @@
 /* PanPhy3D app: the sizes of a selected solid beside its box, its scaling handle, and where the
    chips and labels sit. One of the app's parts, which run in the order js/app.js lists. */
-import './app-values.js?v=20261223j';
+import './app-values.js?v=20261227b';
 import * as THREE from 'three';
-import * as G from './geom.js?v=20261223j';
-import * as O from './objects.js?v=20261223j';
-import * as U from './units.js?v=20261223j';
+import * as G from './geom.js?v=20261227b';
+import * as O from './objects.js?v=20261227b';
+import * as U from './units.js?v=20261227b';
 import {
   $, COUNTS, GEAR_KINDS, HANDLE_COLOR, PRIM_FIELDS, SCALED, SIZE_CHIPS, SIZE_SLOT, V, axisSketch, body,
   boxMiddle, boxOf, canvas, h, handles, lineSketch, loftPair, meshOf, openPad, sketchOf, snapSize, staleChips,
   state, stepsFromMatrix, sweepPair, threaded, toast, translation, view, withBody
-} from './app-state.js?v=20261223j';
-import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261223j';
-import { setDoc } from './app-document.js?v=20261223j';
-import { label, setLabel, updateHandles } from './app-knobs.js?v=20261223j';
-import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261223j';
-import { endLive } from './app-live.js?v=20261223j';
+} from './app-state.js?v=20261227b';
+import { busyAt, moved, op, run, setFailText } from './app-kernel.js?v=20261227b';
+import { setDoc } from './app-document.js?v=20261227b';
+import { label, setLabel, updateHandles } from './app-knobs.js?v=20261227b';
+import { dims, dists, heldPad, numpad, padHeld } from './app-values.js?v=20261227b';
+import { endLive } from './app-live.js?v=20261227b';
 import {
   detailOf, endPreview, grownLowPoly, ownSizes, pickedFace, scaleBody, scaledHosted, setDetail, setPrim, showPreview, stretchBody
-} from './app-commands.js?v=20261223j';
-import { hingeLeaves, setHinge } from './app-hinge.js?v=20261223j';
-import { closable, sweepable } from './app-draw.js?v=20261223j';
-import { cursor, idleGesture } from './app-gestures.js?v=20261223j';
-import { placeRuler } from './app-ruler.js?v=20261223j';
-import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261223j';
-import { sizesLinked } from './app-inspector.js?v=20261223j';
+} from './app-commands.js?v=20261227b';
+import { hingeLeaves, setHinge } from './app-hinge.js?v=20261227b';
+import { closable, sweepable } from './app-draw.js?v=20261227b';
+import { cursor, idleGesture } from './app-gestures.js?v=20261227b';
+import { placeRuler } from './app-ruler.js?v=20261227b';
+import { cutGuide, fontKnown, fontReady } from './app-panels.js?v=20261227b';
+import { sizesLinked } from './app-inspector.js?v=20261227b';
 
 // ---------- Sizes and corner knobs on a selected solid ----------
 
@@ -370,24 +370,29 @@ export function fittingSet(b) {
 
 // Puts a floating element's top left corner at (x, y), or as near as keeps it inside the workspace.
 // A size or label that would cover the Note and Delete buttons or the view cube, in the bottom corners, goes
-// up above it, so both can still be tapped; the number pad opens over them. taken: the boxes of the
-// elements placed before it, which it goes up clear of too ([left, top, right, bottom]); its own is added.
+// up above it, so both can still be tapped; one that would lie under Undo and Redo goes below them, and one
+// under the view buttons to their left. The number pad opens over them all. taken: the boxes of the
+// elements placed before it, which it goes up clear of too, or down with no room above ([left, top, right, bottom]); its own is added.
 const CORNER_BUTTONS = (w, h) => [[10, h - 104, 54], [w - 94, h - 94, w - 10]]; // [left, top, right], down to h - 10 (app.css)
 export function floatAt(el, x, y, taken = null) {
   const { w, h } = view.size;
-  const left = Math.max(8, Math.min(w - el.offsetWidth - 8, x));
+  let left = Math.max(8, Math.min(w - el.offsetWidth - 8, x));
   let top = Math.max(8, Math.min(h - el.offsetHeight - 8, y));
   if (el.id !== 'numpad') {
+    if (top < 232 && left + el.offsetWidth > w - 56) left = Math.max(8, w - 56 - el.offsetWidth); // .view-tools
+    if (top < 60 && left < 110) top = 60; // .history
     for (const [x0, y0, x1] of CORNER_BUTTONS(w, h)) {
       if (left < x1 + 6 && left + el.offsetWidth > x0 - 6 && top + el.offsetHeight > y0 - 6) top = Math.max(8, y0 - 6 - el.offsetHeight);
     }
   }
   if (taken) {
     const [width, height] = [el.offsetWidth, el.offsetHeight];
-    for (let k = 0; k <= taken.length; k++) {
+    let down = false; // with no room left above, it goes down instead
+    for (let k = 0; k <= 2 * taken.length; k++) {
       const hit = taken.find(([x0, y0, x1, y1]) => left < x1 + 4 && left + width > x0 - 4 && top < y1 + 4 && top + height > y0 - 4);
       if (!hit) break;
-      top = Math.max(8, hit[1] - 4 - height);
+      down ||= hit[1] - 4 - height < 8;
+      top = down ? hit[3] + 4 : hit[1] - 4 - height;
     }
     taken.push([left, top, left + width, top + height]);
   }

@@ -102,7 +102,6 @@ const onion = (stageIndex, ironGrowth = 0) => {
   const cShell = shell('C', 'Carbon and oxygen layer', 'Carbon fuses to neon and magnesium at the base of this layer.');
   const neShell = shell('Ne', 'Neon, oxygen and magnesium layer', 'Neon is broken up by gamma rays and rebuilt into oxygen and magnesium at the base of this layer.');
   const oShell = shell('O', 'Oxygen layer', 'Oxygen fuses to silicon and sulfur at the base of this layer.');
-  const siShell = shell('Si', 'Silicon and sulfur layer', 'Silicon is turned into iron and nickel at the base of this layer.');
   const core = (el, fuel) => ({
     name: `${fuel.fuel}-fusing core`, el, kind: 'fusion',
     info: `${fuel.fuel} is fusing into ${fuel.makes} at ${temp(fuel.coreT)}. This fuel lasts ${fuel.lasts}.`

@@ -321,7 +321,7 @@
 <p>Tap an object, then drag it or its arrows, or type where it goes.</p>
 <ul>
 <li>Tap an object to select it; tap empty space or press <kbd>Esc</kbd> to select nothing. The Inspector’s <strong>Objects</strong> list also reaches an object hidden inside another.</li>
-<li>For several, turn on <strong>Select several</strong> and tap each one, or Shift-click.</li>
+<li>For several, turn on <strong>Select several</strong> and tap each one, or Shift-click. <kbd>Ctrl+A</kbd> (Command+A on Mac) selects every object that is not hidden or locked.</li>
 <li>Drag the object to slide it over the bed, a straight arrow to move it one way, or a curved arrow to turn it. Its gaps to the nearest objects show as it slides; let go, and tap one to type it.</li>
 <li>For an exact place, type <strong>X</strong>, <strong>Y</strong> and <strong>Z</strong> under Position: X and Y are the object’s center, Z the height of its underside.</li>
 <li><strong>Place on the bed</strong> lowers the object until it rests there. With a flat face selected, it turns the object to lay that face on the bed.</li>
@@ -719,7 +719,7 @@
 <li>Give parts that mesh the same <strong>Module</strong>, the tooth size: pitch diameter divided by the number of teeth.</li>
 <li>Place two gears with their centers half the sum of their pitch diameters apart. With module 2, gears of 20 and 12 teeth (40 and 24 mm) sit 32&nbsp;mm apart.</li>
 <li>If teeth clash, turn one gear by half a tooth: 180° divided by its number of teeth.</li>
-<li>Scaling or moving one gear takes the gears it meshes with along. To change one alone, turn off the gear button beside its <strong>Size</strong>.</li>
+<li>Scaling one gear scales the gears it meshes with too, so they still fit. To change one alone, turn off the gear button beside its <strong>Size</strong>.</li>
 </ul>
 <div class="reference-table" tabindex="0" role="region" aria-label="Gears: parts">
 <table>
@@ -792,7 +792,7 @@
 <li>Threads under about M5 are too fine for most printers. Use a screw hole and a metal nut instead.</li>
 <li>A printed rod fits a printed hole of the same diameter, Pitch and Thread width.</li>
 <li><strong>Hole and rod</strong> also adds the rod that fits, 10 mm longer than the hole is deep, beside the object and level with the hole.</li>
-<li>Scaling or moving a rod takes the holes it runs into along. To change one alone, turn off the rod button beside its <strong>Size</strong>.</li>
+<li>Scaling a rod scales the holes it runs into too, so they still fit. To change one alone, turn off the rod button beside its <strong>Size</strong>.</li>
 </ul>
 </details>
 </div>
@@ -948,6 +948,7 @@
 </thead>
 <tbody>
 <tr><td><kbd>Ctrl+Z / Ctrl+Shift+Z</kbd></td><td>Undo / redo; Ctrl+Y also redoes (Command also works on Mac)</td></tr>
+<tr><td><kbd>Ctrl+A</kbd></td><td>Select every object</td></tr>
 <tr><td><kbd>Ctrl+D</kbd></td><td>Duplicate the selection</td></tr>
 <tr><td><kbd>Ctrl+C / Ctrl+V</kbd></td><td>Copy / paste the selected objects or drawings</td></tr>
 <tr><td><kbd>Ctrl+G / Ctrl+Shift+G</kbd></td><td>Group the selected objects / take their group apart</td></tr>

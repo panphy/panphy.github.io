@@ -923,9 +923,6 @@ select {
 	padding-top: 2px;
 }
 
-@media (hover: none) {
-
-}
 
 /* Plot */
 #plot {
@@ -1098,13 +1095,7 @@ select {
 	color: var(--text-main);
 }
 
-@media (max-width: 900px) {
 
-}
-
-@media (pointer: coarse) {
-
-}
 
 /* Footer */
 footer {
@@ -1135,7 +1126,6 @@ footer a:visited {
 
 	button,
 	.banner-button,
-	.action-button,
 	.tab,
 	select,
 	input[type="button"],
@@ -1248,9 +1238,6 @@ footer a:visited {
 	position: relative;
 }
 
-@media (hover: none) {
-
-}
 
 #export-table-rendered th,
 #export-table-rendered td {

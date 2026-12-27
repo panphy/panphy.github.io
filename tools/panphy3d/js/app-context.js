@@ -1,27 +1,27 @@
 /* PanPhy3D app: the menu of what can be done to the thing under a right-click, or under a finger
    or pen that rests on it. One of the app's parts, which run in the order js/app.js lists. */
-import './app-files.js?v=20261223j';
-import { TWISTS, TWIST_MOST } from './kernel-sizes.js?v=20261223j';
-import * as G from './geom.js?v=20261223j';
-import * as O from './objects.js?v=20261223j';
-import { icon } from './icons.js?v=20261223j';
-import { contextRows } from './context-rows.js?v=20261223j';
+import './app-files.js?v=20261227b';
+import { TWISTS, TWIST_MOST } from './kernel-sizes.js?v=20261227b';
+import * as G from './geom.js?v=20261227b';
+import * as O from './objects.js?v=20261227b';
+import { icon } from './icons.js?v=20261227b';
+import { contextRows } from './context-rows.js?v=20261227b';
 import {
   $, MESSAGES, NONE, PALETTE, WALLED, body, canvas, centerOf, h, isLine, onBoard, openPad, selectedIds, state, view, isPart
-} from './app-state.js?v=20261223j';
-import { run } from './app-kernel.js?v=20261223j';
-import { select, setDoc } from './app-document.js?v=20261223j';
-import * as U from './units.js?v=20261223j';
-import { activeSketch } from './app-knobs.js?v=20261223j';
-import { changeSketch, holdPad, numpad } from './app-values.js?v=20261223j';
-import { endLive, setLive, twistless } from './app-live.js?v=20261223j';
-import { allLowPoly, copySelection, detailOf, duplicate, lowPolyButton, lowPolyTargets, paste, pickedFace, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261223j';
-import { canDome, canOffset } from './app-hollow.js?v=20261223j';
-import { hollowButton } from './app-panels.js?v=20261223j';
-import { tap, targetAt } from './app-tools.js?v=20261223j';
-import { deleteRuler, rulerAt, rulerGripAt, rulerMove, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261223j';
-import { noteOn as noteHolder, openNote } from './app-notes.js?v=20261223j';
-import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261223j';
+} from './app-state.js?v=20261227b';
+import { run } from './app-kernel.js?v=20261227b';
+import { select, setDoc } from './app-document.js?v=20261227b';
+import * as U from './units.js?v=20261227b';
+import { activeSketch } from './app-knobs.js?v=20261227b';
+import { changeSketch, holdPad, numpad } from './app-values.js?v=20261227b';
+import { endLive, setLive, twistless } from './app-live.js?v=20261227b';
+import { allLowPoly, copySelection, detailOf, duplicate, lowPolyButton, lowPolyTargets, paste, pickedFace, remove, setDetail, setFaceColor, setPrim } from './app-commands.js?v=20261227b';
+import { canDome, canOffset } from './app-hollow.js?v=20261227b';
+import { hollowButton } from './app-panels.js?v=20261227b';
+import { tap, targetAt } from './app-tools.js?v=20261227b';
+import { deleteRuler, rulerAt, rulerGripAt, rulerMove, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261227b';
+import { noteOn as noteHolder, openNote } from './app-notes.js?v=20261227b';
+import { domeButton, groupButton, liveValue, offsetButton, setEdgeStyle, setFaceTwist, setPullShape } from './app-inspector.js?v=20261227b';
 
 const menu = $('menu-context');
 let at = { x: 0, y: 0 }; // where on the canvas the menu was opened from
@@ -263,19 +263,10 @@ export function openContextByKeys() {
   show(rowsFor(null), room.left + at.x, room.top + at.y, true);
 }
 
-// A press anywhere else closes it; so does a change of the window. The keys move through its rows.
+// A press anywhere else closes it; so does a change of the window. Its keys are menuKeys's (app-wiring.js).
 document.addEventListener('pointerdown', (event) => {
   if (!menu.hidden && !(event.target instanceof Node && menu.contains(event.target))) closeContext();
 }, true);
 window.addEventListener('resize', closeContext);
 window.addEventListener('blur', closeContext);
 menu.addEventListener('contextmenu', (event) => event.preventDefault());
-menu.addEventListener('keydown', (event) => {
-  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
-  const all = [...menu.querySelectorAll('button:not(:disabled)')];
-  if (event.key === 'Home' || event.key === 'End') all[event.key === 'Home' ? 0 : all.length - 1]?.focus();
-  else if (step) all[(all.indexOf(document.activeElement) + step + all.length) % all.length]?.focus();
-  else if (event.key === 'Tab') closeContext();
-  else return;
-  event.preventDefault();
-});

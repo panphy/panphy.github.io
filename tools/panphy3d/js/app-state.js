@@ -1,16 +1,16 @@
 /* PanPhy3D app: what every part shares: the lists of shapes and tools, the state, the view and the
    kernel, and small helpers. One of the app's parts, which run in the order js/app.js lists. */
 import * as THREE from 'three';
-import { createView } from './view.js?v=20261223j';
-import { createHandles } from './handles.js?v=20261223j';
-import { createKernelClient } from './kernel.js?v=20261223j';
-import { STL_LIMIT } from './kernel-sizes.js?v=20261223j';
-import * as G from './geom.js?v=20261223j';
-import * as O from './objects.js?v=20261223j';
-import * as U from './units.js?v=20261223j';
-import { SWEEP_MESSAGES } from './sweep-path.js?v=20261223j';
-import { failText } from './app-kernel.js?v=20261223j';
-import { numpad } from './app-values.js?v=20261223j';
+import { createView } from './view.js?v=20261227b';
+import { createHandles } from './handles.js?v=20261227b';
+import { createKernelClient } from './kernel.js?v=20261227b';
+import { STL_LIMIT } from './kernel-sizes.js?v=20261227b';
+import * as G from './geom.js?v=20261227b';
+import * as O from './objects.js?v=20261227b';
+import * as U from './units.js?v=20261227b';
+import { SWEEP_MESSAGES } from './sweep-path.js?v=20261227b';
+import { failText } from './app-kernel.js?v=20261227b';
+import { numpad } from './app-values.js?v=20261227b';
 
 export const $ = (id) => document.getElementById(id);
 export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -392,7 +392,8 @@ export const meshOf = (b) => payloads.get(b.key);
 export const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
 export const withSketch = (doc, id, next) => ({ ...doc, sketches: doc.sketches.map((k) => (k.id === id ? next : k)) });
 export const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
-export const kindName = (b) => (b.mesh ? 'Mesh' : !b.prim ? 'Solid' : MADE_NAMES[b.prim.kind] || solidName(shapeOf(b.prim)));
+// A hinge is made of two objects: each is a leaf.
+export const kindName = (b) => (b.mesh ? 'Mesh' : !b.prim ? 'Solid' : b.prim.kind === 'hinge' ? 'Hinge leaf' : MADE_NAMES[b.prim.kind] || solidName(shapeOf(b.prim)));
 export const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
 // The drawings that are selected: one, or several picked with Select several or Shift.
 export function selectedSketches() {
@@ -435,11 +436,17 @@ export function faceLoft() {
 // combined, but not pulled up or lofted.
 export const onBoard = (k) => Boolean(state.sweepBoard && k && !state.sweepBoard.old.has(k.id));
 export const boardDrawings = () => (state.sweepBoard ? state.doc.sketches.filter(onBoard) : []);
-// Undo goes back no further than the step the board came up on.
 // The outline or line each drawing was closed from, as it was before that (polyClose), so that Undo
 // can open it again. Kept until the page is reloaded.
 export const drawnOutlines = new WeakMap();
+// Undo goes back no further than the step the board came up on, and until something is drawn on it
+// Redo goes no further on: the steps undone before are the model's, out of sight, and wait for the
+// board to be put away.
 export const historyFloor = () => (state.sweepBoard ? Math.max(0, state.history.indexOf(state.sweepBoard.from)) : 0);
+export function historyTop() {
+  const at = historyFloor();
+  return state.sweepBoard?.later && state.history[at + 1] === state.sweepBoard.later ? at : state.history.length - 1;
+}
 
 // 'revolve' while Revolve is on, with a tool drawing on its board or not; else null.
 export const makeTool = () => (state.tool === 'revolve' ? 'revolve' : state.resume);

@@ -1,24 +1,24 @@
 /* PanPhy3D app: the sizes of a drawing shown beside it, and changing a drawing. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-knobs.js?v=20261223j';
-import * as G from './geom.js?v=20261223j';
-import * as O from './objects.js?v=20261223j';
-import * as U from './units.js?v=20261223j';
-import { createNumpad } from './numpad.js?v=20261223j';
+import './app-knobs.js?v=20261227b';
+import * as G from './geom.js?v=20261227b';
+import * as O from './objects.js?v=20261227b';
+import * as U from './units.js?v=20261227b';
+import { createNumpad } from './numpad.js?v=20261227b';
 import {
   $, V, body, canvas, h, kernel, lineSketch, loftPair, meshOf, onBoard, openPad, payloads, sketchOf, staleChips, state,
   sweepPair, translation, view, withSketch, isPart
-} from './app-state.js?v=20261223j';
-import { run, setFailText } from './app-kernel.js?v=20261223j';
-import { refresh, setDoc } from './app-document.js?v=20261223j';
-import { scheduleSave } from './app-files.js?v=20261223j';
-import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261223j';
-import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261223j';
-import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261223j';
-import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261223j';
-import { hollowCheck } from './app-hollow.js?v=20261223j';
-import { cutGuide, fontReady } from './app-panels.js?v=20261223j';
-import { liveValue, renderInspector } from './app-inspector.js?v=20261223j';
+} from './app-state.js?v=20261227b';
+import { run, setFailText } from './app-kernel.js?v=20261227b';
+import { refresh, setDoc } from './app-document.js?v=20261227b';
+import { scheduleSave } from './app-files.js?v=20261227b';
+import { activeSketch, cornerPartNames } from './app-knobs.js?v=20261227b';
+import { placeValues, renderSizes, sizes } from './app-sizes.js?v=20261227b';
+import { cornerParts, endLive, setCornerPart, setLive } from './app-live.js?v=20261227b';
+import { loftSketches, setEdgeSize, sweepLine, transformEach } from './app-commands.js?v=20261227b';
+import { hollowCheck } from './app-hollow.js?v=20261227b';
+import { cutGuide, fontReady } from './app-panels.js?v=20261227b';
+import { liveValue, renderInspector } from './app-inspector.js?v=20261227b';
 
 // ---------- Values on the canvas ----------
 
@@ -265,7 +265,8 @@ const GAPS_REST = 90; // milliseconds
 const GAPS_MANY = 10000; // triangles: a spring has 20,000, a gear under 2,000
 let slide = null; // { ids, doc, at, gaps, to: where the drag has them, since: since when, slow, timer }
 function slidingGaps(ids, at) {
-  if (!slide || slide.doc !== state.doc || slide.ids.join() !== ids.join()) {
+  const first = !slide || slide.doc !== state.doc || slide.ids.join() !== ids.join();
+  if (first) {
     clearTimeout(slide?.timer);
     const many = O.shownBodies(state.doc).some((b) => meshOf(b) && meshOf(b).indices.length > 3 * GAPS_MANY);
     slide = { ids: ids.slice(), doc: state.doc, at: null, gaps: [], to: null, since: 0, slow: many, timer: 0 };
@@ -273,7 +274,8 @@ function slidingGaps(ids, at) {
   const now = performance.now();
   const there = (p) => p && p.every((value, k) => value === at[k]);
   if (!there(slide.to)) Object.assign(slide, { to: at, since: now });
-  const due = slide.slow ? slide.since + GAPS_REST : now;
+  // Not in a drag's first frame, which has its edges to find too: just after it.
+  const due = slide.slow ? slide.since + GAPS_REST : first ? now + 1 : now;
   if (!there(slide.at) && now >= due) {
     const { list, others } = besides(ids);
     const gaps = G.meshGaps(list.map(meshOf), others.map(meshOf), at, { trees: 1 });

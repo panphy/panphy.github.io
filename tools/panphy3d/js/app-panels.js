@@ -1,37 +1,38 @@
 /* PanPhy3D app: fields, fonts, the toolbar's panels and the More menu, and Cut in two as a mode.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-notes.js?v=20261223j';
-import { AXIS_COLORS } from './handles.js?v=20261223j';
-import * as G from './geom.js?v=20261223j';
-import { fontStore } from './files.js?v=20261223j';
-import * as U from './units.js?v=20261223j';
-import { BED_MAX, BED_MIN } from './beds.js?v=20261223j';
-import { icon, alignArt, picArt } from './icons.js?v=20261223j';
+import './app-notes.js?v=20261227b';
+import { AXIS_COLORS } from './handles.js?v=20261227b';
+import * as G from './geom.js?v=20261227b';
+import { fontStore } from './files.js?v=20261227b';
+import * as O from './objects.js?v=20261227b';
+import * as U from './units.js?v=20261227b';
+import { BED_MAX, BED_MIN } from './beds.js?v=20261227b';
+import { icon, alignArt, picArt } from './icons.js?v=20261227b';
 import {
   $, FONT_LIMIT, MESSAGES, NOZZLES, PENCIL_ONLY_KEY, PEN_HOVER_KEY, TEXT_MAX, UNITS_KEY, body, bodyIn, h,
   faceLoft, kernel, loftPair, meshOf, stackedPair, modelBox, openPad, penHover, penSeen, pencilOnly, selectedIds, selectedSketches, setPenHover, setPencilOnly, sketchOf,
   state, store, toast, view, withBody, PART_NOT, isPart
-} from './app-state.js?v=20261223j';
-import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261223j';
-import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261223j';
-import { updateHandles } from './app-knobs.js?v=20261223j';
-import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261223j';
-import { endLive } from './app-live.js?v=20261223j';
+} from './app-state.js?v=20261227b';
+import { op, run, setWork, slowNotice } from './app-kernel.js?v=20261227b';
+import { refresh, select, setDoc, syncSection } from './app-document.js?v=20261227b';
+import { updateHandles } from './app-knobs.js?v=20261227b';
+import { changeSketch, numpad, renderDims, renderDists } from './app-values.js?v=20261227b';
+import { endLive } from './app-live.js?v=20261227b';
 import {
   addMatching, alignSelection, faceToFaceTool, isLowPoly, loftHeight, loftSketches, loftSmooth, loftTwist, lowPolyButton, mirrorSelection, placeOnBed, setLoftHeight, setLoftSmooth, setLoftTwist, setPrim
-} from './app-commands.js?v=20261223j';
-import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261223j';
+} from './app-commands.js?v=20261227b';
+import { HOLLOW_MIN, checkerTaken, hollowBody, hollowCheck, whenKnown } from './app-hollow.js?v=20261227b';
 import {
   cutBody, hollowWall, repeat, repeatCopies, repeatPlan, setBedSide, setHollowWall
-} from './app-import.js?v=20261223j';
-import { setTool } from './app-tools.js?v=20261223j';
+} from './app-import.js?v=20261227b';
+import { setTool } from './app-tools.js?v=20261227b';
 import {
   axisLabel, bedPicker, domeButton, drawName, groupButton, liveValue, offsetButton, pictureChoice, readings,
   renderInspector, segmented, LOFT_SIDES
-} from './app-inspector.js?v=20261223j';
-import { updateChrome } from './app-chrome.js?v=20261223j';
-import { scheduleSave } from './app-files.js?v=20261223j';
-import { closeMenus } from './app-wiring.js?v=20261223j';
+} from './app-inspector.js?v=20261227b';
+import { updateChrome } from './app-chrome.js?v=20261227b';
+import { scheduleSave } from './app-files.js?v=20261227b';
+import { closeMenus } from './app-wiring.js?v=20261227b';
 
 // ---------- Inspector ----------
 
@@ -113,7 +114,8 @@ export function textField({ label: text, get, set, title, disabled }) {
   });
   input.addEventListener('keydown', (event) => {
     event.stopPropagation();
-    if (event.key === 'Enter') input.blur();
+    if (event.key === 'Escape') input.value = get(); // as in a name's or a number's field, it gives up what was typed
+    if (event.key === 'Enter' || event.key === 'Escape') input.blur();
   });
   syncs.push(sync);
   sync();
@@ -341,7 +343,7 @@ export function drawAlignPanel(root = $('menu-align')) {
 // Drawings slide only within their own planes: an axis none of the selected drawings can move
 // along (Z for drawings on the bed, say) has nothing to line up.
 export function syncAlign() {
-  const few = Math.max(selectedIds().length, selectedSketches().length) < 2;
+  const few = Math.max(O.alignUnits(state.doc, selectedIds()).length, selectedSketches().length) < 2;
   const drawings = selectedSketches().map(sketchOf).filter(Boolean);
   const along = (k, i) => Math.hypot(k.plane.x[i], G.vec.cross(k.plane.n, k.plane.x)[i]) > 1e-3;
   const movable = (axis) => !drawings.length || drawings.some((k) => along(k, 'xyz'.indexOf(axis)));

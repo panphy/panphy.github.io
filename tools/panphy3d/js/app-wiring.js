@@ -1,45 +1,46 @@
 /* PanPhy3D app: menus, the toolbar, keys, and starting the app. One of the app's parts, which run
    in the order js/app.js lists. */
-import './app-context.js?v=20261223j';
-import { closeContext, openContextByKeys } from './app-context.js?v=20261223j';
-import * as U from './units.js?v=20261223j';
-import { AXIS_COLORS } from './handles.js?v=20261223j';
-import { autosave, fontStore } from './files.js?v=20261223j';
-import { icon, shapeArt, picArt } from './icons.js?v=20261223j';
-import { createTips } from './tips.js?v=20261223j';
+import './app-context.js?v=20261227b';
+import { closeContext, openContextByKeys } from './app-context.js?v=20261227b';
+import * as O from './objects.js?v=20261227b';
+import * as U from './units.js?v=20261227b';
+import { AXIS_COLORS } from './handles.js?v=20261227b';
+import { autosave, fontStore } from './files.js?v=20261227b';
+import { icon, shapeArt, picArt } from './icons.js?v=20261227b';
+import { createTips } from './tips.js?v=20261227b';
 import {
   $, BOOL_OPS, INSPECTOR_KEY, INSPECTOR_OVER, INTRO_KEY, NEW_WARN_KEY, NONE, PARTS, TAP_SLOP, TEXT_MAX,
   canvas, h, kernel, penHover, selectedIds, selectedSketches, state, store, thinnest, toast, view
-} from './app-state.js?v=20261223j';
-import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261223j';
-import { objectsBox, refresh, select } from './app-document.js?v=20261223j';
-import { keepShownSize, rulerBack } from './app-ruler.js?v=20261223j';
-import { updateHandles } from './app-knobs.js?v=20261223j';
-import { dropGaps, dropDrag, numpad, typeDragValue } from './app-values.js?v=20261223j';
+} from './app-state.js?v=20261227b';
+import { remeshFromPrims, run, stopWork } from './app-kernel.js?v=20261227b';
+import { objectsBox, refresh, select } from './app-document.js?v=20261227b';
+import { keepShownSize, rulerBack } from './app-ruler.js?v=20261227b';
+import { updateHandles } from './app-knobs.js?v=20261227b';
+import { dropGaps, dropDrag, numpad, typeDragValue } from './app-values.js?v=20261227b';
 import {
   addMatching, addSolid, addText, boolButton, copySelection, duplicate, lastWords, lowPolyButton, mirrorSelection, paste, placeOnBed,
   remove
-} from './app-commands.js?v=20261223j';
+} from './app-commands.js?v=20261227b';
 import {
   importFile, importPicture, nudge, openPickers, step, thinWalls, unsupported
-} from './app-import.js?v=20261223j';
-import { closeBoard, setTool } from './app-tools.js?v=20261223j';
-import { revolveAll, useSection } from './app-commands.js?v=20261223j';
-import { clearOutline, polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261223j';
-import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261223j';
-import { joinHinge } from './app-hinge.js?v=20261223j';
-import { closePeek, noteButton } from './app-notes.js?v=20261223j';
+} from './app-import.js?v=20261227b';
+import { closeBoard, setTool } from './app-tools.js?v=20261227b';
+import { revolveAll, useSection } from './app-commands.js?v=20261227b';
+import { clearOutline, polyBack, polyClose, setDrawOn, strokeStep } from './app-draw.js?v=20261227b';
+import { cancelGesture, gesture, idleGesture, setGesture } from './app-gestures.js?v=20261227b';
+import { joinHinge } from './app-hinge.js?v=20261227b';
+import { closePeek, noteButton } from './app-notes.js?v=20261227b';
 import {
   addFont, applyCut, drawAlignPanel, drawLoftPanel, drawMoreMenu, drawRepeatPanel, drawRoundPanel,
   drawSettingsPanel, fitToolbar, fontChosen, hollowButton, setSection, toggleCut
-} from './app-panels.js?v=20261223j';
-import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261223j';
+} from './app-panels.js?v=20261227b';
+import { domeButton, groupButton, offsetButton } from './app-inspector.js?v=20261227b';
 import {
   buildCube, buildShapes, fitView, say, scrollHints, setIntroHidden, updateChrome, whyOff
-} from './app-chrome.js?v=20261223j';
+} from './app-chrome.js?v=20261227b';
 import {
   checkOtherTabs, exportModel, loadModel, newButton, newModel, openFile, restoreHistory, saveFile, watchOtherTabs
-} from './app-files.js?v=20261223j';
+} from './app-files.js?v=20261227b';
 
 // ---------- Wiring ----------
 
@@ -368,6 +369,40 @@ function wireChipTaps() {
   }, true);
 }
 
+// While a menu is open the arrows, Home and End go through it, wherever the focus is, and Page Up and
+// Page Down do nothing: a menu opened by a press leaves the focus outside, and they moved the
+// selected object behind it. Returns whether the key was the menu's.
+function menuKeys(event) {
+  const menu = document.querySelector('[role="menu"]:not([hidden])');
+  if (!menu || event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element && event.target.closest('input, select, textarea, dialog'))) return false;
+  if (event.key === 'Tab') return closeContext();
+  const all = [...menu.querySelectorAll('button:not(:disabled):not([hidden])')];
+  const on = all.indexOf(document.activeElement);
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  if (event.key === 'Home' || (on < 0 && step > 0)) all[0]?.focus();
+  else if (event.key === 'End' || (on < 0 && step < 0)) all.at(-1)?.focus();
+  else if (step) all[(on + step + all.length) % all.length].focus();
+  else return event.key === 'PageUp' || event.key === 'PageDown';
+  return true;
+}
+
+// Ctrl+A selects every object that a tap could, and never the text of the page. A field to type in
+// and the manual's dialog keep their own; a drag, and the board of a sweep's section, which leaves
+// the objects out, keep the selection they have. Face to face, which moves the object of the face
+// tapped, is put away, as Shell, Offset and Dome are (refresh). Returns whether the key was handled.
+function selectAll(event) {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'a') return false;
+  const on = event.target instanceof Element ? event.target : document.body;
+  if (on.closest('textarea, dialog, input:not([type="range"], [type="checkbox"], [type="color"])')) return false;
+  const dragging = gesture && !['pending', 'idle', 'look', 'pinch'].includes(gesture.type);
+  const ids = O.freeIds(state.doc);
+  if (state.ready && ids.length && !dragging && !state.sweepBoard && !on.closest('input, select, [role="menu"]')) {
+    if (state.tool === 'pick-mate') setTool('select', false);
+    select({ type: 'bodies', ids });
+  }
+  return true;
+}
+
 function wireKeys() {
   for (const type of ['keydown', 'keyup']) {
     window.addEventListener(type, (event) => {
@@ -378,6 +413,8 @@ function wireKeys() {
     if (numpad.keydown(event)) return void event.preventDefault();
     // Escape closes an open menu and nothing more.
     if (event.key === 'Escape' && (closeContext() || closeMenus())) return void event.preventDefault();
+    if (menuKeys(event)) return void event.preventDefault();
+    if (selectAll(event)) return void event.preventDefault();
     // Keys typed into a field, a menu or the manual's dialog are not shortcuts.
     const typing = event.target instanceof Element && event.target.closest('input, select, textarea, [role="menu"], dialog');
     if (!state.ready || typing) return;

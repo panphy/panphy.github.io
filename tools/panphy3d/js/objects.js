@@ -7,6 +7,8 @@
    hidden or locked as a whole, and one left with a single object is no longer a group (tidied).
    Everything here takes a document and returns a new one, or the same one when nothing changes. */
 
+import { isPair } from './hinge.js?v=20261227b';
+
 export const isShown = (b) => !b.hidden;
 // Free to be selected, and so to be changed.
 export const isFree = (b) => !b.hidden && !b.locked;
@@ -42,6 +44,29 @@ export function wholeGroup(doc, ids) {
   if (ids.length < 2) return false;
   const mates = matesOf(doc, ids[0]);
   return mates.length === ids.length && doc.bodies.find((b) => b.id === ids[0]).group != null && ids.every((id) => mates.includes(id));
+}
+
+// The objects as Align moves them, a list of ids each: those of one group together, and any other by
+// itself. With nothing but objects of one group, they are lined up with one another, but for the two
+// leaves of a hinge, which would be pushed into each other.
+export function alignUnits(doc, ids) {
+  const units = new Map();
+  for (const id of ids) {
+    const b = doc.bodies.find((one) => one.id === id);
+    if (!b) continue;
+    const unit = b.group ? `group ${b.group}` : id;
+    units.set(unit, [...(units.get(unit) || []), id]);
+  }
+  if (units.size > 1) return [...units.values()];
+  const left = [...units.values()].flat();
+  const primOf = (id) => doc.bodies.find((one) => one.id === id).prim;
+  const alone = [];
+  while (left.length) {
+    const id = left.shift();
+    const leaf = left.findIndex((one) => primOf(id)?.kind === 'hinge' && isPair(primOf(id), primOf(one)));
+    alone.push(leaf < 0 ? [id] : [id, ...left.splice(leaf, 1)]);
+  }
+  return alone;
 }
 
 // Groups of one are no groups, and a group is hidden or locked as a whole.
@@ -106,6 +131,9 @@ export function colored(doc, ids, color) {
 
 const free = (doc, ids) => ids.filter((id) => isFree(doc.bodies.find((b) => b.id === id) || { hidden: true }));
 const same = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
+
+// Every object that can be selected, as Ctrl+A selects them.
+export const freeIds = (doc) => doc.bodies.filter(isFree).map((b) => b.id);
 
 // What a tap on an object selects: its group, or, with its group already the selection, the
 // object alone, as a tap on a selected object goes on to its faces.

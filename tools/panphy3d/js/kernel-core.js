@@ -5,23 +5,23 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261223j';
-import { scaled } from './sweep.js?v=20261223j';
-import { readThreeMf } from './files.js?v=20261223j';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261223j';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261223j';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261223j';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261223j';
-import { meshParts } from './kernel-mesh.js?v=20261223j';
-import { cornerParts } from './kernel-corners.js?v=20261223j';
-import { outlineParts } from './kernel-outline.js?v=20261223j';
-import { sweepParts } from './kernel-sweep.js?v=20261223j';
-import { readParts } from './kernel-read.js?v=20261223j';
-import { threadParts } from './kernel-thread.js?v=20261223j';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261223j';
-import { primParts } from './kernel-prims.js?v=20261223j';
-import { pullParts } from './kernel-pull.js?v=20261223j';
-import { shellParts } from './kernel-shell.js?v=20261223j';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261227b';
+import { scaled } from './sweep.js?v=20261227b';
+import { readThreeMf } from './files.js?v=20261227b';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261227b';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261227b';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261227b';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261227b';
+import { meshParts } from './kernel-mesh.js?v=20261227b';
+import { cornerParts } from './kernel-corners.js?v=20261227b';
+import { outlineParts } from './kernel-outline.js?v=20261227b';
+import { sweepParts } from './kernel-sweep.js?v=20261227b';
+import { readParts } from './kernel-read.js?v=20261227b';
+import { threadParts } from './kernel-thread.js?v=20261227b';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261227b';
+import { primParts } from './kernel-prims.js?v=20261227b';
+import { pullParts } from './kernel-pull.js?v=20261227b';
+import { shellParts } from './kernel-shell.js?v=20261227b';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
@@ -173,9 +173,21 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       // raised letters left part of the face inside them (a line across a letter). A raised part
       // that reaches past an edge of the face so sinks 0.01 mm below it there, far less than prints.
       const on = onFace(base, plane);
-      const lap = dist < 0 ? FACE_LAP : -FACE_LAP;
-      const tool = pulled(profile, { ...on, o: add(on.o, mul(unit(on.n), lap)) }, dist - lap, wall, taper, twist);
-      return pulledInto(host, dist, dist > 0 ? base.fuse(tool) : base.cut(tool));
+      const tool = pulled(profile, on, dist, wall, taper, twist, FACE_LAP);
+      const into = (one, other) => (dist > 0 ? one.fuse(other) : one.cut(other));
+      const made = (shape) => {
+        const [before, out] = [shown.get(host)?.volume, pulledInto(host, dist, shape)];
+        if (!(before > 0) || shown.get(out.result.key).volume > before * 0.99 - 1.1 * r.measureVolume(tool)) return out;
+        drop([out.result.key]);
+        throw new Error('FAILED');
+      };
+      // Now and then the kernel cuts several letters and keeps only what was inside one, or fails: each by itself then.
+      try {
+        return made(into(base, tool));
+      } catch (error) {
+        if (tool.solids.length < 2) throw error;
+        return made(tool.solids.reduce(into, base));
+      }
     },
 
     // What a drawing with a wall, or of text, looks like: the outline of each of its areas and of
