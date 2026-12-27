@@ -205,11 +205,13 @@
       min-height: 0;
       overflow: hidden;
       position: relative;
-      padding: 1.2rem 0;
+      padding: 1.2rem 0 2.8rem;
+      container-type: size;
     }
 
     #simCanvas {
       display: block;
+      width: min(100cqw, 100cqh);
       aspect-ratio: 1 / 1;
       max-width: 100%;
       max-height: 100%;
@@ -334,6 +336,17 @@
       font-size: 0.82rem;
       font-weight: 600;
       color: var(--brand-primary);
+    }
+
+    .slider-value input {
+      width: 4.6em;
+      padding: 0.2rem 0.3rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: inherit;
+      font: inherit;
+      text-align: right;
     }
 
     .slider-footnote {
@@ -487,8 +500,12 @@
       }
 
       #simPanel {
-        min-height: 70vw;
         order: 1;
+        container-type: normal;
+      }
+
+      #simCanvas {
+        width: 100%;
       }
 
       #controlsPanel {
@@ -566,7 +583,8 @@
           <div class="control-block">
             <div class="slider-header">
               <label for="temperature">Temperature</label>
-              <span class="slider-value" id="tempDisplay">2.5 T<sub>c</sub></span>
+              <span class="slider-value"><input type="number" id="tempInput" min="0.1" max="5" step="0.1" value="2.5"
+                  aria-label="Temperature in units of critical temperature"> T<sub>c</sub></span>
             </div>
             <input type="range" id="temperature" min="0.1" max="5.0" step="0.1" value="2.5"
               aria-label="Temperature in units of critical temperature">
@@ -628,7 +646,7 @@
     const statusBadge = document.getElementById('statusBadge');
     const tempSlider = document.getElementById('temperature');
     const gridSlider = document.getElementById('gridSize');
-    const tempDisplay = document.getElementById('tempDisplay');
+    const tempInput = document.getElementById('tempInput');
     const gridDisplay = document.getElementById('gridDisplay');
     const gridWarning = document.getElementById('gridWarning');
     const statGrid = document.getElementById('statGrid');
@@ -690,12 +708,9 @@
       for (let i = 0; i < size; i++) {
         for (let j = 0; j < size; j++) {
           if (grid[i][j] === 1) {
-            ctx.fillRect(
-              j * cellW,
-              i * cellH,
-              cellW + 0.5,
-              cellH + 0.5
-            );
+            const x = Math.round(j * cellW); // whole pixels, so no seams show between cells
+            const y = Math.round(i * cellH);
+            ctx.fillRect(x, y, Math.round((j + 1) * cellW) - x, Math.round((i + 1) * cellH) - y);
           }
         }
       }
@@ -761,10 +776,29 @@
     }
 
     // ── Slider handlers ────────────────────────────────────────────────────────
-    tempSlider.addEventListener('input', () => {
-      const tRatio = parseFloat(tempSlider.value);
+    function setTemperature(tRatio) {
       T = tRatio * T_c;
-      tempDisplay.innerHTML = `${tRatio.toFixed(1)} T<sub>c</sub>`;
+      updateStats();
+    }
+
+    tempSlider.addEventListener('input', () => {
+      tempInput.value = parseFloat(tempSlider.value).toFixed(1);
+      setTemperature(parseFloat(tempSlider.value));
+    });
+
+    tempInput.addEventListener('input', () => {
+      const typed = tempInput.valueAsNumber;
+      if (!(typed >= 0.1 && typed <= 5)) return;
+      tempSlider.value = typed;
+      setTemperature(typed);
+    });
+
+    tempInput.addEventListener('change', () => {
+      const typed = tempInput.valueAsNumber;
+      const tRatio = Number.isNaN(typed) ? T / T_c : Math.min(5, Math.max(0.1, typed));
+      tempInput.value = Number(tRatio.toFixed(3));
+      tempSlider.value = tRatio;
+      setTemperature(tRatio);
     });
 
     gridSlider.addEventListener('input', () => {
