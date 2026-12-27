@@ -988,14 +988,17 @@ function updateReadouts() {
   }
   if (isInt) {
     const s = state.settings.interference;
-    const lambda = P.wavelength(s.speed, s.s1.frequency);
-    $('lambdaValue').textContent = lambda.toFixed(2);
+    // The wavelength of the waves in the tank: of source 2 while source 1 is off, and of both when they differ.
+    const lambda = P.wavelength(s.speed, !s.s1.on && s.s2.on ? s.s2.frequency : s.s1.frequency);
+    const differ = s.s1.on && s.s2.on && s.s1.frequency !== s.s2.frequency;
+    $('lambdaValue').textContent = differ
+      ? `${lambda.toFixed(2)} and ${P.wavelength(s.speed, s.s2.frequency).toFixed(2)}` : lambda.toFixed(2);
     document.querySelectorAll('#interferenceReadout [data-probe]').forEach((e) => e.classList.toggle('is-off', !state.show.probe));
     const pd = P.pathDifference(s.probe.x, s.probe.y, s.separation, lambda, s.s2.phase);
     $('r1Value').textContent = pd.r1.toFixed(2);
     $('r2Value').textContent = pd.r2.toFixed(2);
     $('diffValue').textContent = fmt(pd.diff);
-    $('diffLambda').textContent = fmt(pd.inWavelengths);
+    $('diffLambda').textContent = differ ? '–' : fmt(pd.inWavelengths);
     const verdict = $('interferenceVerdict');
     let text = '';
     let kind = '';
