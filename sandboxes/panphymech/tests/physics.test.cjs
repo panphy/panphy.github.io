@@ -1438,10 +1438,29 @@ test('a block on a ramp just too steep for static friction slides with the dynam
   };
   const t = 31.2 * Math.PI / 180, v = 9.81 * (Math.sin(t) - 0.3 * Math.cos(t));
   const mus = Math.tan(31 * Math.PI / 180);
-  assert.ok(Math.abs(ramp(31.2, mus, 0.3, 0) / v - 1) < 0.02, `slides at ${ramp(31.2, mus, 0.3, 0)}, not ${v}`);
+  assert.ok(Math.abs(ramp(31.2, mus, 0.3, 0) / v - 1) < 1e-4, `slides at ${ramp(31.2, mus, 0.3, 0)}, not ${v}`);
   assert.ok(ramp(30.8, mus, 0.3, 0) < 1e-6, 'held just below');
   assert.ok(ramp(20, 0.37, 0.1, 3) < 1e-6 && ramp(20, 0.6, 0, 3) < 1e-6, 'sent up, it sticks at the top');
   assert.ok(ramp(20, 0.36, 0.1, 3) > 0.5, 'sent up a ramp too steep to hold it, it comes back');
+});
+
+test('a stack that static friction can hold on a slope stays still while it settles', () => {
+  const t = 20 * Math.PI / 180;
+  for (const [n, w, mus, mud] of [[4, 0.8, 0.45, 0.1], [5, 1, 0.42, 0.05], [3, 0.6, 0.4, 0.2]]) {
+    const scene = emptyScene(), rough = { angle: t, friction: mud, staticFriction: mus, restitution: 0 };
+    const boxes = Array.from({ length: n }, (_, i) => Object.assign(S.makeBody(scene, 'box', -Math.sin(t) * (0.3 + 0.4 * i), 2 + Math.cos(t) * (0.3 + 0.4 * i)), { w, h: 0.4 }, rough));
+    scene.bodies.push(Object.assign(S.makeBody(scene, 'plank', 0, 2), { w: 6, h: 0.2, fixed: true }, rough), ...boxes);
+    const sim = P.createSim(scene);
+    run(sim, 1.5);
+    boxes.forEach((b, i) => { const r = sim.readBody(b.id); assert.ok(Math.hypot(r.x - b.x, r.y - b.y) < 0.01, `box ${i} of ${n} moved`); });
+  }
+});
+
+test('a merged shape has exactly the mass given, whatever corners its outline has', () => {
+  const scene = S.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '../examples/car.ppmech'), 'utf8')).scene;
+  const chassis = scene.bodies.find((b) => b.kind === 'custom');
+  chassis.vx = 1;
+  assert.ok(Math.abs(P.createSim(scene).readBody(chassis.id).px - chassis.mass) < 1e-9);
 });
 
 test('objects hung off-center on one rod or rope keep their energy', () => {

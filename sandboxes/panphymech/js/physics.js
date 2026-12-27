@@ -18,6 +18,7 @@
   // sliding one way against all the friction there is. Below it, a sliding object stops within a
   // step; a resting one never creeps.
   const SLIP_SPEED = 0.01;
+  const SLIDE_STEPS = 12; // see slipping
   // A spring is applied as the force it has at the start of each step while ω·h stays below this:
   // that neither gains nor loses energy. Beyond it (a stiff spring on a very light object, at the
   // shortest step) it is solved implicitly, which stays stable but damps the oscillation.
@@ -76,10 +77,12 @@
     }
 
     const world = new pl.World({ gravity: pl.Vec2(0, -scene.world.gravity), allowSleep: false });
-    // How many steps in a row each contact has slipped the same way with friction at its limit.
-    // From the second on it slides, however slowly: a block on a ramp just too steep for static
-    // friction would otherwise creep, held by it, until it reached SLIP_SPEED.
-    const slipping = new WeakMap(); // planck contact → { way, steps }
+    // How many steps in a row each contact has slipped faster the same way with friction at its
+    // limit. After SLIDE_STEPS of them it slides, however slowly: a block on a ramp just too steep
+    // for static friction would otherwise creep, held by it, until it reached SLIP_SPEED. Fewer
+    // steps would let go of a held stack while it settles. A slide should have had dynamic
+    // friction from its start, so it then gets back what static friction took beyond that.
+    const slipping = new WeakMap(); // planck contact → { slip, steps, limit, extra }
     // Box2D adds this step's gravity to the velocities before it applies restitution, so a
     // bounce reflects an approach speed that is too large by g·h and every bounce gains height.
     // Scale each contact's restitution so it reflects the approach speed before that gravity.
@@ -115,10 +118,17 @@
         if (Math.abs(s) > Math.abs(slip)) slip = s;
       }
       const was = slipping.get(contact);
-      const steps = was && was.way * slip > 0 ? was.steps : 0;
-      slipping.set(contact, { way: Math.sign(slip), steps });
-      const dA = fA.getFriction(), dB = fB.getFriction();
-      contact.setFriction(Math.abs(slip) < SLIP_SPEED && steps < 2 ? Math.sqrt(staticFriction(fA) * staticFriction(fB)) : Math.sqrt(dA * dB));
+      const slides = was && was.limit && was.slip * slip >= 0 && Math.abs(slip) > Math.abs(was.slip);
+      const steps = slides ? was.steps + 1 : 0;
+      const mud = Math.sqrt(fA.getFriction() * fB.getFriction()), mus = Math.sqrt(staticFriction(fA) * staticFriction(fB));
+      const held = Math.abs(slip) < SLIP_SPEED && steps < SLIDE_STEPS;
+      slipping.set(contact, { slip, steps, limit: false, extra: slides ? was.extra : 0, share: held && mus > mud ? 1 - mud / mus : 0 });
+      contact.setFriction(held ? mus : mud);
+      if (steps === SLIDE_STEPS && was.extra) {
+        const p = wm.points[count - 1], x = was.extra * n.y, y = -was.extra * n.x;
+        if (A.isDynamic()) A.applyLinearImpulse(pl.Vec2(x, y), p, true);
+        if (B.isDynamic()) B.applyLinearImpulse(pl.Vec2(-x, -y), p, true);
+      }
       if (!(e > 0)) return;
       if (vn >= 0) { contact.setRestitution(0); return; }
       const g = world.getGravity();
@@ -211,16 +221,15 @@
         pb.setMassData({ mass: b.mass, center: pl.Vec2(0, 0), I: k * b.mass * b.r * b.r });
         return;
       }
-      const pieces = polygonPieces(b).map(planckPolygon).filter(Boolean);
-      const density = b.mass / Math.max(S.area(b), 1e-9);
-      let mass = 0, cx = 0, cy = 0, I = 0;
-      pieces.forEach((shape) => {
-        const md = { mass: 0, center: pl.Vec2(0, 0), I: 0 };
-        shape.computeMass(md, density);
-        mass += md.mass; cx += md.mass * md.center.x; cy += md.mass * md.center.y; I += md.I;
-      });
-      if (!(mass > 0)) return;
-      pb.setMassData({ mass, center: pl.Vec2(cx / mass, cy / mass), I });
+      // Added up over triangles from the origin; Planck's own sum loses the corners it welds.
+      let area = 0, cx = 0, cy = 0, J = 0;
+      polygonPieces(b).forEach((piece) => piece.forEach((p, i) => {
+        const q = piece[(i + 1) % piece.length], c = p.x * q.y - q.x * p.y;
+        area += c / 2; cx += c * (p.x + q.x) / 6; cy += c * (p.y + q.y) / 6;
+        J += c * (p.x * p.x + p.x * q.x + q.x * q.x + p.y * p.y + p.y * q.y + q.y * q.y) / 12;
+      }));
+      if (!(area !== 0)) return;
+      pb.setMassData({ mass: b.mass, center: pl.Vec2(cx / area, cy / area), I: J * b.mass / area });
     }
 
     // Planck integrates linear damping implicitly: v /= 1 + h*c/m. This
@@ -813,7 +822,10 @@
       }
       const n = wm.normal; const inv = 1 / sim.lastStep;
       const state = slipping.get(contact), limit = contact.getFriction() * jn;
-      if (state && limit > 0) state.steps = Math.abs(jt) > 0.99999 * limit ? state.steps + 1 : 0;
+      if (state) {
+        state.limit = limit > 0 && Math.abs(jt) > 0.99999 * limit;
+        state.extra += state.share * jt;
+      }
       // A fast collision also reports the impulses of Box2D's time-of-impact sub-steps: add
       // them to the step's, so the force is the whole impulse of the step over its length.
       const prev = contactForces.get(contact);
