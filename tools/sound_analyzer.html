@@ -616,7 +616,7 @@
         </div>
         <div class="grid-legend">
           <span class="grid-legend-item"><span class="grid-legend-icon">&harr;</span> 1 div = <span id="gridTimeDiv">--</span></span>
-          <span class="grid-legend-item"><span class="grid-legend-icon">&varr;</span> 1 div = <span id="gridAmpDiv">-- /div</span></span>
+          <span class="grid-legend-item"><span class="grid-legend-icon">&varr;</span> 1 div = <span id="gridAmpDiv">--</span></span>
         </div>
       </div>
     </section>
@@ -759,7 +759,7 @@
   const AUTO_WAVE_REFERENCE_SCALE = 5.0;
   const AUTO_WAVE_TARGET_HEIGHT = 0.35;
   const AUTO_WAVE_MIN_PEAK = 0.0002;
-  const AUTO_WAVE_MIN_GAIN = 0.4;
+  const AUTO_WAVE_MIN_GAIN = 0.2; // the loudest sound there can be just fills the plot at the reference scale
   const AUTO_WAVE_MAX_GAIN = 20;
   const AUTO_WAVE_ATTACK = 0.2;
   const AUTO_WAVE_RELEASE = 0.08;
@@ -801,9 +801,9 @@
   const gridAmpDivEl = document.getElementById('gridAmpDiv');
   function formatAmpPerDiv(amp) {
     const pct = amp * 100;
-    if (pct >= 1) return pct.toFixed(1) + '% FS/div';
-    if (pct >= 0.1) return pct.toFixed(2) + '% FS/div';
-    return pct.toFixed(3) + '% FS/div';
+    if (pct >= 1) return pct.toFixed(1) + '% FS';
+    if (pct >= 0.1) return pct.toFixed(2) + '% FS';
+    return pct.toFixed(3) + '% FS';
   }
   const inputDeviceSelect = document.getElementById('inputDeviceSelect');
   const INPUT_DEVICE_KEY = 'sound-analyzer-input-device';
@@ -1708,7 +1708,7 @@
       gridAmpDivEl.textContent = formatAmpPerDiv(ampPerDiv);
       gridAmpDivEl.title = `1 div = ${ampPerDiv.toFixed(4)} (normalized, full scale = 1)`;
     } else {
-      gridAmpDivEl.textContent = '-- /div';
+      gridAmpDivEl.textContent = '--';
       gridAmpDivEl.removeAttribute('title');
     }
   }
