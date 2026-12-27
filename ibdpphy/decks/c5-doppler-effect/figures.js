@@ -165,7 +165,7 @@ window.DeckFigures.add(P => {
       const on = labeled(el), y = SRC.y;
       const view = on ? [0, 0, 900, 380] : [150, -70, 600, 520];
       let s = clipped(...view, live('c5-source', sourceAt, on, 3, 2.5));
-      if (on) s += text(SRC.behind, y + 90, 'behind:', 'lbl halo') + text(SRC.behind, y + 124, 'longer λ, lower f', 'lbl strong halo') + text(SRC.ahead, y + 90, 'ahead:', 'lbl halo') + text(SRC.ahead, y + 124, 'shorter λ, higher f', 'lbl strong halo');
+      if (on) s += text(SRC.behind, y + 90, 'behind:', 'lbl halo') + text(SRC.behind, y + 122, 'longer λ,', 'lbl strong halo') + text(SRC.behind, y + 154, 'lower f', 'lbl strong halo') + text(SRC.ahead, y + 90, 'ahead:', 'lbl halo') + text(SRC.ahead, y + 122, 'shorter λ,', 'lbl strong halo') + text(SRC.ahead, y + 154, 'higher f', 'lbl strong halo');
       return svg(view.join(' '), s, 'A source of waves moving to the right at half the wave speed. Each wavefront is a circle centered on the place, marked with a dot, where the source was when it was emitted, so the wavefronts are crowded together ahead of the source and spread out behind it. The observer ahead is reached by wavefronts more often, at a higher frequency, than the observer behind');
     },
 

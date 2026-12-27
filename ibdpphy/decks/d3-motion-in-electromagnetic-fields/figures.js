@@ -133,7 +133,7 @@ window.DeckFigures.add(P => {
       s += [[r, 215], [2 * r, 140], [2 * r, 250]].map(([R, deg]) => { const a = deg * Math.PI / 180, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a); return `<path d="M-9,-8 L9,0 L-9,8 Z" transform="translate(${f(x)} ${f(y)}) rotate(${deg - 90})" style="fill:var(--brand-accent-strong)"/>`; }).join('');
       s += `<line x1="${cx}" y1="${cy}" x2="${cx + 2 * r}" y2="${cy}" class="guide"/>`;
       s += arrow(cx + r, cy, cx + r, cy - 150, 'brand-accent-strong', 5) + arrow(cx + 2 * r, cy, cx + 2 * r, cy - 75, 'brand-accent-strong', 5);
-      s += `<circle cx="${cx + r}" cy="${cy}" r="7" style="fill:var(--text-primary)"/><circle cx="${cx + 2 * r}" cy="${cy}" r="7" style="fill:var(--text-primary)"/>`;
+      s += `<circle cx="${cx + r}" cy="${cy}" r="7" style="fill:var(--text-main)"/><circle cx="${cx + 2 * r}" cy="${cy}" r="7" style="fill:var(--text-main)"/>`;
       s += wireEnd(cx, cy, true);
       s += text(cx + r + 16, cy - 120, 'B', 'lbl display', 'start') + text(cx + 2 * r + 16, cy - 50, 'B/2', 'lbl display', 'start');
       s += both(cx + 6, cy + 30, cx + r - 6, cy + 30) + text(cx + r / 2, cy + 64, 'r', 'lbl display halo');

@@ -119,7 +119,7 @@ window.DeckFigures.add(P => {
       const forces = arrow(400, 268, 400, 172, 'brand-primary', 6) + arrow(400, 268, 400, 364, 'brand-primary', 6) + text(418, 184, 'qE', 'lbl display', 'start') + text(418, 364, 'mg', 'lbl display', 'start');
       const drop = y => `<circle cx="400" cy="${y}" r="15" style="fill:var(--sand);stroke:var(--text-main);stroke-width:2"/>` + text(400, y + 8, '−', 'lbl strong', 'middle', 'style="fill:var(--on-fill)"');
       const notes = text(680, 200, 'uniform field', 'lbl', 'start') + text(680, 234, 'E = V / d', 'lbl mono', 'start') + text(120, 276, 'oil drop', 'lbl', 'end');
-      const fall = Array.from({ length: 21 }, (_, i) => [0, 150 + 118 * (1 - (1 - i / 20) ** 2)]);
+      const fall = Array.from({ length: 21 }, (_, i) => [0, 150 + 118 * i / 20]);
       const mover = `<g opacity="0">${anim('opacity', [0, 0, 1], 2.6, { loop: false, extra: 'keyTimes="0;0.8;1"' })}${lines}${forces}</g><g transform="translate(0 150)">${track(fall, 2.2, { loop: false })}${drop(0)}</g>` + PLAY;
       return svg('0 60 860 420', frame + notes + twoState(lines + forces + drop(268), mover), 'A negatively charged oil drop between two horizontal charged plates, the upper one positive. The electric force q E upwards balances the weight m g downwards and the drop hangs at rest');
     },
