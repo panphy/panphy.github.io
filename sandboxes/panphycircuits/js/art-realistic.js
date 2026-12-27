@@ -5,7 +5,7 @@
 (function (root) {
   const PPC = root.PPC = root.PPC || {};
   const common = PPC.artCommon || (typeof require === 'function' ? require('./art-common.js') : null);
-  const { esc, n, up, utext, shadow, filamentColor } = common;
+  const { esc, n, up, along, utext, ptext, shadow, filamentColor } = common;
 
   const art = {};
 
@@ -122,7 +122,7 @@
         roundRect(-h, -54, 2 * h, 108, 8, 'fill="#25282E" stroke="#121417" stroke-width="1"') +
         roundRect(-h + 6, -50, 2 * h - 12, 86, 5, 'fill="#17191D"') + cells +
         roundRect(n(-labelW / 2), 40, n(labelW), 9, 2, 'fill="#F2F3F5"') +
-        utext(ctx, 0, 44.5, `${trimNum(emf)} V`, 'ppc-print ppc-print-dark ppc-print-tiny') +
+        ptext(ctx, 0, 44.5, `${trimNum(emf)} V`, 'ppc-print ppc-print-dark ppc-print-tiny') +
         utext(ctx, -h + 2, -61, '−', 'ppc-pol ppc-pol-neg') + utext(ctx, h - 2, -61, '+', 'ppc-pol ppc-pol-pos');
     }
   };
@@ -379,7 +379,7 @@
         (down
           ? `<circle cx="0" cy="1" r="14" fill="#9E1B13"/><circle cx="0" cy="1" r="14" fill="url(#ppc-top)" opacity="0.6"/>`
           : `<circle cx="1.5" cy="3" r="15" fill="#000" opacity="0.4"/><circle cx="0" cy="0" r="15" fill="#E0362A"/><circle cx="-4" cy="-5" r="6" fill="#fff" opacity="0.35"/><circle cx="0" cy="0" r="15" fill="none" stroke="#7E120C" stroke-width="1"/>`) +
-        utext(ctx, 0, 33, down ? 'pressed' : 'push', 'ppc-pin');
+        ptext(ctx, 0, 33, down ? 'pressed' : 'push', 'ppc-pin');
     }
   };
 
@@ -423,12 +423,12 @@
           roundRect(-52, -42, 104, 88, 10, 'fill="none" stroke="#15181D" stroke-width="1"') +
           roundRect(-44, -26, 88, 30, 4, 'fill="#14171B"') +
           roundRect(-41, -23, 82, 24, 3, 'fill="url(#ppc-lcd)"') +
-          up(ctx, 0, -11, `<text x="37" y="0" class="ppc-lcd" text-anchor="end" dominant-baseline="central">${esc(display)}</text>` +
+          along(ctx, 0, -11, `<text x="37" y="0" class="ppc-lcd" text-anchor="end" dominant-baseline="central">${esc(display)}</text>` +
             (ctx.displayNote ? `<text x="-37" y="-7" class="ppc-lcd-note" dominant-baseline="central">${esc(ctx.displayNote)}</text>` : '')) +
           `<circle cx="0" cy="22" r="11" fill="#1A1D22" stroke="${accent}" stroke-width="2"/>` +
           utext(ctx, 0, 22.5, letter, 'ppc-meter-letter') +
           socket(-30, 20, 'black', 8.5) + socket(30, 20, 'red', 8.5) +
-          utext(ctx, -30, 37, '− COM', 'ppc-panel-tiny') + utext(ctx, 30, 37, '+', 'ppc-panel-mark ppc-panel-mark-small');
+          ptext(ctx, -30, 37, '− COM', 'ppc-panel-tiny') + utext(ctx, 30, 37, '+', 'ppc-panel-mark ppc-panel-mark-small');
       }
     };
   }
@@ -454,14 +454,15 @@
         `<clipPath id="${clip}"><rect x="${X0}" y="${Y0}" width="${W}" height="${H}"/></clipPath>` +
         `<rect x="${X0}" y="${Y0}" width="${W}" height="${H}" fill="url(#ppc-screen)"/>` + grid +
         `<g clip-path="url(#${clip})">${traces}</g>` +
-        up(ctx, X0 + 3, Y0 + 6, `<text class="ppc-scope-text" dominant-baseline="central">${esc(fmtDiv(PPC.units.scopeTimeDiv(ctx.p, ctx.scope), 's'))}</text>`) +
-        up(ctx, X0 + W - 3, Y0 + 6, `<text class="ppc-scope-text ppc-scope-ch1" text-anchor="end" dominant-baseline="central">1: ${esc(fmtDiv(scale.v1, 'V'))}</text>`) +
-        up(ctx, X0 + W - 3, Y0 + 15, `<text class="ppc-scope-text ppc-scope-ch2" text-anchor="end" dominant-baseline="central">2: ${esc(fmtDiv(scale.v2, 'V'))}</text>`) +
+        along(ctx, X0 + W / 2, Y0 + H / 2,
+          `<text x="${3 - W / 2}" y="${6 - H / 2}" class="ppc-scope-text" dominant-baseline="central">${esc(fmtDiv(PPC.units.scopeTimeDiv(ctx.p, ctx.scope), 's'))}</text>` +
+          `<text x="${W / 2 - 3}" y="${6 - H / 2}" class="ppc-scope-text ppc-scope-ch1" text-anchor="end" dominant-baseline="central">1: ${esc(fmtDiv(scale.v1, 'V'))}</text>` +
+          `<text x="${W / 2 - 3}" y="${15 - H / 2}" class="ppc-scope-text ppc-scope-ch2" text-anchor="end" dominant-baseline="central">2: ${esc(fmtDiv(scale.v2, 'V'))}</text>`) +
         knob(66, -46) + knob(66, -18) + knob(66, 10) +
-        utext(ctx, 66, -32, 'TIME', 'ppc-panel-tiny ppc-dark') + utext(ctx, 66, -4, 'CH1', 'ppc-panel-tiny ppc-dark') + utext(ctx, 66, 24, 'CH2', 'ppc-panel-tiny ppc-dark') +
+        ptext(ctx, 66, -32, 'TIME', 'ppc-panel-tiny ppc-dark') + ptext(ctx, 66, -4, 'CH1', 'ppc-panel-tiny ppc-dark') + ptext(ctx, 66, 24, 'CH2', 'ppc-panel-tiny ppc-dark') +
         socket(-60, 40, 'yellow', 8) + socket(-20, 40, 'cyan', 8) + socket(20, 40, 'black', 8) +
-        utext(ctx, -60, 56, 'CH1', 'ppc-panel-tiny ppc-dark') + utext(ctx, -20, 56, 'CH2', 'ppc-panel-tiny ppc-dark') + utext(ctx, 20, 56, 'COM', 'ppc-panel-tiny ppc-dark') +
-        utext(ctx, 62, 46, 'OSCILLOSCOPE', 'ppc-panel-tiny ppc-dark');
+        ptext(ctx, -60, 56, 'CH1', 'ppc-panel-tiny ppc-dark') + ptext(ctx, -20, 56, 'CH2', 'ppc-panel-tiny ppc-dark') + ptext(ctx, 20, 56, 'COM', 'ppc-panel-tiny ppc-dark') +
+        ptext(ctx, 62, 46, 'OSCILLOSCOPE', 'ppc-panel-tiny ppc-dark');
     }
   };
 
@@ -739,7 +740,7 @@
           `<g transform="translate(0 -4) scale(0.62)" class="ppc-silk">${sym}</g>` +
           inputs.map(([id, y]) => `<path d="M -40 ${y} H -22" class="ppc-trace"/>` + smallSocket(-40, y) + statusLed(-26, y + 10, L.in[id]) + utext(ctx, -40, y - 12, id.toUpperCase(), 'ppc-silk-text')).join('') +
           `<path d="M 22 0 H 40" class="ppc-trace"/>` + smallSocket(40, 0) + statusLed(40, 14, L.out.q) + utext(ctx, 40, -12, 'Q', 'ppc-silk-text') +
-          utext(ctx, 0, 24, name, 'ppc-silk-title') + utext(ctx, 0, 33, 'LOGIC MODULE · 5 V', 'ppc-silk-tiny');
+          ptext(ctx, 0, 24, name, 'ppc-silk-title') + ptext(ctx, 0, 33, 'LOGIC MODULE · 5 V', 'ppc-silk-tiny');
       }
     };
   }
@@ -756,7 +757,7 @@
         `<circle cx="${on ? -2 : -22}" cy="0" r="8" fill="#E8EBEF" stroke="#7D858F" stroke-width="1"/><circle cx="${on ? -2 : -22}" cy="0" r="8" fill="url(#ppc-top)"/>` +
         utext(ctx, -22, -17, '0', 'ppc-silk-text') + utext(ctx, -2, -17, '1', 'ppc-silk-text') +
         `<path d="M 10 0 H 30" class="ppc-trace"/>` + smallSocket(30, 0) + statusLed(30, 15, on) +
-        utext(ctx, -12, 20, 'INPUT', 'ppc-silk-tiny ppc-silk-strong') + utext(ctx, 30, -14, 'OUT', 'ppc-silk-tiny');
+        ptext(ctx, -12, 20, 'INPUT', 'ppc-silk-tiny ppc-silk-strong') + ptext(ctx, 30, -14, 'OUT', 'ppc-silk-tiny');
     }
   };
 
@@ -770,7 +771,7 @@
         `<circle cx="8" cy="-7" r="11" fill="${on ? '#FF3B2F' : '#5A1A15'}" stroke="#250806" stroke-width="1"/>` +
         `<circle cx="4.5" cy="-10.5" r="3.6" fill="#fff" opacity="${on ? 0.6 : 0.25}"/>` +
         (on ? `<circle cx="8" cy="-7" r="28" fill="url(#ppc-glow-red)" opacity="0.9" class="ppc-glow"/>` : '') +
-        utext(ctx, 8, 13, on ? '1' : '0', 'ppc-silk-title') + utext(ctx, -20, -12, 'IN', 'ppc-silk-tiny') + utext(ctx, 0, 24, 'OUTPUT', 'ppc-silk-tiny ppc-silk-strong');
+        utext(ctx, 8, 13, on ? '1' : '0', 'ppc-silk-title') + ptext(ctx, -20, -12, 'IN', 'ppc-silk-tiny') + ptext(ctx, 0, 24, 'OUTPUT', 'ppc-silk-tiny ppc-silk-strong');
     }
   };
 
@@ -781,7 +782,7 @@
       draw(ctx) {
         return shadow('<circle cx="0" cy="0" r="16"/>') +
           `<circle cx="0" cy="0" r="16" fill="#2B2F36" stroke="#111" stroke-width="1"/>` + socket(0, 0, color, 10) +
-          utext(ctx, 0, 25, label, 'ppc-rail-label');
+          ptext(ctx, 0, 25, label, 'ppc-rail-label');
       }
     };
   }
