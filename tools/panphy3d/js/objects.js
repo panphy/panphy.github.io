@@ -120,6 +120,9 @@ export function colored(doc, ids, color) {
 const free = (doc, ids) => ids.filter((id) => isFree(doc.bodies.find((b) => b.id === id) || { hidden: true }));
 const same = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
 
+// Every object that can be selected, as Ctrl+A selects them.
+export const freeIds = (doc) => doc.bodies.filter(isFree).map((b) => b.id);
+
 // What a tap on an object selects: its group, or, with its group already the selection, the
 // object alone, as a tap on a selected object goes on to its faces.
 export function tapped(doc, selected, id) {

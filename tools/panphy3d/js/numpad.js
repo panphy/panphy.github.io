@@ -137,6 +137,13 @@ export function createNumpad(root, changed) {
 
   // Keys typed on a real keyboard while the pad is open. Returns whether the key was the pad's.
   function keydown(event) {
+    // Ctrl+A selects the value typed: the next digit replaces it, as when the pad opened.
+    if (entry && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
+      const number = parseFloat(entry.text);
+      if (!entry.fresh && Number.isFinite(number)) Object.assign(entry, { value: number, fresh: true, signed: false });
+      show();
+      return true;
+    }
     if (!entry || event.ctrlKey || event.metaKey || event.altKey) return false;
     const key = event.key;
     if (key >= '0' && key <= '9') press(key);

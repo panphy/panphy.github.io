@@ -2,6 +2,7 @@
    in the order js/app.js lists. */
 import './app-context.js?v=20261227b';
 import { closeContext, openContextByKeys } from './app-context.js?v=20261227b';
+import * as O from './objects.js?v=20261227b';
 import * as U from './units.js?v=20261227b';
 import { AXIS_COLORS } from './handles.js?v=20261227b';
 import { autosave, fontStore } from './files.js?v=20261227b';
@@ -385,6 +386,23 @@ function menuKeys(event) {
   return true;
 }
 
+// Ctrl+A selects every object that a tap could, and never the text of the page. A field to type in
+// and the manual's dialog keep their own; a drag, and the board of a sweep's section, which leaves
+// the objects out, keep the selection they have. Face to face, which moves the object of the face
+// tapped, is put away, as Shell, Offset and Dome are (refresh). Returns whether the key was handled.
+function selectAll(event) {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'a') return false;
+  const on = event.target instanceof Element ? event.target : document.body;
+  if (on.closest('textarea, dialog, input:not([type="range"], [type="checkbox"], [type="color"])')) return false;
+  const dragging = gesture && !['pending', 'idle', 'look', 'pinch'].includes(gesture.type);
+  const ids = O.freeIds(state.doc);
+  if (state.ready && ids.length && !dragging && !state.sweepBoard && !on.closest('input, select, [role="menu"]')) {
+    if (state.tool === 'pick-mate') setTool('select', false);
+    select({ type: 'bodies', ids });
+  }
+  return true;
+}
+
 function wireKeys() {
   for (const type of ['keydown', 'keyup']) {
     window.addEventListener(type, (event) => {
@@ -396,6 +414,7 @@ function wireKeys() {
     // Escape closes an open menu and nothing more.
     if (event.key === 'Escape' && (closeContext() || closeMenus())) return void event.preventDefault();
     if (menuKeys(event)) return void event.preventDefault();
+    if (selectAll(event)) return void event.preventDefault();
     // Keys typed into a field, a menu or the manual's dialog are not shortcuts.
     const typing = event.target instanceof Element && event.target.closest('input, select, textarea, [role="menu"], dialog');
     if (!state.ready || typing) return;

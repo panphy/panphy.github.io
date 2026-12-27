@@ -161,3 +161,8 @@ test('Align moves a group as one, and lines up the objects of a group with nothi
   assert.deepEqual(O.alignUnits(start, [1, 3]), [[1], [3]]);
   assert.deepEqual(O.alignUnits(start, [9]), []);
 });
+
+test('Ctrl+A selects every object that is neither hidden nor locked, groups whole', () => {
+  assert.deepEqual(O.freeIds(doc()), []);
+  assert.deepEqual(O.freeIds(doc(b(1), b(2, { hidden: true }), b(3, { group: 1 }), b(4, { group: 1 }), b(5, { locked: true }), b(6, { mesh: true }))), [1, 3, 4, 6]);
+});

@@ -49,3 +49,18 @@ test('a value that cannot be negative takes no minus, and one out of range is re
   assert.equal(typed(9, '60', { max: 50 }), undefined);
   assert.equal(typed(9, ['Backspace']), undefined);
 });
+
+test('Ctrl+A selects the value typed, which the next digit replaces', () => {
+  const pad = createNumpad(new Element(), () => {});
+  const run = (value, ...keys) => {
+    let applied;
+    pad.open({ name: 'Distance', value, min: -2000, max: 2000, apply: (number) => { applied = number; } });
+    for (const key of keys) pad.keydown(key === 'all' ? { key: 'a', metaKey: true, target: null } : { key, target: null });
+    pad.keydown({ key: 'Enter', target: null });
+    return applied;
+  };
+  assert.equal(run(9, '1', '2', 'all', '7'), 7);
+  assert.equal(run(9, '1', '2', 'all'), 12);
+  assert.equal(run(9, '1', '2', 'all', '-', '6'), -6);
+  assert.equal(run(28.28427, 'all'), 28.28427);
+});
