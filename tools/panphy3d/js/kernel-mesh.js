@@ -96,6 +96,10 @@ export function meshParts(kernel) {
   // heavy: whether it is shown with many triangles (HEAVY).
   // far: set on a mesh that is still not the shape, by its volume or by a face it does not cover.
   const FAR = 0.015; // of the volume
+  // Triangles that keep to a round face as near as asked still leave a little out all over it, and of a thin
+  // slice of a ball that is more. The most they can, in millimeters of thickness: a chord leaves out two
+  // thirds of its greatest distance from its arc. They cover the whole of the shape all the same.
+  const LEFT_OUT = (2 / 3) * EXPORT[0].tolerance;
   function fineMesh(shape, want = null, faces = false, heavy = false) {
     const free = r.cast(shape).faces.some((face) => FREE_FACES.includes(String(face.geomType)));
     const mesh = closedMesh(shape, faces, free, heavy);
@@ -105,7 +109,10 @@ export function meshParts(kernel) {
       const miss = (from) => Math.abs(volume - Math.abs(from)) / Math.abs(from);
       if (!(Math.abs(want) > TIGHT) || miss(want) <= FAR) return 0;
       own ??= r.measureVolume(r.cast(shape));
-      return Math.abs(own) > TIGHT && miss(own) <= FAR ? 0 : miss(want);
+      if (Math.abs(own) > TIGHT && miss(own) <= FAR) return 0;
+      const area = meshArea(one.positions, one.indices);
+      const thin = [want, own].some((from) => Math.abs(volume - Math.abs(from)) <= LEFT_OUT * area);
+      return thin && area > 0.995 * r.measureArea(r.cast(shape)) ? 0 : miss(want);
     };
     const told = ({ short, ...one }, far) => (short || far ? { ...one, far: true } : one);
     const miss = off(mesh);

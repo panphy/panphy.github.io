@@ -4154,6 +4154,16 @@ kernelTest('a round bar swept round a side twisted 720 is shown whole', async ()
   close(meshVolumeOf(fine), bar.volume, 0.01);
 });
 
+kernelTest('a thin slice of a ball or a post is exported with no word of being far off', async () => {
+  for (const [kind, p, thick] of [['sphere', { dia: 30 }, 0.6], ['sphere', { dia: 20 }, 0.15], ['cylinder', { dia: 35, h: 20 }, 0.06]]) {
+    const whole = await run('prim', { kind, p, steps: [] });
+    for (const part of (await run('split', { key: whole.key, o: [p.dia / 2 - thick, 0, 0], n: [1, 0, 0] })).flat()) {
+      const [fine] = await run('fine', { keys: [part.key] });
+      assert.deepEqual([fine.open, fine.far], [undefined, undefined], `${kind} ${p.dia}`);
+    }
+  }
+});
+
 kernelTest('an export that is not the shape shown says so', async () => {
   const bar = await barRound(180, ONE_SIDE);
   // With no triangles to read, the faces that are pinched cannot be filled again.
