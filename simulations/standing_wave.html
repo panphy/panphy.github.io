@@ -390,6 +390,39 @@
             text-align: right;
         }
 
+        /* The value beside a slider, which can be typed. It is taller than the text of its row, but
+           the negative margin keeps the row as low as before. */
+        .value-field {
+            width: 4.2em;
+            height: 26px;
+            margin: -4px 0;
+            padding: 0 6px;
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            background: var(--surface-2);
+            color: var(--brand-primary);
+            font: 600 0.82rem var(--font-mono);
+            text-align: right;
+            -moz-appearance: textfield;
+            appearance: textfield;
+        }
+
+        .value-field::-webkit-outer-spin-button,
+        .value-field::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        .value-field:hover:enabled {
+            border-color: var(--line-strong);
+        }
+
+        .value-field:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--focus);
+        }
+
         .slider-row {
             display: flex;
             align-items: center;
@@ -428,6 +461,11 @@
 
             .toggle-btn {
                 min-height: 44px;
+            }
+
+            .value-field {
+                height: 44px;
+                font-size: 1rem;
             }
         }
 
@@ -1041,14 +1079,14 @@
                 <div class="slider-control">
                     <div class="slider-header">
                         <label for="amplitudeSlider">Amplitude</label>
-                        <span class="slider-value" id="amplitudeValue">6.0</span>
+                        <span class="slider-value"><input type="number" autocomplete="off" class="value-field" id="amplitudeValue" min="1" max="10" step="0.1" value="6.0" inputmode="decimal" aria-label="Amplitude, typed value"></span>
                     </div>
                     <input type="range" autocomplete="off" id="amplitudeSlider" min="1" max="10" step="0.1" value="6.0" aria-label="Amplitude">
                 </div>
                 <div class="slider-control">
                     <div class="slider-header">
                         <label for="speedSlider">Wave speed</label>
-                        <span class="slider-value"><span id="speedValue">1.0</span> m/s</span>
+                        <span class="slider-value"><input type="number" autocomplete="off" class="value-field" id="speedValue" min="0.2" max="2" step="0.1" value="1.0" inputmode="decimal" aria-label="Wave speed in meters per second, typed value"> m/s</span>
                     </div>
                     <div class="slider-row">
                         <button class="step-btn" type="button" data-step-for="speedSlider" data-step="-1" aria-label="Decrease wave speed by 0.1 meters per second">&minus;</button>
@@ -1080,7 +1118,7 @@
                         </div>
                         <div class="slider-with-value">
                             <input type="range" autocomplete="off" id="positionSlider" disabled min="0" max="1" step="0.01" value="0.5" aria-label="Red Particle Position" title="Position along the 1.00 m string: 0 = left end, 1 = right end">
-                            <span class="slider-readout">Position: <span id="positionValue">0.50</span></span>
+                            <span class="slider-readout">Position: <input type="number" autocomplete="off" class="value-field" id="positionValue" disabled min="0" max="1" step="0.01" value="0.50" inputmode="decimal" aria-label="Red Particle Position, typed value"></span>
                         </div>
                     </div>
                     <div class="particle-control">
@@ -1091,7 +1129,7 @@
                         </div>
                         <div class="slider-with-value">
                             <input type="range" autocomplete="off" id="greenPositionSlider" disabled min="0" max="1" step="0.01" value="0.8" aria-label="Blue Particle Position" title="Position along the 1.00 m string: 0 = left end, 1 = right end">
-                            <span class="slider-readout">Position: <span id="greenPositionValue">0.80</span></span>
+                            <span class="slider-readout">Position: <input type="number" autocomplete="off" class="value-field" id="greenPositionValue" disabled min="0" max="1" step="0.01" value="0.80" inputmode="decimal" aria-label="Blue Particle Position, typed value"></span>
                         </div>
                     </div>
                 </div>
@@ -1138,8 +1176,8 @@
 
         const positionSlider = document.getElementById("positionSlider");
         const greenPositionSlider = document.getElementById("greenPositionSlider");
-        const positionValue = document.getElementById("positionValue");
-        const greenPositionValue = document.getElementById("greenPositionValue");
+        const positionField = document.getElementById("positionValue");
+        const greenPositionField = document.getElementById("greenPositionValue");
         const redParticleAmplitude = document.getElementById("redParticleAmplitude");
         const greenParticleAmplitude = document.getElementById("greenParticleAmplitude");
 
@@ -1150,10 +1188,10 @@
         const leftBoundaryToggle = document.getElementById("leftBoundaryToggle");
         const rightBoundaryToggle = document.getElementById("rightBoundaryToggle");
 
-        const amplitudeValueDisplay = document.getElementById("amplitudeValue");
+        const amplitudeField = document.getElementById("amplitudeValue");
         const harmonicValueDisplay = document.getElementById("harmonicValue");
         const omegaValueDisplay = document.getElementById("omegaValue");
-        const speedValueDisplay = document.getElementById("speedValue");
+        const speedField = document.getElementById("speedValue");
         const wavelengthValueDisplay = document.getElementById("wavelengthValue");
         const frequencyValueDisplay = document.getElementById("frequencyValue");
         const nodeCountDisplay = document.getElementById("nodeCount");
@@ -1175,7 +1213,7 @@
         let leftBoundary = 'fixed';
         let rightBoundary = 'fixed';
 
-        amplitudeValueDisplay.textContent = A.toFixed(1);
+        amplitudeField.value = A.toFixed(1);
 
         const showParticlesToggle = document.getElementById('showParticlesToggle');
         const particleControlsContent = document.getElementById('particleControlsContent');
@@ -1187,6 +1225,8 @@
             particleControlsContent.classList.toggle('hidden', !showParticles);
             positionSlider.disabled = !showParticles;
             greenPositionSlider.disabled = !showParticles;
+            positionField.disabled = !showParticles;
+            greenPositionField.disabled = !showParticles;
         });
 
         // Start paused for people who have asked their device for less motion.
@@ -1240,7 +1280,7 @@
             const wavelength = getWavelength();
             const frequency = waveSpeed / wavelength;
             omega = 2 * Math.PI * frequency;
-            speedValueDisplay.textContent = waveSpeed.toFixed(1);
+            speedField.value = waveSpeed.toFixed(1);
             wavelengthValueDisplay.textContent = wavelength.toFixed(2);
             frequencyValueDisplay.textContent = frequency.toFixed(2);
             omegaValueDisplay.textContent = omega.toFixed(2);
@@ -1330,7 +1370,7 @@
         // Slider event listeners
         amplitudeSlider.addEventListener("input", () => {
             A = parseFloat(amplitudeSlider.value);
-            amplitudeValueDisplay.textContent = A.toFixed(1);
+            amplitudeField.value = A.toFixed(1);
             updateAmplitudes();
         });
 
@@ -1346,15 +1386,28 @@
 
         positionSlider.addEventListener("input", () => {
             xRed = parseFloat(positionSlider.value);
-            positionValue.textContent = xRed.toFixed(2);
+            positionField.value = xRed.toFixed(2);
             updateAmplitudes();
         });
 
         greenPositionSlider.addEventListener("input", () => {
             xGreen = parseFloat(greenPositionSlider.value);
-            greenPositionValue.textContent = xGreen.toFixed(2);
+            greenPositionField.value = xGreen.toFixed(2);
             updateAmplitudes();
         });
+
+        // A typed value goes through its slider, which limits it to the range and rounds it to the step.
+        // Cleared, or not a number: the field goes back to the value it had.
+        for (const [slider, field] of [
+            [amplitudeSlider, amplitudeField], [speedSlider, speedField],
+            [positionSlider, positionField], [greenPositionSlider, greenPositionField]
+        ]) {
+            field.addEventListener("change", () => {
+                if (field.value !== "") slider.value = field.value;
+                slider.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            field.addEventListener("keydown", (event) => { if (event.key === "Enter") field.blur(); });
+        }
 
         // Boundary toggle handlers
         function setupBoundaryToggle(container, callback) {
