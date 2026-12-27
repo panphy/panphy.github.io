@@ -576,6 +576,7 @@
     input.type = 'number';
     input.id = id;
     input.min = spec.min; input.max = spec.max; input.step = spec.step;
+    input.autocomplete = 'off';
     input.inputMode = 'decimal';
     input.setAttribute('aria-label', `${spec.group ? spec.group + ' ' : ''}${spec.label} in ${spec.unitName || spec.unit}`);
     valueBox.append(input, el('span', 'field-unit', spec.unit));
@@ -606,6 +607,7 @@
     range.type = 'range';
     range.min = spec.min; range.max = spec.max; range.step = spec.step;
     range.setAttribute('aria-label', `${spec.group ? spec.group + ' ' : ''}${spec.label}`);
+    range.autocomplete = 'off';
     row.append(minus, range, plus);
     wrap.append(head, row);
 

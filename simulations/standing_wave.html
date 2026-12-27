@@ -1014,7 +1014,7 @@
                 <div class="toggle-row">
                     <label for="showTravelingToggle">Traveling waves</label>
                     <label class="toggle-switch" title="Show or hide the two traveling waves that add to give the standing wave">
-                        <input type="checkbox" id="showTravelingToggle">
+                        <input type="checkbox" autocomplete="off" id="showTravelingToggle">
                         <span class="toggle-slider"></span>
                     </label>
                 </div>
@@ -1030,7 +1030,7 @@
                     </div>
                     <div class="slider-row">
                         <button class="step-btn" type="button" data-step-for="modeSlider" data-step="-1" aria-label="Previous harmonic">&minus;</button>
-                        <input type="range" id="modeSlider" min="1" max="6" step="1" value="1" aria-label="Harmonic">
+                        <input type="range" autocomplete="off" id="modeSlider" min="1" max="6" step="1" value="1" aria-label="Harmonic">
                         <button class="step-btn" type="button" data-step-for="modeSlider" data-step="1" aria-label="Next harmonic">+</button>
                     </div>
                     <div class="info-row">
@@ -1043,7 +1043,7 @@
                         <label for="amplitudeSlider">Amplitude</label>
                         <span class="slider-value" id="amplitudeValue">6.0</span>
                     </div>
-                    <input type="range" id="amplitudeSlider" min="1" max="10" step="0.1" value="6.0" aria-label="Amplitude">
+                    <input type="range" autocomplete="off" id="amplitudeSlider" min="1" max="10" step="0.1" value="6.0" aria-label="Amplitude">
                 </div>
                 <div class="slider-control">
                     <div class="slider-header">
@@ -1052,7 +1052,7 @@
                     </div>
                     <div class="slider-row">
                         <button class="step-btn" type="button" data-step-for="speedSlider" data-step="-1" aria-label="Decrease wave speed by 0.1 meters per second">&minus;</button>
-                        <input type="range" id="speedSlider" min="0.2" max="2" step="0.1" value="1" aria-label="Wave speed in meters per second">
+                        <input type="range" autocomplete="off" id="speedSlider" min="0.2" max="2" step="0.1" value="1" aria-label="Wave speed in meters per second">
                         <button class="step-btn" type="button" data-step-for="speedSlider" data-step="1" aria-label="Increase wave speed by 0.1 meters per second">+</button>
                     </div>
                     <div class="info-row">
@@ -1067,7 +1067,7 @@
                 <div class="section-title-row">
                     <h3 class="section-title">Particle Trackers</h3>
                     <label class="toggle-switch" title="Show / Hide Particles">
-                        <input type="checkbox" id="showParticlesToggle">
+                        <input type="checkbox" autocomplete="off" id="showParticlesToggle">
                         <span class="toggle-slider"></span>
                     </label>
                 </div>
@@ -1079,7 +1079,7 @@
                             <span class="particle-amp">Amp: <strong id="redParticleAmplitude">0.00</strong></span>
                         </div>
                         <div class="slider-with-value">
-                            <input type="range" id="positionSlider" disabled min="0" max="1" step="0.01" value="0.5" aria-label="Red Particle Position" title="Position along the 1.00 m string: 0 = left end, 1 = right end">
+                            <input type="range" autocomplete="off" id="positionSlider" disabled min="0" max="1" step="0.01" value="0.5" aria-label="Red Particle Position" title="Position along the 1.00 m string: 0 = left end, 1 = right end">
                             <span class="slider-readout">Position: <span id="positionValue">0.50</span></span>
                         </div>
                     </div>
@@ -1090,7 +1090,7 @@
                             <span class="particle-amp">Amp: <strong id="greenParticleAmplitude">0.00</strong></span>
                         </div>
                         <div class="slider-with-value">
-                            <input type="range" id="greenPositionSlider" disabled min="0" max="1" step="0.01" value="0.8" aria-label="Blue Particle Position" title="Position along the 1.00 m string: 0 = left end, 1 = right end">
+                            <input type="range" autocomplete="off" id="greenPositionSlider" disabled min="0" max="1" step="0.01" value="0.8" aria-label="Blue Particle Position" title="Position along the 1.00 m string: 0 = left end, 1 = right end">
                             <span class="slider-readout">Position: <span id="greenPositionValue">0.80</span></span>
                         </div>
                     </div>

@@ -1071,7 +1071,7 @@ function numberField(spec) {
   lab.htmlFor = id;
   const valueBox = el('span', 'field-value');
   const input = el('input', 'field-input');
-  Object.assign(input, { type: 'number', id, min: spec.min, max: spec.max, step: spec.step, inputMode: 'decimal' });
+  Object.assign(input, { type: 'number', autocomplete: 'off', id, min: spec.min, max: spec.max, step: spec.step, inputMode: 'decimal' });
   input.setAttribute('aria-label', `${spec.group ? spec.group + ' ' : ''}${spec.label} in ${spec.unitName || spec.unit}`);
   valueBox.append(input, el('span', 'field-unit', spec.unit));
   head.append(lab, valueBox);
@@ -1084,7 +1084,7 @@ function numberField(spec) {
   minus.setAttribute('aria-label', `Decrease ${spec.label.toLowerCase()}`);
   plus.setAttribute('aria-label', `Increase ${spec.label.toLowerCase()}`);
   const range = el('input', 'range');
-  Object.assign(range, { type: 'range', min: spec.min, max: spec.max, step: spec.step });
+  Object.assign(range, { type: 'range', autocomplete: 'off', min: spec.min, max: spec.max, step: spec.step });
   range.setAttribute('aria-label', `${spec.group ? spec.group + ' ' : ''}${spec.label}`);
   row.append(minus, range, plus);
   wrapEl.append(head, row);
@@ -1176,6 +1176,7 @@ function buildControls() {
   const at = focusable().findIndex((node) => node.matches(':focus-visible'));
   fillControls();
   if (at >= 0) focusable()[at]?.focus();
+    input.autocomplete = 'off';
 }
 
 function fillControls() {
