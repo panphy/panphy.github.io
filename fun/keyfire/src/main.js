@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=65';
-import { createSeasonalEffects } from './seasonal-effects.js?v=65';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=65';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=65';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=65';
-import { createLeaderboard } from './leaderboard.js?v=65';
-import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=65';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=65';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=65';
-import { createLowPolyCloud } from './lowpoly.js?v=65';
-import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=65';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=65';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=65';
-import { createWordDeck } from './word-decks.js?v=65';
-import { createStage } from './stages.js?v=65';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=65';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=65';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=65';
-import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=65';
-import { createPlasmaCannon } from './plasma-cannon.js?v=65';
-import { createRideCart } from './ride-cart.js?v=65';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=65';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=65';
+import { createKeyFireAudio } from './audio.js?v=66';
+import { createSeasonalEffects } from './seasonal-effects.js?v=66';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=66';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=66';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=66';
+import { createLeaderboard } from './leaderboard.js?v=66';
+import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=66';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=66';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=66';
+import { createLowPolyCloud } from './lowpoly.js?v=66';
+import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=66';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=66';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=66';
+import { createWordDeck } from './word-decks.js?v=66';
+import { createStage } from './stages.js?v=66';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=66';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=66';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=66';
+import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=66';
+import { createPlasmaCannon } from './plasma-cannon.js?v=66';
+import { createRideCart } from './ride-cart.js?v=66';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=66';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=66';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -1235,6 +1235,7 @@ function defeatEnemy(enemy) {
   // Primed chain lightning goes off on a monster's or a rock's word alike.
   if (powerUps.isChainLightningPrimed()) {
     powerUps.clearChainLightningPrimed();
+    spawnRankPopup(enemy); // Ranked now, as typed: the kill itself waits for the burst.
     enemy.dying = true;
     typedBuffer = '';
     activeTarget = null;
@@ -1478,7 +1479,15 @@ function awardKill(enemy) {
   const typedLength = Math.max(1, enemy.searchPrompt.length);
   streak += 1;
   defeatedCount += 1;
-  const points = enemy.type.score + typedLength * 12 + Math.min(streak, 10) * 8;
+  let points = enemy.type.score + typedLength * 12 + Math.min(streak, 10) * 8;
+  if (enemy.summoned && !claimThrowScore()) {
+    points = 0;
+    enemy.noRank = true;
+  }
+  if (enemy.satellite) { // Progress in the fight, like one of the boss's words.
+    const boss = enemies.find(other => other.phraseBoss);
+    if (boss) boss.throwsScored = 0;
+  }
   const healed = enemy.isMedic ? Math.min(enemy.healAmount || SMALL_HEAL, MAX_LIFE - health) : 0;
   score += points;
   if (healed > 0) health += healed;
@@ -1997,6 +2006,7 @@ function advanceBossLine(boss, cleared = false) {
     score += 10 + boss.searchPrompt.length * 8;
   }
   boss.wordsDone += 1;
+  boss.throwsScored = 0;
   boss.flinch = 1;
   // In a word round, the word or long term that this word completes, if it completes one.
   const slot = boss.roundSlots?.[boss.wordIndex];
@@ -2274,10 +2284,21 @@ function splitComet(rock) {
   }
 }
 
+// What a boss throws or summons scores only this many times for each of the boss's words,
+// so a fight cannot be drawn out for points. Far more than anyone typing the words meets.
+const BOSS_THROWS_SCORED = 4;
+
+function claimThrowScore() {
+  const boss = enemies.find(enemy => enemy.phraseBoss);
+  if (!boss) return true;
+  boss.throwsScored = (boss.throwsScored || 0) + 1;
+  return boss.throwsScored <= BOSS_THROWS_SCORED;
+}
+
 function shatterRock(rock, scored = true) {
   if (scored) {
     streak += 1;
-    score += 40 + rock.searchPrompt.length * 10;
+    if (claimThrowScore()) score += 40 + rock.searchPrompt.length * 10;
     hitStopTimer = 0.04;
     kickTimer = Math.max(kickTimer, 0.1);
   }
@@ -6826,7 +6847,7 @@ function spawnRankPopup(enemy, letters = enemy.searchPrompt.length - 1) {
 
 function spawnScorePopup(points, enemy, healed = 0) {
   const label = enemy.label;
-  if (!label || label.classList.contains('is-hidden')) return;
+  if (!label || label.classList.contains('is-hidden') || (points <= 0 && healed <= 0)) return;
   const left = parseFloat(label.style.left);
   const top = parseFloat(label.style.top);
   if (!Number.isFinite(left) || !Number.isFinite(top)) return;
