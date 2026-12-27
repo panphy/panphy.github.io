@@ -64,4 +64,7 @@ table.constants td.value .eq-math { padding: 0; font-size: 1rem; }
 .vector .arc { stroke: var(--apricot); stroke-width: 2; fill: none; }
 .vector text { fill: var(--ink); font: italic 600 18px Georgia, serif; }
 
-@media print { .key[open] summary { display: none; } }
+@media print {
+  .key[open] summary { display: none; }
+  .spectrum svg { min-width: 0; }
+}
