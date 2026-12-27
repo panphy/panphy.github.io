@@ -663,7 +663,7 @@
     quick.addEventListener('keydown', e => {
       // Keep workspace shortcuts out of the popover.
       e.stopPropagation();
-      if (e.key === 'Escape') { e.preventDefault(); closeQuickSettings(true); }
+      if (e.key === 'Escape') { e.preventDefault(); restoreField(e.target); closeQuickSettings(true); }
       if (e.key === 'Enter' && e.target.matches('input[type="text"]')) { e.preventDefault(); e.target.blur(); }
       if (e.key === 'Tab') {
         const fields = [...quick.querySelectorAll('button, input:not(:disabled), select:not(:disabled)')];
@@ -760,8 +760,19 @@
     quick.addEventListener('input', inputSlider);
     insp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && e.target.matches('input[type="text"]')) { e.preventDefault(); e.target.blur(); }
-      if (e.key === 'Escape' && e.target.matches('input[type="text"]')) { e.target.blur(); }
+      if (e.key === 'Escape' && e.target.matches('input[type="text"]')) { restoreField(e.target); e.target.blur(); }
     });
+    // Escape gives up what was typed: the field shows the value in use again, so leaving it changes nothing.
+    function restoreField(input) {
+      const c = app.selection.comps.size === 1 ? circuit.getComp(app.doc, [...app.selection.comps][0]) : null;
+      if (!c || !input.matches('input[type="text"]')) return;
+      if (input.dataset.label) { input.value = c.label; return; }
+      const p = registry.get(c.type).props.find((x) => x.key === input.dataset.prop);
+      if (!p) return;
+      input.value = fmtField(p, c.props[p.key]);
+      input.removeAttribute('aria-invalid');
+      document.getElementById(input.id + '-err').textContent = '';
+    }
     function commitNumber(c, p, input) {
       const v = units.parseSI(input.value, p.unit);
       const err = document.getElementById(input.id + '-err');
