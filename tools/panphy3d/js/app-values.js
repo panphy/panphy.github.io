@@ -265,7 +265,8 @@ const GAPS_REST = 90; // milliseconds
 const GAPS_MANY = 10000; // triangles: a spring has 20,000, a gear under 2,000
 let slide = null; // { ids, doc, at, gaps, to: where the drag has them, since: since when, slow, timer }
 function slidingGaps(ids, at) {
-  if (!slide || slide.doc !== state.doc || slide.ids.join() !== ids.join()) {
+  const first = !slide || slide.doc !== state.doc || slide.ids.join() !== ids.join();
+  if (first) {
     clearTimeout(slide?.timer);
     const many = O.shownBodies(state.doc).some((b) => meshOf(b) && meshOf(b).indices.length > 3 * GAPS_MANY);
     slide = { ids: ids.slice(), doc: state.doc, at: null, gaps: [], to: null, since: 0, slow: many, timer: 0 };
@@ -273,7 +274,8 @@ function slidingGaps(ids, at) {
   const now = performance.now();
   const there = (p) => p && p.every((value, k) => value === at[k]);
   if (!there(slide.to)) Object.assign(slide, { to: at, since: now });
-  const due = slide.slow ? slide.since + GAPS_REST : now;
+  // Not in a drag's first frame, which has its edges to find too: just after it.
+  const due = slide.slow ? slide.since + GAPS_REST : first ? now + 1 : now;
   if (!there(slide.at) && now >= due) {
     const { list, others } = besides(ids);
     const gaps = G.meshGaps(list.map(meshOf), others.map(meshOf), at, { trees: 1 });
