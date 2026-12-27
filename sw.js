@@ -465,7 +465,7 @@ const ASSETS_TO_CACHE = [
   '/simulations/fission_fusion/app.js?v=20261221a',
   '/simulations/fission_fusion/content.js',
   '/simulations/electric_motors.html',
-  '/simulations/electric_motors/style.css?v=20261209a',
+  '/simulations/electric_motors/style.css?v=20261227',
   '/simulations/electric_motors/app.js?v=20261221b',
   '/simulations/electric_motors/content.js',
   '/simulations/charges_in_fields.html',
