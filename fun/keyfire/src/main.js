@@ -1627,7 +1627,8 @@ function animate(frameTime) {
     // motion of its death, a hit pause or a time freeze.
     if (bossSpeech) updateBossSpeechText(delta);
 
-    updateEnemies(currentDelta, gameTimeSeconds);
+    // A boss's beam may have ended the run just now.
+    if (mode === 'running') updateEnemies(currentDelta, gameTimeSeconds);
     updateHud(false);
   }
 
