@@ -1938,21 +1938,26 @@ export function mirrorSelection(axis) {
 }
 
 // Lines the selected objects up on one axis: by their low sides (at = 0), centers (0.5) or high
-// sides (1), within the box around them all.
+// sides (1), within the box around them all. A group lines up as one, so that its objects, as the
+// two leaves of a hinge, stay as they are put together.
 function alignBodies(ids, axis, at) {
   if (ids.length < 2) return undefined;
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
   // Centers are true centers (centroids), not the middles of boxes, which are off for a pentagon;
   // a part that turns about an axis, such as a threaded rod, is centered on the middle of its axis.
-  const placeOf = (b) => {
-    const mesh = meshOf(b);
-    return at === 0.5 ? (G.axisMiddle(b.prim) ?? G.meshCentroid(mesh))[i] : mesh.bbox[i] + at * (mesh.bbox[i + 3] - mesh.bbox[i]);
-  };
-  const target = G.alignTarget(ids.map(body).filter(Boolean).map((b) => ({ bbox: meshOf(b).bbox, place: placeOf(b) })), box, i, at);
+  const middleOf = (b) => (G.axisMiddle(b.prim) ?? G.meshCentroid(meshOf(b)))[i];
+  const units = O.alignUnits(state.doc, ids).map((unit) => {
+    const bbox = boxOf(unit);
+    const list = unit.map(body);
+    const volume = list.reduce((sum, b) => sum + meshOf(b).volume, 0);
+    const middle = list.length === 1 ? middleOf(list[0]) : list.reduce((sum, b) => sum + middleOf(b) * meshOf(b).volume, 0) / volume;
+    return { ids: unit, bbox, place: at === 0.5 ? middle : bbox[i] + at * (bbox[i + 3] - bbox[i]) };
+  });
+  const target = G.alignTarget(units, box, i, at);
   return transformEach(ids, (b) => {
     const d = [0, 0, 0];
-    d[i] = target - placeOf(b);
+    d[i] = target - units.find((unit) => unit.ids.includes(b.id)).place;
     return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
   });
 }

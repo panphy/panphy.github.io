@@ -44,6 +44,19 @@ export function wholeGroup(doc, ids) {
   return mates.length === ids.length && doc.bodies.find((b) => b.id === ids[0]).group != null && ids.every((id) => mates.includes(id));
 }
 
+// The objects as Align moves them, a list of ids each: those of one group together, and any other by
+// itself. With nothing but objects of one group, they are lined up with one another.
+export function alignUnits(doc, ids) {
+  const units = new Map();
+  for (const id of ids) {
+    const b = doc.bodies.find((one) => one.id === id);
+    if (!b) continue;
+    const unit = b.group ? `group ${b.group}` : id;
+    units.set(unit, [...(units.get(unit) || []), id]);
+  }
+  return units.size > 1 ? [...units.values()] : [...units.values()].flat().map((id) => [id]);
+}
+
 // Groups of one are no groups, and a group is hidden or locked as a whole.
 export function tidied(doc) {
   const groups = new Map();

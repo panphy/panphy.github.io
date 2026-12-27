@@ -153,3 +153,11 @@ test('a note goes on an object or a drawing, and off again when it is blank', ()
   assert.deepEqual(O.cleanMarks({ note: 5 }), {});
   assert.deepEqual(O.cleanMarks({ note: ' ' }), {});
 });
+
+test('Align moves a group as one, and lines up the objects of a group with nothing else selected', () => {
+  const start = O.grouped(doc(b(1), b(2), b(3), b(4)), [1, 3]);
+  assert.deepEqual(O.alignUnits(start, [1, 2, 3, 4]), [[1, 3], [2], [4]]);
+  assert.deepEqual(O.alignUnits(start, [3, 2]), [[3], [2]]);
+  assert.deepEqual(O.alignUnits(start, [1, 3]), [[1], [3]]);
+  assert.deepEqual(O.alignUnits(start, [9]), []);
+});
