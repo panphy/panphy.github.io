@@ -407,7 +407,7 @@ function makeTracer({ key, pos, vel, color, realPerDisplay, maxStep, trailSize =
   const tracer = {
     key, data, q: data.q, m: data.m, pos: pos.clone(), vel: vel.clone(), t: 0, displayTime: 0, alive: true,
     realPerDisplay, maxStep, scale, mesh, line, positions, count: 0, trailSize, dotMesh, dotClock: 0, dotsPlaced: 0, dotInterval,
-    group, last: new THREE.Vector3(Infinity, 0, 0), history: [], speed0: vel.length(), outcome: null
+    group, last: new THREE.Vector3(Infinity, 0, 0), history: [], vel0: vel.clone(), speed0: vel.length(), outcome: null
   };
   record(tracer, true);
   lab.tracers.push(tracer);
@@ -943,7 +943,7 @@ function onFinish(tracer, outcome) {
     if (outcome === 'screen') {
       const y = tracer.pos.y * 100;
       addSpot(tracer);
-      setMath(readout, `${tracer.data.name.toUpperCase()} · ${state.values.voltage === 0 ? 'Landed at the center of the screen: with no field there is no force.' : `Landed ${Math.abs(y).toFixed(2)} cm ${y > 0 ? 'above' : 'below'} the center of the screen. ${tracer.q < 0 ? 'Negative charges are pulled towards the positive plate.' : 'Positive charges are pushed towards the negative plate.'}`}`);
+      setMath(readout, `${tracer.data.name.toUpperCase()} · ${y === 0 ? 'Landed at the center of the screen: with no field there is no force.' : `Landed ${Math.abs(y).toFixed(2)} cm ${y > 0 ? 'above' : 'below'} the center of the screen. ${tracer.q < 0 ? 'Negative charges are pulled towards the positive plate.' : 'Positive charges are pushed towards the negative plate.'}`}`);
     } else if (outcome === 'missed') {
       setMath(readout, `${tracer.data.name.toUpperCase()} · Missed the screen, passing its ${tracer.pos.y > 0 ? 'top' : 'bottom'} edge: the deflection was too big. Try a lower voltage, plates further apart or a faster particle.`);
     } else if (outcome === 'top' || outcome === 'bottom') {
@@ -952,7 +952,11 @@ function onFinish(tracer, outcome) {
       setMath(readout, `${tracer.data.name.toUpperCase()} · Hit the ${hitPlus ? 'positive' : 'negative'} plate: the deflection was too big. Try a lower voltage, plates further apart or a faster particle.`);
     }
   } else if (state.mode === 'bfield' && outcome === 'left') {
-    setMath(readout, `${tracer.data.name.toUpperCase()} · Left the field region. ${state.values.angle === 0 ? 'It moved along the field, so there was no force and its path was straight.' : state.values.angle < 90 ? 'Its velocity along the field carried it away in a helix.' : 'Its circle was too big to fit inside the field.'}`);
+    // Judged from where and how it left, because the field may have been turned since it was fired.
+    const { z } = bLocal(tracer.pos);
+    const throughAnEnd = z <= B_REGION.zMin / 100 || z >= B_REGION.zMax / 100;
+    const straight = tracer.vel.angleTo(tracer.vel0) < 1e-6;
+    setMath(readout, `${tracer.data.name.toUpperCase()} · Left the field region. ${straight ? 'It moved along the field, so there was no force and its path was straight.' : throughAnEnd ? 'Its velocity along the field carried it away in a helix.' : 'Its circle was too big to fit inside the field.'}`);
   } else if (state.mode === 'selector') {
     if (outcome === 'passed') {
       lab.passed[tracer.bin] += 1;
