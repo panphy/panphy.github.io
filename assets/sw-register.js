@@ -94,7 +94,8 @@
   // Check the server again on click. An already waiting worker can be several
   // releases behind. Only finish when the newest worker controls this document.
   // onStage hears 'downloading' (with a percentage once the installing worker
-  // reports one; workers from before it did never do) and then 'finishing'.
+  // reports one; workers from before it did never do), then 'finishing', and
+  // 'blocked' when only another tab can be holding up the switch.
   const applyLatest = (registration, onStage) => new Promise((resolve, reject) => {
     const previousActive = registration.active;
     let poll;
@@ -102,6 +103,7 @@
     let requested;
     let requestedAt = 0;
     let cancelled;
+    let stopped;
     let finished = false;
     let percent = null;
     let deadline;
@@ -139,23 +141,34 @@
       }
       target = registration.installing || registration.waiting || registration.active;
       if (registration.installing) onStage('downloading', percent);
+      else if (target && target === stopped && target === registration.waiting && performance.now() - requestedAt > 8000) onStage('blocked');
       else onStage('finishing');
       if (target && target === registration.waiting && target !== requested) {
         try {
           target.postMessage({ type: 'SKIP_WAITING' });
           requested = target;
-          requestedAt = Date.now();
+          requestedAt = performance.now();
         } catch (error) {
           finish(error);
         }
       } else if (target && target === requested && target === registration.waiting && cancelled !== target
-          && Date.now() - requestedAt > 1500) {
+          && performance.now() - requestedAt > 1500) {
         // Chrome lets the new worker take over only once the running one has no work
         // left, so a repair or freshness check still downloading holds up the update:
         // ask it to stop. Only now, because waking a stopped worker delays the switch.
         cancelled = target;
         try {
           registration.active?.postMessage({ type: 'CANCEL_BACKGROUND_WORK' });
+        } catch {
+          // A newer worker may have replaced it.
+        }
+      } else if (target && target === cancelled && target === registration.waiting && stopped !== target
+          && performance.now() - requestedAt > 4000) {
+        // A request of this page that never finishes counts as the running worker's
+        // work too. The page is about to reload, so drop whatever it is still loading.
+        stopped = target;
+        try {
+          registration.active?.postMessage({ type: 'DROP_PAGE_REQUESTS' });
         } catch {
           // A newer worker may have replaced it.
         }
@@ -251,7 +264,8 @@
     const percentLabel = document.createElement('span');
     percentLabel.className = 'panphy-update-percent';
     percentLabel.setAttribute('aria-hidden', 'true');
-    const STAGE_TEXT = { checking: 'Checking... ', downloading: 'Loading... ', finishing: 'Finishing... ' };
+    const STAGE_TEXT = { checking: 'Checking... ', downloading: 'Loading... ', finishing: 'Finishing... ',
+      blocked: 'Another PanPhy tab is still loading. Close it to finish. ' };
     let shownStage = '';
     const showStage = (stage, percent = null) => {
       if (stage !== shownStage) {
@@ -296,8 +310,20 @@
       showStage('checking');
       try {
         await applyLatest(currentRegistration, showStage);
-        if (!closed) window.location.reload();
-        else applying = false;
+        if (closed) {
+          applying = false;
+          return;
+        }
+        window.location.reload();
+        // Still here: the visitor chose to stay when the page warned about unsaved
+        // work (timers wait for that dialog). Offer the update again.
+        setTimeout(() => {
+          applying = false;
+          shownStage = '';
+          bar.hidden = true;
+          message.textContent = 'A new version is ready.';
+          button.disabled = false;
+        }, 3000);
       } catch {
         applying = false;
         shownStage = '';
