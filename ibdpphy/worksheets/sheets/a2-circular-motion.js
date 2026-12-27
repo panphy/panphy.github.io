@@ -176,7 +176,7 @@ Worksheet({
             {
               part: 'Calculate the centripetal acceleration of the sock, and compare it with \\(g\\).',
               marks: 3, lines: 4,
-              scheme: ['\\(a = \\omega^{2} r = 126^{2} \\times 0.25\\) (1); = **\\(3.9 \\times 10^{3}\\)~m~s^{-2}** (1)', 'About 400 times \\(g\\) (1). Allow ecf.']
+              scheme: ['\\(a = \\omega^{2} r = 126^{2} \\times 0.25\\) (1); = **\\(3.9 \\times 10^{3}\\)~m~s^{-2}** (1). Accept \\(4.0 \\times 10^{3}\\)~m~s^{-2}.', 'About 400 times \\(g\\) (1). Allow ecf.']
             },
             {
               part: 'The wall of the drum has small holes in it. Explain how the spinning removes water from the clothes.',
@@ -239,7 +239,7 @@ Worksheet({
             {
               part: 'On the dry road the car enters the traffic circle at 14~m~s^{-1}. Describe and explain what happens.',
               marks: 2, lines: 4,
-              scheme: ['Force needed \\(\\dfrac{1100 \\times 14^{2}}{25}\\) = 8600~N is more than the greatest friction 6500~N (1)', 'The car skids: it moves in a wider curve, toward the outside of the roundabout (1)']
+              scheme: ['Force needed \\(\\dfrac{1100 \\times 14^{2}}{25}\\) = 8600~N is more than the greatest friction 6500~N (1)', 'The car skids: it moves in a wider curve, toward the outside of the traffic circle (1)']
             }
           ]
         },

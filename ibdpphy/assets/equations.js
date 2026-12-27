@@ -367,7 +367,8 @@
   document.addEventListener('focusout', hide);
   document.addEventListener('click', event => { const node = event.target.closest?.('.sy[data-tip]'); if (node) { if (current === node && event.detail === 0) hide(); else show(node); } else hide(); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
-  window.addEventListener('scroll', hide, { passive: true });
+  // Tab often scrolls the page to the next symbol: its explanation then follows it.
+  window.addEventListener('scroll', () => { if (current?.matches(':focus-visible')) show(current); else hide(); }, { passive: true });
   window.addEventListener('resize', hide);
 
   window.IBEquations = { SL, HL, THEMES, equationRows, mathHtml, symbol, esc };

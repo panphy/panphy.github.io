@@ -109,7 +109,7 @@ Worksheet({
         },
         'break',
         {
-          text: 'A point moves round a circle of radius 0.15~m at a steady 4.0 revolutions per second. A lamp casts its shadow on a wall, and the shadow moves with simple harmonic motion. What are the amplitude and the period of the shadow’s motion?',
+          text: 'A point moves round a circle of radius 0.15~m at a steady 4.0 revolutions per second. A distant lamp casts its shadow on a wall, and the shadow moves with simple harmonic motion. What are the amplitude and the period of the shadow’s motion?',
           optionHead: ['Amplitude', 'Period'],
           options: [
             ['0.15~m', '0.25~s'],

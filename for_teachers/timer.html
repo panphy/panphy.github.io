@@ -1144,6 +1144,8 @@
             opacity: 1;
             visibility: visible;
             pointer-events: auto;
+            /* Visible at once: a hidden button cannot take the focus. */
+            transition: opacity 0.2s ease;
         }
 
         .confirm-card {
@@ -1380,8 +1382,9 @@
         };
 
         const updateDisplays = () => {
-            const orig = secondsToHMS(Math.max(0, remaining));
-            const extra = secondsToHMS(Math.max(0, extraRemaining));
+            // A pause keeps the exact time left, so round up as the running clock does.
+            const orig = secondsToHMS(Math.max(0, Math.ceil(remaining)));
+            const extra = secondsToHMS(Math.max(0, Math.ceil(extraRemaining)));
 
             // Runs ten times a second, so leave the page alone until a second has passed.
             const show = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -1434,7 +1437,9 @@
             infoEl.innerHTML = html;
         };
 
-        /* ----------- localStorage persistence ----------- */
+        /* ----------- Saved state ----------- */
+        // Each tab keeps its own timer over a reload; a new tab, or one reopened after
+        // the browser closed, takes up the timer that was saved last.
         const saveState = () => {
             const state = {
                 remaining,
@@ -1455,6 +1460,7 @@
                 savedAt: Date.now()
             };
             try {
+                sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
             } catch (err) {
                 console.log('Failed to save state:', err);
@@ -1463,15 +1469,15 @@
 
         const loadState = () => {
             try {
-                const saved = localStorage.getItem(STORAGE_KEY);
-                if (!saved) return false;
+                const saved = sessionStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(STORAGE_KEY);
+                if (!saved) return false; // empty: this tab's timer was cleared
 
                 const state = JSON.parse(saved);
                 const elapsed = Math.floor((Date.now() - state.savedAt) / 1000);
 
                 // Don't restore if too old (over 24 hours)
                 if (elapsed > 86400) {
-                    localStorage.removeItem(STORAGE_KEY);
+                    clearState();
                     return false;
                 }
 
@@ -1497,6 +1503,7 @@
                     paused = true;
                     remaining = state.remaining || 0;
                     extraRemaining = state.extraRemaining || 0;
+                    endTime = state.endTime ? new Date(state.endTime) : null;
                 } else {
                     // Timer was running: work out the time left from the end times. Either one may
                     // have passed already, before the page closed or while it was closed.
@@ -1553,6 +1560,7 @@
 
         const clearState = () => {
             try {
+                sessionStorage.setItem(STORAGE_KEY, '');
                 localStorage.removeItem(STORAGE_KEY);
             } catch (err) {
                 console.log('Failed to clear state:', err);
@@ -1580,6 +1588,12 @@
             return { h, m, s };
         };
 
+        // The typed duration. Parts of an hour or a minute count: 1.5 hours is 1:30:00.
+        const typedHMS = () => {
+            const value = input => Math.max(0, Number(input.value) || 0);
+            return normalizeHMS(0, 0, Math.round(value(hoursInput) * 3600 + value(minutesInput) * 60 + value(secondsInput)));
+        };
+
         const updateExtraLabel = () => {
             if (extraPercent === 0) {
                 extraLabel.textContent = 'No Extra Time';
@@ -1591,10 +1605,7 @@
         };
 
         function setTimer() {
-            const rawH = parseInt(hoursInput.value) || 0;
-            const rawM = parseInt(minutesInput.value) || 0;
-            const rawS = parseInt(secondsInput.value) || 0;
-            const normalized = normalizeHMS(rawH, rawM, rawS);
+            const normalized = typedHMS();
             initH = normalized.h;
             initM = normalized.m;
             initS = normalized.s;
@@ -1843,8 +1854,13 @@
         const pauseTimer = () => {
             stopTimerTick();
             paused = true;
-            // The end times move on for as long as the pause lasts.
-            endTime = null;
+            // Keep the exact time left: whole seconds would lengthen the exam at every pause.
+            const now = Date.now();
+            if (!originalComplete) remaining = Math.max(0, (endTime.getTime() - now) / 1000);
+            if (!extraComplete) extraRemaining = Math.max(0, (extraEndTime.getTime() - now) / 1000);
+            updateDisplays();
+            // The end times still to come move on for as long as the pause lasts.
+            if (!originalComplete) endTime = null;
             extraEndTime = null;
             updateInfoDisplay();
             saveState();
@@ -1994,10 +2010,7 @@
             // Only update preview when timer is not set/running
             if (setResetBtn.dataset.state !== 'set') return;
 
-            const rawH = parseInt(hoursInput.value) || 0;
-            const rawM = parseInt(minutesInput.value) || 0;
-            const rawS = parseInt(secondsInput.value) || 0;
-            const normalized = normalizeHMS(rawH, rawM, rawS);
+            const normalized = typedHMS();
             const total = normalized.h * 3600 + normalized.m * 60 + normalized.s;
 
             const extraPct = parseInt(extraPercentSelect.value) || 0;

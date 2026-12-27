@@ -296,7 +296,7 @@ Worksheet({
             {
               part: 'Determine the speed of the bullet before the impact.',
               marks: 2, lines: 3,
-              scheme: ['\\(0.012u = 2.012 \\times 1.88\\) (1); \\(u\\) = **\\(3.1 \\times 10^{2}\\)~m~s^{-1}** (1). Allow ecf from (a).']
+              scheme: ['\\(0.012u = 2.012 \\times 1.88\\) (1); \\(u\\) = **\\(3.1 \\times 10^{2}\\)~m~s^{-1}** (1). Accept \\(3.2 \\times 10^{2}\\)~m~s^{-1}. Allow ecf from (a).']
             },
             {
               part: 'Calculate the kinetic energy transferred to other forms in the impact.',

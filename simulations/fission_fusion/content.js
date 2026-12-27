@@ -40,11 +40,13 @@ export const PARTICLES = {
 
 // Total binding energies in MeV (AME) used for the energy tab.
 export const NUCLIDES = {
+  n: { name: 'n', label: 'neutron', A: 1, B: 0 },
   H2: { name: 'H-2', label: 'deuterium', A: 2, B: 2.224 },
   H3: { name: 'H-3', label: 'tritium', A: 3, B: 8.482 },
   He4: { name: 'He-4', label: 'helium-4', A: 4, B: 28.296 },
-  Kr92: { name: 'Kr-92', label: 'krypton-92', A: 92, B: 783.1 },
+  Kr92: { name: 'Kr-92', label: 'krypton-92', A: 92, B: 783.2 },
   Ba141: { name: 'Ba-141', label: 'barium-141', A: 141, B: 1174.0 },
+  U235: { name: 'U-235', label: 'uranium-235', A: 235, B: 1783.9 },
   U236: { name: 'U-236', label: 'uranium-236', A: 236, B: 1790.3 }
 };
 
@@ -58,12 +60,15 @@ export const CURVE = [
   [208, 7.867], [236, 7.586]
 ];
 
-// Reactions on the energy tab; nuclei are keys of NUCLIDES. `fuelMass` is in atomic mass units.
+// Reactions on the energy tab; nuclei are keys of NUCLIDES. `from` is where the arrows start and
+// `fuel`, where it differs, what goes in: the energy is counted from there, since the neutron brings
+// 6.5 MeV with it as it is absorbed. `fuelMass` is in atomic mass units.
 export const REACTIONS = {
   fission: {
     button: 'Fission of uranium',
     title: 'FISSION',
     from: ['U236'],
+    fuel: ['U235', 'n'],
     to: ['Ba141', 'Kr92'],
     equation: 'U-235 + n → U-236 → Ba-141 + Kr-92 + 3n',
     tex: String.raw`\({}^{235}_{92}\mathrm{U} + {}^{1}_{0}\mathrm{n} \rightarrow {}^{236}_{92}\mathrm{U} \rightarrow {}^{141}_{56}\mathrm{Ba} + {}^{92}_{36}\mathrm{Kr} + 3\,{}^{1}_{0}\mathrm{n}\)`,

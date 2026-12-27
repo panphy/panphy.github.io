@@ -19,7 +19,7 @@ const CANVAS_FONT = getCssVar('--font-body') || 'Figtree, system-ui, sans-serif'
 const CANVAS_MONO = getCssVar('--font-mono') || '"IBM Plex Mono", monospace';
 
 // Physics lives in physics.js and scenario data in scenarios.js
-const { SPEED_LIMIT, gammaOf, boost, velocityInFrame, frameToS, pairMeasure, rodMeasures, clockTick } = window.LorentzPhysics;
+const { SPEED_LIMIT, gammaOf, boost, velocityInFrame, speedText, frameToS, pairMeasure, rodMeasures, clockTick } = window.LorentzPhysics;
 
 window.addEventListener("load", function () {
   const canvas = document.getElementById("minkowskiCanvas");
@@ -573,7 +573,7 @@ window.addEventListener("load", function () {
     const labelPoint = toCanvasCoords(low.x + s * (high.x - low.x), low.t + s * (high.t - low.t));
     const uPrime = velocityInFrame(u, getSpeed());
     pills.push({
-      text: `u = ${u.toFixed(2)}c  ·  u′ = ${uPrime.toFixed(2)}c`,
+      text: `u = ${u.toFixed(2)}c  ·  u′ = ${speedText(uPrime)}c`,
       x: labelPoint.x + 12,
       y: labelPoint.y,
       background: color,
@@ -946,7 +946,7 @@ window.addEventListener("load", function () {
     const displayV = viewVelocity();
     // Readout labels are typeset math; values stay plain. Rebuilt only when they change.
     const gammaText = gammaOf(v).toFixed(3);
-    const uPrimeText = velocityInFrame(u, v).toFixed(2).replace('-', '−');
+    const uPrimeText = speedText(velocityInFrame(u, v)).replace('-', '−');
     const rodText = formatCoord(getRodLength() / gammaOf(v));
     const readoutKey = `${gammaText}|${uPrimeText}|${rodText}|${PanPhyMath.ready()}`;
     if (readoutKey !== shownReadouts) {
@@ -1263,6 +1263,7 @@ window.addEventListener("load", function () {
   });
 
   canvas.addEventListener("mouseup", e => {
+    if (e.button !== 0) return;
     if (!didDrag) {
       if (draggingEvent) {
         toggleSelection(draggingEvent);
@@ -1308,6 +1309,9 @@ window.addEventListener("load", function () {
       longPressTimeout = setTimeout(() => {
         contextEvent = p;
         showContextMenu(touch.pageX, touch.pageY);
+        // The menu has the press now: lifting the finger must not change the selection, nor a slip move the event
+        draggingEvent = null;
+        didDrag = true;
       }, 800);
     } else {
       draggingCanvas = true;
@@ -1540,6 +1544,7 @@ window.addEventListener("load", function () {
         delay = timer = null;
       };
       button.addEventListener("pointerdown", event => {
+        if (event.button !== 0) return;
         event.preventDefault();
         change(direction);
         stop();

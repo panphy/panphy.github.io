@@ -370,6 +370,7 @@
           const k = cam();
           k.tx = d.tx + (e.clientX - d.x); k.ty = d.ty + (e.clientY - d.y);
           app.renderer.applyCamera();
+          app.onPan();
           break;
         }
         case 'wire-pending':
@@ -520,7 +521,7 @@
     svg.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 0.8 && e.deltaMode === 0) {
-        const k = cam(); k.tx -= e.deltaX; k.ty -= e.deltaY; app.renderer.applyCamera(); return;
+        const k = cam(); k.tx -= e.deltaX; k.ty -= e.deltaY; app.renderer.applyCamera(); app.onPan(); return;
       }
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
       zoomAt(e.clientX, e.clientY, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0016)));

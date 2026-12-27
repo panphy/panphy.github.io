@@ -63,6 +63,10 @@
     speed: [-100, 100], torque: [0, 100000], wheel: [0.02, 1], teeth: [6, 120],
     gravity: [0, 100], viscosity: [0, 1], coord: [-1000, 1000], angle: [-1e4, 1e4], velocity: [-500, 500], omega: [-200, 200]
   };
+  // An edit during a run makes the moment it was made the new start, and a run goes further and
+  // faster than the fields allow: a fall passes 1 km in 15 s. Files keep such a start as it was,
+  // up to what the simulation itself can reach.
+  const RUN_LIMITS = { coord: [-1e6, 1e6], velocity: [-1e4, 1e4], omega: [-2e4, 2e4] };
 
   const PULLEY_RADIUS = 0.15; // m: a new pulley's wheel
 
@@ -629,7 +633,6 @@
     return true;
   }
 
-  // A hinge to the background at a wheel's center, unless it has an axle already.
   // A free motor's object starts at the motor speed (still, if its rotation is locked), held
   // as that object's own starting spin so a new start mid-run keeps the spin it had then.
   // Taking the motor away before time runs (on = false) returns the object to rest.
@@ -638,6 +641,7 @@
     if (b && !b.fixed) b.omega = on && !b.lockRotation ? l.speed || 0 : 0;
   }
 
+  // A hinge to the background at a wheel's center, unless it has an axle already.
   function ensureAxle(scene, b) {
     if (gearAxles(scene, b).length) return null;
     const l = makeLink(scene, 'hinge', b.id, { x: 0, y: 0 }, null, { x: b.x, y: b.y });
@@ -959,6 +963,29 @@
     refitLengths(scene, ids, null, before);
   }
 
+  // Change an object's size (or turn a ramp round) with fn(b). What is attached to it keeps its
+  // place on the object: its end stays on the edge it was tied to, and rods and ropes refit. Pins
+  // and glue between two objects stay put, because the other object does not move.
+  function resizeBody(scene, id, fn) {
+    const b = bodyById(scene, id);
+    const size = () => {
+      if (b.kind === 'ball' || b.kind === 'polygon') return [b.r, b.r];
+      if (b.kind !== 'custom') return [b.flip ? -b.w : b.w, b.h];
+      const xs = vertices(b).map((v) => v.x), w = Math.max(...xs) - Math.min(...xs);
+      return [w, w]; // custom shapes scale evenly
+    };
+    const before = spans(scene), [w, h] = size();
+    fn(b);
+    const kx = size()[0] / w, ky = size()[1] / h;
+    scene.links.forEach((l) => {
+      const joint = l.kind === 'hinge' || l.kind === 'weld';
+      if (l.kind === 'gear' || (joint && l.b)) return;
+      ['a', 'b'].forEach((end) => { if (l[end] === id) l['l' + end] = { x: l['l' + end].x * kx, y: l['l' + end].y * ky }; });
+      if (joint && l.a === id) l.lb = toWorld(b, l.la);
+    });
+    refitLengths(scene, new Set([id]), null, before);
+  }
+
   function linkLength(scene, l) {
     if (l.kind === 'pulley') return pulleyPath(scene, l).total;
     const p = endPoint(scene, l.a, l.la);
@@ -1231,7 +1258,7 @@
       if (src.kind === 'custom' && !paths) { skipped++; return; }
       const b = {
         id: src.id, kind: src.kind, name: String(src.name || 'Object').slice(0, 40),
-        x: clamp(num(src.x, 0), ...LIMITS.coord), y: clamp(num(src.y, 0), ...LIMITS.coord), angle: turned(num(src.angle, 0)),
+        x: clamp(num(src.x, 0), ...RUN_LIMITS.coord), y: clamp(num(src.y, 0), ...RUN_LIMITS.coord), angle: turned(num(src.angle, 0)),
         mass: clamp(num(src.mass, 1), ...LIMITS.mass), friction: clamp(num(src.friction, 0.4), ...LIMITS.friction),
         staticFriction: clamp(num(src.staticFriction, num(src.friction, 0.4)), ...LIMITS.friction),
         restitution: clamp(num(src.restitution, 0.2), ...LIMITS.restitution), drag: clamp(num(src.drag, 0), ...LIMITS.drag),
@@ -1240,7 +1267,7 @@
         linearDrag: clamp(num(src.linearDrag, 1), ...LIMITS.linearDrag), viscosity: clamp(num(src.viscosity, 0), ...LIMITS.viscosity),
         fixed: !!src.fixed, lockRotation: !!src.lockRotation, flip: !!src.flip,
         color: own(COLORS, src.color) ? src.color : HEX_COLOR.test(src.color) ? src.color.toLowerCase() : 'blue',
-        vx: clamp(num(src.vx, 0), ...LIMITS.velocity), vy: clamp(num(src.vy, 0), ...LIMITS.velocity), omega: clamp(num(src.omega, 0), ...LIMITS.omega)
+        vx: clamp(num(src.vx, 0), ...RUN_LIMITS.velocity), vy: clamp(num(src.vy, 0), ...RUN_LIMITS.velocity), omega: clamp(num(src.omega, 0), ...RUN_LIMITS.omega)
       };
       if (b.kind === 'ball') {
         b.r = clamp(num(src.r, 0.25), ...LIMITS.r);
@@ -1310,7 +1337,7 @@
     GEAR_PITCH, MAX_RINGS, RING_GAP, gearRadius, rimTeeth, gearRings, ringTeeth, gearsOf, isGearWheel, gearAxles, gearMesh, gearProblem,
     gearPhases, freeRing, gearPairProblem, meshGear, ensureAxle, setFreeMotorSpin, tidyGears,
     bodyById, linkById, endPoint, rigidGroup,
-    JOIN_KINDS, joinedEnd, joinPair, pairGeometry, joinProblem, joinLinks, fitJoin, unjoin, minPulleyLength, tidyLinks, refitLink, parsePaths, transformBodies, boxContents, mirrorBodies, linkLength, refitLengths,
+    JOIN_KINDS, joinedEnd, joinPair, pairGeometry, joinProblem, joinLinks, fitJoin, unjoin, minPulleyLength, tidyLinks, refitLink, parsePaths, transformBodies, boxContents, mirrorBodies, resizeBody, linkLength, refitLengths,
     removeBody, removeLink, bounds, fitBox, serialize, defaultSolidMass, parse, clamp
   };
 })(typeof window !== 'undefined' ? window : globalThis);

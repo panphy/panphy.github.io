@@ -339,7 +339,7 @@ Worksheet({
             {
               part: 'The model gives a surface temperature higher than the planet’s measured mean surface temperature. Suggest two reasons.',
               marks: 2, lines: 3,
-              scheme: ['A real atmosphere does not absorb all the infrared from the surface; some escapes directly to space (1)', 'Any one of: convection and evaporation carry energy up without radiation; the atmosphere absorbs some sunlight directly; clouds (1)']
+              scheme: ['A real atmosphere does not absorb all the infrared from the surface; some escapes directly to space (1)', 'Any one of: convection and evaporation carry energy up without radiation; the atmosphere absorbs some sunlight directly (1)']
             }
           ]
         },

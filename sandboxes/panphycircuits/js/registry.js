@@ -543,7 +543,7 @@
         if (ctx.method === 'hold' || !(Math.abs(w) > MOTOR_REST)) return { R: m.R, E: m.k * w };
         const a = ctx.dt / m.J, d = 1 + a * m.b;
         return { R: m.R + a * m.k * m.k / d, E: m.k * (w - a * m.load * Math.sign(w)) / d };
-      });
+      }, m.R);
     },
     dynamic: {
       init: () => ({ w: 0 }),

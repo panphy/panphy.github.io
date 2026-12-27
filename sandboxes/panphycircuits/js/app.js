@@ -80,6 +80,7 @@
     app.doc.layouts = data.layouts;
   }
   app.restoreSnapshot = function (s) { applySnapshot(s); afterChange(); };
+  function initialEnergy(c) { return c.props.v0 ?? c.props.i0; }
   // Go to a step in the history, which may be in the circuit open before this one.
   function goTo(entry) {
     const moved = entry.own !== own;
@@ -93,9 +94,15 @@
       app.selection.comps.clear(); app.selection.wires.clear();
       app.lastElecKey = '';
     }
+    const stored = new Map(app.doc.components.map((c) => [c.id, initialEnergy(c)]));
     applySnapshot(entry.snap);
     afterChange();
-    if (!moved) return;
+    if (!moved) {
+      // Changing an initial voltage or current sets the part's charge or current at once, so undoing it does too.
+      const changed = app.doc.components.filter((c) => stored.has(c.id) && stored.get(c.id) !== initialEnergy(c)).map((c) => c.id);
+      if (changed.length) app.electricalChanged({ initialConditions: changed });
+      return;
+    }
     if (app.cameras[app.doc.view].fitted) app.renderer.applyCamera(); else app.fit();
     ui.renderLibrary();
   }
@@ -278,7 +285,13 @@
     app.renderer.applyCamera();
     app.onZoom();
   };
-  app.onZoom = function () { ui.updateStatus(); };
+  app.onZoom = function () { ui.updateStatus(); scheduleSave(); };
+  app.onPan = function () { scheduleSave(); };
+  // Whether a view is still where Fit put it, so it may follow a change in the size of the workspace.
+  const asFitted = (k) => k.fit === `${k.tx},${k.ty},${k.z}`;
+  app.workspaceResized = function () {
+    if (asFitted(app.cameras[app.doc.view])) app.fit(); else app.renderer.applyCamera();
+  };
   const CANVAS_TOP = 16;
 
   // ---------- Selection, tools ----------
@@ -634,7 +647,7 @@
   app.showGraph = function (on) {
     const panel = document.getElementById('graph-panel');
     const opening = on && panel.hidden;
-    const k = app.cameras[app.doc.view], refit = panel.hidden === on && k.fit === `${k.tx},${k.ty},${k.z}`;
+    const k = app.cameras[app.doc.view], refit = panel.hidden === on && asFitted(k);
     panel.hidden = !on;
     // The graph takes its room from the circuit: fit again if the view is still as Fit left it,
     // unless that would make a tall circuit too small to work with.
@@ -749,7 +762,8 @@
     ui.renderInspector(true);
     ui.renderLive();
     ui.updateStatus();
-    if (!opts.cameras) app.fit();
+    // A view saved as Fit left it is fitted to the window it now opens in.
+    if (!opts.cameras || (opts.cameras[doc.view] && asFitted(opts.cameras[doc.view]))) app.fit();
     app.graph.draw(true);
     scheduleSave();
   }
@@ -931,7 +945,7 @@
     } catch (e) { restored = false; }
     if (!restored) loadDoc(circuit.createDoc(), { label: 'New circuit' });
     app.setTool('select');
-    window.addEventListener('resize', () => { app.renderer.applyCamera(); app.graph.draw(true); ui.renderLive(); });
+    window.addEventListener('resize', () => { app.workspaceResized(); app.graph.draw(true); ui.renderLive(); });
     // Leaving the page keeps a change made just before.
     window.addEventListener('pagehide', () => { if (saveTimer !== null) saveNow(); });
     window.addEventListener('panphy:theme-change', () => { app.renderAll(); app.graph.draw(true); });

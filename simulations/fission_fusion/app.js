@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { radialTexture } from '../../assets/three-textures.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { MODES, PARTICLES, NUCLIDES, CURVE, REACTIONS } from './content.js';
+import { MODES, PARTICLES, NUCLIDES, CURVE, REACTIONS } from './content.js?v=20261227a';
 const { setMath, mathHtml, onMathReady } = window.PanPhyMath;
 
 const $ = id => document.getElementById(id);
@@ -433,6 +433,7 @@ const FLOOR = { fission: [-3.4, 3.4], chain: [-2.5, 3.4], fusion: [-1.8, 5.2] };
 function disposeObject(object) {
   object.traverse(child => {
     child.geometry?.dispose();
+    if (child.isInstancedMesh) child.dispose();
     if (child.material) (Array.isArray(child.material) ? child.material : [child.material]).forEach(material => material.dispose());
   });
 }
@@ -1537,11 +1538,12 @@ const MEV = 1.602177e-13;
 const AMU = 1.660539e-27;
 function reactionNumbers(key) {
   const reaction = REACTIONS[key];
+  const fuel = reaction.fuel || reaction.from;
   const sum = names => names.reduce((total, name) => total + NUCLIDES[name].B, 0);
-  const before = sum(reaction.from);
+  const before = sum(fuel);
   const after = sum(reaction.to);
   const released = after - before;
-  const nucleons = reaction.from.reduce((total, name) => total + NUCLIDES[name].A, 0);
+  const nucleons = fuel.reduce((total, name) => total + NUCLIDES[name].A, 0);
   return { before, after, released, nucleons, perNucleon: released / nucleons, perKg: released * MEV / (reaction.fuelMass * AMU) };
 }
 function sci(value) {
@@ -1561,7 +1563,7 @@ function updateBindingStats() {
   $('bea-stats').innerHTML = `<div class="bea-equation"><span>${reaction.title}</span><b>${mathHtml(reaction.tex, reaction.equation)}</b></div>`
     + `<div><span>Total binding energy before → after</span><b>${n.before.toFixed(0)} → ${n.after.toFixed(0)} MeV</b></div>`
     + `<div><span>Energy released per reaction</span><b class="big">${n.released.toFixed(1)} MeV</b></div>`
-    + `<div><span>Per nucleon (${names(reaction.from)})</span><b>${n.perNucleon.toFixed(2)} MeV</b></div>`
+    + `<div><span>Per nucleon (${names(reaction.fuel || reaction.from)})</span><b>${n.perNucleon.toFixed(2)} MeV</b></div>`
     + `<div><span>Per kilogram of fuel</span><b class="big">${sci(n.perKg)} J</b></div>`;
 }
 function selectReaction(key) {

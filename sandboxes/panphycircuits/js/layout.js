@@ -1933,10 +1933,12 @@
         const facesIn = !vertical && !jog && A.dy < -0.5 && B.dy < -0.5;
         const hang = facesIn ? STEM : !vertical && !jog && A.dy > 0.5 && B.dy > 0.5 ? -STEM : 0;
         if (leaf.coil && !facesIn) continue;
+        // Standing upright, such a part keeps the same two short wires, from the side its ends face.
+        const step = vertical && !jog && A.dx * B.dx > 0.5 ? -Math.sign(A.dx) * STEM : 0;
         let score = (hang > 0 ? 2 : hang < 0 ? 4 : (A[dAlong] < -0.5 ? 0 : 4) + (B[dAlong] > 0.5 ? 0 : 4)) + (o.f !== columns ? 0.5 : 0) + (jog ? 20 : 0);
         score += vertical ? (o.r % 2 === 1 ? 0 : 2) : (o.r === 0 ? 0 : o.r === 2 ? 1 : 2);
         if (outward && xdir(o, 0, 1).x * outward < 0) score += 3;
-        if (!best || score < best.score) best = Object.assign({}, o, { A, B, jog, hang, facesIn, score });
+        if (!best || score < best.score) best = Object.assign({}, o, { A, B, jog, hang, step, facesIn, score });
       }
       return best;
     }
@@ -2082,6 +2084,11 @@
         t.w = t.xa + Math.max(room(p2), room(p4));
         t.mid = 0;
         t.drop = Math.max(len + 2 * cfg.gap, below + len + above + 20);
+        if (t.stand.step) {
+          // Its body and label reach past its ends, toward the arms beside it.
+          const o = t.stand, label = labelRoom(link.c);
+          t.drop = Math.max(t.drop, len + 2 * Math.max(below + o.A.y - o.minY + label.up, above + o.maxY - o.B.y + label.down) + 20);
+        }
       } else {
         if (!measure(link)) return false;
         const span = link.w + 2 * cfg.rail;
@@ -2109,8 +2116,7 @@
       arm(p3, X, xb, yb, nu, nb); arm(p4, xb, xr, yb, nb, nv);
       if (t.stand) {
         const o = t.stand, len = o.B.y - o.A.y, y0 = Y + (t.drop - len) / 2;
-        setComp(link.c.id, { x: xa - o.A.x, y: y0 - o.A.y, r: o.r, f: o.f });
-        termAt.set(link.c.id + ':' + link.from, { x: xa, y: y0 }); termAt.set(link.c.id + ':' + link.to, { x: xa, y: y0 + len });
+        putUpright(link, o, xa, y0);
         addSeg(na, { x: xa, y: Y }, { x: xa, y: y0 }); addSeg(nb, { x: xa, y: y0 + len }, { x: xa, y: yb });
       } else {
         const ym = Y + t.mid;
@@ -2226,6 +2232,14 @@
       termAt.set(t.c.id + ':' + t.to, B);
       if (hang) { addSeg(net(t.c, t.from), { x: X, y: Y }, A); addSeg(net(t.c, t.to), B, { x: B.x, y: Y }); }
       if (o.jog) addPath(net(t.c, t.to), [B, { x: B.x + JOG - 10, y: B.y }, { x: B.x + JOG - 10, y: Y }, { x: B.x + JOG, y: Y }]);
+    }
+    // A part standing on a line at X, its first end level with Y.
+    function putUpright(t, o, X, Y) {
+      const x = X + o.step, len = o.B.y - o.A.y;
+      setComp(t.c.id, { x: x - o.A.x, y: Y - o.A.y, r: o.r, f: o.f });
+      termAt.set(t.c.id + ':' + t.from, { x, y: Y });
+      termAt.set(t.c.id + ':' + t.to, { x, y: Y + len });
+      if (o.step) { addSeg(net(t.c, t.from), { x: X, y: Y }, { x, y: Y }); addSeg(net(t.c, t.to), { x, y: Y + len }, { x: X, y: Y + len }); }
     }
     // Lay a tree out from its left terminal at (X, Y); `width` stretches a series to fit.
     function put(t, X, Y, width) {
@@ -2483,7 +2497,7 @@
       const oL = sideL && orientLeaf(sideL, true, -1);
       const oR = sideR && orientLeaf(reverseTree(sideR), true, 1);
       if ((sideL && !oL) || (sideR && !oR)) return false;
-      const sideW = Math.max(oL ? oL.maxX - oL.minX : 0, oR ? oR.maxX - oR.minX : 0);
+      const sideW = Math.max(...[oL, oR].map((o) => (o ? o.maxX - o.minX + Math.abs(o.step) : 0)));
       // A part beside the source sits midway between the source's body (a
       // supply box reaches well past its sockets) and the corner.
       const over = Math.max(0, so.A.x - so.minX, so.maxX - so.B.x);
@@ -2542,14 +2556,12 @@
       } else addSeg(tN, { x: xe, y: Y0 }, { x: XR, y: Y0 });
       if (oL) {
         const y0 = Y0 + (H - lenL) / 2;
-        lay.comps[sideL.c.id] = { x: XL - oL.A.x, y: y0 - oL.A.y, r: oL.r, f: oL.f };
-        termAt.set(sideL.c.id + ':' + sideL.from, { x: XL, y: y0 }); termAt.set(sideL.c.id + ':' + sideL.to, { x: XL, y: y0 + lenL });
+        putUpright(sideL, oL, XL, y0);
         addSeg(sN, { x: XL, y: Y0 }, { x: XL, y: y0 }); addSeg(lNet, { x: XL, y: y0 + lenL }, { x: XL, y: YB + dropL });
       } else addSeg(tops[0] ? lNet : sN, { x: XL, y: Y0 }, { x: XL, y: YB + dropL });
       if (oR) {
         const y0 = Y0 + (H - lenR) / 2;
-        lay.comps[sideR.c.id] = { x: XR - oR.A.x, y: y0 - oR.A.y, r: oR.r, f: oR.f };
-        termAt.set(sideR.c.id + ':' + sideR.to, { x: XR, y: y0 }); termAt.set(sideR.c.id + ':' + sideR.from, { x: XR, y: y0 + lenR });
+        putUpright(reverseTree(sideR), oR, XR, y0);
         addSeg(tN, { x: XR, y: Y0 }, { x: XR, y: y0 }); addSeg(rNet, { x: XR, y: y0 + lenR }, { x: XR, y: YB + dropR });
       } else addSeg(tops[1] ? rNet : tN, { x: XR, y: Y0 }, { x: XR, y: YB + dropR });
       // The rest along the bottom, with equal gaps from corner to corner.
@@ -2569,7 +2581,7 @@
       originX = Math.max(originX, XR + cfg.apart + sideW);
     }
     if (!resolveHooks()) return false;
-    for (const pl of Object.values(lay.comps)) { pl.x = Math.round(pl.x * 100) / 100; pl.y = Math.round(pl.y * 100) / 100; }
+    for (const pl of Object.values(lay.comps)) { pl.x = r2(pl.x); pl.y = r2(pl.y); }
 
     // Wires follow the drawing: each runs along its net's lines from one
     // terminal to the other. Junction parts sit at the busiest point of their net.
@@ -2737,26 +2749,28 @@
       const drawn = wires.map((wire) => ({ wire, path: pathFor(wire) }));
       for (const a of drawn) {
         paths.set(a.wire.w.id, a.path.list.map((i) => nodes[i].p));
-        if (drawn.some((b) => b !== a && !shareEnd(a.wire, b.wire) && a.path.list.some((i) => b.path.on[i]))) merged.add(a.wire.w.id);
+        // One point in common is only a shared end; two or more are a shared stretch.
+        if (drawn.some((b) => b !== a && a.path.list.filter((i) => b.path.on[i]).length > (shareEnd(a.wire, b.wire) ? 1 : 0))) merged.add(a.wire.w.id);
       }
     }
     for (const c of juncs) {
       const p = termAt.get(c.id + ':j');
-      lay.comps[c.id] = { x: p.x, y: p.y, r: 0, f: false };
+      lay.comps[c.id] = { x: r2(p.x), y: r2(p.y), r: 0, f: false };
     }
     for (const w of doc.wires) {
       const path = paths.get(w.id) || [];
-      // Keep only the corners between the two ends.
+      // Keep only the corners between the two ends, rounded as the parts are: a corner a
+      // hair's breadth out of line with its terminal would be rejected and drawn another way.
       const corners = [];
       for (let i = 1; i < path.length - 1; i++) {
         const a = path[i - 1], b = path[i], c = path[i + 1];
         const straight = (Math.abs(a.x - b.x) < 1e-6 && Math.abs(b.x - c.x) < 1e-6) || (Math.abs(a.y - b.y) < 1e-6 && Math.abs(b.y - c.y) < 1e-6);
-        if (!straight) corners.push([b.x, b.y]);
+        if (!straight) corners.push([r2(b.x), r2(b.y)]);
       }
       // A straight wire that runs along another needs a saved point to keep its line.
       if (!corners.length && merged.has(w.id)) {
         const a = path[0], b = path[path.length - 1];
-        corners.push([(a.x + b.x) / 2, (a.y + b.y) / 2]);
+        corners.push([r2((a.x + b.x) / 2), r2((a.y + b.y) / 2)]);
       }
       lay.wires[w.id] = { pts: corners };
     }

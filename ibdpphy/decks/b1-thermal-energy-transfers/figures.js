@@ -38,7 +38,7 @@ window.DeckFigures.add(P => {
     'b1-scales': () => {
       const Y = k => 470 - k, marks = [[0, 'absolute zero'], [273, 'ice melts'], [373, 'water boils']];
       let s = `<line x1="330" y1="${Y(0)}" x2="330" y2="50" class="tick" style="stroke-width:5"/><line x1="470" y1="${Y(0)}" x2="470" y2="50" class="tick" style="stroke-width:5"/>` + text(330, 30, 'kelvin', 'lbl strong') + text(470, 30, 'Celsius', 'lbl strong');
-      marks.forEach(([k, name]) => { s += `<line x1="310" y1="${Y(k)}" x2="490" y2="${Y(k)}" class="guide accent"/>` + text(296, Y(k) + 10, `${k} K`, 'lbl mono strong', 'end') + text(504, Y(k) + 10, `${k - 273} °C`, 'lbl mono strong', 'start') + text(170, Y(k) + 10, name, 'lbl', 'end'); });
+      marks.forEach(([k, name]) => { s += `<line x1="310" y1="${Y(k)}" x2="490" y2="${Y(k)}" class="guide accent"/>` + text(296, Y(k) + 10, `${k} K`, 'lbl mono strong', 'end') + text(504, Y(k) + 10, `${String(k - 273).replace('-', '−')} °C`, 'lbl mono strong', 'start') + text(170, Y(k) + 10, name, 'lbl', 'end'); });
       s += P.both(640, Y(273), 640, Y(373)) + text(656, Y(323) - 6, '100 K apart,', 'lbl', 'start') + text(656, Y(323) + 28, '100 °C apart', 'lbl', 'start');
       return svg('-30 0 880 500', s, 'The Kelvin and Celsius temperature scales side by side. Absolute zero is 0 kelvin and minus 273 degrees Celsius; ice melts at 273 kelvin and 0 degrees Celsius; water boils at 373 kelvin and 100 degrees Celsius. A change of 100 kelvin is the same as a change of 100 degrees Celsius');
     },
@@ -77,7 +77,7 @@ window.DeckFigures.add(P => {
     'b1-heater': () => {
       let s = `<rect x="250" y="210" width="300" height="230" rx="6" style="fill:color-mix(in srgb, var(--neutron) 30%, var(--viewer-bg));stroke:var(--neutron);stroke-width:3"/>` + `<rect x="232" y="192" width="336" height="266" rx="14" style="fill:none;stroke:var(--brand-accent);stroke-width:5;stroke-dasharray:14 8"/>`;
       s += `<rect x="320" y="150" width="34" height="240" rx="8" style="fill:var(--proton)"/><rect x="452" y="110" width="16" height="270" rx="8" style="fill:var(--card-bg);stroke:var(--text-secondary);stroke-width:3"/><rect x="456" y="230" width="8" height="146" rx="4" style="fill:var(--proton)"/>`;
-      s += `<path d="M337,150 V80 H190 V150 M170,150 H210 M180,164 H200 M190,164 V230 H232" class="cable"/>` + text(190, 60, 'power supply', 'lbl') + text(337, 130, 'heater', 'lbl strong halo', 'end') + text(480, 100, 'thermometer', 'lbl strong', 'start') + text(590, 300, 'metal block,', 'lbl', 'start') + text(590, 334, 'mass m', 'lbl', 'start') + text(590, 420, 'insulation', 'lbl', 'start');
+      s += `<path d="M190,96 V74 H346 V150 M170,96 H210 M180,110 H200 M190,110 V134 H328 V150" class="cable"/>` + text(190, 60, 'power supply', 'lbl') + text(310, 176, 'heater', 'lbl strong', 'end') + text(480, 100, 'thermometer', 'lbl strong', 'start') + text(590, 300, 'metal block,', 'lbl', 'start') + text(590, 334, 'mass m', 'lbl', 'start') + text(590, 420, 'insulation', 'lbl', 'start');
       return svg('100 30 650 450', s, 'Apparatus for measuring specific heat capacity: an insulated metal block of known mass with an electrical heater in one hole and a thermometer in another. The energy supplied is the power of the heater times the time');
     },
 

@@ -988,7 +988,9 @@
 
     function applyResize(w) {
       restoreOrig();
-      const b = S.bodyById(app.scene, gesture.bodyId);
+      S.resizeBody(app.scene, gesture.bodyId, (b) => resizeTo(b, w));
+    }
+    function resizeTo(b, w) {
       const b0 = gesture.b0;
       const q = S.toLocal(b0, w);
       const corner = gesture.corner;

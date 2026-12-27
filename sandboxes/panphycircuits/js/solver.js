@@ -66,8 +66,9 @@
       V(p, q, v, o = {}) { prims.push({ k: 'V', a: p, b: q, v, owner: currentOwner, ...o }); },
       I(p, q, i) { prims.push({ k: 'I', a: p, b: q, i, owner: currentOwner }); },
       // A resistance in series with an EMF (+ at p), both chosen each solve: rv(ctx) → { R, E }.
-      RE(p, q, rv) {
-        prims.push({ k: 'G', a: p, b: q, g: (ctx) => 1 / rv(ctx).R, owner: currentOwner });
+      // R is the resistance at rest, which sets time constants.
+      RE(p, q, rv, R) {
+        prims.push({ k: 'G', a: p, b: q, g: (ctx) => 1 / rv(ctx).R, rest: R, owner: currentOwner });
         prims.push({ k: 'I', a: q, b: p, i: (ctx) => { const x = rv(ctx); return x.E / x.R; }, owner: currentOwner });
       },
       L(p, q, L, i0) { prims.push({ k: 'L', a: p, b: q, l: L, i0: i0 || 0, owner: currentOwner }); },
@@ -194,6 +195,7 @@
     const resistanceOf = (q) => {
       if (q.k === 'G' && junctionOwners.has(q.owner)) return Infinity;
       if (q.k === 'G' && typeof q.g === 'number') return 1 / q.g;
+      if (q.rest > 0) return q.rest;
       if (q.k === 'N' && q.model.params && q.model.params.Rhot > 0) return q.model.params.Rhot;
       return Infinity;
     };
@@ -219,6 +221,25 @@
       const resistance = resistanceBetween(net, p.a.n, p.b.n, zFind, resistanceOf);
       if (resistance > 0 && Number.isFinite(resistance)) need(p.l / resistance / 100, [p.owner], 'decay');
       for (const q of net.prims) if (q.k === 'C') need(Math.sqrt(p.l * q.c) / 100, [p.owner, q.owner], 'oscillation');
+    }
+    // A transformer's leakage inductance (what is left of a winding's with the other shorted)
+    // decays through the resistances round both windings, and rings with a capacitor on either
+    // side. With one side open, that is the whole inductance of the other. Both count as decays:
+    // the ringing is over soon, and the step shortens again when something sets it off.
+    for (const p of prims) {
+      if (p.k !== 'T') continue;
+      const net = networks[networkOf[p.nodes[0].n]];
+      const Rp = p.rp + resistanceBetween(net, p.nodes[0].n, p.nodes[1].n, zFind, resistanceOf);
+      const Rs = p.rs + resistanceBetween(net, p.nodes[2].n, p.nodes[3].n, zFind, resistanceOf);
+      const leakage = 1 - p.m * p.m / (p.lp * p.ls);
+      const tau = !Number.isFinite(Rs) ? p.lp / Rp : !Number.isFinite(Rp) ? p.ls / Rs : leakage / (Rp / p.lp + Rs / p.ls);
+      if (tau > 0) need(tau / 100, [p.owner], 'decay');
+      for (const q of net.prims) {
+        if (q.k !== 'C') continue;
+        const side = galvanicOf[q.a.n];
+        if (side === galvanicOf[p.nodes[0].n]) need(Math.sqrt(leakage * p.lp * q.c) / 100, [p.owner, q.owner], 'decay');
+        if (side === galvanicOf[p.nodes[2].n]) need(Math.sqrt(leakage * p.ls * q.c) / 100, [p.owner, q.owner], 'decay');
+      }
     }
     // Parts with a stored state of their own (a lamp's filament temperature, a motor's speed).
     const dynamicComps = doc.components.filter((c) => registry.get(c.type).dynamic);
@@ -895,7 +916,7 @@
       evenSteps: 0, // steps in a row of the present length
       curve: NaN,
       smoothSteps: 0,
-      indPeak: {}, // the largest current each inductor has carried since the last edit
+      indPeak: {}, // the largest current each coil has carried since the last edit
       traces: { t: [], series: {}, every: 1, count: 0 },
       scopes: {},
       meterWin: {},
@@ -1033,9 +1054,10 @@
         for (const info of r.indInfo) {
           const h = sim.indHist[info.p.owner];
           const currents = r.primI.get(info.p);
-          if (h && info.p.k === 'L') {
-            sim.indPeak[info.p.owner] = Math.max(sim.indPeak[info.p.owner] || 0, Math.abs(currents[0]));
-            bend(currents[0], h.i1, h.i2, sim.indPeak[info.p.owner]);
+          if (h) {
+            const peak = (key, i) => (sim.indPeak[key] = Math.max(sim.indPeak[key] || 0, Math.abs(i)));
+            bend(currents[0], h.i1, h.i2, peak(info.p.owner, currents[0]));
+            if (info.p.k === 'T') bend(currents[2], h.j1, h.j2, peak(info.p.owner + ':s', currents[2]));
           }
           sim.indHist[info.p.owner] = { i1: currents[0], i2: h ? h.i1 : undefined,
             j1: currents[2] || 0, j2: h ? h.j1 : undefined };
