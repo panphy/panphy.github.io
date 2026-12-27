@@ -3814,6 +3814,23 @@ function updateOneDDependentUI() {
     renderDataPanel(true);
 }
 
+// The view has just been turned from mirrored to not, or back. Turning the balls' world the same way
+// leaves each one where it was on the screen, still moving the same way.
+function flipWorldX() {
+    for (const sphere of spheres) {
+        sphere.spawnPosition.x *= -1;
+        sphere.velocity.x *= -1;
+        placeSphere(sphere, -sphere.position.x, sphere.position.y);
+    }
+    velocityBeforeSelection.x *= -1;
+    for (const ball of state.lastCollision?.balls ?? []) {
+        ball.before = { x: -ball.before.x, y: ball.before.y };
+        ball.after = { x: -ball.after.x, y: ball.after.y };
+    }
+    clearAllTrails();
+    clearHandInteractionState();
+}
+
 // Rear cameras are not mirrored; front cameras are shown mirror-image like a mirror.
 function updateMirrorForStream(stream) {
     const track = stream ? stream.getVideoTracks()[0] : null;
@@ -3823,7 +3840,10 @@ function updateMirrorForStream(stream) {
         isRearCamera = settings.facingMode === 'environment' ||
             /\b(back|rear|environment)\b/i.test(track.label || '');
     }
-    state.mirrored = !isRearCamera;
+    if (state.mirrored === isRearCamera) {
+        state.mirrored = !isRearCamera;
+        flipWorldX();
+    }
     ui.stage.classList.toggle('no-mirror', isRearCamera);
     renderDataPanel(true);
 }
