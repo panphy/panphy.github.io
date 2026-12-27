@@ -633,7 +633,6 @@
     return true;
   }
 
-  // A hinge to the background at a wheel's center, unless it has an axle already.
   // A free motor's object starts at the motor speed (still, if its rotation is locked), held
   // as that object's own starting spin so a new start mid-run keeps the spin it had then.
   // Taking the motor away before time runs (on = false) returns the object to rest.
@@ -642,6 +641,7 @@
     if (b && !b.fixed) b.omega = on && !b.lockRotation ? l.speed || 0 : 0;
   }
 
+  // A hinge to the background at a wheel's center, unless it has an axle already.
   function ensureAxle(scene, b) {
     if (gearAxles(scene, b).length) return null;
     const l = makeLink(scene, 'hinge', b.id, { x: 0, y: 0 }, null, { x: b.x, y: b.y });
