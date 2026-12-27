@@ -392,7 +392,8 @@ export const meshOf = (b) => payloads.get(b.key);
 export const withBody = (doc, id, patch) => ({ ...doc, bodies: doc.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
 export const withSketch = (doc, id, next) => ({ ...doc, sketches: doc.sketches.map((k) => (k.id === id ? next : k)) });
 export const selectedIds = () => (state.sel.type === 'bodies' ? state.sel.ids : []);
-export const kindName = (b) => (b.mesh ? 'Mesh' : !b.prim ? 'Solid' : MADE_NAMES[b.prim.kind] || solidName(shapeOf(b.prim)));
+// A hinge is made of two objects: each is a leaf.
+export const kindName = (b) => (b.mesh ? 'Mesh' : !b.prim ? 'Solid' : b.prim.kind === 'hinge' ? 'Hinge leaf' : MADE_NAMES[b.prim.kind] || solidName(shapeOf(b.prim)));
 export const sketchOf = (id) => state.doc.sketches.find((k) => k.id === id);
 // The drawings that are selected: one, or several picked with Select several or Shift.
 export function selectedSketches() {
