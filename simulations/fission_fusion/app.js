@@ -433,6 +433,7 @@ const FLOOR = { fission: [-3.4, 3.4], chain: [-2.5, 3.4], fusion: [-1.8, 5.2] };
 function disposeObject(object) {
   object.traverse(child => {
     child.geometry?.dispose();
+    if (child.isInstancedMesh) child.dispose();
     if (child.material) (Array.isArray(child.material) ? child.material : [child.material]).forEach(material => material.dispose());
   });
 }

@@ -458,7 +458,7 @@ const ASSETS_TO_CACHE = [
   '/simulations/atomic_models/content.js',
   '/simulations/nuclear_decay.html',
   '/simulations/nuclear_decay/style.css?v=20261130e',
-  '/simulations/nuclear_decay/app.js?v=20261221a',
+  '/simulations/nuclear_decay/app.js?v=20261227a',
   '/simulations/nuclear_decay/content.js',
   '/simulations/fission_fusion.html',
   '/simulations/fission_fusion/style.css?v=20261221a',
