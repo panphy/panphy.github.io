@@ -29,6 +29,12 @@ const ABSORBERS = [
   { key: 'aluminum', label: 'Aluminum', gap: 1.0, thickness: 0.14 },
   { key: 'lead', label: 'Lead', gap: 1.1, thickness: 0.55 }
 ];
+// The test shows typical beta and gamma radiation, which these nuclei do not give out: paper stops most of
+// carbon-14's weak beta particles (156 keV at most), and lead nearly all of technetium-99m's gamma rays (140 keV).
+const TEST_SOURCES = {
+  beta: { name: 'strontium-90', symbol: 'Sr', A: 90, Z: 38, text: 'The source is strontium-90, a typical beta source. Carbon-14’s beta particles are weaker: paper stops most of them.' },
+  gamma: { name: 'cobalt-60', symbol: 'Co', A: 60, Z: 27, text: 'The source is cobalt-60, a typical gamma source. Technetium-99m’s gamma rays are weaker: lead stops nearly all of them.' }
+};
 // Alpha, beta and gamma share one pace: a build-up of about a second, then the radiation leaves at the same
 // on-screen speed. Each view is framed to its nucleus, so speeds scale with that mode's home half-width.
 const EMISSION_SPEED = 3.0;
@@ -475,8 +481,7 @@ function shuffledKinds(protons, neutrons, seed) {
   }
   return kinds;
 }
-function buildNucleus() {
-  const { parent } = modeData();
+function buildNucleus(parent) {
   const count = parent.nucleons ?? parent.A;
   const points = packNucleus(count, count * 7 + 3);
   const kinds = shuffledKinds(parent.Z, count - parent.Z, count + 11);
@@ -507,7 +512,8 @@ function buildNucleus() {
   const label = labelSprite(labelText(parent), palette.line, Math.max(0.9, radius * 0.95));
   label.position.set(0, radius + 0.42, 0);
   stage.add(label);
-  nucleus = { group, nucleons, radius, materials, geometry, glow: glowSprite, label, excited: state.mode === 'gamma', jiggle: state.mode === 'gamma' ? 0.04 : 0.012, spin: 0 };
+  const excited = state.mode === 'gamma' && parent === modeData().parent;
+  nucleus = { group, nucleons, radius, materials, geometry, glow: glowSprite, label, excited, jiggle: excited ? 0.04 : 0.012, spin: 0 };
   floorShadow.position.y = -radius - 0.9;
   floorShadow.scale.setScalar(Math.max(0.6, radius / 1.2));
   stepNucleus(0); // Its first pose, so that an excited nucleus glows even if the motion is paused.
@@ -882,7 +888,8 @@ function updateDecayButton() {
 // ---------- Penetration test ----------
 function startTest() {
   if (!state.playing) setPlaying(true);
-  buildMode(false);
+  const source = TEST_SOURCES[modeKey()];
+  buildMode(false, source);
   const radius = nucleus.radius;
   const group = new THREE.Group();
   let x = radius;
@@ -902,14 +909,14 @@ function startTest() {
     return slabInfo;
   });
   stage.add(group);
-  test = { group, slabs, timer: 0, counts: { emitted: 0, paper: 0, aluminum: 0, lead: 0 } };
+  test = { source, group, slabs, timer: 0, counts: { emitted: 0, paper: 0, aluminum: 0, lead: 0 } };
   $('penetration').setAttribute('aria-pressed', 'true');
   $('penetration').textContent = 'Stop the test';
   $('beam-stats').hidden = false;
   renderEquation(false);
   updateDecayButton();
   updateTestStats();
-  setMath(readout, `PENETRATION TEST · ${modeData().parent.name} is used as a source. Each marker stands for radiation from a large sample. Watch where each type is stopped.`);
+  setMath(readout, `PENETRATION TEST · ${source?.text || `The source is ${modeData().parent.name}.`} Each marker stands for radiation from a large sample. Watch where each type is stopped.`);
   const end = slabs[2].end;
   const mid = (end - radius) / 2;
   flyTo({ direction: new THREE.Vector3(0.12, 0.38, 1), distance: fitDistance((end + radius) / 2 + 0.5), target: new THREE.Vector3(mid, 0, 0) });
@@ -1314,7 +1321,7 @@ function describe(kind) {
   if ((kind === 'proton' || kind === 'neutron') && nucleus) {
     const { protons, neutrons } = countKinds();
     const done = decay?.phase === 'done';
-    const current = done ? modeData().daughter : modeData().parent;
+    const current = done ? modeData().daughter : test?.source || modeData().parent;
     return `${PARTICLES[kind]} This nucleus: ${protons} protons + ${neutrons} neutrons (${current.name}).`;
   }
   return PARTICLES[kind];
@@ -1464,7 +1471,7 @@ const LEGEND = {
   gamma: ['proton', 'neutron', 'gamma'],
   halflife: ['undecayed', 'decayed']
 };
-function buildMode(animate) {
+function buildMode(animate, nuclide = modeData().parent) {
   clearStage();
   const halfLife = state.mode === 'halflife';
   $('graph').hidden = !halfLife;
@@ -1472,7 +1479,7 @@ function buildMode(animate) {
   $('penetration').setAttribute('aria-pressed', 'false');
   $('penetration').textContent = 'Test penetration';
   if (halfLife) buildSample();
-  else buildNucleus();
+  else buildNucleus(nuclide);
   renderEquation(false);
   updateDecayButton();
   updateMotionButton();
