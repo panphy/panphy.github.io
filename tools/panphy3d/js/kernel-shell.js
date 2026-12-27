@@ -62,7 +62,7 @@ export function shellParts(kernel) {
     if (facets && (part || !flat)) ways.push(() => meshedShell(base, face, wall));
     // Last, for a few simple faces: where a ball or a post stands out of a solid by less than the wall, nothing
     // is left of it inside, and the kernel's ways fail. Tried on any other solid it only makes a refusal slow.
-    if (!facets && !part && !caps.length && base.faces.length <= 40 && base.faces.every((one) => EXACT_FACES.includes(String(one.geomType)))) ways.push(() => meshedShell(base, face, wall, true));
+    if (!facets && !part && !caps.length && base.faces.length <= 40 && base.faces.every((one) => EXACT_FACES.includes(String(one.geomType))) && goesIn(base)) ways.push(() => meshedShell(base, face, wall, true));
     for (const way of ways) {
       const out = way();
       if (!out) continue;
@@ -82,6 +82,42 @@ export function shellParts(kernel) {
     // Only a face of its own kind can be it: the middle of a curved one takes the kernel a while to find.
     return !out.faces.some((one) => String(one.geomType) === kind && ((len(sub(tuple(one.center), middle)) < 1e-4 && Math.abs(r.measureArea(one) - whole) < whole * 1e-6)
       || (n && Math.abs(high(one.center)) < 1e-4 && len(cross(unit(tuple(one.normalAt())), n)) < 1e-6 && one.edges.some((edge) => Math.abs(high(edge.startPoint)) > 1e-3))));
+  }
+
+  // Whether something stands out of a solid, or a ball has been cut out of it: two of its faces then meet in
+  // an inward corner, or a round face there bends inward, a ball's or a ring's. Told from the triangles shown.
+  // Long thin ones on a surface that bends outward can rise a tenth of their width above the next.
+  function goesIn(base) {
+    const { positions: p, indices: t, faceOf } = meshAt(base.wrapped, DISPLAY, true);
+    const at = (i) => [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
+    const name = (q) => q.map((x) => Math.round(x * 1e4)).join();
+    const rounds = base.faces.map((one) => (['SPHERE', 'TORUS'].includes(String(one.geomType)) ? roundOf(one) : null));
+    const met = new Map();
+    for (let i = 0; i < t.length; i += 3) {
+      const face = faceOf[i / 3];
+      const corners = [0, 1, 2].map((k) => at(t[i + k]));
+      const n = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]));
+      if (len(n) < 1e-9) continue;
+      const round = rounds[face];
+      if (round) {
+        // The middle of the ball, or of the ring's tube here: in the open where the face bends inward.
+        rounds[face] = null;
+        const off = sub(corners[0], round.at);
+        const middle = round.dir ? add(round.at, mul(unit(sub(off, mul(round.dir, dot(off, round.dir)))), round.size)) : round.at;
+        if (dot(n, sub(middle, corners[0])) > 0) return true;
+      }
+      for (let k = 0; k < 3; k++) {
+        const [a, b, c] = [0, 1, 2].map((j) => corners[(k + j) % 3]);
+        const side = [name(a), name(b)].sort().join(' ');
+        const other = met.get(side);
+        if (!other) { met.set(side, { face, n: unit(n) }); continue; }
+        if (other.face === face) continue;
+        const along = unit(sub(b, a));
+        const out = sub(sub(c, a), mul(along, dot(sub(c, a), along)));
+        if (dot(other.n, out) > 0.3 * len(out)) return true;
+      }
+    }
+    return false;
   }
 
   // Whether walls are plainly too thick: a hollow lies a wall or more from every face but the open one, and there
@@ -107,20 +143,23 @@ export function shellParts(kernel) {
     for (let i = 0; i < indices.length; i += 3) if (!uncounted.has(faceOf[i / 3])) (faceOf[i / 3] === face ? open : others).push([0, 1, 2].map((k) => Array.from(positions.subarray(3 * indices[i + k], 3 * indices[i + k] + 3))));
     if (!open.length) return false;
     let left = THICK_ASKS;
-    const parts = open.map((corners) => ({ corners, others }));
-    while (parts.length) {
-      const { corners: [a, b, c], others: near } = parts.pop();
-      const p = mul(add(add(a, b), c), 1 / 3);
-      const reach = Math.max(...[a, b, c].map((q) => len(sub(q, p))));
-      const offs = near.map((corners) => len(sub(onTriangle(p, ...corners), p)));
-      const off = offs.reduce((least, one) => Math.min(least, one), Infinity);
+    // A part of the open face: its middle, how far its corners are from there, and how far that is from the others.
+    const partOf = (corners, near) => {
+      const p = mul(add(add(...corners.slice(0, 2)), corners[2]), 1 / 3);
+      const offs = near.map((one) => len(sub(onTriangle(p, ...one), p)));
       left -= near.length;
-      if (off > wall - 0.1 || left < 0) return false;
-      if (off + reach < wall - 0.1) continue; // no point of it is far enough
+      return { corners, near, offs, reach: Math.max(...corners.map((q) => len(sub(q, p)))), off: offs.reduce((least, one) => Math.min(least, one), Infinity) };
+    };
+    const parts = [];
+    // A part with a point far enough off settles it, so the furthest one off is looked into first.
+    const enough = (part) => { if (part.off + part.reach >= wall - 0.1) parts.push(part); return part.off > wall - 0.1 || left < 0; };
+    for (const corners of open) if (enough(partOf(corners, others))) return false;
+    while (parts.length) {
+      const [{ corners: [a, b, c], near, offs, off, reach }] = parts.splice(parts.reduce((best, one, k) => (one.off > parts[best].off ? k : best), 0), 1);
       // Only what is about as near as the nearest can be the nearest to a point of it.
-      const nearest = near.filter((_, i) => offs[i] <= off + 2 * reach);
+      const nearest = near.filter((_, k) => offs[k] <= off + 2 * reach);
       const [ab, bc, ca] = [[a, b], [b, c], [c, a]].map(([q, s]) => mul(add(q, s), 0.5));
-      for (const corners of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) parts.push({ corners, others: nearest });
+      for (const corners of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) if (enough(partOf(corners, nearest))) return false;
     }
     return true;
   }
