@@ -1284,6 +1284,8 @@ test('Tidy joins a loudspeaker across a bridge by two short wires', () => {
   const link = sketch({ B: 'battery', R1: 'resistor', R2: 'resistor', R3: 'resistor', R4: 'resistor', G: 'speaker' },
     ['B.p R1.a', 'B.p R2.a', 'R1.b R3.a', 'R2.b R4.a', 'R3.b B.n', 'R4.b B.n', 'G.a R1.b', 'G.b R2.b']);
   tidiesCleanly(link.doc, 'schematic', 'loudspeaker across a bridge');
+  const box = (name) => layout.compBounds(link.doc, 'schematic', link.ids[name]);
+  for (const arm of ['R1', 'R2', 'R3', 'R4']) assert.ok(!layout.overlaps(box('G'), box(arm), 15), `room for the label of ${arm}`);
 });
 
 test('Tidy keeps wires where it planned them: past a longer wire on the same line, and at gaps that are thirds', () => {

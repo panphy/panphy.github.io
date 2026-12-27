@@ -621,7 +621,7 @@ html:has(#dlg-phone[open]), html:has(#dlg-phone[open]) body { overflow: hidden; 
 .ex-num { flex: 0 0 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 700 0.8rem var(--font-mono); }
 .toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 24px));
   padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow-2); font-size: 0.86rem; pointer-events: none; }
-.toast-btn { pointer-events: auto; border: 0; background: transparent; color: var(--accent-hover); font-weight: 700; cursor: pointer; }
+.toast-btn { pointer-events: auto; margin: -10px -8px; padding: 10px 8px; min-height: 40px; border: 0; background: transparent; color: #82BEFF; font-weight: 700; cursor: pointer; }
 [data-theme="dark"] .toast-btn { color: #1550B3; }
 
 /* ---------- Responsive ---------- */

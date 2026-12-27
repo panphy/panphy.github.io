@@ -2084,6 +2084,11 @@
         t.w = t.xa + Math.max(room(p2), room(p4));
         t.mid = 0;
         t.drop = Math.max(len + 2 * cfg.gap, below + len + above + 20);
+        if (t.stand.step) {
+          // Its body and label reach past its ends, toward the arms beside it.
+          const o = t.stand, label = labelRoom(link.c);
+          t.drop = Math.max(t.drop, len + 2 * Math.max(below + o.A.y - o.minY + label.up, above + o.maxY - o.B.y + label.down) + 20);
+        }
       } else {
         if (!measure(link)) return false;
         const span = link.w + 2 * cfg.rail;
