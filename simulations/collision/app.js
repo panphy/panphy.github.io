@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { radialTexture } from '/assets/three-textures.js';
-import { advanceAxis, normalSpeed, applyPairImpulse, sweptContactNormal } from '/simulations/collision/physics.js?v=20261221';
+import { advanceAxis, normalSpeed, applyPairImpulse, sweptContactNormal, isLoggedCollision } from '/simulations/collision/physics.js?v=20261227';
 
 const ui = {
     startBtn: document.getElementById('startBtn'),
@@ -524,8 +524,6 @@ const MAX_FALL_SPEED = 15.0;
 // Heavy balls can make a light one much faster than any launch, and slowing it would lose energy and
 // momentum, so this safety cap is beyond what the balls' energy allows.
 const MAX_SPHERE_SPEED = 60.0;
-// Ball-ball approach speed needed before a collision is logged in the data panel.
-const COLLISION_LOG_MIN_SPEED = 0.15;
 const SPHERE_PALETTE = [0xF97316, 0x38BDF8, 0xE879F9, 0x22C55E, 0xFACC15];
 const TRAIL_LENGTH = 120;
 const TRAIL_MIN_STEP = 0.004;
@@ -3352,7 +3350,8 @@ function resolveSphereCollisions(applyVelocity = true) {
             }
 
             const pairRestitution = clampRestitution(state.ballRestitution);
-            const isSignificant = -relVelN >= COLLISION_LOG_MIN_SPEED;
+            const apartBefore = Math.hypot(b.prevSubstepX - a.prevSubstepX, b.prevSubstepY - a.prevSubstepY) > velocityContactDistance + 1e-6;
+            const isSignificant = isLoggedCollision(-relVelN, apartBefore, state.gravity > 0 && !is1D);
             applyPairImpulse(a.velocity, b.velocity, nx, ny, velInvMassA, velInvMassB, pairRestitution);
             recordCollisionImpulse(a, b, aPinned || bPinned, isSignificant);
         }

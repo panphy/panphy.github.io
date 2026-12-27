@@ -87,3 +87,11 @@ export function sweptContactNormal(x0, y0, x1, y1, diameter) {
     if (t < 0 || t > 1) return null;
     return { nx: (x0 + (dx * t)) / diameter, ny: (y0 + (dy * t)) / diameter };
 }
+
+// Whether an impulse between two balls is a collision to show in the data panel. Gravity presses resting
+// balls together in every substep, at up to about 0.11 m/s, so with gravity only faster contacts count.
+// Without it, any two balls that were apart and meet have collided, down to the 0.01 m/s the panel shows.
+export function isLoggedCollision(approachSpeed, apartBefore, gravityActs) {
+    if (approachSpeed >= 0.15) return true;
+    return !gravityActs && apartBefore && approachSpeed >= 0.005;
+}
