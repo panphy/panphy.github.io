@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-27T13:11:41Z';
+const BUILD_ID = '2026-12-27T14:03:47Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -876,6 +876,8 @@ self.addEventListener('message', (event) => {
     } else if (event.data.type === 'CANCEL_BACKGROUND_WORK') {
       backgroundWork.abort();
       backgroundWork = new AbortController();
+    } else if (event.data.type === 'DROP_PAGE_REQUESTS') {
+      if (event.source?.id) dropPageRequests(event.source.id);
     } else if (event.data.type === 'REPAIR_PRECACHE') {
       const replyPort = event.ports && event.ports[0];
       event.waitUntil(
@@ -996,6 +998,25 @@ async function fetchNavigation(event) {
   return fetch(event.request);
 }
 
+// Fetch on behalf of a page, in a way the page can call off: a request that never
+// finishes counts as this worker's work, and Chrome then holds back a newer worker.
+const pageRequests = new Map(); // Client id: the controller of that page's requests.
+
+function pageSignal(clientId) {
+  if (!pageRequests.has(clientId)) pageRequests.set(clientId, new AbortController());
+  return pageRequests.get(clientId).signal;
+}
+
+function fetchForPage(event) {
+  const { referrer, referrerPolicy } = event.request; // Any option resets these two.
+  return fetch(event.request, { signal: pageSignal(event.clientId), referrer, referrerPolicy });
+}
+
+function dropPageRequests(clientId) {
+  pageRequests.get(clientId)?.abort();
+  pageRequests.delete(clientId);
+}
+
 function putInRuntimeCache(event, request, response) {
   if (response && (response.ok || response.type === 'opaque')) {
     const copy = response.clone();
@@ -1015,7 +1036,9 @@ self.addEventListener('fetch', (event) => {
 
   // Network-only sections, and Supabase API calls (leaderboards) so they stay fresh.
   if ((isSameOrigin && isNetworkOnlyPath(url.pathname)) || (!isSameOrigin && url.hostname.endsWith('.supabase.co'))) {
-    event.respondWith(req.mode === 'navigate' ? fetchNavigation(event) : fetch(req));
+    // Only pages need the worker (for their preloaded response). The browser fetches the rest
+    // itself, so a long request never counts as this worker's work and holds up an update.
+    if (req.mode === 'navigate') event.respondWith(fetchNavigation(event));
     return;
   }
 
@@ -1026,7 +1049,7 @@ self.addEventListener('fetch', (event) => {
       const kept = await cache.match(url.pathname);
       if (kept) return kept;
       // The version in the query keeps the CDN's copy of an older file out of a new version.
-      const fresh = await fetch(`${url.pathname}?v=${ON_DEMAND_CACHE_VERSION}`);
+      const fresh = await fetch(`${url.pathname}?v=${ON_DEMAND_CACHE_VERSION}`, { signal: pageSignal(event.clientId) });
       if (fresh.ok) event.waitUntil(cache.put(url.pathname, fresh.clone()).catch(() => {}));
       return fresh;
     })());
@@ -1060,7 +1083,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     if (await isFromNetworkOnlyPage(event.clientId)) {
       try {
-        return await fetch(req);
+        return await fetchForPage(event);
       } catch {
         return (await matchCurrentCaches(req)) || Response.error();
       }
@@ -1075,7 +1098,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     try {
-      const fresh = await fetch(req);
+      const fresh = await fetchForPage(event);
       putInRuntimeCache(event, req, fresh);
       return fresh;
     } catch {

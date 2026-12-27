@@ -44,6 +44,10 @@ function fixture(path) {
 
 async function serve(req, res) {
   const path = new URL(req.url, 'http://localhost').pathname;
+  if (path === '/stalled') {
+    req.socket.once('end', () => res.destroy()); // Or this process would never exit.
+    return res.writeHead(200, { 'Content-Type': 'text/plain' }).write('never finished');
+  }
   if (path === '/sw.js' && failCheck) return res.writeHead(503).end();
   if (fileDelay && cached.includes(path) && req.url.includes('?v=')) await sleep(fileDelay * (cached.indexOf(path) + 1));
   if (path.endsWith('/sheet.pdf')) {
@@ -154,6 +158,8 @@ async function checkPublished(tab) {
   await focus(tab);
   await waitFor(tab, () => Boolean(document.querySelector('.panphy-update-action')));
   build = latest - 1;
+  // A request of the page that never finishes must not hold the banner at "Finishing...".
+  await tab.evaluate(() => { fetch('/stalled').then((response) => response.text()).catch(() => {}); });
   await clickUpdate(tab);
   await waitFor(tab, (id) => window.__BUILD_ID__ === id && document.readyState === 'complete', buildId(latest + 1));
   assert.equal(await tab.evaluate(() => document.querySelector('#revision')?.textContent), String(latest + 1));
