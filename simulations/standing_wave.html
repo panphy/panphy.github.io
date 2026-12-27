@@ -1501,11 +1501,19 @@
             return 0.5 * (leftBoundary === "fixed" ? Math.sin(angle) : Math.cos(angle));
         }
 
+        // The string stops a little short of the canvas edges, so a particle at either end is drawn whole.
+        const particleRadius = () => Math.min(canvasWidth, canvasHeight) * 0.018;
+        function stringX(normalizedX) {
+            const margin = Math.ceil(particleRadius() * 1.25) + 2;
+            return margin + normalizedX * (canvasWidth - 2 * margin);
+        }
+
         function drawTravelingWave(direction, color, dash, amplitudeScale) {
             ctx.beginPath();
             for (let i = 0; i <= canvasWidth; i++) {
+                const screenX = stringX(i / canvasWidth);
                 const screenY = canvasHeight / 2 - A * travelingWaveValue(i / canvasWidth, direction) * amplitudeScale;
-                if (i === 0) ctx.moveTo(i, screenY); else ctx.lineTo(i, screenY);
+                if (i === 0) ctx.moveTo(screenX, screenY); else ctx.lineTo(screenX, screenY);
             }
             ctx.setLineDash(dash);
             ctx.strokeStyle = color;
@@ -1566,9 +1574,9 @@
                 const y = A * Math.cos(phase) * waveFunc;
                 const screenY = canvasHeight / 2 - y * amplitudeScale;
                 if (i === 0) {
-                    ctx.moveTo(i, screenY);
+                    ctx.moveTo(stringX(0), screenY);
                 } else {
-                    ctx.lineTo(i, screenY);
+                    ctx.lineTo(stringX(normalizedX), screenY);
                 }
             }
             ctx.strokeStyle = getCanvasLineColor();
@@ -1577,11 +1585,11 @@
 
             // Particles
             if (showParticles) {
-                const redX = xRed * canvasWidth;
+                const redX = stringX(xRed);
                 const redY = canvasHeight / 2 - A * Math.cos(phase) * getCachedWaveValue(xRed) * amplitudeScale;
                 drawParticle(redX, redY, "#ef4444");
 
-                const greenX = xGreen * canvasWidth;
+                const greenX = stringX(xGreen);
                 const greenY = canvasHeight / 2 - A * Math.cos(phase) * getCachedWaveValue(xGreen) * amplitudeScale;
                 drawParticle(greenX, greenY, "#2563eb", true);
             }
@@ -1606,17 +1614,16 @@
 
         // The second particle is a diamond, so the two can be told apart without relying on color.
         function drawParticle(x, y, color, diamond = false) {
-            const particleRadius = Math.min(canvasWidth, canvasHeight) * 0.018;
             ctx.beginPath();
             if (diamond) {
-                const r = particleRadius * 1.25;
+                const r = particleRadius() * 1.25;
                 ctx.moveTo(x, y - r);
                 ctx.lineTo(x + r, y);
                 ctx.lineTo(x, y + r);
                 ctx.lineTo(x - r, y);
                 ctx.closePath();
             } else {
-                ctx.arc(x, y, particleRadius, 0, 2 * Math.PI);
+                ctx.arc(x, y, particleRadius(), 0, 2 * Math.PI);
             }
             ctx.fillStyle = color;
             ctx.fill();
