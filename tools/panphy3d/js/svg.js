@@ -1,13 +1,15 @@
 /* PanPhy3D: reads the outlines of an SVG drawing as one flat shape to pull up. Lengths become
    millimeters, y points up, and the shape is centered on the origin. Paths, rectangles, circles,
-   ellipses, polygons and filled polylines are read, with their transforms; strokes, text, images
-   and <use> copies are not, nor what is hidden. Where outlines lie inside one another, every
+   ellipses, polygons and filled polylines are read, with their transforms, and the copies <use> makes
+   of them; strokes, text and images are not, nor what is hidden. Where outlines lie inside one another, every
    second one is a hole. */
 
 const PX = 25.4 / 96; // millimeters to a CSS pixel
 const UNITS = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: PX, '': PX };
 const MAX_LOOPS = 400;
 const MAX_SIDES = 5000;
+const MAX_COPIED = 5000; // elements drawn by <use>: a few of them, each of several of the last, can come to billions
+const MAX_DEEP = 500; // elements in one another where a <use> draws them
 const SKIPPED = ['defs', 'clippath', 'mask', 'symbol', 'pattern', 'marker', 'style', 'metadata', 'title', 'desc'];
 const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
 
@@ -179,8 +181,8 @@ function rectPath(x, y, w, h, rx, ry) {
 
 // A shape's own size or place in the drawing's units: a plain number, or one with a unit of its own (10mm), or
 // a percentage of the view, [width, height]: a background is often 100% of it.
-function measure(el, name, [w, h]) {
-  const text = styled(el, name);
+const measure = (el, name, view) => sizeOf(styled(el, name), name, view);
+function sizeOf(text, name, [w, h]) {
   const value = Number.parseFloat(text) || 0;
   if (/%\s*$/.test(text)) return (value / 100) * (['x', 'width', 'cx', 'rx'].includes(name) ? w : ['y', 'height', 'cy', 'ry'].includes(name) ? h : Math.hypot(w, h) / Math.SQRT2);
   return /[a-z]\s*$/i.test(text) ? (lengthOf(text) ?? value * PX) / PX : value;
@@ -262,27 +264,41 @@ function fitOf(el, view, w, h) {
 }
 
 // Where a <svg> inside the drawing puts what is in it, and the view its percentages are of: at x and y, its
-// viewBox fitted to its width and height, which are all of the view around it where it gives none.
-function nestedOf(el, around) {
+// viewBox fitted to its width and height, which are all of the view around it where it gives none. null where
+// it has no size, and so is not drawn. use: the <use> that draws it, whose own width and height go before its.
+// Browsers take these two from the attributes alone, not from a style.
+function nestedOf(el, around, use = null) {
   const n = (name) => measure(el, name, around);
   const box = numbers(el.getAttribute('viewBox'));
   const at = [1, 0, 0, 1, n('x'), n('y')];
-  const [w, h] = [n('width') || around[0] || box[2], n('height') || around[1] || box[3]];
-  if (box.length !== 4 || !(box[2] > 0 && box[3] > 0)) return { m: at, view: [w, h] };
+  const [w, h] = ['width', 'height'].map((name, i) => {
+    const given = use?.getAttribute(name) ?? (Number.isFinite(Number.parseFloat(el.getAttribute(name))) ? el.getAttribute(name) : null);
+    return given === null ? around[i] || box[i + 2] : sizeOf(given, name, around);
+  });
+  if (w <= 0 || h <= 0 || (box.length === 4 && !(box[2] > 0 && box[3] > 0))) return null;
+  if (box.length !== 4) return { m: at, view: [w, h] };
   const [across, down, left, top] = fitOf(el, [box[2], box[3]], w, h);
   return { m: times(at, [across, 0, 0, down, (w - across * box[2]) * left - across * box[0], (h - down * box[3]) * top - down * box[1]]), view: [box[2], box[3]] };
 }
 
-// Whether an element is filled: by its own fill or the nearest one set above it, each from its
-// style, else its class (fills, from classFills), else its attribute. Unset, it is.
-function filled(el, fills) {
-  for (let node = el; node && node.getAttribute; node = node.parentNode) {
-    const own = (node.getAttribute('style') || '').match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i);
-    const byClass = !own && fills.size ? (node.getAttribute('class') || '').split(/\s+/).map((name) => fills.get(name)).find(Boolean) : null;
-    const fill = own ? own[1].trim() : byClass || node.getAttribute('fill');
-    if (fill) return !['none', 'transparent'].includes(fill.toLowerCase());
-  }
-  return true;
+// Whether an element is filled, given whether what it is in is: by its own fill, from its style, else its
+// class (fills, from classFills), else its attribute.
+function filled(el, fills, around) {
+  const own = (el.getAttribute('style') || '').match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i);
+  const byClass = !own && fills.size ? (el.getAttribute('class') || '').split(/\s+/).map((name) => fills.get(name)).find(Boolean) : null;
+  const fill = (own ? own[1].trim() : byClass || el.getAttribute('fill') || 'inherit').toLowerCase();
+  return fill === 'inherit' ? around : !['none', 'transparent'].includes(fill);
+}
+
+// The element of the same file a <use> draws, or null.
+function usedBy(el, doc) {
+  const [, name] = (el.getAttribute('href') ?? el.getAttribute('xlink:href') ?? '').match(/^#(.+)$/) || [];
+  if (!name) return null;
+  let written = name;
+  try {
+    written = decodeURIComponent(name);
+  } catch { /* a % of its own */ }
+  return doc.getElementById(name) || doc.getElementById(written);
 }
 
 // Points along a loop of sides, to measure it with.
@@ -344,34 +360,50 @@ export function svgShape(text) {
   let loops = [];
   let sideCount = 0;
   const classes = classFills(root);
-  const walk = (node, matrix, view, shown) => {
-    for (const el of node.children) {
-      const name = el.localName.toLowerCase();
-      if (SKIPPED.includes(name) || gone(el, classes)) continue;
-      const visible = seen(el, classes, shown);
-      const m = times(matrix, transformOf(styled(el, 'transform')));
-      const fills = filled(el, classes);
-      for (const path of visible ? outlinesOf(el, view) : []) {
-        // An open outline is one only if it is filled, as it is then drawn closed.
-        if (!path.sides.length || !(path.closed || fills)) continue;
-        const move = (p) => { const [x, y] = apply(m, p); return [x, -y]; };
-        const loop = { start: move(path.start), sides: path.sides.map((s) => (s.c1 ? { to: move(s.to), c1: move(s.c1), c2: move(s.c2) } : { to: move(s.to) })) };
-        // A last straight side back to the start is the closing side itself.
-        const last = loop.sides[loop.sides.length - 1];
-        if (!last.c1 && Math.hypot(last.to[0] - loop.start[0], last.to[1] - loop.start[1]) < 1e-6) loop.sides.pop();
-        sideCount += loop.sides.length;
-        if (loops.length >= MAX_LOOPS || sideCount > MAX_SIDES) throw new Error('TOO_MANY');
-        const pts = [loop.start, ...sampled(loop)];
-        const area = areaOf(pts);
-        if (Math.abs(area) > 1e-4) loops.push({ loop, pts, area });
-      }
-      if (name === 'svg') {
-        const nested = nestedOf(el, view);
-        walk(el, times(m, nested.m), nested.view, visible);
-      } else if (name === 'g' || name === 'a' || name === 'switch') walk(el, m, view, visible);
+  let copied = 0;
+  let copying = 0; // how many <use>s what is being drawn is in
+  const open = []; // the elements being drawn, each in the one before: a <use> of one of them would never end
+  const walk = (node, ...at) => { for (const el of node.children) if (!SKIPPED.includes(el.localName.toLowerCase())) draw(el, ...at); };
+  // An element and all in it; one that a <use> draws may be a <symbol>. shown, fills: whether what it is in can be seen, and is filled; use: the <use> that draws it.
+  const draw = (el, matrix, view, shown, fills, use = null) => {
+    if (copying && (++copied > MAX_COPIED || open.length > MAX_DEEP)) throw new Error('TOO_MANY');
+    const name = el.localName.toLowerCase();
+    if (gone(el, classes)) return;
+    open.push(el);
+    const visible = seen(el, classes, shown);
+    const m = times(matrix, transformOf(styled(el, 'transform')));
+    const solid = filled(el, classes, fills);
+    for (const path of visible ? outlinesOf(el, view) : []) {
+      // An open outline is one only if it is filled, as it is then drawn closed.
+      if (!path.sides.length || !(path.closed || solid)) continue;
+      const move = (p) => { const [x, y] = apply(m, p); return [x, -y]; };
+      const loop = { start: move(path.start), sides: path.sides.map((s) => (s.c1 ? { to: move(s.to), c1: move(s.c1), c2: move(s.c2) } : { to: move(s.to) })) };
+      // A last straight side back to the start is the closing side itself.
+      const last = loop.sides[loop.sides.length - 1];
+      if (!last.c1 && Math.hypot(last.to[0] - loop.start[0], last.to[1] - loop.start[1]) < 1e-6) loop.sides.pop();
+      sideCount += loop.sides.length;
+      if (loops.length >= MAX_LOOPS || sideCount > MAX_SIDES) throw new Error('TOO_MANY');
+      const pts = [loop.start, ...sampled(loop)];
+      const area = areaOf(pts);
+      if (Math.abs(area) > 1e-4) loops.push({ loop, pts, area });
     }
+    if (name === 'svg' || name === 'symbol') {
+      const nested = nestedOf(el, view, use);
+      if (nested) walk(el, times(m, nested.m), nested.view, visible, solid);
+    } else if (name === 'g' || name === 'a' || name === 'switch') walk(el, m, view, visible, solid);
+    else if (name === 'use') {
+      const used = usedBy(el, doc);
+      const kind = used?.localName.toLowerCase();
+      if (used && !open.includes(used) && (kind === 'symbol' || !SKIPPED.includes(kind))) {
+        copying++;
+        draw(used, times(m, [1, 0, 0, 1, measure(el, 'x', view), measure(el, 'y', view)]), view, visible, solid, el);
+        copying--;
+      }
+    }
+    open.pop();
   };
-  walk(root, [across, 0, 0, down, 0, 0], whole, seen(root, classes, true));
+  open.push(root);
+  walk(root, [across, 0, 0, down, 0, 0], whole, seen(root, classes, true), filled(root, classes, true));
   if (!loops.length) throw new Error('NO_SHAPES');
 
   // Largest first: a loop inside an even number of others is an outline, and one inside an odd

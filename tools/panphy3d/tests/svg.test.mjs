@@ -20,7 +20,8 @@ globalThis.DOMParser = class {
       el.textContent = words;
       if (!empty) at = el;
     }
-    return { documentElement: top.children[0], querySelector: () => null };
+    const byId = (id, el = top) => el.children.reduce((found, one) => found || (one.getAttribute('id') === id ? one : byId(id, one)), null);
+    return { documentElement: top.children[0], querySelector: () => null, getElementById: (id) => byId(id) };
   }
 };
 const { svgShape } = await import('../js/svg.js');
@@ -67,4 +68,49 @@ test('a path may leave out the spaces after the flags of an arc, and every sign 
   near(drawing('<path d="M100 100a50 50 0 1150 50z"/>'), 100 * PX, 100 * PX);
   near(drawing('<path d="M1e2 1E2 h5e1v.5e2h-5e+1z"/>'), 50 * PX, 50 * PX);
   near(drawing('<path d="M100-.5L200.5.5 150.25.75L100+300z"/>'), 100.5 * PX, 300.5 * PX);
+});
+
+// Sizes and places as Chrome draws each of these.
+test('what <use> draws again is read as a browser draws it', () => {
+  const rect = '<rect id="a" width="100" height="60"/>';
+  const symbol = (more = '') => `<symbol id="s" viewBox="0 0 10 10" ${more}><rect width="10" height="5"/></symbol>`;
+  near(drawing(`${rect}<use href="#a" x="150" y="100"/>`), 250 * PX, 160 * PX, 2);
+  // Before what it draws, by the older name of its link, and not twice where what it draws is only defined.
+  near(drawing(`<use xlink:href="#a" x="50"/><defs>${rect}</defs>`), 100 * PX, 60 * PX);
+  // x and y after its own transform, and before that of what it draws.
+  near(drawing('<defs><rect id="a" width="100" height="60" transform="scale(2)"/></defs><rect width="1" height="1"/><use href="#a" x="10" y="5" transform="scale(3)"/>'), 630 * PX, 375 * PX, 2);
+  // Its width and height are for a symbol or a drawing, and not for a shape.
+  near(drawing(`${symbol()}<use href="#s" width="200" height="100"/>`), 100 * PX, 50 * PX);
+  near(drawing(`${symbol('preserveAspectRatio="none"')}<use href="#s" width="200" height="60"/>`), 200 * PX, 30 * PX);
+  near(drawing(`${symbol()}<use href="#s"/>`), 600 * PX, 300 * PX);
+  near(drawing('<defs><svg id="s" width="80" height="80" viewBox="0 0 10 10"><rect width="10" height="5"/></svg></defs><use href="#s"/>'), 80 * PX, 40 * PX);
+  near(drawing('<defs><svg id="s" width="80" height="80" viewBox="0 0 10 10"><rect width="10" height="5"/></svg></defs><use href="#s" width="200" height="160"/>'), 160 * PX, 80 * PX);
+  near(drawing(`<defs>${rect}</defs><use href="#a" width="300" height="300"/>`), 100 * PX, 60 * PX);
+  // A group of copies, copied.
+  near(drawing(`<defs>${rect}<g id="g"><use href="#a"/><use href="#a" x="120"/></g></defs><use href="#g"/><use href="#g" y="100"/>`), 220 * PX, 160 * PX, 4);
+  // With the fill and visibility of where it is drawn, not of where it was written; a symbol in a hidden sheet is drawn.
+  near(drawing(`<g visibility="hidden">${rect}</g><use href="#a"/>`), 100 * PX, 60 * PX);
+  near(drawing(`<svg style="display:none">${symbol()}</svg><use href="#s" width="100" height="100"/>`), 100 * PX, 50 * PX);
+  near(drawing('<g fill="none"><path id="a" d="M0 0L100 0L50 60"/></g><use href="#a" x="200"/>'), 100 * PX, 60 * PX);
+  for (const none of ['fill="none"', 'display="none"', 'visibility="hidden"']) {
+    assert.throws(() => drawing(`<defs><path id="a" d="M0 0L100 0L50 60"/></defs><use href="#a" ${none}/>`), { message: 'NO_SHAPES' });
+  }
+});
+
+test('a <use> of nothing, of itself or of another file draws nothing, and copies of copies have an end', () => {
+  const mark = '<rect width="50" height="50"/>';
+  for (const use of ['<use href="#none"/>', '<use/>', '<use href="other.svg#a"/>', '<use id="u" href="#u"/>', '<symbol id="s"><rect width="99" height="9"/></symbol>',
+    '<clipPath id="c"><rect width="99" height="9"/></clipPath><use href="#c"/>', '<svg id="s" width="0" height="9" viewBox="0 0 9 9"><rect width="99" height="9"/></svg>']) near(drawing(mark + use), 50 * PX, 50 * PX);
+  near(drawing('<g id="g"><rect width="50" height="50"/><use href="#g" x="100"/></g>'), 50 * PX, 50 * PX);
+  // Two groups with a copy of each other in them: each is drawn once in the other.
+  near(drawing('<g id="g"><rect width="20" height="20"/><use href="#h" x="50"/></g><g id="h"><rect y="100" width="10" height="10"/><use href="#g" y="50"/></g>'), 60 * PX, 110 * PX, 4);
+  // Ten of ten of ten… and so on, with a shape in them or with none.
+  for (const shape of [mark, '']) {
+    const levels = Array.from({ length: 12 }, (_, i) => `<g id="g${i + 1}">${`<use href="#g${i}"/>`.repeat(10)}</g>`).join('');
+    const start = performance.now();
+    assert.throws(() => drawing(`<defs><g id="g0">${shape}</g>${levels}</defs><use href="#g12"/>`), { message: 'TOO_MANY' });
+    assert.ok(performance.now() - start < 2000);
+  }
+  const chain = Array.from({ length: 10000 }, (_, i) => `<use id="g${i + 1}" href="#g${i}"/>`).join('');
+  assert.throws(() => drawing(`<defs><rect id="g0" width="9" height="9"/>${chain}</defs><use href="#g10000"/>`), { message: 'TOO_MANY' });
 });
