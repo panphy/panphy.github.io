@@ -22,7 +22,7 @@ function make(tag, className, text) {
 
 // root is the pad's (hidden) container; changed() is called whenever the pad opens or closes.
 export function createNumpad(root, changed) {
-  let entry = null; // { name, value, text, fresh, min, max, apply, decimals }
+  let entry = null; // { name, value, text, fresh, signed, min, max, apply, decimals }
 
   const name = make('span', 'numpad-name');
   const value = make('output', 'numpad-value');
@@ -71,7 +71,8 @@ export function createNumpad(root, changed) {
     apply(number);
   }
 
-  // A fresh pad shows the present value, which the first digit replaces.
+  // A fresh pad shows the present value, which the first digit replaces. Its sign can be changed
+  // first, and is kept: over 9, the sign and then 60 make -60.
   function press(key) {
     if (!entry) return;
     if (key === 'ok') return void submit();
@@ -80,8 +81,12 @@ export function createNumpad(root, changed) {
     else if (key === 'sign') {
       if (entry.min >= 0) return;
       text = text.startsWith('-') ? text.slice(1) : `-${text}`;
+      if (entry.fresh) {
+        Object.assign(entry, { text, value: -entry.value, signed: true });
+        return void show();
+      }
     } else {
-      if (entry.fresh) text = '';
+      if (entry.fresh) text = text.startsWith('-') && entry.signed ? '-' : '';
       const digits = text.replace('-', '');
       if (key === '.') {
         if (digits.includes('.')) return;
@@ -137,6 +142,8 @@ export function createNumpad(root, changed) {
     if (key >= '0' && key <= '9') press(key);
     else if (key === '.' || key === ',') press('.');
     else if (key === 'Backspace' || key === 'Delete') press('back');
+    // A minus typed over a value that is negative already starts another negative one.
+    else if (key === '-' && entry.fresh && !entry.signed && entry.text.startsWith('-')) entry.signed = true;
     else if (key === '-') press('sign');
     else if (key === 'Enter') {
       // A focused key or the close button handles Enter itself. So does a button outside the pad,
