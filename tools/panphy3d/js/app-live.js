@@ -16,7 +16,7 @@ import { label, setLabel, updateHandles } from './app-knobs.js?v=20261227b';
 import { sketchSpots, slid, withHosted } from './app-commands.js?v=20261227b';
 import { renderInspector } from './app-inspector.js?v=20261227b';
 import { updateChrome } from './app-chrome.js?v=20261227b';
-import { scheduleSave } from './app-files.js?v=20261227b';
+import { brepsOf, scheduleSave } from './app-files.js?v=20261227b';
 
 // ---------- Live operations: pull a face, round edges, pull a drawing ----------
 
@@ -594,6 +594,9 @@ function settle(live) {
     state.history[live.at] = state.doc;
   }
   scheduleSave();
+  // The text of its shape is asked for at once, as after a command (run): asked for as the page
+  // closes, it came too late, and the change was lost.
+  brepsOf(state.doc.bodies.map((b) => b.key)).catch(() => {});
 }
 
 // A typed value: set and written into the history.
