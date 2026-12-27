@@ -37,9 +37,11 @@ function grabTrackFrame() {
 	return { image: trackCtx.getImageData(0, 0, width, height), scale: width / frameCanvas.width };
 }
 
-const toWork = (value, scale) => (value + 0.5) * scale - 0.5;
+// Marks measure from the edge of the picture, so the middle of its first pixel is at 0.5; tracking counts
+// whole pixels, with the middle of the first at 0.
+const toWork = (value, scale) => value * scale - 0.5;
 
-const fromWork = (value, scale) => (value + 0.5) / scale - 0.5;
+const fromWork = (value, scale) => (value + 0.5) / scale;
 
 function setTrackMark(frameIndex, workX, workY, scale) {
 	addMark(frameIndex, fromWork(workX, scale), canvasYToCartesianY(fromWork(workY, scale)));

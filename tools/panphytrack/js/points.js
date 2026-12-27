@@ -185,7 +185,11 @@ function renderPointRows() {
 					input.value = formatNumber((point[axis] - origin) * state.scaleFactor, 6);
 					return;
 				}
-				rememberPoints(); point[axis] = value / state.scaleFactor + origin; refreshPoints();
+				rememberPoints();
+				point[axis] = value / state.scaleFactor + origin;
+				input.value = formatNumber(value, 6);
+				// Only this cell changes. Building the rows again would drop the field that Tab or a click moves to.
+				markUnsavedChanges(); updateStatusBar(); replotCurrentView(); drawFrame();
 			});
 			cell.append(input); row.append(cell);
 		}

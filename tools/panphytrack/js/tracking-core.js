@@ -52,7 +52,8 @@ function findBlob(image, x, y, maxRadius) {
 }
 
 // A square patch centered on the nearest pixel to (cx, cy), half pixels each side of it, as RGB samples
-// taken every stride pixels. Null when the patch does not fit inside the image.
+// taken every stride pixels. dx and dy are how far (cx, cy) lies from that pixel, so that a match gives the
+// same point of the object again. Null when the patch does not fit inside the image.
 function cutTemplate(image, cx, cy, half) {
 	const x0 = Math.round(cx) - half, y0 = Math.round(cy) - half;
 	const size = 2 * half + 1;
@@ -67,23 +68,24 @@ function cutTemplate(image, cx, cy, half) {
 		values[3 * n + 1] = image.data[i + 1];
 		values[3 * n + 2] = image.data[i + 2];
 	});
-	return { half, offsets, values };
+	return { half, offsets, values, dx: cx - Math.round(cx), dy: cy - Math.round(cy) };
 }
 
 // The average of two templates cut with the same half size.
 function blendTemplates(a, b) {
 	const values = new Float32Array(a.values.length);
 	for (let i = 0; i < values.length; i++) values[i] = (a.values[i] + b.values[i]) / 2;
-	return { half: a.half, offsets: a.offsets, values };
+	return { half: a.half, offsets: a.offsets, values, dx: (a.dx + b.dx) / 2, dy: (a.dy + b.dy) / 2 };
 }
 
 // Zero-mean normalized cross-correlation (1 is a perfect match, 0 none) of the template centered on
-// every pixel within radius of (cx, cy) where it fits. Returns the best center, refined to a fraction
-// of a pixel by fitting a parabola through the scores either side, or null if nothing fits. atEdge is
+// every pixel within radius of (cx, cy) where it fits. Returns where the template's own point is at the
+// best center, refined to a fraction of a pixel by fitting a parabola through the scores either side, or
+// null if nothing fits. atEdge is
 // true when the best center is as close to the image edge as the template allows: the object may be
 // partly out of the picture, and the true center further out.
 function matchTemplate(image, template, cx, cy, radius) {
-	const { half, offsets, values } = template;
+	const { half, offsets, values, dx = 0, dy = 0 } = template;
 	const n = offsets.length;
 	const mean = [0, 0, 0];
 	for (let k = 0; k < n; k++) for (let c = 0; c < 3; c++) mean[c] += values[3 * k + c] / n;
@@ -128,8 +130,8 @@ function matchTemplate(image, template, cx, cy, radius) {
 		return curvature < 0 ? Math.max(-0.5, Math.min(0.5, (minus - plus) / (2 * curvature))) : 0;
 	};
 	return {
-		x: bestX + refine(at(bestX - 1, bestY), at(bestX + 1, bestY)),
-		y: bestY + refine(at(bestX, bestY - 1), at(bestX, bestY + 1)),
+		x: bestX + dx + refine(at(bestX - 1, bestY), at(bestX + 1, bestY)),
+		y: bestY + dy + refine(at(bestX, bestY - 1), at(bestX, bestY + 1)),
 		score: best,
 		atEdge: (edgeLimited.left && bestX === xMin) || (edgeLimited.right && bestX === xMax) || (edgeLimited.top && bestY === yMin) || (edgeLimited.bottom && bestY === yMax)
 	};

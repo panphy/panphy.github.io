@@ -1295,10 +1295,12 @@ function handleCellPaste(event) {
 	// A single value such as "1,250" stays in its cell (and shows as invalid) rather than splitting.
 	if (single) return;
 	event.preventDefault();
+	// Spreadsheets also put the cells on the clipboard as an HTML table.
+	const spreadsheet = /<td\b/i.test(event.clipboardData.getData('text/html'));
 	// A block lands at the top-left of the selection, or at this cell.
 	const row = range ? range.r0 : Number(input.dataset.row);
 	const columnIndex = range ? range.c0 : sheet.columns.findIndex(column => column.id === input.dataset.columnId);
-	const result = renameColumns(sheet, () => PlotModel.applyPaste(sheet, row, columnIndex, PlotModel.parsePastedText(text), () => createNewColumn()));
+	const result = renameColumns(sheet, () => PlotModel.applyPaste(sheet, row, columnIndex, PlotModel.parsePastedText(text, spreadsheet), () => createNewColumn()));
 	renderTable();
 	afterDataChange({ structure: true });
 	showToast(result.headers

@@ -47,6 +47,7 @@ test('velocity graph and CSV share full precision values and midpoint times', ()
     assert.ok(Math.abs(result.smoothed[0].x - 3 * c.scaleFactor) < 1e-12);
     vm.runInContext("exportCSV('test.csv')", c);
     assert.ok(output.includes('0.123456789'));
+    assert.ok(output.startsWith('\ufeff'), 'Excel reads the file as UTF-8');
     assert.ok(output.includes('m,""test""'));
     assert.ok(output.includes('Smoothed velocity time'));
     assert.ok(output.includes('Smoothed speed (m,""test""/s)'));
@@ -223,6 +224,42 @@ test('auto-tracking matches a moved object to a fraction of a pixel', async () =
     assert.ok(found.score > 0.9);
     const empty = diskImage(160, 120, -100, -100, 10);
     assert.ok(c.matchTemplate(empty, template, 70, 46, 12).score < 0.6);
+});
+test('auto-tracking follows the same point of the object, not the pixel nearest it', async () => {
+    const c = await trackingCore();
+    const cut = (x, y) => c.cutTemplate(diskImage(160, 120, x, y, 10), x, y, 13);
+    // Cut around a point half-way between pixels, and blended with a later one.
+    for (const template of [cut(60.45, 50.4), c.blendTemplates(cut(60.45, 50.4), cut(64.4, 47.35))]) {
+        const found = c.matchTemplate(diskImage(160, 120, 71, 45, 10), template, 70, 46, 12);
+        assert.ok(Math.abs(found.x - 71) < 0.15, `x ${found.x}`);
+        assert.ok(Math.abs(found.y - 45) < 0.15, `y ${found.y}`);
+    }
+});
+test('auto-tracked marks and clicks measure from the same edge of the picture', () => {
+    const c = context({document: {createElement: () => ({getContext: () => ({})})}});
+    load(c, 'tracking');
+    for (const scale of [1, 0.5]) {
+        const work = vm.runInContext(`toWork(200.25, ${scale})`, c);
+        assert.ok(Math.abs(vm.runInContext(`fromWork(${work}, ${scale})`, c) - 200.25) < 1e-9);
+        // The middle of the first pixel tracked.
+        assert.equal(vm.runInContext(`fromWork(0, ${scale})`, c), 0.5 / scale);
+    }
+});
+test('a second finger leaves the scale line alone', () => {
+    const listeners = {};
+    const target = {addEventListener() {}, querySelector: () => target};
+    const c = context({window: target, modeCancelButton: target, calibrateButton: target, rulerButton: target, protractorButton: target,
+        setOriginButton: target, hideCrossesToggle: target, stageDeleteButton: target, calibrationPrompt: target, cancelCalibrationButton: target,
+        overlayCanvas: {width: 100, height: 100, addEventListener: (type, fn) => listeners[type] = fn, getBoundingClientRect: () => ({left: 0, top: 0, width: 100, height: 100})},
+        frameCanvas: {width: 100, height: 100, getBoundingClientRect: () => ({width: 100})},
+        calibrationMode: true, isDrawingLine: false, lineAnchored: false, calibrationStart: null, calibrationEnd: null, rulers: []});
+    load(c, 'overlay');
+    vm.runInContext('drawOverlay = () => {}; initializeOverlay()', c);
+    const finger = (type, x, isPrimary) => listeners[type]({clientX: x, clientY: 50, isPrimary, pointerId: isPrimary ? 1 : 2, preventDefault() {}});
+    finger('pointerdown', 10, true); finger('pointermove', 40, true);
+    finger('pointerdown', 90, false); finger('pointermove', 95, false); finger('pointerup', 95, false);
+    assert.equal(c.isDrawingLine, true);
+    assert.deepEqual([c.calibrationStart.x, c.calibrationEnd.x], [10, 40]);
 });
 test('auto-tracking predicts with constant acceleration', async () => {
     const c = await trackingCore();
