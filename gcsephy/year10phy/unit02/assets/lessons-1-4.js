@@ -271,7 +271,7 @@
       quick: { slide: 23, covers: "Lessons 3–4", items: [
         ["A block has a mass of 150 g and a volume of 60 cm³. Calculate its density.", R`\(\rho = \dfrac{150}{60} = 2.5\) g/cm³`],
         ["Write 2.5 g/cm³ in kg/m³.", "2500 kg/m³"],
-        ["A liquid has a density of 800 kg/m³. Calculate the mass of 0.50 m³ of it.", R`\(m = 800 \times 0.50 = 400\) kg`],
+        ["A liquid has a density of 800 kg/m³. Calculate the mass of 0.50 m³ of it.", R`\(m = 800 \times 0.50\) <span style="white-space:nowrap">\(= 400\) kg</span>`],
         ["Why is a gas much less dense than a liquid?", "Its particles are far apart, so there is less mass in each cm³."],
         ["The water level rises from 40 cm³ to 55 cm³. What is the volume of the object?", "15 cm³"],
         ["Where do you read the scale on a measuring cylinder?", "At the bottom of the meniscus, at eye level."],

@@ -275,7 +275,7 @@
       quick: { slide: 45, covers: "Lessons 7–8", items: [
         ["State the unit of specific heat capacity.", "J/kg °C"],
         [R`Water is heated from 15 °C to 95 °C. Calculate \(\Delta\theta\).`, "80 °C"],
-        ["Calculate the energy to heat 3.0 kg of iron by 50 °C. c = 450 J/kg °C", R`\(3.0 \times 450 \times 50 = 67\,500\) J`],
+        ["Calculate the energy to heat 3.0 kg of iron by 50 °C. c = 450 J/kg °C", R`\(3.0 \times 450 \times 50\) <span style="white-space:nowrap">\(= 67\,500\) J</span>`],
         ["A heater runs at 12 V and 3.0 A for 300 s. Calculate the energy supplied.", R`\(E = V\,I\,t = 10\,800\) J`],
         ["Why is the metal block insulated?", "So that less energy is transferred to the surroundings."],
         [R`Ice melting at 0 °C: do you use \(c\) or \(L\)?`, R`\(L\): the state changes, not the temperature.`],
