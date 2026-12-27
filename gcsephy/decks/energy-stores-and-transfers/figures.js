@@ -95,18 +95,20 @@ window.DeckSvgTex = {
       paint();
     }
     const play = host.querySelector('[data-act="play"]');
-    play.addEventListener('click', () => {
-      running = !running; play.innerHTML = running ? ICONS.pause : ICONS.play;
+    function setRunning(on) {
+      running = on; play.innerHTML = running ? ICONS.pause : ICONS.play;
       play.setAttribute('aria-label', running ? 'Pause' : 'Play'); play.title = running ? 'Pause' : 'Play';
       if (running) { last = 0; requestAnimationFrame(tick); }
-    });
+    }
+    play.addEventListener('click', () => setRunning(!running));
     const loss = host.querySelector('[data-act="loss"]');
-    loss.addEventListener('click', () => {
-      c = c ? 0 : lossOn;
+    function setLoss(on) {
+      c = on ? lossOn : 0;
       loss.setAttribute('aria-pressed', String(!!c));
       loss.textContent = `${pend ? 'Air resistance' : 'Friction'}: ${c ? 'on' : 'off'}`;
-    });
-    host.querySelector('[data-act="reset"]').addEventListener('click', () => { phi = -phi0; om = 0; paint(); });
+    }
+    loss.addEventListener('click', () => setLoss(!c));
+    host.querySelector('[data-act="reset"]').addEventListener('click', () => { setRunning(false); setLoss(false); phi = -phi0; om = 0; paint(); });
     paint();
   }
 
@@ -279,7 +281,7 @@ window.DeckSvgTex = {
     }
     es.forEach((_, i) => host.querySelector(`[data-act="e${i}"]`).addEventListener('click', () => pick(i)));
     const intro = () => { out.innerHTML = 'Spring constant \\(k = 50\\)&nbsp;N/m. Choose an extension.'; typeset(out); };
-    host.querySelector('[data-act="r"]').addEventListener('click', () => { moveTo(0); intro(); });
+    host.querySelector('[data-act="r"]').addEventListener('click', () => { shown.clear(); es.forEach((_, j) => setBar(root, j, 0, y0, h)); moveTo(0); intro(); });
     draw();
     intro();
   }
@@ -315,7 +317,7 @@ window.DeckSvgTex = {
       if (reduced()) { sec = 6; paint(); return; }
       if (running) return;
       running = true;
-      animate(host, dt => { sec += dt; paint(); if (sec >= 6) { running = false; return false; } return running; });
+      animate(host, dt => { if (!running) return false; sec += dt; paint(); if (sec >= 6) { running = false; return false; } return true; });
     });
     host.querySelector('[data-act="reset"]').addEventListener('click', () => { running = false; sec = 0; paint(); });
     paint();
@@ -346,7 +348,7 @@ window.DeckSvgTex = {
       if (reduced()) { s = UP + ACROSS; paint(); return; }
       if (running) return;
       s = 0; running = true;
-      animate(host, dt => { s += dt; paint(); if (s >= UP + ACROSS) { running = false; return false; } return true; });
+      animate(host, dt => { if (!running) return false; s += dt; paint(); if (s >= UP + ACROSS) { running = false; return false; } return true; });
     };
     host.querySelector('[data-act="go"]').addEventListener('click', go);
     host.querySelector('[data-act="reset"]').addEventListener('click', () => { running = false; s = 0; paint(); });
@@ -384,7 +386,7 @@ window.DeckSvgTex = {
       if (reduced()) { s = slow * (tFall + tRise); paint(); return; }
       if (running) return;
       running = true;
-      animate(host, dt => { s += dt; paint(); if (s >= slow * (tFall + tRise)) { running = false; return false; } return true; });
+      animate(host, dt => { if (!running) return false; s += dt; paint(); if (s >= slow * (tFall + tRise)) { running = false; return false; } return true; });
     });
     host.querySelector('[data-act="reset"]').addEventListener('click', () => { running = false; s = 0; paint(); });
     paint();

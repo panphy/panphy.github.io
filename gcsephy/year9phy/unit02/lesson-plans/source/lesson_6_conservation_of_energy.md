@@ -117,7 +117,7 @@ Sample results (m = 0.20 kg):
 Discussion:
 
 1. At the lowest point, how much energy is in the kinetic store on the first swing? (About 0.39 J: the energy lost from the gravitational potential store.)
-2. Where did the missing energy (about 0.15 J) go after 10 swings? (The thermal store of the air and the string's support, through air resistance and friction.)
+2. Where did the missing energy (about 0.16 J) go after 10 swings? (The thermal store of the air and the string's support, through air resistance and friction.)
 3. Is this system closed? Students should conclude that energy was conserved, but some was dissipated each swing. This sets up Lesson 8.
 
 If you have light gates, the ramp version also works: a trolley released from a measured height, its speed measured by a light gate at the bottom, and Eₖ compared with Eₚ. Do not time a short run at the bottom with a stopwatch: reaction time is a large fraction of the time, and the error in Eₖ is larger still, because the speed is squared.
