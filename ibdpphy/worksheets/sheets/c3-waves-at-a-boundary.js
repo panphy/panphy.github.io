@@ -268,7 +268,7 @@ Worksheet({
         {
           text: 'A ray of light enters a right-angled prism made of plastic. The ray meets the first face along the normal and then strikes the long face of the prism at X.',
           body: [
-            { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="64mm" height="49.4mm" viewBox="0 0 70 54"><polygon points="20,8 20,50 62,50" fill="#f1f3f5" stroke="#1b1b1b" stroke-width="0.4"/><line x1="2.00" y1="38.00" x2="50.00" y2="38.00" stroke="#1b1b1b" stroke-width="0.4"/><polyline points="8.60,36.68 11.00,38.00 8.60,39.32" fill="none" stroke="#1b1b1b" stroke-width="0.35"/><line x1="42.00" y1="46.00" x2="58.00" y2="30.00" stroke="#1b1b1b" stroke-width="0.3" stroke-dasharray="1.5 1.2"/><path d="M44.00,38 A6,6 0 0,1 45.76,42.24" fill="none" stroke="#1b1b1b" stroke-width="0.3"/><text x="38.5" y="44.5" font-size="2.9" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">45°</text><polyline points="20,46 24,46 24,50" fill="none" stroke="#1b1b1b" stroke-width="0.3"/><text x="23.0" y="30.0" font-size="3.1" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">plastic</text><text x="52.5" y="41.0" font-size="3.2" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">X</text></svg>' },
+            { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="64mm" height="49.4mm" viewBox="0 0 70 54"><polygon points="20,8 20,50 62,50" fill="#f1f3f5" stroke="#1b1b1b" stroke-width="0.4"/><line x1="2.00" y1="38.00" x2="50.00" y2="38.00" stroke="#1b1b1b" stroke-width="0.4"/><polyline points="8.60,36.68 11.00,38.00 8.60,39.32" fill="none" stroke="#1b1b1b" stroke-width="0.35"/><line x1="42.00" y1="46.00" x2="58.00" y2="30.00" stroke="#1b1b1b" stroke-width="0.3" stroke-dasharray="1.5 1.2"/><path d="M44.00,38 A6,6 0 0,1 45.76,42.24" fill="none" stroke="#1b1b1b" stroke-width="0.3"/><text x="38.5" y="44.5" font-size="2.9" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">45°</text><polyline points="20,46 24,46 24,50" fill="none" stroke="#1b1b1b" stroke-width="0.3"/><text x="23.0" y="30.0" font-size="3.1" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">plastic</text><text x="54" y="39.5" font-size="3.2" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">X</text></svg>' },
             {
               part: 'Explain why the ray does not change direction as it enters the prism.',
               marks: 1, lines: 2,
@@ -455,7 +455,7 @@ Worksheet({
             {
               part: 'Estimate the percentage of sugar in the juice. Comment on whether this measurement can show that the juice contains any sugar.',
               marks: 3, lines: 4,
-              scheme: ['Increase of index per 1% of sugar: \\(\\dfrac{1.364 - 1.333}{20}\\) = 0.00155 (1)', '\\(\\dfrac{1.340 - 1.333}{0.00155}\\) = **4%** (1)', 'The range 1.330 to 1.349 includes pure water, 1.333, so it cannot show sugar is present; the uncertainty in the angle would need to be below about ±0.3° (1)']
+              scheme: ['Increase of index per 1% of sugar: \\(\\dfrac{1.364 - 1.333}{20}\\) = 0.00155 (1)', '\\(\\dfrac{1.340 - 1.333}{0.00155}\\) = **4.5%** (1). Accept 4% to 5%.', 'The range 1.330 to 1.349 includes pure water, 1.333, so it cannot show sugar is present; the uncertainty in the angle would need to be below about ±0.3° (1)']
             },
             {
               part: 'The juice is replaced by pure water. Calculate the angle of incidence at which the edge appears.',

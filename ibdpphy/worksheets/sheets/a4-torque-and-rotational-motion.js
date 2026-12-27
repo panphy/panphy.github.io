@@ -23,7 +23,7 @@ Worksheet({
           scheme: 'Force times distance. It is never written in joules.'
         },
         {
-          text: 'A force of 40~N acts on the end of a spanner 0.25~m from the center of a nut. The force is at 60° to the handle. What is the torque on the nut?',
+          text: 'A force of 40~N acts on the end of a wrench 0.25~m from the center of a nut. The force is at 60° to the handle. What is the torque on the nut?',
           options: ['5.0~N~m', '8.7~N~m', '10~N~m', '160~N~m'],
           columns: 2,
           answer: 'B',
@@ -49,11 +49,11 @@ Worksheet({
           scheme: '\\(W_{1} d_{1} = W_{2} d_{2}\\): \\(d = \\dfrac{300 \\times 2.0}{750}\\) = 0.80~m.'
         },
         {
-          text: 'A uniform meter rule of weight 1.5~N is pivoted at its 30~cm mark. What weight hung at the 0~cm mark makes it balance?',
+          text: 'A uniform meter stick of weight 1.5~N is pivoted at its 30~cm mark. What weight hung at the 0~cm mark makes it balance?',
           options: ['0.60~N', '1.0~N', '1.5~N', '2.3~N'],
           columns: 2,
           answer: 'B',
-          scheme: 'The weight of the rule acts at the 50~cm mark, 0.20~m from the pivot: \\(W \\times 0.30 = 1.5 \\times 0.20\\), \\(W\\) = 1.0~N.'
+          scheme: 'The weight of the stick acts at the 50~cm mark, 0.20~m from the pivot: \\(W \\times 0.30 = 1.5 \\times 0.20\\), \\(W\\) = 1.0~N.'
         },
         {
           text: 'A uniform beam of length 4.0~m and weight 200~N rests on supports at its two ends. A load of 400~N sits 1.0~m from the left end. What are the forces from the supports?',
@@ -205,7 +205,7 @@ Worksheet({
         {
           text: 'A uniform diving board AC is 4.0~m long and has a weight of 300~N. It is held by a bolt at end A, which can pull down on the board, and rests on a support at B, 1.0~m from A. A diver of weight 600~N stands at the free end C.',
           body: [
-            { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="120mm" height="40mm" viewBox="0 0 120 40"><rect x="10" y="18" width="100" height="2.4" fill="#e9e9e9" stroke="#1b1b1b" stroke-width="0.35"/><rect x="2" y="12" width="8" height="22" fill="none" stroke="#1b1b1b" stroke-width="0.35"/><line x1="2" y1="14" x2="10" y2="14" stroke="#1b1b1b" stroke-width="0.2"/><line x1="11.5" y1="15.5" x2="11.5" y2="22.5" stroke="#1b1b1b" stroke-width="0.8"/><polygon points="35,20.4 31.5,27 38.5,27" fill="#fff" stroke="#1b1b1b" stroke-width="0.35"/><rect x="30" y="27" width="10" height="7" fill="none" stroke="#1b1b1b" stroke-width="0.35"/><line x1="0" y1="34" x2="48" y2="34" stroke="#1b1b1b" stroke-width="0.4"/><text x="12" y="11" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">A</text><text x="34" y="16.5" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">B</text><text x="109" y="16.5" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">C</text><line x1="11.5" y1="5" x2="35" y2="5" stroke="#666" stroke-width="0.25"/><line x1="11.5" y1="3.8" x2="11.5" y2="6.2" stroke="#666" stroke-width="0.25"/><line x1="35" y1="3.8" x2="35" y2="6.2" stroke="#666" stroke-width="0.25"/><text x="23.2" y="3.6" font-size="3" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">1.0 m</text><line x1="50" y1="25" x2="110" y2="25" stroke="#666" stroke-width="0.25"/><line x1="110" y1="23.8" x2="110" y2="26.2" stroke="#666" stroke-width="0.25"/><text x="80" y="29" font-size="3" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">board 4.0 m long</text></svg>' },
+            { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="120mm" height="40mm" viewBox="0 0 120 40"><rect x="10" y="18" width="100" height="2.4" fill="#e9e9e9" stroke="#1b1b1b" stroke-width="0.35"/><rect x="2" y="12" width="8" height="22" fill="none" stroke="#1b1b1b" stroke-width="0.35"/><line x1="2" y1="14" x2="10" y2="14" stroke="#1b1b1b" stroke-width="0.2"/><line x1="11.5" y1="15.5" x2="11.5" y2="22.5" stroke="#1b1b1b" stroke-width="0.8"/><polygon points="35,20.4 31.5,27 38.5,27" fill="#fff" stroke="#1b1b1b" stroke-width="0.35"/><rect x="30" y="27" width="10" height="7" fill="none" stroke="#1b1b1b" stroke-width="0.35"/><line x1="0" y1="34" x2="48" y2="34" stroke="#1b1b1b" stroke-width="0.4"/><text x="12" y="11" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">A</text><text x="34" y="16.5" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">B</text><text x="109" y="16.5" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">C</text><line x1="11.5" y1="5" x2="35" y2="5" stroke="#666" stroke-width="0.25"/><line x1="11.5" y1="3.8" x2="11.5" y2="6.2" stroke="#666" stroke-width="0.25"/><line x1="35" y1="3.8" x2="35" y2="6.2" stroke="#666" stroke-width="0.25"/><text x="23.2" y="3.6" font-size="3" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">1.0 m</text><line x1="10" y1="37" x2="110" y2="37" stroke="#666" stroke-width="0.25"/><line x1="10" y1="35.8" x2="10" y2="38.2" stroke="#666" stroke-width="0.25"/><line x1="110" y1="35.8" x2="110" y2="38.2" stroke="#666" stroke-width="0.25"/><text x="80" y="36" font-size="3" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">board 4.0 m long</text></svg>' },
             {
               part: 'Draw and label, on the diagram, the four forces acting on the board, each where it acts.',
               marks: 2,
@@ -232,7 +232,7 @@ Worksheet({
         {
           text: 'A uniform horizontal beam of length 1.2~m and weight 40~N is hinged to a wall at H. A sign of weight 80~N hangs from its far end E. A cable from E to the wall holds the beam up, at 30° to the beam.',
           body: [
-            { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="90mm" height="58mm" viewBox="0 0 90 58"><rect x="4" y="2" width="6" height="54" fill="#e9e9e9" stroke="#1b1b1b" stroke-width="0.35"/><rect x="10" y="38" width="66" height="2.4" fill="#fff" stroke="#1b1b1b" stroke-width="0.35"/><circle cx="11.2" cy="39.2" r="1" fill="#1b1b1b"/><text x="12" y="45" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">H</text><line x1="10" y1="0.5" x2="75" y2="38" stroke="#1b1b1b" stroke-width="0.4"/><text x="30" y="12" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">cable</text><path d="M64,38 A11,11 0 0,0 65.5,32.5" fill="none" stroke="#1b1b1b" stroke-width="0.25"/><text x="58" y="36.6" font-size="3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">30°</text><text x="76.5" y="37" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">E</text><line x1="72" y1="40.4" x2="72" y2="45" stroke="#1b1b1b" stroke-width="0.3"/><rect x="64" y="45" width="16" height="8" fill="#fff" stroke="#1b1b1b" stroke-width="0.35"/><text x="72" y="50.3" font-size="3" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">sign</text><line x1="11.2" y1="56" x2="75" y2="56" stroke="#666" stroke-width="0.25"/><line x1="75" y1="54.8" x2="75" y2="57.2" stroke="#666" stroke-width="0.25"/><text x="40" y="55" font-size="3" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">1.2 m</text></svg>' },
+            { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="90mm" height="61mm" viewBox="0 -3 90 61"><rect x="4" y="-2" width="6" height="58" fill="#e9e9e9" stroke="#1b1b1b" stroke-width="0.35"/><rect x="10" y="38" width="66" height="2.4" fill="#fff" stroke="#1b1b1b" stroke-width="0.35"/><circle cx="11.2" cy="39.2" r="1" fill="#1b1b1b"/><text x="12" y="45" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">H</text><line x1="10" y1="0.5" x2="75" y2="38" stroke="#1b1b1b" stroke-width="0.4"/><text x="34" y="10" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">cable</text><path d="M64,38 A11,11 0 0,0 65.5,32.5" fill="none" stroke="#1b1b1b" stroke-width="0.25"/><text x="58" y="36.6" font-size="3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">30°</text><text x="76.5" y="37" font-size="3.3" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">E</text><line x1="75" y1="40.4" x2="75" y2="45" stroke="#1b1b1b" stroke-width="0.3"/><rect x="67" y="45" width="16" height="8" fill="#fff" stroke="#1b1b1b" stroke-width="0.35"/><text x="75" y="50.3" font-size="3" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">sign</text><line x1="11.2" y1="56" x2="75" y2="56" stroke="#666" stroke-width="0.25"/><line x1="75" y1="54.8" x2="75" y2="57.2" stroke="#666" stroke-width="0.25"/><text x="40" y="55" font-size="3" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#1b1b1b">1.2 m</text></svg>' },
             {
               part: 'Explain why taking torques about H is the simplest way to find the tension in the cable.',
               marks: 1, lines: 2,
@@ -253,13 +253,13 @@ Worksheet({
         'break',
         {
           schemeBreak: true,
-          text: 'A student finds the mass \\(M\\) of a small rock with a uniform meter rule pivoted at its center. The rock hangs 10.0~cm from the pivot on one side. A known mass \\(m\\) hangs on the other side, and the student moves it until the rule balances, at a distance \\(d\\) from the pivot.',
+          text: 'A student finds the mass \\(M\\) of a small rock with a uniform meter stick pivoted at its center. The rock hangs 10.0~cm from the pivot on one side. A known mass \\(m\\) hangs on the other side, and the student moves it until the stick balances, at a distance \\(d\\) from the pivot.',
           body: [
             { table: { head: ['\\(m\\) / kg', '0.050', '0.060', '0.075', '0.100', '0.150'], rows: [['\\(d\\) / cm', '30.4', '24.8', '20.1', '14.9', '10.0'], ['\\(\\dfrac{1}{m}\\) / kg^{-1}', '20.0', '', '', '10.0', '']] } },
             {
-              part: 'Explain why the weight of the rule does not appear in the balance condition.',
+              part: 'Explain why the weight of the meter stick does not appear in the balance condition.',
               marks: 1, lines: 2,
-              scheme: 'The rule is uniform, so its weight acts at its center, the pivot, and has no torque about it (1)'
+              scheme: 'The stick is uniform, so its weight acts at its center, the pivot, and has no torque about it (1)'
             },
             {
               part: 'Show that \\(d = 0.100M \\times \\dfrac{1}{m}\\), with \\(d\\) in meters.',

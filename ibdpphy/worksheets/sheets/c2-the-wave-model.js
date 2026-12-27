@@ -262,7 +262,7 @@ Worksheet({
                 y: { min: -4, max: 4, major: 1, minor: 5, label: 'displacement / cm', decimals: 0 },
                 line: [[0, 0], [3.0, 0]],
                 path: sine(3, 1.2, 3.0)
-              }, [[1.5, 3, 'P', -1.1, -2.2], [1.8, 0, 'Q', 1.0, -1.6], [1.2, 0, 'R', 1.0, -1.6]])
+              }, [[1.5, 3, 'P', -1.1, -2.2], [1.8, 0, 'Q', 1.0, -1.6], [1.2, 0, 'R', -3.4, -1.6]])
             },
             {
               part: 'State the amplitude and the wavelength of the wave.',
