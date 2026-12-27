@@ -616,7 +616,7 @@
         </div>
         <div class="grid-legend">
           <span class="grid-legend-item"><span class="grid-legend-icon">&harr;</span> 1 div = <span id="gridTimeDiv">--</span></span>
-          <span class="grid-legend-item"><span class="grid-legend-icon">&varr;</span> 1 div = <span id="gridAmpDiv">-- /div</span></span>
+          <span class="grid-legend-item"><span class="grid-legend-icon">&varr;</span> 1 div = <span id="gridAmpDiv">--</span></span>
         </div>
       </div>
     </section>
@@ -649,14 +649,14 @@
             <label for="yScale">Amplitude Scale</label>
             <span class="slider-value" id="yScaleValue">5×</span>
           </div>
-          <input type="range" id="yScale" min="0.5" max="20" step="0.1" value="5" aria-label="Amplitude Scale">
+          <input type="range" autocomplete="off" id="yScale" min="0.5" max="20" step="0.1" value="5" aria-label="Amplitude Scale">
         </div>
         <div class="slider-control">
           <div class="slider-header">
             <label for="xScale">Time Scale</label>
             <span class="slider-value" id="xScaleValue">1×</span>
           </div>
-          <input type="range" id="xScale" min="1" max="10" step="0.1" value="1" aria-label="Time Scale">
+          <input type="range" autocomplete="off" id="xScale" min="1" max="10" step="0.1" value="1" aria-label="Time Scale">
         </div>
       </div>
 
@@ -726,6 +726,12 @@
   let isStarting = false;
   let sampleRate;
   const fftSize = 2048;
+  // The levels the spectrum's bars run between. The browser's own upper limit, -30 dB, is reached by a tone
+  // of 15% of full scale, so louder peaks all came out equally high.
+  const SPECTRUM_MIN_DB = -100;
+  const SPECTRUM_MAX_DB = -10;
+  // The browser's analysis window shows a steady tone of full scale this far below 0 dB.
+  const WINDOW_LOSS_DB = 13.6;
   // The peak readout has its own, longer analysis: one bin of the 2048-point display spectrum is
   // over 20 Hz wide, too coarse to tell two tuning forks apart.
   const PEAK_FFT_SIZE = 16384;
@@ -759,7 +765,7 @@
   const AUTO_WAVE_REFERENCE_SCALE = 5.0;
   const AUTO_WAVE_TARGET_HEIGHT = 0.35;
   const AUTO_WAVE_MIN_PEAK = 0.0002;
-  const AUTO_WAVE_MIN_GAIN = 0.4;
+  const AUTO_WAVE_MIN_GAIN = 0.2; // the loudest sound there can be just fills the plot at the reference scale
   const AUTO_WAVE_MAX_GAIN = 20;
   const AUTO_WAVE_ATTACK = 0.2;
   const AUTO_WAVE_RELEASE = 0.08;
@@ -801,9 +807,9 @@
   const gridAmpDivEl = document.getElementById('gridAmpDiv');
   function formatAmpPerDiv(amp) {
     const pct = amp * 100;
-    if (pct >= 1) return pct.toFixed(1) + '% FS/div';
-    if (pct >= 0.1) return pct.toFixed(2) + '% FS/div';
-    return pct.toFixed(3) + '% FS/div';
+    if (pct >= 1) return pct.toFixed(1) + '% FS';
+    if (pct >= 0.1) return pct.toFixed(2) + '% FS';
+    return pct.toFixed(3) + '% FS';
   }
   const inputDeviceSelect = document.getElementById('inputDeviceSelect');
   const INPUT_DEVICE_KEY = 'sound-analyzer-input-device';
@@ -834,8 +840,8 @@
   // Without a drag zoom, the spectrum runs from 0 Hz to just past the highest frequency in the sound.
   // It widens at once but narrows only after the sound has stayed narrower for a while.
   const AUTO_RANGE_MIN_FREQUENCY = 500;
-  const AUTO_RANGE_LEVEL_DROP = 90; // byte levels below the strongest bin (about 32 dB)
-  const AUTO_RANGE_MIN_LEVEL = 30;
+  const AUTO_RANGE_LEVEL_DROP = 70; // byte levels below the strongest bin (about 25 dB)
+  const AUTO_RANGE_MIN_LEVEL = 23;
   const AUTO_RANGE_HEADROOM = 1.15;
   const AUTO_RANGE_SHRINK_DELAY_MS = 1500;
   let autoRangeEndFrequency = null;
@@ -843,6 +849,7 @@
   const FULL_RANGE_KEY = 'sound-analyzer-full-range';
   let showFullRange = false;
   let isSelectingFreq = false;
+  let freqSelectPointer = null;
   let freqSelectStartX = 0;
   let freqSelectCurrentX = 0;
 
@@ -961,12 +968,19 @@
   function handleGlobalSpaceShortcut(event) {
     if (event.code !== 'Space') return;
 
-    if (event.target.closest('input, select, textarea, button, a, summary, [contenteditable]')) return;
+    if (event.target.closest('input:not([type="range"]), select, textarea, button, a, summary, [contenteditable]')) return;
     event.preventDefault(); // also while it is held down, so it never scrolls the page
     if (!event.repeat) toggleRunPause(); // Space counts as a user gesture
   }
 
   window.addEventListener('keydown', handleGlobalSpaceShortcut, true);
+
+  // A mouse or touch click leaves no focus on a button, so Space then starts or pauses instead of
+  // pressing the button again. Keyboard presses keep focus.
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (button && event.detail > 0) button.blur();
+  });
 
   freqCanvas.addEventListener('mousemove', onCanvasHover);
   freqCanvas.addEventListener('mouseleave', hideTooltip);
@@ -1169,6 +1183,8 @@
       if (!analyzer) {
         analyzer = audioContext.createAnalyser();
         analyzer.fftSize = fftSize;
+        analyzer.minDecibels = SPECTRUM_MIN_DB;
+        analyzer.maxDecibels = SPECTRUM_MAX_DB;
         dataArray = new Uint8Array(analyzer.frequencyBinCount);
         timeDomainData = new Float32Array(analyzer.fftSize);
         peakAnalyzer = audioContext.createAnalyser();
@@ -1376,7 +1392,8 @@
   }
 
   function onFreqPointerDown(event) {
-    if (!analyzer) return;
+    if (!analyzer || isSelectingFreq) return; // a second finger takes no part in the zoom
+    freqSelectPointer = event.pointerId;
     const rect = freqCanvas.getBoundingClientRect();
     freqSelectStartX = event.clientX - rect.left;
     freqSelectCurrentX = freqSelectStartX;
@@ -1387,21 +1404,22 @@
   }
 
   function onFreqPointerMove(event) {
-    if (!isSelectingFreq) return;
+    if (!isSelectingFreq || event.pointerId !== freqSelectPointer) return;
     const rect = freqCanvas.getBoundingClientRect();
     freqSelectCurrentX = event.clientX - rect.left;
     requestDraw();
   }
 
   // The browser has taken the touch to scroll the page: it was not a zoom.
-  function onFreqPointerCancel() {
+  function onFreqPointerCancel(event) {
+    if (event.pointerId !== freqSelectPointer) return;
     isSelectingFreq = false;
     requestDraw();
   }
 
   const TAP_DISTANCE = 6; // px
   function onFreqPointerUp(event) {
-    if (!isSelectingFreq) return;
+    if (!isSelectingFreq || event.pointerId !== freqSelectPointer) return;
     isSelectingFreq = false;
     requestDraw();
     // A finger cannot hover, so a tap on the paused spectrum shows the value there.
@@ -1698,7 +1716,7 @@
       gridAmpDivEl.textContent = formatAmpPerDiv(ampPerDiv);
       gridAmpDivEl.title = `1 div = ${ampPerDiv.toFixed(4)} (normalized, full scale = 1)`;
     } else {
-      gridAmpDivEl.textContent = '-- /div';
+      gridAmpDivEl.textContent = '--';
       gridAmpDivEl.removeAttribute('title');
     }
   }
@@ -1831,7 +1849,13 @@
     waveCanvas.style.cursor = 'crosshair';
   }
 
-  // ------------------ Export Spectrum (remove zero-amplitude) ------------------
+  // A bar's height is a level in decibels, not an amplitude: 0 dB is a steady tone of full scale, and
+  // half the amplitude is 6 dB lower wherever it starts.
+  function binLevelDb(byteLevel) {
+    return SPECTRUM_MIN_DB + byteLevel / 255 * (SPECTRUM_MAX_DB - SPECTRUM_MIN_DB) + WINDOW_LOSS_DB;
+  }
+
+  // ------------------ Export Spectrum (leaves out bins below the lowest level) ------------------
   function exportSpectrumAsCSV() {
     if (!analyzer || !lastFreqFrame) {
       alert("No paused data available. Please pause first.");
@@ -1839,13 +1863,12 @@
     }
 
     const binCount = analyzer.frequencyBinCount;
-    let csvContent = "data:text/csv;charset=utf-8,Frequency (Hz),Amplitude (a.u.)\n";
+    let csvContent = "data:text/csv;charset=utf-8,Frequency (Hz),Level (dB re full scale)\n";
 
     for (let i = 0; i < binCount; i++) {
-      const amp = lastFreqFrame[i];
-      if (amp > 0) {
+      if (lastFreqFrame[i] > 0) {
         const freq = indexToFrequency(i);
-        csvContent += freq.toFixed(1) + "," + amp + "\n";
+        csvContent += freq.toFixed(1) + "," + binLevelDb(lastFreqFrame[i]).toFixed(1) + "\n";
       }
     }
 
@@ -1952,11 +1975,11 @@
     }
 
     const freq = indexToFrequency(binIndex).toFixed(1);
-    const amplitude = lastFreqFrame[binIndex];
+    const level = binLevelDb(lastFreqFrame[binIndex]).toFixed(1).replace('-', '\u2212');
 
     tooltip.innerHTML = `
       <div>Freq: ${freq} Hz</div>
-      <div>Amp: ${amplitude} (a.u.)</div>
+      <div>Level: ${lastFreqFrame[binIndex] > 0 ? '' : '&lt; '}${level} dB</div>
     `;
     tooltip.style.display = 'block';
     // Beside the pointer, moved back where the panel would cut it off.

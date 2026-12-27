@@ -838,6 +838,34 @@ function interferenceLinesValid(s) {
   return s.s1.on && s.s2.on && s.s1.frequency === s.s2.frequency;
 }
 
+// The nodal and antinodal lines stand still while the waves run, and there can be hundreds of them, so they
+// are drawn on a canvas of their own and copied from it until the settings, the view or the theme change.
+const linesCanvas = document.createElement('canvas');
+let linesKey = '';
+function drawInterferenceLines(s) {
+  const key = JSON.stringify([s.separation, s.speed, s.s1.frequency, s.s2.phase, state.show.antinodal, state.show.nodal,
+    overlay.width, overlay.height, css.nodal, css.antinodal, camera.matrixWorld.elements, camera.projectionMatrix.elements]);
+  if (key !== linesKey) {
+    linesKey = key;
+    linesCanvas.width = overlay.width;
+    linesCanvas.height = overlay.height;
+    const lambda = P.wavelength(s.speed, s.s1.frequency);
+    for (const kind of ['antinodal', 'nodal']) {
+      if (!state.show[kind]) continue;
+      for (const d of P.interferenceOrders(s.separation, lambda, s.s2.phase, kind)) {
+        path(P.hyperbola(s.separation, d, HALF - 0.4));
+        haloStroke(kind === 'nodal' ? css.nodal : css.antinodal, 2.2, kind === 'nodal' ? [7, 6] : []);
+      }
+    }
+    linesCanvas.getContext('2d').drawImage(overlay, 0, 0); // the lines are the first thing drawn, so nothing else is on it
+    return;
+  }
+  octx.save();
+  octx.setTransform(1, 0, 0, 1, 0, 0);
+  octx.drawImage(linesCanvas, 0, 0);
+  octx.restore();
+}
+
 function drawOverlay() {
   const w = wrap.clientWidth;
   const h = wrap.clientHeight;
@@ -859,16 +887,7 @@ function drawOverlay() {
   if (state.mode === 'interference') {
     const s = state.settings.interference;
     const a = s.separation / 2;
-    if (interferenceLinesValid(s)) {
-      const lambda = P.wavelength(s.speed, s.s1.frequency);
-      for (const kind of ['antinodal', 'nodal']) {
-        if (!state.show[kind]) continue;
-        for (const d of P.interferenceOrders(s.separation, lambda, s.s2.phase, kind)) {
-          path(P.hyperbola(s.separation, d, HALF - 0.4));
-          haloStroke(kind === 'nodal' ? css.nodal : css.antinodal, 2.2, kind === 'nodal' ? [7, 6] : []);
-        }
-      }
-    }
+    if (interferenceLinesValid(s) && (state.show.antinodal || state.show.nodal)) drawInterferenceLines(s);
     if (state.show.probe) {
       const p = s.probe;
       if (s.s1.on) { path([[-a, 0], [p.x, p.y]]); haloStroke(css.s1, 2.2); }
@@ -884,12 +903,28 @@ function drawOverlay() {
 
   const r = state.settings.refraction;
   if (!r.twoRegions) return;
-  // Region names along the far edge, centered in each side of the boundary.
+  // Region names near the far edge, centered in each side of the boundary, or nearer the front where a
+  // slanting boundary leaves too little room. A strip with no room anywhere has its name moved outward.
   const nEdge = boundaryNormal(r);
-  const labelY = -HALF + 1.1;
-  const xb = THREE.MathUtils.clamp((r.offset - nEdge.y * labelY) / nEdge.x, -HALF, HALF);
-  label('Region 1', (-HALF + xb) / 2, labelY, css.r1, 0, 0);
-  label('Region 2', (xb + HALF) / 2, labelY, css.r2, 0, 0);
+  const boundaryX = (y) => THREE.MathUtils.clamp((r.offset - nEdge.y * y) / nEdge.x, -HALF, HALF);
+  const REGION_LABEL_ROOM = 84; // px: the name, and a gap each side
+  for (const [text, color, edge] of [['Region 1', css.r1, -HALF], ['Region 2', css.r2, HALF]]) {
+    const strip = (y) => { // the screen vector from the boundary to the tank's edge
+      const a = project(boundaryX(y), y);
+      const b = project(edge, y);
+      return a && b ? [b[0] - a[0], b[1] - a[1]] : [0, 0];
+    };
+    let labelY = -HALF + 1.1;
+    while (labelY < HALF - 1.6 && Math.hypot(...strip(labelY)) < REGION_LABEL_ROOM) labelY += 0.5;
+    if (Math.hypot(...strip(labelY)) < REGION_LABEL_ROOM) labelY = -HALF + 1.1;
+    const [dx, dy] = strip(labelY);
+    const room = Math.hypot(dx, dy) || 1;
+    const push = Math.max(0, REGION_LABEL_ROOM - room) / 2 / room;
+    const labelX = (boundaryX(labelY) + edge) / 2;
+    const at = project(labelX, labelY)?.[0] ?? 0;
+    const pushX = THREE.MathUtils.clamp(at + dx * push, 32, w - 32) - at; // and never off the canvas
+    label(text, labelX, labelY, color, push ? pushX : 0, dy * push);
+  }
   // The boundary and its two end handles: drag the line to move it, an end to turn it.
   const [endA, endB] = boundaryEnds(r);
   path([[endA.x, endA.y], [endB.x, endB.y]]);
@@ -988,14 +1023,17 @@ function updateReadouts() {
   }
   if (isInt) {
     const s = state.settings.interference;
-    const lambda = P.wavelength(s.speed, s.s1.frequency);
-    $('lambdaValue').textContent = lambda.toFixed(2);
+    // The wavelength of the waves in the tank: of source 2 while source 1 is off, and of both when they differ.
+    const lambda = P.wavelength(s.speed, !s.s1.on && s.s2.on ? s.s2.frequency : s.s1.frequency);
+    const differ = s.s1.on && s.s2.on && s.s1.frequency !== s.s2.frequency;
+    $('lambdaValue').textContent = differ
+      ? `${lambda.toFixed(2)} and ${P.wavelength(s.speed, s.s2.frequency).toFixed(2)}` : lambda.toFixed(2);
     document.querySelectorAll('#interferenceReadout [data-probe]').forEach((e) => e.classList.toggle('is-off', !state.show.probe));
     const pd = P.pathDifference(s.probe.x, s.probe.y, s.separation, lambda, s.s2.phase);
     $('r1Value').textContent = pd.r1.toFixed(2);
     $('r2Value').textContent = pd.r2.toFixed(2);
     $('diffValue').textContent = fmt(pd.diff);
-    $('diffLambda').textContent = fmt(pd.inWavelengths);
+    $('diffLambda').textContent = differ ? '–' : fmt(pd.inWavelengths);
     const verdict = $('interferenceVerdict');
     let text = '';
     let kind = '';
@@ -1071,7 +1109,7 @@ function numberField(spec) {
   lab.htmlFor = id;
   const valueBox = el('span', 'field-value');
   const input = el('input', 'field-input');
-  Object.assign(input, { type: 'number', id, min: spec.min, max: spec.max, step: spec.step, inputMode: 'decimal' });
+  Object.assign(input, { type: 'number', autocomplete: 'off', id, min: spec.min, max: spec.max, step: spec.step, inputMode: 'decimal' });
   input.setAttribute('aria-label', `${spec.group ? spec.group + ' ' : ''}${spec.label} in ${spec.unitName || spec.unit}`);
   valueBox.append(input, el('span', 'field-unit', spec.unit));
   head.append(lab, valueBox);
@@ -1084,7 +1122,7 @@ function numberField(spec) {
   minus.setAttribute('aria-label', `Decrease ${spec.label.toLowerCase()}`);
   plus.setAttribute('aria-label', `Increase ${spec.label.toLowerCase()}`);
   const range = el('input', 'range');
-  Object.assign(range, { type: 'range', min: spec.min, max: spec.max, step: spec.step });
+  Object.assign(range, { type: 'range', autocomplete: 'off', min: spec.min, max: spec.max, step: spec.step });
   range.setAttribute('aria-label', `${spec.group ? spec.group + ' ' : ''}${spec.label}`);
   row.append(minus, range, plus);
   wrapEl.append(head, row);
@@ -1138,6 +1176,7 @@ function card(title, colorVar, switchSpec, ...children) {
     sw.title = switchSpec.title;
     const input = el('input');
     input.type = 'checkbox';
+    input.autocomplete = 'off';
     input.checked = switchSpec.get();
     input.setAttribute('aria-label', switchSpec.title);
     input.addEventListener('change', () => {
@@ -1522,6 +1561,8 @@ canvas.addEventListener('pointermove', (event) => {
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('button');
   if (btn && e.detail > 0) btn.blur();
+  // A switch clicked with the mouse keeps no focus either, or Space would flip it back instead of playing.
+  if (e.target.matches('input[type="checkbox"]') && !e.target.matches(':focus-visible')) e.target.blur();
 });
 document.addEventListener('keydown', (e) => {
   const t = e.target;
