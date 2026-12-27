@@ -1429,8 +1429,14 @@
       }
     });
 
+    // A mouse or touch click leaves no focus on a button, so Space then plays or pauses instead of
+    // pressing the button again. Keyboard presses keep focus.
+    document.addEventListener('click', (event) => {
+      if (event.detail > 0 && event.target.closest('button')) document.activeElement?.closest('button')?.blur();
+    });
+
     document.addEventListener('keydown', (event) => {
-      if (event.code !== 'Space' || event.target.closest?.('input, select, textarea, button, a, label')) return;
+      if (event.code !== 'Space' || event.target.closest?.('input:not([type="range"]), select, textarea, button, a, label')) return;
       event.preventDefault(); // also while it is held down, so it never scrolls the page
       if (!event.repeat) togglePlaying();
     });

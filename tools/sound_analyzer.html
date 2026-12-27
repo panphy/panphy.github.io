@@ -961,7 +961,7 @@
   function handleGlobalSpaceShortcut(event) {
     if (event.code !== 'Space') return;
 
-    if (event.target.closest('input, select, textarea, button, a, summary, [contenteditable]')) return;
+    if (event.target.closest('input:not([type="range"]), select, textarea, button, a, summary, [contenteditable]')) return;
     event.preventDefault(); // also while it is held down, so it never scrolls the page
     if (!event.repeat) toggleRunPause(); // Space counts as a user gesture
   }
@@ -974,6 +974,13 @@
   freqCanvas.addEventListener('pointermove', onFreqPointerMove);
   freqCanvas.addEventListener('pointerup', onFreqPointerUp);
   freqCanvas.addEventListener('pointercancel', onFreqPointerCancel);
+
+  // A mouse or touch click leaves no focus on a button, so Space then starts or pauses instead of
+  // pressing the button again. Keyboard presses keep focus.
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (button && event.detail > 0) button.blur();
+  });
 
   waveCanvas.addEventListener('pointerdown', onWaveformPointerDown);
   waveCanvas.addEventListener('pointermove', onWaveformPointerMove);
