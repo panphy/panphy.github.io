@@ -1,12 +1,12 @@
 /* PanPhy3D kernel: Shell, with the ways tried where the engine's own fails, and booleans that go
    on to other ways. Part of kernel-core.js. */
 
-import { add, cross, dot, len, loopOrder, mul, sub, unit } from './geom.js?v=20261223j';
-import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261223j';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261223j';
-import { how, passed } from './kernel-engine.js?v=20261223j';
-import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261223j';
-import { EXPORT } from './kernel-mesh.js?v=20261223j';
+import { add, cross, dot, len, loopOrder, mul, sub, unit } from './geom.js?v=20261227a';
+import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261227a';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261227a';
+import { how, passed } from './kernel-engine.js?v=20261227a';
+import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261227a';
+import { EXPORT } from './kernel-mesh.js?v=20261227a';
 
 const DRAWN_FACES = [...FREE_FACES, 'EXTRUSION_SURFACE']; // the sides of a freehand drawing, pulled up straight too
 const SHELL_SEARCH_MS = 40000; // how long ways of hollowing a solid with facets on some of its faces are tried (partShell)
@@ -1764,9 +1764,14 @@ export function shellParts(kernel) {
       const inner = hollowIn(base, -1, wall);
       if (!inner) return null;
       const ways = mouths.map((mouth) => keep(facePrism(keep(r.makeFace(mouth)), mul(n, -1.01 * wall))));
-      const hollow = keep(atOnce('BRepAlgoAPI_Fuse', keep(inner), ways));
       const outside = keep(compoundOf(base.faces.filter((_, f) => f !== face).map((one) => one.clone())));
-      if (hollow.solids.length !== 1 || !apartBy(hollow, outside, wall)) return null;
+      // What bulges out over the opening is across open air from it, not across a wall.
+      const size = 4 * len(sub(...base.boundingBox.bounds));
+      const above = keep(r.drawRectangle(size, size).sketchOnPlane(new r.Plane(at, plane.x, n)).extrude(size));
+      const behind = keep(atOnce('BRepAlgoAPI_Cut', outside, [above]));
+      if (!apartBy(keep(inner), outside, wall) || !apartBy(keep(compoundOf(ways.map((one) => one.clone()))), behind, wall)) return null;
+      const hollow = keep(atOnce('BRepAlgoAPI_Fuse', inner, ways));
+      if (hollow.solids.length !== 1) return null;
       const walls = atOnce('BRepAlgoAPI_Cut', base, [hollow]);
       const solid = weighedDrawn(base);
       return walls.solids.length === 1 && Math.abs(solid - weighedDrawn(hollow) - weighedDrawn(walls)) < 3e-3 * solid && isValid(walls) ? walls : null;

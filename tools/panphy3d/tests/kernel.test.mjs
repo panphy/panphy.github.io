@@ -1120,6 +1120,7 @@ kernelTest('a box with a post or a ball standing out of its sides is hollowed fr
   // the wall, but for its own narrow top and the side it stands out of; and a ball.
   for (const [size, other, wall, left = []] of [
     [[26, 20, 12.5], await cylinder(17.5, 18, [-1.5, 7, 0]), 1.2],
+    [[34.5, 19, 26], await cylinder(8, 36, [-1.5, -11.5, 0]), 1.2], // its middle outside the side, so that it bulges over the opening
     [[22, 30, 21.5], await cylinder(10, 8, [-8, 3.5, 0]), 2.5, [1, 6]],
     [[30, 30, 20], await run('prim', { kind: 'sphere', p: { dia: 26 }, steps: [{ t: [10, 8, 4] }] }), 1.5]
   ]) {
