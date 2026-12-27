@@ -323,6 +323,12 @@
 		return typeof trace?.mode === 'string' && trace.mode.includes('markers');
 	}
 
+	// Plotly remembers a typeset label's width by its text alone, so a print legend in larger type would
+	// take the width measured on screen and cut the name off. An empty group makes the text its own.
+	function printLegendName(name) {
+		return String(name ?? '').replace(/^\$(.*)\$$/s, '$$$1{}$$');
+	}
+
 	// The fit's legend entry, in the same notation as its points' entry.
 	function fitLegendName(pointsName, stale, single) {
 		const word = stale ? 'Outdated fit' : 'Fit';
@@ -423,6 +429,7 @@
 	function buildPublicationBarFigure(gd, shown, full) {
 		const data = shown.map((trace, index) => ({
 			...trace,
+			name: printLegendName(trace.name),
 			visible: true,
 			showlegend: shown.length > 1,
 			marker: { color: trace.panphyStyle?.print || shadedColor(PUBLICATION_COLORS, index, '#000000'), line: { color: '#000000', width: 1 } },
@@ -490,6 +497,7 @@
 				const count = Array.isArray(trace.x) ? trace.x.length : 0;
 				return {
 					...trace,
+					name: printLegendName(trace.name),
 					visible: true,
 					showlegend: true,
 					marker: {
@@ -511,7 +519,7 @@
 				y: dense.y,
 				visible: true,
 				showlegend: true,
-				name: fitLegendName(pointNames[trace.legendgroup], stale, single),
+				name: printLegendName(fitLegendName(pointNames[trace.legendgroup], stale, single)),
 				line: {
 					...(trace.line || {}),
 					color: style.printFit
@@ -1632,6 +1640,7 @@
 		getAxisLabel,
 		setAxisLabel,
 		columnAxisText,
+		buildPublicationFigure,
 		plotGraph,
 		plotResiduals,
 		plotAllSheets,
