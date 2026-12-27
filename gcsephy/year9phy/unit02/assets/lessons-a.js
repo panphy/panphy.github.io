@@ -152,7 +152,7 @@
         ["Convert 250 g to kilograms.", "0.250 kg"],
         ["The speed doubles. What happens to the kinetic energy?", R`It is multiplied by 4 (\(\times 4\)).`],
         ["The speed halves. What happens to the kinetic energy?", "It becomes a quarter."],
-        ["A 10 g bullet moves at 400 m/s. Calculate its kinetic energy.", R`\(0.5 \times 0.010 \times 400^2 = 800\) J`],
+        ["A 10 g bullet moves at 400 m/s. Calculate its kinetic energy.", R`\(0.5 \times 0.010 \times 400^2\) \(= 800\) J`],
         ["The mass doubles. What happens to the kinetic energy?", R`It is multiplied by 2 (\(\times 2\)).`],
       ] },
       summary: [R`\(E_k = \tfrac{1}{2}\,m\,v^2\): mass in kg, speed in m/s, energy in J.`, "Convert grams to kilograms: divide by 1000.", "Only the speed is squared: 2 × the speed gives 4 × the energy.", "2 × the mass gives 2 × the energy."],

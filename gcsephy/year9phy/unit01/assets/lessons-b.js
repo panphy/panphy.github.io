@@ -217,7 +217,7 @@
       ],
       tryTitle: "Best fit and odd points",
       try: [
-        { t: "q", p: "Another class got these means in the ramp practical: 5 cm → 20 cm, 10 cm → 37 cm, 15 cm → 52 cm, 20 cm → 96 cm, 25 cm → 80 cm. Plot them and draw a best-fit line through the trend.", graph: { w: 150, h: 100, x: [2.5, 2], y: [10, 1], xLabel: "Ramp height / cm", yLabel: "Mean distance / cm", points: [[5, 20], [10, 37], [15, 52], [20, 96], [25, 80]], curve: [[2, 9], [5, 20], [10, 37], [15, 52], [20, 66], [25, 80], [27, 85]], rings: [[20, 96]] },
+        { t: "q", p: "Another class got these means in the ramp practical: 5 cm → 20 cm, 10 cm → 37 cm, 15 cm → 52 cm, 20 cm → 96 cm, 25 cm → 80 cm. Plot them and draw a best-fit line through the trend.", graph: { w: 140, h: 100, x: [2.5, 2], y: [10, 1], xLabel: "Ramp height / cm", yLabel: "Mean distance / cm", points: [[5, 20], [10, 37], [15, 52], [20, 96], [25, 80]], curve: [[2, 9], [5, 20], [10, 37], [15, 52], [20, 66], [25, 80], [27, 85]], rings: [[20, 96]] },
           after: [
             { t: "part", p: "<b>a</b> The anomalous result is at {{5 cm|10 cm|15 cm|20 cm*|25 cm}}" },
             { t: "part", p: "<b>b</b> Your best-fit line gives a distance at 20 cm of about [[66|50 / 66 / 80 / 96]] cm." },

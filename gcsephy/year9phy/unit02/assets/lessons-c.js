@@ -124,7 +124,7 @@
         ["What is power?", "The rate of energy transfer: joules per second."],
         ["600 J is transferred in 10 s. Calculate the power.", "60 W"],
         ["A 40 W fan runs for 5.0 minutes. Calculate the energy transferred.", R`\(40 \times 300 = 12\,000\) J`],
-        ["A 1500 W motor transfers 45 000 J. How long does it take?", R`\(\dfrac{45\,000}{1500} = 30\) s`],
+        ["A 1500 W motor transfers 45&nbsp;000 J. How long does it take?", R`\(\dfrac{45\,000}{1500} = 30\) s`],
         ["Write 3.0 kW in watts.", "3000 W"],
         ["A more powerful motor does the same job. What is different?", "The same energy is transferred, in less time."],
       ] },
@@ -208,7 +208,7 @@
       keywords: ["efficiency", "useful output", "wasted output", "total input", "Sankey diagram"],
       story: { title: "Lamps", text: "A filament lamp transfers only about 1 joule in every 10 by light. The rest heats the room. An LED transfers several times more of its energy by light, so it needs much less energy for the same brightness." },
       doNow: [
-        ["A 2000 W heater is on for 30 s. Calculate the energy transferred.", "E = P t = 2000 × 30 = 60 000 J"],
+        ["A 2000 W heater is on for 30 s. Calculate the energy transferred.", "E = P t = 2000 × 30 = 60&nbsp;000 J"],
         ["Where does most wasted energy end up?", "The thermal store of the surroundings."],
         ["Give one way to reduce friction in a machine.", "Lubricate it with oil or grease."],
       ],

@@ -120,7 +120,7 @@
         ] },
         { t: "lab", title: "Two graphs of the same results", blocks: [
           { t: "q", p: R`<strong>Graph 1: extension against force.</strong> The independent variable goes on the x-axis, so the x-axis shows {{force*|extension}}. Plot the points and draw a best-fit line. This graph answers our question: how does the extension change as the force increases?`, graph: { w: 140, h: 70, x: [0.5, 2], y: [5, 1], xLabel: "force / N", yLabel: "extension / cm", points: SPRING.map(([f, , e]) => [f, Number(e)]), fit: [[0, 0], [6.4, 25.6]] } },
-          { t: "q", p: "<strong>Graph 2: force against extension.</strong> Swap the axes, so the dependent variable is now on the x-axis. We draw it this way because its gradient is the spring constant. Convert the extensions to metres first. Plot the points and draw a best-fit line.", graph: { w: 150, h: 80, x: [0.02, 1], y: [1, 1], xLabel: "extension / m", yLabel: "force / N", points: SPRING.map(([f, , e]) => [Number(e) / 100, f]), fit: [[0, 0], [0.26, 6.5]] } },
+          { t: "q", p: "<strong>Graph 2: force against extension.</strong> Swap the axes, so the dependent variable is now on the x-axis. We draw it this way because its gradient is the spring constant. Convert the extensions to metres first. Plot the points and draw a best-fit line.", graph: { w: 140, h: 80, x: [0.02, 1], y: [1, 1], xLabel: "extension / m", yLabel: "force / N", points: SPRING.map(([f, , e]) => [Number(e) / 100, f]), fit: [[0, 0], [0.26, 6.5]] } },
         ] },
         { t: "lab", title: "What the two graphs tell you", blocks: [
           { t: "q", p: R`Use graph 2 to find the spring constant. On graph 2, \(k\) is the gradient: \(k = \dfrac{\text{change in force}}{\text{change in extension}}\).`, frame: frame3, frameA: [R`\(k = \dfrac{\Delta F}{\Delta e}\)`, R`\(k = \dfrac{6.0}{0.240}\)`, "25 N/m (sample)"] },
@@ -169,7 +169,7 @@
       keywords: ["elastic potential store", "work done", "compression"],
       story: { title: "Bungee", text: "A bungee cord is a giant elastic band. As the jumper falls, the cord stretches and fills its elastic potential store. That slows the jumper down safely, then springs them back up." },
       doNow: [
-        ["A spring has k = 50 N/m. Calculate the force that stretches it by 0.10 m.", R`\(F = k\,e = 50 \times 0.10 = 5.0\) N`],
+        ["A spring has k = 50 N/m. Calculate the force that stretches it by 0.10 m.", R`\(F = k\,e = 50 \times 0.10\) \(= 5.0\) N`],
         ["What is the unit of spring constant?", "N/m"],
         [R`Doubling the speed makes the kinetic energy [[4|2 / 4 / 8]] times bigger.`, "4"],
       ],
@@ -210,8 +210,8 @@
         { p: R`Explain why \(E_e = \tfrac{1}{2}\,k\,e^2\) cannot be used once the spring has passed its limit of proportionality.`, marks: 2, lines: 2, a: "Beyond the limit of proportionality the extension is no longer proportional to the force, so k is not constant (1). The spring may be inelastically deformed and not return all the energy (1)." },
       ],
       quick: { slide: 43, items: [
-        [R`\(k = 80\) N/m and \(e = 0.10\) m. Calculate \(E_e\).`, R`\(0.5 \times 80 \times 0.10^2 = 0.40\) J`],
-        [R`A spring with \(k = 400\) N/m is squashed by 20 mm. Calculate the energy stored.`, R`\(0.5 \times 400 \times 0.020^2 = 0.08\) J`],
+        [R`\(k = 80\) N/m and \(e = 0.10\) m. Calculate \(E_e\).`, R`\(0.5 \times 80 \times 0.10^2\) <span style="white-space:nowrap">\(= 0.40\) J</span>`],
+        [R`A spring with \(k = 400\) N/m is squashed by 20 mm. Calculate the energy stored.`, R`\(0.5 \times 400 \times 0.020^2\) \(= 0.08\) J`],
         ["The extension triples. What happens to the energy?", R`It is multiplied by 9 (\(\times 9\)).`],
         ["6.0 N stretches a spring by 0.15 m. Calculate the energy stored.", R`\(k = 40\) N/m; \(E_e = 0.45\) J`],
         [R`When can you not use \(E_e = \tfrac{1}{2}\,k\,e^2\)?`, "Beyond the limit of proportionality."],
