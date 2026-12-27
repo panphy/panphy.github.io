@@ -51,12 +51,12 @@
       ${terminal(45, 86, RED)}${terminal(113, 86, "#1f2937")}
       ${t(45, 76, "+", { size: 12, weight: 900 })}${t(113, 76, "−", { size: 12, weight: 900 })}
       ${meterBox(230, 26, "A", "ammeter")}
-      ${terminal(248, 84, RED)}${terminal(296, 84, "#1f2937")}
+      ${terminal(248, 84, "#1f2937")}${terminal(296, 84, RED)}
       ${ruler}
       <line x1="92" y1="136" x2="444" y2="136" stroke="${COPPER}" stroke-width="2.4"/>
       ${lead(`M45 92 C45 116 ${x0} 102 ${x0} 118`, RED)}
       ${lead("M113 92 Q180 104 248 90", "#1f2937")}
-      ${lead(`M296 90 C320 112 ${slide} 100 ${slide} 118`, "#1f2937")}
+      ${lead(`M296 90 C320 112 ${slide} 100 ${slide} 118`, RED)}
       ${clip(x0, 136)}${clip(slide, 136)}
       ${meterBox(230, 206, "V", "voltmeter", true)}
       ${terminal(252, 206, RED)}${terminal(292, 206, "#1f2937")}

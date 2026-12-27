@@ -67,7 +67,7 @@
 
   const threeAmmeters = D.circuit({
     w: 360, h: 200, wires: ["M40 40 H320 V150 H40 Z"],
-    parts: [["cell", 180, 40, "h", "6 V"], ["ammeter", 40, 95, "v", "0.60 A", "r"], ["ammeter", 320, 95, "v", "0.60 A", "l"], ["ammeter", 110, 150, "h", "0.60 A", "b"], ["resistor", 230, 150, "h", "10 Ω", "b"]],
+    parts: [["battery", 180, 40, "h", "6 V"], ["ammeter", 40, 95, "v", "0.60 A", "r"], ["ammeter", 320, 95, "v", "0.60 A", "l"], ["ammeter", 110, 150, "h", "0.60 A", "b"], ["resistor", 230, 150, "h", "10 Ω", "b"]],
     caption: "Three ammeters in one loop give the same reading.",
   });
 
