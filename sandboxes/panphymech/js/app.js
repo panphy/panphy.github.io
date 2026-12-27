@@ -1,12 +1,18 @@
 // PanPhyMech: application state, the run loop, undo, autosave, files and shortcuts.
 (function (root) {
   // On a phone the app does not fit: it says so and sends the visitor back to the homepage.
-  // The app never starts there.
-  if (root.matchMedia && root.matchMedia('(max-width: 599px), (max-height: 500px) and (pointer: coarse)').matches) {
+  // The app never starts there. A window made that narrow later says the same until it is widened.
+  if (root.matchMedia) {
+    const narrow = root.matchMedia('(max-width: 599px), (max-height: 500px) and (pointer: coarse)');
+    const started = !narrow.matches;
     const dialog = document.getElementById('dlg-phone');
-    dialog.addEventListener('close', () => root.location.assign('/'));
-    dialog.showModal();
-    return;
+    if (dialog && dialog.addEventListener) dialog.addEventListener('close', () => { if (narrow.matches) root.location.assign('/'); });
+    if (narrow.addEventListener) {
+      narrow.addEventListener('change', () => {
+        if (narrow.matches) { if (!dialog.open) dialog.showModal(); } else if (started) dialog.close(); else root.location.reload();
+      });
+    }
+    if (!started) { dialog.showModal(); return; }
   }
   const PPM = root.PPM;
   const S = PPM.scene;
