@@ -503,7 +503,7 @@
       const fromSlider = (v) => (opt.log ? Math.pow(10, v) : v);
       const sl = opt.slider;
       wrap.innerHTML = `<div class="field-row"><label for="${id}"${opt.help ? ` title="${esc(opt.help)}"` : ''}>${mathText(opt.label, opt.plain)}</label><span class="num"><input id="${id}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"><span class="unit">${esc(opt.unit || '')}</span></span></div>`
-        + (sl ? `<input class="slider" type="range" aria-label="${esc(opt.plain || opt.label)}" min="${toSlider(sl[0])}" max="${toSlider(sl[1])}" step="${opt.log ? 0.001 : opt.step || 0.01}">` : '');
+        + (sl ? `<input class="slider" type="range" aria-label="${esc(opt.plain || opt.label)}" min="${toSlider(sl[0])}" max="${toSlider(sl[1])}" step="${opt.log ? 0.005 : opt.step || 0.01}">` : '');
       const input = wrap.querySelector('input[type="text"]');
       const slider = wrap.querySelector('.slider');
       const show = () => {
@@ -524,7 +524,13 @@
       };
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') input.blur(); // leaving the field commits it if it was changed
-        if (e.key === 'Escape') { input.removeAttribute('aria-invalid'); input.blur(); show(); }
+        if (e.key === 'Escape') {
+          // Put the old value back before leaving, so there is nothing to commit; the quick settings then close.
+          input.value = fmtField(opt.display ? opt.display(opt.get()) : opt.get());
+          input.removeAttribute('aria-invalid');
+          input.blur();
+          return;
+        }
         e.stopPropagation();
       });
       input.addEventListener('change', () => commit(input.value, id + ':typed'));
@@ -537,7 +543,7 @@
           opt.set(v, id + ':slider');
           input.value = fmtField(opt.display ? opt.display(v) : v);
         });
-        slider.addEventListener('keydown', (e) => e.stopPropagation());
+        slider.addEventListener('pointerdown', () => { heldSlider = slider; });
       }
       show();
       ui.fields.push(show);
@@ -784,7 +790,7 @@
       el.innerHTML = `<div class="insp-swatch">${art}</div><div class="insp-head-text"><p class="icard-label">${esc(kindLabel)}</p><input class="insp-name" type="text" maxlength="40" aria-label="Name" spellcheck="false"></div>`;
       const inp = el.querySelector('input');
       inp.value = name;
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') inp.blur(); e.stopPropagation(); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') inp.value = name; if (e.key === 'Enter' || e.key === 'Escape') inp.blur(); e.stopPropagation(); });
       inp.addEventListener('change', () => { const v = inp.value.trim().slice(0, 40); if (v) onName(v); else inp.value = name; });
       return el;
     }
@@ -1213,15 +1219,22 @@
       return [hint, world, sys];
     }
 
+    let heldSlider = null;
+    ['pointerup', 'pointercancel'].forEach((type) => window.addEventListener(type, () => { heldSlider = null; }));
+    let shown = ''; // what the inspector was last built for
     ui.renderInspector = function renderInspector() {
       const body = $('inspector-body');
       const active = document.activeElement;
-      const toggle = active && body.contains(active) && active.matches('input[type="checkbox"]') ? active.closest('.toggle').textContent : null;
-      if (active && body.contains(active) && active.matches('input:not([type="radio"], [type="checkbox"])')) {
-        // Keep a field the user is typing in; refresh the others.
+      const inside = active && body.contains(active);
+      const toggle = inside && active.matches('input[type="checkbox"]') ? active.closest('.toggle').textContent : null;
+      const slider = inside && active.matches('.slider') ? active.getAttribute('aria-label') : null;
+      const now = JSON.stringify([app.selection, app.extra]);
+      if (now === shown && inside && (slider ? active === heldSlider : active.matches('input:not([type="radio"], [type="checkbox"])'))) {
+        // Keep a field the user is typing in or a slider being dragged; refresh the others.
         ui.refreshFields();
         return;
       }
+      shown = now;
       ui.fields = [];
       body.innerHTML = '';
       const sel = app.selection;
@@ -1234,6 +1247,8 @@
       // A switch can add or remove other settings; keep the focus on it.
       const same = toggle && [...body.querySelectorAll('.toggle')].find((el) => el.textContent === toggle);
       if (same) same.querySelector('input').focus({ preventScroll: true });
+      const sameSlider = slider && [...body.querySelectorAll('.slider')].find((el) => el.getAttribute('aria-label') === slider);
+      if (sameSlider) sameSlider.focus({ preventScroll: true });
       ui.updateReadings();
       quickFields.forEach((f) => f());
     };

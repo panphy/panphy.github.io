@@ -947,12 +947,14 @@
   document.addEventListener('pointerdown', () => { keyFocus = false; }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key.startsWith('Arrow')) keyFocus = true; }, true);
   // Space belongs to a button reached with the keyboard, or in an open menu. A button that was
-  // just clicked keeps the focus, but Space still plays.
-  const onButton = (e) => { const b = e.target.closest && e.target.closest('button, summary'); return !!b && (keyFocus || !!b.closest('.menu')); };
+  // just clicked keeps the focus, but Space still plays. A switch, a choice or a color is the same.
+  const onButton = (e) => { const b = e.target.closest && e.target.closest('button, summary, input:not([type="range"])'); return !!b && (keyFocus || !!b.closest('.menu')); };
 
   document.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
+    // Sliders, switches and choices take only their own keys: after using one, Space still plays and Ctrl+Z undoes.
+    const typing = tag === 'INPUT' && !['range', 'checkbox', 'radio', 'color'].includes(e.target.type);
+    if (typing || tag === 'SELECT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
     // A focused graph or handle has already used the key.
     if (document.querySelector('dialog[open]') || e.defaultPrevented) return;
     const mod = e.ctrlKey || e.metaKey;
