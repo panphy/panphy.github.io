@@ -92,6 +92,9 @@ const MAX_DELTA = 0.06;
 // Play is drawn at no more than about 60 frames a second, so a 120 Hz screen
 // does half the work. The slack lets a 60 Hz screen's slightly early frames through.
 const MIN_FRAME_MS = 1000 / 60 - 3;
+// Screens of up to 100 Hz draw every frame: skipping would leave a 75 Hz one at 37 a second,
+// which looks jerky and makes visuals.js take the computer for a slow one.
+const FAST_SCREEN_MS = 9.5;
 const IDLE_FRAME_INTERVAL = 100; // ~10 fps when not actively playing
 const WALL_Z = 4.6;
 const SPAWN_Z = -48;
@@ -324,6 +327,7 @@ let rankCounts = {};
 let typedBuffer = '';
 let activeTarget = null;
 let lastFrameTime = 0;
+let lastScreenFrame = 0; // the last frame the screen offered, drawn or not
 let rafId = null;
 let isTimeoutScheduled = false;
 let batterySaver = false;
@@ -1557,7 +1561,9 @@ function animate(frameTime) {
     return;
   }
 
-  if (mode === 'running' && lastFrameTime && frameTime - lastFrameTime < MIN_FRAME_MS) {
+  const screenInterval = frameTime - lastScreenFrame;
+  lastScreenFrame = frameTime;
+  if (mode === 'running' && lastFrameTime && frameTime - lastFrameTime < MIN_FRAME_MS && screenInterval < FAST_SCREEN_MS) {
     rafId = requestAnimationFrame(animate);
     return;
   }
