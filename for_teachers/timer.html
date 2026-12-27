@@ -636,6 +636,11 @@
             z-index: 1000;
         }
 
+        /* They go with the page where it scrolls (a phone), so that they never cover the times. */
+        body:not(.fullscreen-active) :is(.logo-container, .fullscreen-toggle, #theme-button) {
+            position: absolute;
+        }
+
         /* Theme button, beside the fullscreen button; hidden in fullscreen with the logo. */
         #theme-button {
             position: fixed;
@@ -756,6 +761,8 @@
         @media (max-width: 500px) {
             .fullscreen-active {
                 padding: 5rem 1rem 1rem;
+                --footer-inset-x: 1rem;
+                --footer-inset-bottom: 1rem;
             }
 
             .fullscreen-active .app-container {
@@ -917,6 +924,7 @@
                     height: 100dvh;
                     min-height: 0;
                     padding: 3.5rem 1.5rem 1rem;
+                    --footer-inset-bottom: 1rem;
                 }
 
                 body:not(.scroll-layout) .app-container {
@@ -1217,7 +1225,7 @@
             <div id="preview-hint">Preview — click Set Time to confirm</div>
             <div class="inputs">
                 <label class="visually-hidden" for="hours">Hours</label>
-                <input id="hours" type="number" placeholder="Hrs" min="0" max="23" aria-describedby="time-input-hint">
+                <input id="hours" type="number" placeholder="Hrs" min="0" max="99" aria-describedby="time-input-hint">
                 <label class="visually-hidden" for="minutes">Minutes</label>
                 <input id="minutes" type="number" placeholder="Min" min="0" max="59">
                 <label class="visually-hidden" for="seconds">Seconds</label>
@@ -1231,7 +1239,7 @@
                     <option value="100">100% Extra</option>
                 </select>
             </div>
-            <span id="time-input-hint" class="visually-hidden">Enter hours (0-23), minutes (0-59), and seconds (0-59)</span>
+            <span id="time-input-hint" class="visually-hidden">Enter hours (0-99), minutes (0-59), and seconds (0-59)</span>
         </div>
         <div class="side-column" aria-label="Timer controls and end times">
             <aside class="end-times-panel" aria-live="polite">
@@ -1341,6 +1349,8 @@
         const two = d => String(d).padStart(2, '0');
         const fmt = (h, m, s) => `${two(h)}:${two(m)}:${two(s)}`;
         const fClock = d => `${two(d.getHours())}:${two(d.getMinutes())}`;
+        // An end time on another day than the start names its day.
+        const fEnd = d => (startTimestamp && d.toDateString() !== startTimestamp.toDateString() ? `${d.toLocaleDateString('en-US', { weekday: 'short' })} ` : '') + fClock(d);
 
         const blink = id => document.getElementById(id).classList.add('blink');
         const stopBlink = () => document.querySelectorAll('.blink').forEach(e => e.classList.remove('blink'));
@@ -1392,8 +1402,8 @@
         };
 
         const updateInfoDisplay = () => {
-            endTimeDisplay.textContent = endTime ? fClock(endTime) : '--:--';
-            extraEndTimeDisplay.textContent = extraPercent > 0 && extraEndTime ? fClock(extraEndTime) : '--:--';
+            endTimeDisplay.textContent = endTime ? fEnd(endTime) : '--:--';
+            extraEndTimeDisplay.textContent = extraPercent > 0 && extraEndTime ? fEnd(extraEndTime) : '--:--';
 
             // Show placeholder content when timer is set but not started (prevents layout jump)
             if (!startTimestamp) {
@@ -1412,14 +1422,14 @@
             let html = `<span class="info-line">Start: ${fClock(startTimestamp)}`;
 
             if (endTime && !originalComplete) {
-                html += ` | End: ${fClock(endTime)}`;
+                html += ` | End: ${fEnd(endTime)}`;
             }
             html += '</span>';
 
             if (extraPercent > 0) {
                 html += `<span class="info-line extra-time">`;
                 const parts = [];
-                if (extraEndTime && !extraComplete) parts.push(`Extra End: ${fClock(extraEndTime)}`);
+                if (extraEndTime && !extraComplete) parts.push(`Extra End: ${fEnd(extraEndTime)}`);
                 if (originalComplete && !extraComplete) parts.push('Original complete');
                 if (extraComplete) parts.push('Extra time complete');
                 html += parts.join(' | ');
@@ -1474,8 +1484,9 @@
                 const state = JSON.parse(saved);
                 const elapsed = Math.floor((Date.now() - state.savedAt) / 1000);
 
-                // Don't restore if too old (over 24 hours)
-                if (elapsed > 86400) {
+                // Don't restore if too old (over 24 hours), unless it is still running
+                const running = state.startTimestamp && !state.paused && Math.max(state.endTime || 0, state.extraEndTime || 0) > Date.now();
+                if (elapsed > 86400 && !running) {
                     clearState();
                     return false;
                 }
@@ -1581,8 +1592,8 @@
                 m %= 60;
             }
 
-            // Cap hours at 23 for reasonable timer duration
-            h = Math.min(23, h);
+            // The display has room for two digits of hours
+            h = Math.min(99, h);
 
             return { h, m, s };
         };

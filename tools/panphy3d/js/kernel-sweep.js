@@ -1,10 +1,10 @@
 /* PanPhy3D kernel: a section carried along a line, or along the edges of a solid. Part of
    kernel-core.js. */
 
-import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261227b';
-import { barFrame, sidePoint, widest } from './frame.js?v=20261227b';
-import { how, passed, tidied, tidiedResult } from './kernel-engine.js?v=20261227b';
-import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261227b';
+import { add, cross, dot, len, mul, sub, unit } from './geom.js?v=20261227c';
+import { barFrame, sidePoint, widest } from './frame.js?v=20261227c';
+import { how, passed, tidied, tidiedResult } from './kernel-engine.js?v=20261227c';
+import { DISPLAY, TIGHT, tuple } from './kernel-base.js?v=20261227c';
 
 export function sweepParts(kernel) {
   const {

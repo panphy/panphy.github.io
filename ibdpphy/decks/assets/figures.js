@@ -850,7 +850,7 @@
     'hang-two': () => {
       let s = surface(70, 50, 730, 50) + `<path d="M99.5,50 L320,235 M700.5,50 L480,235" class="cable"/><path d="M180,235 H320 M480,235 H620" class="guide"/>`;
       s += `<path d="M260,235 A60,60 0 0 1 274,196.4 M540,235 A60,60 0 0 0 526,196.4" class="guide accent"/>` + box(400, 270, 160, 70);
-      s += arrow(320, 235, 220.4, 151.4, 'brand-primary', 5) + arrow(480, 235, 579.6, 151.4, 'brand-primary', 5) + arrow(400, 270, 400, 420, 'brand-primary', 5) + dot(400, 270);
+      s += arrow(320, 235, 230.6, 160, 'brand-primary', 5) + arrow(480, 235, 569.4, 160, 'brand-primary', 5) + arrow(400, 270, 400, 420, 'brand-primary', 5) + dot(400, 270);
       s += text(262, 148, 'T', 'lbl display', 'start') + text(538, 148, 'T', 'lbl display', 'end') + text(418, 418, '49 N', 'lbl mono strong', 'start');
       s += text(246, 226, '40°', 'lbl mono', 'end') + text(554, 226, '40°', 'lbl mono', 'start');
       return svg('0 0 800 460', s, 'A sign of weight 49 newtons hangs at rest from two strings fixed to its top corners, each at 40 degrees to the horizontal. Each tension T acts from the corner where its string is attached, and the weight acts from the center of the sign');
@@ -998,7 +998,8 @@
       const puck = (x, y, r, color) => ball(x, y, r, color, '');
       let s = `<path d="M60,227 H342.4 M400,250 H770" class="guide"/>` + arrow(144, 227, 304, 227, a, 5) + text(236, 264, '5.0 m s⁻¹', 'lbl mono strong');
       s += arrow(70, 430, 140, 430, 'text-secondary', 2.5) + arrow(70, 430, 70, 360, 'text-secondary', 2.5) + text(154, 438, 'x', 'lbl mono', 'start') + text(70, 344, 'y', 'lbl mono');
-      const after = `<path d="M510,250 A110,110 0 0 1 502.1,290.9" class="guide accent"/>` + arrow(342.4, 193, 342.4, 129, a, 5) + arrow(435.3, 264.1, 542, 306.8, b, 5) + text(362, 156, '2.0 m s⁻¹', 'lbl mono strong', 'start') + text(530, 356, 'v₂ = ?', 'lbl mono strong', 'end') + text(556, 284, 'θ', 'lbl greek');
+      // The labels of the velocities are clear of the pucks, and of the labels that these carry past.
+      const after = `<path d="M510,250 A110,110 0 0 1 502.1,290.9" class="guide accent"/>` + arrow(342.4, 193, 342.4, 129, a, 5) + arrow(435.3, 264.1, 542, 306.8, b, 5) + text(394, 156, '2.0 m s⁻¹', 'lbl mono strong', 'start') + text(604, 284, 'v₂ = ?', 'lbl mono strong', 'start') + text(556, 284, 'θ', 'lbl greek');
       const ghost = (x, y, r, color) => `<circle cx="${x}" cy="${y}" r="${r}" style="fill:none;stroke:var(--${color});stroke-width:2.5;stroke-dasharray:5 6"/>`;
       let still = after + puck(110, 227, 28, a) + ghost(342.4, 227, 28, a) + ghost(400, 250, 34, b) + puck(342.4, 67, 28, a) + puck(688, 365, 34, b);
       still += text(110, 290, '2.0 kg', 'lbl mono') + text(400, 318, '3.0 kg', 'lbl mono') + text(400, 346, 'at rest', 'lbl small') + text(382, 76, '2.0 kg', 'lbl mono', 'start') + text(688, 428, '3.0 kg', 'lbl mono');
@@ -1038,11 +1039,13 @@
       return svg('0 0 560 520', s, 'A conical pendulum: a bob on a string moves in a horizontal circle with the string at angle theta to the vertical. The tension T is resolved into T cosine theta upwards, which balances the weight m g, and T sine theta towards the center of the circle');
     },
 
+    // The weight is the same at both places. The tensions are not to its scale: for a ball that
+    // only gravity slows, they differ by 6mg, and arrows that far apart would leave the weight too short to see.
     'vertical-circle': () => {
       let s = `<circle cx="280" cy="280" r="170" class="guide"/>` + dot(280, 280) + `<line x1="280" y1="110" x2="280" y2="450" class="cable" style="opacity:.35"/>`;
       s += arrow(256, 110, 176, 110, 'brand-accent', 4) + body(280, 110, 20) + arrow(267, 110, 267, 200, 'brand-primary', 5) + arrow(293, 127, 293, 206, 'brand-primary', 5);
-      s += arrow(304, 450, 430, 450, 'brand-accent', 4) + body(280, 450, 20) + arrow(280, 430, 280, 306, 'brand-primary', 5) + arrow(280, 450, 280, 548, 'brand-primary', 5) + `<circle cx="280" cy="450" r="5" style="fill:var(--viewer-bg)"/>`;
-      s += text(251, 196, 'mg', 'lbl display', 'end') + text(309, 196, sub('T', 'top'), 'lbl display', 'start') + text(298, 372, sub('T', 'bottom'), 'lbl display', 'start') + text(298, 544, 'mg', 'lbl display', 'start');
+      s += arrow(304, 450, 430, 450, 'brand-accent', 4) + body(280, 450, 20) + arrow(280, 430, 280, 306, 'brand-primary', 5) + arrow(280, 450, 280, 540, 'brand-primary', 5) + `<circle cx="280" cy="450" r="5" style="fill:var(--viewer-bg)"/>`;
+      s += text(251, 196, 'mg', 'lbl display', 'end') + text(309, 196, sub('T', 'top'), 'lbl display', 'start') + text(298, 372, sub('T', 'bottom'), 'lbl display', 'start') + text(298, 536, 'mg', 'lbl display', 'start');
       s += text(280, 66, 'top', 'lbl small') + text(150, 458, 'bottom', 'lbl small') + text(176, 92, sub('v', 'top'), 'lbl display', 'end') + text(444, 440, sub('v', 'bottom'), 'lbl display', 'start');
       return svg('0 0 560 570', s, 'A ball on a string moving in a vertical circle. At the top the tension T top and the weight both act downwards, towards the center. At the bottom the larger tension T bottom acts upwards, towards the center, and the weight downwards; the ball moves faster at the bottom');
     },
