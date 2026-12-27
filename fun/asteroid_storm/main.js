@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261221-load';
-import { createAudio } from './audio.js?v=20261221-load';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261221-load';
-import { createTrophies, trophyArt } from './trophies.js?v=20261221-load';
-import { mountTitle } from './title.js?v=20261221-load';
-import { createJoystick } from './joystick.js?v=20261221-load';
-import { createPilot } from './pilot.js?v=20261221-load';
-import { createFilm } from './ending.js?v=20261221-load';
+} from './art.js?v=20261227-review';
+import { createAudio } from './audio.js?v=20261227-review';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261227-review';
+import { createTrophies, trophyArt } from './trophies.js?v=20261227-review';
+import { mountTitle } from './title.js?v=20261227-review';
+import { createJoystick } from './joystick.js?v=20261227-review';
+import { createPilot } from './pilot.js?v=20261227-review';
+import { createFilm } from './ending.js?v=20261227-review';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -320,6 +320,7 @@ const state = {
   later: [], // set-piece hazards booked for a moment in the run: { at, run }
   filmKind: 'watch', // 'run': the film interrupted a run, which resumes after it; 'watch': it is just shown
   filmReturn: 'title', // the screen to go back to after a film that was just shown
+  filmPausedFrom: 'playing', // what was paused on that screen, as the film can be paused too
   overAt: 0,
   modalPending: false,
   scroll: 0,
@@ -1382,8 +1383,11 @@ const film = createFilm({ rockSet, audio, fine });
 function startFilm(kind) {
   // Not while the initials dialog is open or about to open, so a top-ten run is never lost.
   if (state.mode === 'ending' || state.modalPending || modal.open) return;
+  // A film that is already under way, only paused, carries on.
+  if (state.mode === 'paused' && state.pausedFrom === 'ending') { resume(); return; }
   state.filmKind = kind;
   state.filmReturn = state.mode;
+  state.filmPausedFrom = state.pausedFrom;
   state.mode = 'ending';
   drag.id = null;
   keys.clear();
@@ -1408,6 +1412,7 @@ function endFilm() {
     audio.sfx('blip');
   } else {
     state.mode = state.filmReturn;
+    state.pausedFrom = state.filmPausedFrom;
   }
   updateButtons();
 }
@@ -2718,10 +2723,10 @@ document.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) e.preventDefault();
     return;
   }
-  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-    traceKey(e.key);
-    traceSequence(e.key);
-  }
+  // A browser shortcut (Cmd+A, Ctrl+P) is not for the game, and macOS never sends the letter's release.
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  traceKey(e.key);
+  traceSequence(e.key);
   // During the film Enter, Space and Escape skip it (after a moment, so a key already down
   // doesn't); P pauses it.
   if (state.mode === 'ending' && ['Enter', 'Space', 'Escape'].includes(e.code)) {
@@ -2747,7 +2752,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-document.addEventListener('keyup', (e) => keys.delete(e.code));
+// macOS sends no release for a key let go while Cmd is down, so letting go of Cmd frees them all.
+document.addEventListener('keyup', (e) => { if (e.key === 'Meta') keys.clear(); else keys.delete(e.code); });
 // Leaving the window loses key releases, so held keys are forgotten whatever the screen.
 function leave() {
   keys.clear();
