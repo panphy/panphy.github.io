@@ -709,7 +709,9 @@ function initializeOverlay() {
 
 	protractorButton.addEventListener('click', handleProtractorToggle);
 
+	// A second finger, or a palm, takes no part in drawing.
 	overlayCanvas.addEventListener('pointerdown', (event) => {
+		if (event.isPrimary === false) return;
 		const tool = lineTool();
 		if (!tool && !state.originMode && !state.protractorMode) return;
 		if (event.button !== undefined && event.button > 0) return;
@@ -731,6 +733,7 @@ function initializeOverlay() {
 	});
 
 	overlayCanvas.addEventListener('pointermove', (event) => {
+		if (event.isPrimary === false) return;
 		const p = overlayPoint(event);
 		const tool = lineTool();
 		// With one end clicked, the line follows the pointer to the other.
@@ -746,6 +749,7 @@ function initializeOverlay() {
 	});
 
 	overlayCanvas.addEventListener('pointerup', (event) => {
+		if (event.isPrimary === false) return;
 		const tool = lineTool();
 		if (tool) {
 			endLineDraw(tool, (event.pointerType === 'touch' ? 20 : 10) * getVisualScale());
@@ -758,7 +762,8 @@ function initializeOverlay() {
 		}
 	});
 
-	overlayCanvas.addEventListener('pointercancel', () => {
+	overlayCanvas.addEventListener('pointercancel', (event) => {
+		if (event.isPrimary === false) return;
 		const tool = lineTool();
 		if (tool && state.isDrawingLine) cancelLineDraw(tool);
 		state.protractorPointerDown = false;
@@ -787,7 +792,8 @@ function initializeOverlay() {
 		else deleteProtractor(state.selectedProtractor);
 	});
 
-	overlayCanvas.addEventListener('pointerleave', () => {
+	overlayCanvas.addEventListener('pointerleave', (event) => {
+		if (event.isPrimary === false) return;
 		const tool = lineTool();
 		if (state.protractorMode && !state.protractorPointerDown) {
 			state.protractorHover = null;

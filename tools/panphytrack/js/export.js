@@ -19,7 +19,8 @@ function exportCSV(filename) {
 			raw[i]?.time ?? '', raw[i]?.x ?? '', raw[i]?.y ?? '', smoothed[i]?.time ?? '', smoothed[i]?.x ?? '', smoothed[i]?.y ?? '', smoothed[i]?.speed ?? '']);
 	});
 	const escape = value => '"' + String(value).replaceAll('"', '""') + '"';
-	downloadFile(filename, rows.map(row => row.map(escape).join(',')).join('\n') + '\n', 'text/csv;charset=utf-8;');
+	// The byte order mark tells Excel that the file is UTF-8, so that a unit such as µm reads as itself.
+	downloadFile(filename, '\ufeff' + rows.map(row => row.map(escape).join(',')).join('\n') + '\n', 'text/csv;charset=utf-8;');
 	clearUnsavedChanges();
 }
 
