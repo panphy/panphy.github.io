@@ -192,6 +192,21 @@
 			return sum;
 		}
 
+		function isMinimum(jtj, gradient, cost) {
+			// Parameters held at a bound have no gradient and take no part.
+			const free = gradient.map((value, i) => i).filter(i => gradient[i] !== 0 && jtj[i][i] > 0);
+			if (!free.length) return true;
+			const size = free.map(i => Math.sqrt(jtj[i][i]));
+			const scaled = free.map((i, a) => gradient[i] / size[a]);
+			try {
+				const step = solve(free.map((i, a) => free.map((j, b) => jtj[i][j] / size[a] / size[b])), scaled);
+				const improvement = step.reduce((sum, value, a) => sum + value * scaled[a], 0);
+				return improvement >= 0 && improvement <= 1e-6 * cost + roundoffCost;
+			} catch {
+				return false;
+			}
+		}
+
 		for (let iteration = 0; iteration < maxIterations; iteration++) {
 			iterations = iteration + 1;
 			const residuals = safeResiduals(params);
@@ -261,7 +276,10 @@
 			} else {
 				lambda *= nu;
 				if (lambda > 1e20) {
-					return finish(false, 'stalled');
+					// With readings close to the curve, rounding alone can hide the last tiny improvement.
+					// This is the minimum when a full step would improve the fit by less than a millionth
+					// (or than rounding), which moves no parameter by a noticeable part of its uncertainty.
+					return isMinimum(jtj, projectedGradient, cost) ? finish(!insensitive, insensitive ? 'insensitive' : 'stationary') : finish(false, 'stalled');
 				}
 			}
 		}

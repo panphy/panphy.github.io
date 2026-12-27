@@ -386,3 +386,14 @@ test('points exactly on a line give no rounding noise as an uncertainty or inter
 test('a negative value after a multiplication sign is bracketed', () => {
 	assert.match(h.api.buildCustomFitEquationLatex(h.context.math.parse('exp(-x)*a-c'), ['a', 'c'], [-5, -3]), /\\cdot\\left\(-5\\right\) \+ 3/);
 });
+
+test('readings that lie on the curve to their last digit are a confirmed fit', () => {
+	const x = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5];
+	for (const digits of [4, 6, 9]) {
+		const typed = f => x.map(value => ({ x: value, y: +f(value).toPrecision(digits) }));
+		const exponential = core.solveExponential(typed(v => 2.7 * Math.exp(-0.43 * v) + 1.1));
+		const power = core.solveShiftedPowerLaw(typed(v => 1.9 * (v + 0.8) ** 1.7 - 2));
+		assert.ok(exponential.converged, `exponential, ${digits} figures: ${exponential.reason}`);
+		assert.ok(power.converged, `power, ${digits} figures: ${power.reason}`);
+	}
+});
