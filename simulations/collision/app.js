@@ -1272,10 +1272,7 @@ function resizeStage() {
         state.lastDrawVideoTime = -1;
     }
 
-    if (state.oneD && state.boundaryMode === 'walls') {
-        stabilizeOneDWallPacking();
-        syncSphereMeshes();
-    }
+    keepSpheresInView();
     updateAddBtnState();
     positionDataPanel();
 }
@@ -1497,10 +1494,7 @@ function restoreStartPositions(withLaunch) {
     for (const sphere of spheres) {
         restoreSphereStartPosition(sphere, withLaunch);
     }
-    if (state.oneD && state.boundaryMode === 'walls') {
-        stabilizeOneDWallPacking();
-    }
-    syncSphereMeshes();
+    keepSpheresInView();
     clearAllTrails();
     clearHandInteractionState();
     state.lastCollision = null;
@@ -1527,8 +1521,8 @@ function launchSphere(sphere) {
     clearGripReferencesToSphere(sphere);
     frameGrippedSpheres.delete(sphere);
     restoreSphereStartPosition(sphere, true);
+    keepSpheresInView();
     clearTrail(sphere);
-    syncSphereMeshes();
     renderDataPanel(true);
     const ballName = getBallLabel(sphere);
     if (state.paused) {
@@ -3047,6 +3041,21 @@ function constrainSphereToView(sphere, profile) {
         sphere.position.y = 0;
         sphere.velocity.y = 0;
     }
+}
+
+// Brings balls left outside a view that has become narrower back into it, also while paused.
+function keepSpheresInView() {
+    stabilizeOneDWallPacking();
+    for (const sphere of spheres) {
+        if (state.boundaryMode === 'walls') {
+            const { xLimit, yLimit } = getWallLimits();
+            sphere.position.x = Math.max(-xLimit, Math.min(xLimit, sphere.position.x));
+            sphere.position.y = Math.max(-yLimit, Math.min(yLimit, sphere.position.y));
+        } else {
+            constrainSphereToView(sphere);
+        }
+    }
+    syncSphereMeshes();
 }
 
 function isPinnedSphere(sphere) {
