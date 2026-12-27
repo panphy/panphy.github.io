@@ -63,6 +63,10 @@
     speed: [-100, 100], torque: [0, 100000], wheel: [0.02, 1], teeth: [6, 120],
     gravity: [0, 100], viscosity: [0, 1], coord: [-1000, 1000], angle: [-1e4, 1e4], velocity: [-500, 500], omega: [-200, 200]
   };
+  // An edit during a run makes the moment it was made the new start, and a run goes further and
+  // faster than the fields allow: a fall passes 1 km in 15 s. Files keep such a start as it was,
+  // up to what the simulation itself can reach.
+  const RUN_LIMITS = { coord: [-1e6, 1e6], velocity: [-1e4, 1e4], omega: [-2e4, 2e4] };
 
   const PULLEY_RADIUS = 0.15; // m: a new pulley's wheel
 
@@ -1231,7 +1235,7 @@
       if (src.kind === 'custom' && !paths) { skipped++; return; }
       const b = {
         id: src.id, kind: src.kind, name: String(src.name || 'Object').slice(0, 40),
-        x: clamp(num(src.x, 0), ...LIMITS.coord), y: clamp(num(src.y, 0), ...LIMITS.coord), angle: turned(num(src.angle, 0)),
+        x: clamp(num(src.x, 0), ...RUN_LIMITS.coord), y: clamp(num(src.y, 0), ...RUN_LIMITS.coord), angle: turned(num(src.angle, 0)),
         mass: clamp(num(src.mass, 1), ...LIMITS.mass), friction: clamp(num(src.friction, 0.4), ...LIMITS.friction),
         staticFriction: clamp(num(src.staticFriction, num(src.friction, 0.4)), ...LIMITS.friction),
         restitution: clamp(num(src.restitution, 0.2), ...LIMITS.restitution), drag: clamp(num(src.drag, 0), ...LIMITS.drag),
@@ -1240,7 +1244,7 @@
         linearDrag: clamp(num(src.linearDrag, 1), ...LIMITS.linearDrag), viscosity: clamp(num(src.viscosity, 0), ...LIMITS.viscosity),
         fixed: !!src.fixed, lockRotation: !!src.lockRotation, flip: !!src.flip,
         color: own(COLORS, src.color) ? src.color : HEX_COLOR.test(src.color) ? src.color.toLowerCase() : 'blue',
-        vx: clamp(num(src.vx, 0), ...LIMITS.velocity), vy: clamp(num(src.vy, 0), ...LIMITS.velocity), omega: clamp(num(src.omega, 0), ...LIMITS.omega)
+        vx: clamp(num(src.vx, 0), ...RUN_LIMITS.velocity), vy: clamp(num(src.vy, 0), ...RUN_LIMITS.velocity), omega: clamp(num(src.omega, 0), ...RUN_LIMITS.omega)
       };
       if (b.kind === 'ball') {
         b.r = clamp(num(src.r, 0.25), ...LIMITS.r);

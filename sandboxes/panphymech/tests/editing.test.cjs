@@ -199,3 +199,10 @@ test('long connectors and much-turned objects come back from a file as they were
   assert.ok(Math.abs(Math.sin(back.bodies[0].angle) - Math.sin(10098.97)) < 1e-9);
   assert.ok(Math.abs(Math.cos(back.bodies[0].angle) - Math.cos(10098.97)) < 1e-9);
 });
+
+test('a start taken from a long run comes back from a file where it was, as fast as it was', () => {
+  const h = setup();
+  const b = h.body('ball', 3200, -1500, { vx: 620, vy: -700, omega: 300 });
+  const back = S.parse(S.serialize(h.scene)).scene.bodies[0];
+  for (const key of ['x', 'y', 'vx', 'vy', 'omega']) assert.equal(back[key], b[key], key);
+});
