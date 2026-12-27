@@ -99,6 +99,33 @@
             text-decoration: underline;
         }
 
+        /* Phones: the game shrinks to fit, with the scores below it */
+        @media (max-width: 700px), (max-height: 600px) {
+            body {
+                height: auto;
+                min-height: 100vh;
+                overflow: auto;
+            }
+
+            #container {
+                flex-direction: column-reverse;
+                align-items: center;
+            }
+
+            #gameContainer {
+                max-width: 100%;
+            }
+
+            #topScores {
+                margin: 0;
+            }
+
+            canvas {
+                box-sizing: border-box;
+                max-width: 100%;
+                max-height: 96vh;
+            }
+        }
     </style>
 </head>
 <body>
@@ -279,8 +306,9 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
     if (isPointerDown && !gameOver) {
         e.preventDefault(); // Prevent default behaviors
-        const deltaX = e.clientX - pointerStartX;
-        const deltaY = e.clientY - pointerStartY;
+        const scale = SCREEN_WIDTH / canvas.clientWidth; // the canvas is drawn smaller on a phone
+        const deltaX = (e.clientX - pointerStartX) * scale;
+        const deltaY = (e.clientY - pointerStartY) * scale;
         let newX = triangleStartX + deltaX;
         let newY = triangleStartY + deltaY;
 
