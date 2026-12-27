@@ -14,7 +14,8 @@
 .dfig .lbl.mono { font-family: 'IBM Plex Mono', monospace; font-size: 18px; }
 .dfig .lbl.small { font-size: 16px; }
 .dfig .lbl.strong { font-weight: 700; fill: var(--text-main); }
-.dfig .lbl.display { font-family: 'DM Serif Display', serif; font-size: 28px; fill: var(--text-main); }
+/* The last three undo the workbook's own .display heading class. */
+.dfig .lbl.display { font-family: 'DM Serif Display', serif; font-size: 28px; fill: var(--text-main); font-weight: 400; letter-spacing: normal; text-transform: none; }
 .dfig .lbl.italic { font-style: italic; }
 .dfig .halo { paint-order: stroke; stroke: var(--viewer-bg); stroke-width: 6px; stroke-linejoin: round; }
 .dfig .lbl.greek { font-family: 'DM Serif Display', serif; font-size: 34px; }

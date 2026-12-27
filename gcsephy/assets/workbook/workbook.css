@@ -27,6 +27,8 @@ ul, ol { margin: 0 0 2.2mm; padding-left: 5.5mm; }
 li { margin-bottom: 1mm; }
 sub, sup { line-height: 0; }
 strong { font-weight: 700; }
+/* Units and symbols inside an uppercase header or label keep their case. */
+.nocase { text-transform: none; }
 .display { font-family: "Arial Black", "Archivo Black", "Arial", sans-serif; font-weight: 900; text-transform: uppercase; letter-spacing: -.02em; }
 
 /* ----- cover ----- */

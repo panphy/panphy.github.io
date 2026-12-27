@@ -173,7 +173,7 @@
           yt: { q: "A tank holds 3.0 m³ of water. The mass of the water is 3000 kg. Calculate the density of water.", steps: [["Equation", R`\(\rho = \dfrac{m}{V}\)`], ["Substitute", R`\(\rho = \dfrac{3000}{3.0}\)`], ["Answer", R`\(\rho = 1000\) kg/m³`]] } },
         { t: "sub", h: "Two sets of units" },
         { t: "p", h: "In the lab it is easier to measure mass in grams and volume in cubic centimetres. Then the density is in <strong>g/cm³</strong>. Use one set of units or the other; never mix them." },
-        { t: "compare", head: ["Material", "Density in g/cm³", "Density in kg/m³"], rows: [["air", "0.0012", "1.2"], ["ice", "0.92", "920"], ["water", "1.0", "1000"], ["aluminium", "2.7", "2700"], ["iron", "7.9", "7900"], ["gold", "19.3", "19 300"]] },
+        { t: "compare", head: ["Material", "Density in <span class='nocase'>g/cm³</span>", "Density in <span class='nocase'>kg/m³</span>"], rows: [["air", "0.0012", "1.2"], ["ice", "0.92", "920"], ["water", "1.0", "1000"], ["aluminium", "2.7", "2700"], ["iron", "7.9", "7900"], ["gold", "19.3", "19 300"]] },
         { t: "tip", h: "To change g/cm³ into kg/m³, <strong>multiply by 1000</strong>. To change kg/m³ into g/cm³, divide by 1000. Water is the one to remember: 1.0 g/cm³ = 1000 kg/m³." },
         { t: "sub", h: "Density and the particle model" },
         { t: "p", h: "In a solid and in a liquid the particles are close together, so a lot of mass fits into each cubic centimetre: solids and liquids have high densities. In a gas the particles are far apart, with empty space between them, so a gas has a very low density. Water is about 800 times denser than air." },

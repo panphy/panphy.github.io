@@ -124,7 +124,7 @@
         ] },
         { t: "lab", title: "What the two graphs tell you", blocks: [
           { t: "q", p: R`Use graph 2 to find the spring constant. On graph 2, \(k\) is the gradient: \(k = \dfrac{\text{change in force}}{\text{change in extension}}\).`, frame: frame3, frameA: [R`\(k = \dfrac{\Delta F}{\Delta e}\)`, R`\(k = \dfrac{6.0}{0.240}\)`, "25 N/m (sample)"] },
-          { t: "q", p: "Both graphs show the same results. Complete the table to explain the difference.", after: [{ t: "compare", head: ["", "y-axis", "x-axis", "The gradient tells you"], rows: [
+          { t: "q", p: "Both graphs show the same results. Complete the table to explain the difference.", after: [{ t: "compare", head: ["", "<span class='nocase'>y</span>-axis", "<span class='nocase'>x</span>-axis", "The gradient tells you"], rows: [
             ["Graph 1", "extension", "force", { opts: "how stretchy the spring is / how stiff the spring is", a: "how stretchy the spring is (extension per newton)" }],
             ["Graph 2", "force", "extension", { opts: "how stretchy the spring is / how stiff the spring is", a: "how stiff the spring is: its spring constant k" }],
           ] }] },
@@ -184,7 +184,7 @@
         { t: "follow", slide: 41, q: "A force of 3.0 N stretches a spring by 10 cm. Calculate the energy stored.", steps: [["Convert", R`\(e = 10\ \text{cm} = 0.10\ \text{m}\)`], ["Step 1", R`\(F = k\,e\), so \(k = \dfrac{F}{e}\)`], ["Substitute", R`\(k = \dfrac{3.0}{0.10} = 30\) N/m`], ["Step 2", R`\(E_e = \tfrac{1}{2}\,k\,e^2\)`], ["Substitute", R`\(E_e = 0.5 \times 30 \times 0.10^2\)`], ["Answer", R`\(E_e = 0.15\) J`]],
           yt: { q: "A force of 4.0 N stretches a spring by 16 cm. Calculate the energy stored.", steps: [["Convert", R`\(e = 16\ \text{cm} = 0.16\ \text{m}\)`], ["Step 1", R`\(F = k\,e\), so \(k = \dfrac{F}{e}\)`], ["Substitute", R`\(k = \dfrac{4.0}{0.16} = 25\) N/m`], ["Step 2", R`\(E_e = \tfrac{1}{2}\,k\,e^2\)`], ["Substitute", R`\(E_e = 0.5 \times 25 \times 0.16^2\)`], ["Answer", R`\(E_e = 0.32\) J`]] } },
         { t: "sub", h: "Double the stretch, four times the energy" },
-        { t: "compare", head: ["Extension of a 50 N/m spring", R`\(e^2\)`, R`\(E_e\)`], rows: [["0.040 m", "0.0016", "0.04 J"], ["0.080 m (2 × further)", "0.0064", "0.16 J (4 × more)"], ["0.120 m (3 × further)", "0.0144", "0.36 J (9 × more)"]] },
+        { t: "compare", head: ["Extension of a 50 <span class='nocase'>N/m</span> spring", R`\(e^2\)`, R`\(E_e\)`], rows: [["0.040 m", "0.0016", "0.04 J"], ["0.080 m (2 × further)", "0.0064", "0.16 J (4 × more)"], ["0.120 m (3 × further)", "0.0144", "0.36 J (9 × more)"]] },
         { t: "p", h: R`This is the same pattern as kinetic energy, because the extension is squared. <strong>Why?</strong> The further you stretch a spring, the harder you have to pull. So each extra centimetre takes more work than the one before.` },
       ],
       lab: { title: "Your own spring", blocks: [

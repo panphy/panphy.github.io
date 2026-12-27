@@ -119,7 +119,7 @@
         { t: "follow", slide: 13, q: "A 450 g football is kicked at 20 m/s. Calculate the energy in its kinetic store.", steps: [["Convert", R`\(m = 450\ \text{g} = 0.450\ \text{kg}\)`], ["Equation", R`\(E_k = \tfrac{1}{2}\,m\,v^2\)`], ["Substitute", R`\(E_k = 0.5 \times 0.450 \times 20^2\)`], ["Answer", R`\(E_k = 90\) J`]],
           yt: { q: "A 300 g ball is thrown at 12 m/s. Calculate the energy in its kinetic store.", steps: [["Convert", R`\(m = 300\ \text{g} = 0.300\ \text{kg}\)`], ["Equation", R`\(E_k = \tfrac{1}{2}\,m\,v^2\)`], ["Substitute", R`\(E_k = 0.5 \times 0.300 \times 12^2\)`], ["Answer", R`\(E_k = 21.6\) J`]] } },
         { t: "sub", h: "Double the speed, four times the energy" },
-        { t: "compare", head: ["Speed of a 1200 kg car", R`\(v^2\)`, R`\(E_k\)`], rows: [["15 m/s", "225", "135 000 J"], ["30 m/s (2 × faster)", "900", "540 000 J (4 × more)"], ["45 m/s (3 × faster)", "2025", "1 215 000 J (9 × more)"]] },
+        { t: "compare", head: ["Speed of a 1200 <span class='nocase'>kg</span> car", R`\(v^2\)`, R`\(E_k\)`], rows: [["15 m/s", "225", "135 000 J"], ["30 m/s (2 × faster)", "900", "540 000 J (4 × more)"], ["45 m/s (3 × faster)", "2025", "1 215 000 J (9 × more)"]] },
         { t: "p", h: R`Twice the speed gives \(2^2 = 4\) times the energy. Three times the speed gives \(3^2 = 9\) times. This is why a crash at high speed does so much more damage, and why the brakes must transfer so much more energy to stop the car. Doubling the <strong>mass</strong> only doubles the energy, because the mass is not squared.` },
       ],
       try: [
