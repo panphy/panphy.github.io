@@ -368,6 +368,23 @@ function wireChipTaps() {
   }, true);
 }
 
+// While a menu is open the arrows, Home and End go through it, wherever the focus is, and Page Up and
+// Page Down do nothing: a menu opened by a press leaves the focus outside, and they moved the
+// selected object behind it. Returns whether the key was the menu's.
+function menuKeys(event) {
+  const menu = document.querySelector('[role="menu"]:not([hidden])');
+  if (!menu || event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element && event.target.closest('input, select, textarea, dialog'))) return false;
+  if (event.key === 'Tab') return closeContext();
+  const all = [...menu.querySelectorAll('button:not(:disabled):not([hidden])')];
+  const on = all.indexOf(document.activeElement);
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  if (event.key === 'Home' || (on < 0 && step > 0)) all[0]?.focus();
+  else if (event.key === 'End' || (on < 0 && step < 0)) all.at(-1)?.focus();
+  else if (step) all[(on + step + all.length) % all.length].focus();
+  else return event.key === 'PageUp' || event.key === 'PageDown';
+  return true;
+}
+
 function wireKeys() {
   for (const type of ['keydown', 'keyup']) {
     window.addEventListener(type, (event) => {
@@ -378,6 +395,7 @@ function wireKeys() {
     if (numpad.keydown(event)) return void event.preventDefault();
     // Escape closes an open menu and nothing more.
     if (event.key === 'Escape' && (closeContext() || closeMenus())) return void event.preventDefault();
+    if (menuKeys(event)) return void event.preventDefault();
     // Keys typed into a field, a menu or the manual's dialog are not shortcuts.
     const typing = event.target instanceof Element && event.target.closest('input, select, textarea, [role="menu"], dialog');
     if (!state.ready || typing) return;
