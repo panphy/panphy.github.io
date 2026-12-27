@@ -862,14 +862,15 @@ function createStepper({
     };
     display(current);
 
-    input.addEventListener('change', () => {
+    const commitTyped = () => {
         const parsed = Number(input.value);
         if (input.value.trim() === '' || !Number.isFinite(parsed)) {
             display(current);
             return;
         }
         commit(parsed);
-    });
+    };
+    input.addEventListener('change', commitTyped);
     input.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
             input.blur();
@@ -902,6 +903,8 @@ function createStepper({
                 return;
             }
             event.preventDefault();
+            // The press leaves the focus in the field, so a value still being typed is taken first.
+            if (document.activeElement === input) commitTyped();
             stepOnce();
             repeatDelay = STEPPER_REPEAT_START_MS;
             stopHold();
