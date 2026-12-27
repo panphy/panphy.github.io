@@ -37,7 +37,6 @@ const MAX_DELTA = 0.06;
 const WALL_Z = 4.6;
 const SPAWN_Z = -48;
 const FIRST_WAVE_SPAWN_Z = -34;
-const REVEAL_Z = -30;
 const SPAWN_SPREAD = 10;
 const FIRST_WAVE_SPAWN_SPREAD = 4;
 const HEART_COUNT = 5;

@@ -11,7 +11,6 @@
   const A = new URLSearchParams(location.search).has("answers");
   const frame3 = [["Equation"], ["Substitute"], ["Answer", "unit:"]];
   const frame4 = [["Convert"], ["Equation"], ["Substitute"], ["Answer", "unit:"]];
-  const frameRe = [["Equation"], ["Rearrange"], ["Substitute"], ["Answer", "unit:"]];
 
   const lessons = [
     // ============================================================ 1

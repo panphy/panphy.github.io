@@ -822,10 +822,6 @@
 		return values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
 	}
 
-	function finiteOrZero(value) {
-		return Number.isFinite(value) ? value : 0;
-	}
-
 	globalScope.PanPhyFitCore = Object.freeze({
 		estimateGaussian,
 		estimateSinusoidal,

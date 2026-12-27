@@ -22,7 +22,6 @@ const ELECTRON_RADIUS = 0.09;
 const NUCLEON_RADIUS = 0.17;
 const PLUM_RADIUS = 2;
 const RUTHERFORD_NUCLEUS = 0.23;
-const BOHR_NUCLEUS = 0.45;
 const CLOUD_NUCLEUS_SCALE = 0.6;
 const BOHR_RADII = [1.0, 1.95, 2.9];
 const ALPHA_SPEED = 4;

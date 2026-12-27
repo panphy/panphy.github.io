@@ -7,7 +7,6 @@
   const A = new URLSearchParams(location.search).has("answers");
   const frame3 = [["Equation"], ["Substitute"], ["Answer", "unit:"]];
   const frame4 = [["Convert"], ["Equation"], ["Substitute"], ["Answer", "unit:"]];
-  const frameRe = [["Equation"], ["Rearrange"], ["Substitute"], ["Answer", "unit:"]];
   const bars = (title, values) => F.barChart({ max: 20, step: 5, title, values: A ? values : null });
 
   const lessons = [

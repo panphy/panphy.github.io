@@ -230,7 +230,6 @@
     // Dot-to-dot against best-fit lines.
     fitTypes() {
       const pts = [[20, 112], [52, 90], [84, 86], [116, 58], [148, 52], [180, 26]];
-      const curvePts = [[20, 120], [52, 84], [84, 64], [116, 50], [148, 44], [180, 41]];
       const panel = (x0, title, body, mark) => `<g transform="translate(${x0} 0)"><rect x="2" y="2" width="200" height="170" rx="6" class="ink thin paper"/>` + line(14, 140, 192, 140) + line(14, 14, 14, 140) + body + t(102, 162, title, { c: "sm" }) + mark + "</g>";
       const xs = (p) => p.map(([x, y]) => cross(x, y, 4.5)).join("");
       let s = panel(0, "dot-to-dot: never", xs(pts) + `<path class="ink thin" d="M${pts.map(([x, y]) => `${x} ${y}`).join("L")}"/>`, noMark(182, 22));

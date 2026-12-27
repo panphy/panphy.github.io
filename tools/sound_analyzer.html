@@ -1945,11 +1945,6 @@
     return index * (sampleRate / fftSize);
   }
 
-  function frequencyToIndex(freq) {
-    if (!sampleRate) return 0;
-    return Math.round(freq / (sampleRate / fftSize));
-  }
-
   // ------------------ Hover/Tap Inspection (Paused Only) ------------------
   function onCanvasHover(e) {
     if (isSelectingFreq || isRunning || !lastFreqFrame || !analyzer) {

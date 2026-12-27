@@ -14,7 +14,6 @@ window.DeckSvgTex = {
 };
 (() => {
   const F = window.ParticleFigures;
-  const NS = 'http://www.w3.org/2000/svg';
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const rng = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const f = n => Math.round(n * 10) / 10;
