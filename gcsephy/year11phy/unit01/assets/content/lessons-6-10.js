@@ -78,7 +78,7 @@
       learn: [
         { t: "sub", h: "Nuclear radiation is ionising" },
         { t: "p", h: "As nuclear radiation passes through a material, it knocks electrons off atoms, turning them into <strong>ions</strong> (Lesson 2). Each ionisation takes some of the radiation's energy. Alpha particles are large with a +2 charge, so they collide with many atoms and ionise strongly: they lose their energy fast and do not travel far." },
-        { t: "compare", head: ["", "Alpha (α)", "Beta (β)", "Gamma (γ)"], rows: [["What is it?", "helium nucleus", "fast electron", "EM wave"], ["Charge", "+2", "−1", "0"], ["Ionising", "strongly", "moderately", "weakly"], ["Range in air", "a few cm", "about 1 m", "very far"], ["Stopped by", "a sheet of paper, or skin", "a few mm of aluminium", "reduced by thick lead or concrete"]] },
+        { t: "compare", head: ["", "Alpha (<span class='nocase'>α</span>)", "Beta (<span class='nocase'>β</span>)", "Gamma (<span class='nocase'>γ</span>)"], rows: [["What is it?", "helium nucleus", "fast electron", "EM wave"], ["Charge", "+2", "−1", "0"], ["Ionising", "strongly", "moderately", "weakly"], ["Range in air", "a few cm", "about 1 m", "very far"], ["Stopped by", "a sheet of paper, or skin", "a few mm of aluminium", "reduced by thick lead or concrete"]] },
         { t: "fig", h: deckFig("penetration", "", "", 50) },
         { t: "key", h: "<strong>More ionising → less penetrating.</strong> Alpha loses its energy fastest, so it is stopped most easily. Gamma ionises weakly, so it travels furthest." },
         { t: "sub", h: "Choosing the right source" },
@@ -142,7 +142,7 @@
       ],
       try: [
         { t: "q", p: "The graph shows how the count rate from a sample changes. Use it to find:", graph: { w: 140, h: 90, x: [10, 1], y: [60, 1], xLabel: "time / minutes", yLabel: "count rate / counts per minute", givenFit: (t) => 480 * Math.pow(2, -t / 20), givenRange: [0, 140], read: [[20, 240], [40, 120], [80, 30]] }, after: [
-          { t: "html", h: `<div class="frame" style="grid-template-columns:44mm minmax(0,1fr)"><span>(a) half-life</span><span>${A("480 → 240 at 20 minutes: half-life = 20 min")}</span><span>(b) count rate at 40 min</span><span>${A("120 counts per minute")}</span><span>(c) time to reach 30</span><span>${A("80 minutes (4 half-lives)")}</span></div>` },
+          { t: "html", h: `<div class="frame" style="grid-template-columns:44mm minmax(0,1fr)"><span>(a) half-life</span><span>${A("480 → 240 at 20 minutes: half-life = 20 min")}</span><span>(b) count rate at 40 <span class='nocase'>min</span></span><span>${A("120 counts per minute")}</span><span>(c) time to reach 30</span><span>${A("80 minutes (4 half-lives)")}</span></div>` },
         ] },
         { t: "q", p: "The half-life of a sample is 5 days. Which statement is correct? Tick <strong>one</strong> box.", mcq: { cols: 1, o: ["All the nuclei will have decayed after 10 days.", "About half of the unstable nuclei will decay in the next 5 days.", "Each nucleus lasts exactly 5 days before it decays.", "After 5 days the sample is no longer radioactive."], c: 1 } },
         { t: "q", p: "A sample has 1600 unstable nuclei. Its half-life is 3 hours. Complete the table.", table: { head: ["Time / hours", "0", "3", "6", "9", "12"], rows: [["Unstable nuclei left", "1600", null, null, null, null]], ans: [[null, null, "800", "400", "200", "100"]] } },

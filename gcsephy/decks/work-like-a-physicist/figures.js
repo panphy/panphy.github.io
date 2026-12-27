@@ -311,7 +311,7 @@ window.DeckSvgTex = {
         if (kind === 'line') out += line(X(0.3), Y(0.4), X(6.6), Y(6.1), 'trend');
         if (kind === 'curve') {
           let d = '';
-          for (let v = 0.3; v <= 6.6; v += 0.1) d += `${d ? 'L' : 'M'}${f(X(v))} ${f(Y(6.6 * (1 - Math.exp(-0.42 * v)) + 0.1))}`;
+          for (let v = 0.3; v <= 6.6; v += 0.1) d += `${d ? 'L' : 'M'}${f(X(v))} ${f(Y(6.4 * (1 - Math.exp(-0.41 * v))))}`;
           out += `<path class="trend" d="${d}"/>`;
         }
         return out + pts.map(([a, b]) => cross(X(a), Y(b), 7)).join('');

@@ -29,7 +29,7 @@
         { t: "key", h: "An atom has <strong>no overall charge</strong>: it has the <strong>same number of electrons as protons</strong>, so the positive and negative charges cancel. Neutrons have no charge, so they do not count." },
         { t: "sub", h: "Mostly empty space" },
         { t: "split", cls: "wide-fig", left: [{ t: "fig", h: deckFig("scale", "Not to scale: a real nucleus is far too small to draw.", "framed", 50) }], right: [
-          { t: "p", h: "An atom has a radius of about <strong>1 × 10<sup>−10</sup> m</strong> (0.000 000 000 1 m)." },
+          { t: "p", h: "An atom has a radius of about <strong>1 × 10<sup>−10</sup> m</strong> (0.000&nbsp;000&nbsp;000&nbsp;1 m)." },
           { t: "p", h: "The radius of the nucleus is <strong>less than 1/10 000</strong> of the radius of the atom. Yet <strong>almost all the mass</strong> of the atom is in the nucleus, because protons and neutrons are far heavier than electrons." },
         ] },
         { t: "model", title: "Think of a football stadium", h: "If an atom were as big as a football stadium, the nucleus would be about the size of a pea on the centre spot. The electrons would be somewhere in the stands. Everything in between is empty space.", breaks: "a pea is light, but the nucleus holds almost all the mass; and electrons are not little balls sitting in seats." },

@@ -157,7 +157,7 @@ Worked example (no graph):
 
 ## Plenary
 
-Hold up two springs with different k. Ask: if I stretch both by 10 cm, which one did I push harder on? Which one do you think now stores more energy? Hold the question for Lesson 5.
+Hold up two springs with different k. Ask: if I stretch both by 10 cm, which one did I pull harder on? Which one do you think now stores more energy? Hold the question for Lesson 5.
 
 ## Possible prep
 

@@ -87,7 +87,7 @@
     { title: "Properties and uses of radiation",
       learn: [
         { t: "key", h: "Nuclear radiation is <strong>ionising</strong>: it knocks electrons off atoms. <strong>More ionising → less penetrating</strong>, because the radiation loses its energy faster." },
-        { t: "compare", head: ["", "Alpha (α)", "Beta (β)", "Gamma (γ)"], rows: [
+        { t: "compare", head: ["", "Alpha (<span class='nocase'>α</span>)", "Beta (<span class='nocase'>β</span>)", "Gamma (<span class='nocase'>γ</span>)"], rows: [
           ["Charge", "+2", "−1", "0"], ["Ionising", "strongly", "moderately", "weakly"], ["Range in air", "a few cm", "about 1 m", "very far"],
           ["Stopped by", "a sheet of paper, or skin", "a few mm of aluminium", "reduced by thick lead or concrete"]] },
         { t: "fig", h: deckFig("penetration", "", "", 44) },
