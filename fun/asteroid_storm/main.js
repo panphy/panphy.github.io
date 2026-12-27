@@ -2421,7 +2421,7 @@ function drawGameOver() {
 function draw() {
   if (state.mode === 'ending') { film.draw(ctx); return; }
   ctx.save();
-  if (state.shake > 0) {
+  if (state.shake > 0 && !reduceMotion.matches) {
     const m = Math.ceil(state.shake * 8);
     ctx.translate(Math.round((rng() - 0.5) * m), Math.round((rng() - 0.5) * m));
   }
@@ -2445,7 +2445,7 @@ function draw() {
   drawPopups();
   ctx.restore();
 
-  if (state.flash > 0) {
+  if (state.flash > 0 && !reduceMotion.matches) {
     ctx.fillStyle = `rgba(255, 240, 220, ${(state.flash / 0.25) * 0.55})`;
     ctx.fillRect(0, 0, W, H);
   }
