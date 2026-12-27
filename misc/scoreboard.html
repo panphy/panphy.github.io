@@ -1157,7 +1157,7 @@ dialog h3 { font-size: 18px; font-weight: 700; color: var(--dim); margin: 18px 0
     const next = Math.max(0, timeLeft(state.clock) + delta);
     if (state.clock.endAt) state.clock.endAt = Date.now() + next;
     else state.clock.ms = next;
-    if (next > 0) state.ended = false;
+    state.ended = next === 0 && !isRunning(); // a running clock ends by itself, with the buzzer
     commit();
   }
 
