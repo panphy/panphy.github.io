@@ -473,7 +473,10 @@ h2:has(+ .terms) { margin-bottom: 24px; }
 .lbl.strong { font-weight: 700; fill: var(--text-main); }
 .lbl.display { font-family: var(--font-display); font-size: 32px; fill: var(--text-main); }
 .lbl.italic { font-style: italic; }
-.halo { paint-order: stroke; stroke: var(--viewer-bg); stroke-width: 6px; stroke-linejoin: round; }
+.halo, .fig[data-fig="levels"] .lbl.mono.small { paint-order: stroke; stroke: var(--viewer-bg); stroke-width: 6px; stroke-linejoin: round; }
+/* Labels larger here than in the workbook, which shares the drawings, kept inside their cards and panel. */
+.fig[data-fig="background"] .lbl:not(.display) { letter-spacing: -.7px; }
+.fig[data-fig="half-lives"] text[x="420"] { transform: translateX(-75px); }
 .lbl.greek { font-family: var(--font-display); font-size: 38px; }
 .lbl.readout { font-family: var(--font-mono); font-size: 40px; font-weight: 600; fill: var(--text-main); }
 .lbl.a, .big-num.a { fill: var(--brand-primary); }
