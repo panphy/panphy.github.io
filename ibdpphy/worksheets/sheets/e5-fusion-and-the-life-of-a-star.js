@@ -190,11 +190,11 @@ Worksheet({
           text: 'Some designs for fusion reactors use deuterium and helium-3 as fuel:',
           body: [
             { eq: '\\({}^{2}_{1}\\mathrm{H} + {}^{3}_{2}\\mathrm{He} \\rightarrow {}^{4}_{2}\\mathrm{He} + {}^{1}_{1}\\mathrm{H}\\)' },
-            { table: { head: ['Atom', '\\({}^{2}\\mathrm{H}\\)', '\\({}^{3}\\mathrm{He}\\)', '\\({}^{4}\\mathrm{He}\\)', '\\({}^{1}\\mathrm{H}\\)'], rows: [['Mass / u', '2.014102', '3.016029', '4.002602', '1.007825']] } },
+            { table: { head: ['Atom', '\\({}^{2}\\mathrm{H}\\)', '\\({}^{3}\\mathrm{He}\\)', '\\({}^{4}\\mathrm{He}\\)', '\\({}^{1}\\mathrm{H}\\)'], rows: [['Mass / u', '2.014102', '3.016029', '4.002603', '1.007825']] } },
             {
               part: 'Show that the energy released in one reaction is about 18~MeV.',
               marks: 3, lines: 5,
-              scheme: ['\\(\\Delta m = m_{\\mathrm{final}} - m_{\\mathrm{initial}} = (4.002602 + 1.007825) - (2.014102 + 3.016029)\\) (1)', '\\(\\Delta m = 5.010427 - 5.030131 = -0.019704\\)~u (1)', '\\(E_{\\mathrm{released}} = -\\Delta m c^{2}\\): \\(0.019704 \\times 931.5\\) = 18.4~MeV (1)']
+              scheme: ['\\(\\Delta m = m_{\\mathrm{final}} - m_{\\mathrm{initial}} = (4.002603 + 1.007825) - (2.014102 + 3.016029)\\) (1)', '\\(\\Delta m = 5.010428 - 5.030131 = -0.019703\\)~u (1)', '\\(E_{\\mathrm{released}} = -\\Delta m c^{2}\\): \\(0.019703 \\times 931.5\\) = 18.4~MeV (1)']
             },
             {
               part: 'Calculate the energy released per kilogram of fuel.',
