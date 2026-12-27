@@ -92,12 +92,17 @@ export function createRig({ renderer, scene, height, top, ballRadius }) {
   const clampY = top + ballRadius;
   const headY = clampY + .27;
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  scene.environment = pmrem.fromScene(room, .035).texture;
+  // Baked again if the graphics context is lost and restored, or the metal turns black.
+  function bakeRoom() {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    scene.environment = pmrem.fromScene(room, .035).texture;
+    room.traverse((item) => { item.geometry?.dispose(); item.material?.dispose?.(); });
+    pmrem.dispose();
+  }
+  bakeRoom();
+  renderer.domElement.addEventListener('webglcontextrestored', bakeRoom);
   scene.environmentIntensity = .62;
-  room.traverse((item) => { item.geometry?.dispose(); item.material?.dispose?.(); });
-  pmrem.dispose();
 
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const hammer = dataMap(128, 5, 3, (x, y) => 128
