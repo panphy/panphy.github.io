@@ -726,6 +726,12 @@
   let isStarting = false;
   let sampleRate;
   const fftSize = 2048;
+  // The levels the spectrum's bars run between. The browser's own upper limit, -30 dB, is reached by a tone
+  // of 15% of full scale, so louder peaks all came out equally high.
+  const SPECTRUM_MIN_DB = -100;
+  const SPECTRUM_MAX_DB = -10;
+  // The browser's analysis window shows a steady tone of full scale this far below 0 dB.
+  const WINDOW_LOSS_DB = 13.6;
   // The peak readout has its own, longer analysis: one bin of the 2048-point display spectrum is
   // over 20 Hz wide, too coarse to tell two tuning forks apart.
   const PEAK_FFT_SIZE = 16384;
@@ -834,8 +840,8 @@
   // Without a drag zoom, the spectrum runs from 0 Hz to just past the highest frequency in the sound.
   // It widens at once but narrows only after the sound has stayed narrower for a while.
   const AUTO_RANGE_MIN_FREQUENCY = 500;
-  const AUTO_RANGE_LEVEL_DROP = 90; // byte levels below the strongest bin (about 32 dB)
-  const AUTO_RANGE_MIN_LEVEL = 30;
+  const AUTO_RANGE_LEVEL_DROP = 70; // byte levels below the strongest bin (about 25 dB)
+  const AUTO_RANGE_MIN_LEVEL = 23;
   const AUTO_RANGE_HEADROOM = 1.15;
   const AUTO_RANGE_SHRINK_DELAY_MS = 1500;
   let autoRangeEndFrequency = null;
@@ -843,13 +849,13 @@
   const FULL_RANGE_KEY = 'sound-analyzer-full-range';
   let showFullRange = false;
   let isSelectingFreq = false;
+  let freqSelectPointer = null;
   let freqSelectStartX = 0;
   let freqSelectCurrentX = 0;
 
   // Unless the analyzer is running, the plots are drawn again only after something changes.
   let needsDraw = true;
   function requestDraw() { needsDraw = true; }
-  let freqSelectPointer = null;
   window.addEventListener('panphy:theme-change', requestDraw);
   document.fonts?.ready.then(requestDraw);
 
@@ -976,12 +982,6 @@
     if (button && event.detail > 0) button.blur();
   });
 
-  waveCanvas.addEventListener('pointerdown', onWaveformPointerDown);
-  waveCanvas.addEventListener('pointermove', onWaveformPointerMove);
-  waveCanvas.addEventListener('keydown', onWaveformKeyDown);
-  window.addEventListener('pointerup', onWaveformPointerUp);
-  window.addEventListener('pointercancel', onWaveformPointerUp);
-  waveCanvas.addEventListener('touchstart', onWaveformTouchStart, { passive: false });
   freqCanvas.addEventListener('mousemove', onCanvasHover);
   freqCanvas.addEventListener('mouseleave', hideTooltip);
   freqCanvas.addEventListener('pointerdown', onFreqPointerDown);
@@ -989,6 +989,12 @@
   freqCanvas.addEventListener('pointerup', onFreqPointerUp);
   freqCanvas.addEventListener('pointercancel', onFreqPointerCancel);
 
+  waveCanvas.addEventListener('pointerdown', onWaveformPointerDown);
+  waveCanvas.addEventListener('pointermove', onWaveformPointerMove);
+  waveCanvas.addEventListener('keydown', onWaveformKeyDown);
+  window.addEventListener('pointerup', onWaveformPointerUp);
+  window.addEventListener('pointercancel', onWaveformPointerUp);
+  waveCanvas.addEventListener('touchstart', onWaveformTouchStart, { passive: false });
   waveCanvas.addEventListener('touchmove', onWaveformTouchMove, { passive: false });
   waveCanvas.addEventListener('touchend', onWaveformTouchEnd);
   waveCanvas.addEventListener('touchcancel', onWaveformTouchEnd);
@@ -1177,6 +1183,8 @@
       if (!analyzer) {
         analyzer = audioContext.createAnalyser();
         analyzer.fftSize = fftSize;
+        analyzer.minDecibels = SPECTRUM_MIN_DB;
+        analyzer.maxDecibels = SPECTRUM_MAX_DB;
         dataArray = new Uint8Array(analyzer.frequencyBinCount);
         timeDomainData = new Float32Array(analyzer.fftSize);
         peakAnalyzer = audioContext.createAnalyser();
@@ -1841,7 +1849,13 @@
     waveCanvas.style.cursor = 'crosshair';
   }
 
-  // ------------------ Export Spectrum (remove zero-amplitude) ------------------
+  // A bar's height is a level in decibels, not an amplitude: 0 dB is a steady tone of full scale, and
+  // half the amplitude is 6 dB lower wherever it starts.
+  function binLevelDb(byteLevel) {
+    return SPECTRUM_MIN_DB + byteLevel / 255 * (SPECTRUM_MAX_DB - SPECTRUM_MIN_DB) + WINDOW_LOSS_DB;
+  }
+
+  // ------------------ Export Spectrum (leaves out bins below the lowest level) ------------------
   function exportSpectrumAsCSV() {
     if (!analyzer || !lastFreqFrame) {
       alert("No paused data available. Please pause first.");
@@ -1849,13 +1863,12 @@
     }
 
     const binCount = analyzer.frequencyBinCount;
-    let csvContent = "data:text/csv;charset=utf-8,Frequency (Hz),Amplitude (a.u.)\n";
+    let csvContent = "data:text/csv;charset=utf-8,Frequency (Hz),Level (dB re full scale)\n";
 
     for (let i = 0; i < binCount; i++) {
-      const amp = lastFreqFrame[i];
-      if (amp > 0) {
+      if (lastFreqFrame[i] > 0) {
         const freq = indexToFrequency(i);
-        csvContent += freq.toFixed(1) + "," + amp + "\n";
+        csvContent += freq.toFixed(1) + "," + binLevelDb(lastFreqFrame[i]).toFixed(1) + "\n";
       }
     }
 
@@ -1962,11 +1975,11 @@
     }
 
     const freq = indexToFrequency(binIndex).toFixed(1);
-    const amplitude = lastFreqFrame[binIndex];
+    const level = binLevelDb(lastFreqFrame[binIndex]).toFixed(1).replace('-', '\u2212');
 
     tooltip.innerHTML = `
       <div>Freq: ${freq} Hz</div>
-      <div>Amp: ${amplitude} (a.u.)</div>
+      <div>Level: ${lastFreqFrame[binIndex] > 0 ? '' : '&lt; '}${level} dB</div>
     `;
     tooltip.style.display = 'block';
     // Beside the pointer, moved back where the panel would cut it off.
