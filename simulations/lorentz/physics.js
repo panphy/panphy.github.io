@@ -40,7 +40,7 @@
     const kind = Math.abs(s2) < 1e-4 ? 'lightlike' : s2 > 0 ? 'timelike' : 'spacelike';
     return {
       dx, dt, dxp, dtp, s2, kind,
-      proper: Math.sqrt(Math.abs(s2)),
+      proper: kind === 'lightlike' ? 0 : Math.sqrt(Math.abs(s2)),
       orderReverses: Math.abs(dt) > EPS && Math.abs(dtp) > EPS && Math.sign(dt) !== Math.sign(dtp)
     };
   }
@@ -62,7 +62,13 @@
     return { x: u * gamma * n, t: gamma * n };
   }
 
-  const api = { SPEED_LIMIT, gammaOf, boost, velocityInFrame, frameToS, pairMeasure, rodMeasures, clockTick };
+  // A speed as text, as a fraction of c: two decimal places, or three where two would round it up to c.
+  function speedText(w) {
+    const text = w.toFixed(2);
+    return Math.abs(Number(text)) >= 1 ? w.toFixed(3) : text;
+  }
+
+  const api = { SPEED_LIMIT, gammaOf, boost, velocityInFrame, speedText, frameToS, pairMeasure, rodMeasures, clockTick };
 
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LorentzPhysics = api;
