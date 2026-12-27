@@ -587,7 +587,7 @@
 
     function sync() {
       const next = app.sim.compiled;
-      const key = `${app.doc.settings.currentFlow}:${app.doc.settings.speed}:${app.sim.dt}`;
+      const key = `${app.doc.settings.currentFlow}:${app.doc.settings.speed}`;
       if (compiled === next && config === key) return;
       compiled = next; config = key; elapsed = 0; profiles = [];
       if (!compiled || !app.doc.settings.currentFlow) return;

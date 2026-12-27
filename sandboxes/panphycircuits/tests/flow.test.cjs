@@ -120,3 +120,21 @@ test('independent AC networks slow separately while a low-frequency neighbor sta
   assert.equal(first.get(extras[1]), wireCurrents(f.app).get(extras[1]));
   assert.equal(second.get(extras[1]), first.get(extras[1]));
 });
+
+test('fast alternating flow stays slowed while the automatic step adapts to a rectifier fed by a transformer', () => {
+  const doc = circuit.createDoc(), at = (c, t) => ({ c: c.id, t });
+  doc.settings.currentFlow = true;
+  const add = (type, props) => circuit.addComponent(doc, type, { props });
+  const S = add('acsupply', { peak: 5, freq: 50 }), T = add('transformer'), D = add('diode'), R = add('resistor', { R: 100 }), C = add('capacitor', { C: 1e-3 });
+  for (const [a, b] of [[at(S, 'p'), at(T, 'p1')], [at(T, 'p2'), at(S, 'n')], [at(T, 's1'), at(D, 'a')], [at(D, 'k'), at(R, 'a')], [at(R, 'b'), at(T, 's2')], [at(D, 'k'), at(C, 'p')], [at(C, 'n'), at(T, 's2')]]) assert.ok(circuit.addWire(doc, a, b).wire);
+  const sim = solver.createSim(); sim.setDoc(doc); sim.setRunning(true);
+  const animation = createFlowAnimation({ doc, sim });
+  let changes = 0, last = sim.dt, slowed = 0;
+  for (let i = 0; i < 60; i++) {
+    sim.advance(1 / 60, Infinity, () => 0, (result) => { animation.sample(result); if (sim.dt !== last) { changes++; last = sim.dt; } });
+    animation.update(1 / 60);
+    if (animation.slowed) slowed++;
+  }
+  assert.ok(changes > 10, 'the step adapts every cycle');
+  assert.ok(slowed >= 57, `slowed on ${slowed} of 60 frames`);
+});
