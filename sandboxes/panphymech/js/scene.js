@@ -963,6 +963,29 @@
     refitLengths(scene, ids, null, before);
   }
 
+  // Change an object's size (or turn a ramp round) with fn(b). What is attached to it keeps its
+  // place on the object: its end stays on the edge it was tied to, and rods and ropes refit. Pins
+  // and glue between two objects stay put, because the other object does not move.
+  function resizeBody(scene, id, fn) {
+    const b = bodyById(scene, id);
+    const size = () => {
+      if (b.kind === 'ball' || b.kind === 'polygon') return [b.r, b.r];
+      if (b.kind !== 'custom') return [b.flip ? -b.w : b.w, b.h];
+      const xs = vertices(b).map((v) => v.x), w = Math.max(...xs) - Math.min(...xs);
+      return [w, w]; // custom shapes scale evenly
+    };
+    const before = spans(scene), [w, h] = size();
+    fn(b);
+    const kx = size()[0] / w, ky = size()[1] / h;
+    scene.links.forEach((l) => {
+      const joint = l.kind === 'hinge' || l.kind === 'weld';
+      if (l.kind === 'gear' || (joint && l.b)) return;
+      ['a', 'b'].forEach((end) => { if (l[end] === id) l['l' + end] = { x: l['l' + end].x * kx, y: l['l' + end].y * ky }; });
+      if (joint && l.a === id) l.lb = toWorld(b, l.la);
+    });
+    refitLengths(scene, new Set([id]), null, before);
+  }
+
   function linkLength(scene, l) {
     if (l.kind === 'pulley') return pulleyPath(scene, l).total;
     const p = endPoint(scene, l.a, l.la);
@@ -1314,7 +1337,7 @@
     GEAR_PITCH, MAX_RINGS, RING_GAP, gearRadius, rimTeeth, gearRings, ringTeeth, gearsOf, isGearWheel, gearAxles, gearMesh, gearProblem,
     gearPhases, freeRing, gearPairProblem, meshGear, ensureAxle, setFreeMotorSpin, tidyGears,
     bodyById, linkById, endPoint, rigidGroup,
-    JOIN_KINDS, joinedEnd, joinPair, pairGeometry, joinProblem, joinLinks, fitJoin, unjoin, minPulleyLength, tidyLinks, refitLink, parsePaths, transformBodies, boxContents, mirrorBodies, linkLength, refitLengths,
+    JOIN_KINDS, joinedEnd, joinPair, pairGeometry, joinProblem, joinLinks, fitJoin, unjoin, minPulleyLength, tidyLinks, refitLink, parsePaths, transformBodies, boxContents, mirrorBodies, resizeBody, linkLength, refitLengths,
     removeBody, removeLink, bounds, fitBox, serialize, defaultSolidMass, parse, clamp
   };
 })(typeof window !== 'undefined' ? window : globalThis);
