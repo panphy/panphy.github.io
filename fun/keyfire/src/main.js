@@ -867,6 +867,8 @@ function resumeGame() {
   messagePanel.hidden = true;
   setPauseButtonState(true, false);
   updatePhaseDisplay();
+  if (bannerHeld) showBannerLater(...bannerHeld, 300);
+  bannerHeld = null;
   focusKeyboard();
   scheduleFrame();
 }
@@ -7062,14 +7064,19 @@ function showBanner(text, variant = '') {
 
 // A hint shown a moment after what it explains; a new run drops any still waiting.
 let bannerTimers = [];
+let bannerHeld = null; // one that came due during a pause, for when the run resumes
 
 function showBannerLater(text, variant, delay) {
-  bannerTimers.push(window.setTimeout(() => { if (mode === 'running') showBanner(text, variant); }, delay));
+  bannerTimers.push(window.setTimeout(() => {
+    if (mode === 'running') showBanner(text, variant);
+    else if (mode === 'paused') bannerHeld = [text, variant];
+  }, delay));
 }
 
 function clearBannerTimers() {
   bannerTimers.forEach(id => window.clearTimeout(id));
   bannerTimers = [];
+  bannerHeld = null;
 }
 
 // Chain lightning: the bolt strikes the monster whose word was just typed, then leaps
