@@ -75,11 +75,13 @@ export function shellParts(kernel) {
   // Whether walls are open at the face: between sides that lean toward each other the hollow can end before it,
   // sealed in, and the solid look as it did. The face is then there as it was, or its opening lies below it.
   function opened(base, face, out) {
+    const kind = String(base.faces[face].geomType);
     const [whole, middle] = [r.measureArea(base.faces[face]), tuple(base.faces[face].center)];
-    const n = String(base.faces[face].geomType) === 'PLANE' && unit(tuple(base.faces[face].normalAt()));
+    const n = kind === 'PLANE' && unit(tuple(base.faces[face].normalAt()));
     const high = (p) => dot(sub(tuple(p), middle), n);
-    return !out.faces.some((one) => (len(sub(tuple(one.center), middle)) < 1e-4 && Math.abs(r.measureArea(one) - whole) < whole * 1e-6)
-      || (n && String(one.geomType) === 'PLANE' && Math.abs(high(one.center)) < 1e-4 && len(cross(unit(tuple(one.normalAt())), n)) < 1e-6 && one.edges.some((edge) => Math.abs(high(edge.startPoint)) > 1e-3)));
+    // Only a face of its own kind can be it: the middle of a curved one takes the kernel a while to find.
+    return !out.faces.some((one) => String(one.geomType) === kind && ((len(sub(tuple(one.center), middle)) < 1e-4 && Math.abs(r.measureArea(one) - whole) < whole * 1e-6)
+      || (n && Math.abs(high(one.center)) < 1e-4 && len(cross(unit(tuple(one.normalAt())), n)) < 1e-6 && one.edges.some((edge) => Math.abs(high(edge.startPoint)) > 1e-3))));
   }
 
   // Whether walls are plainly too thick: a hollow lies a wall or more from every face but the open one, and there
