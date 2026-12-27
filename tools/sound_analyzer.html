@@ -137,10 +137,6 @@
       color: var(--status-text);
     }
     .audio-statusbar a { color: var(--text-secondary); font-weight: 400; }
-    .audio-statusbar-legal { margin-left: auto; white-space: nowrap; }
-    @media (max-width: 800px) {
-      .audio-statusbar-legal { white-space: normal; text-align: right; line-height: 1.6; }
-    }
     @media (max-width: 600px) {
       .audio-appbar { padding-inline: 12px; gap: 8px; }
       .audio-brand h1 { font-size: .9rem; }
@@ -487,23 +483,6 @@
     }
 
     /* Hint Text */
-    .hint-text {
-      text-align: center;
-      font-size: 0.76rem;
-      color: var(--text-secondary);
-      margin-top: 14px;
-      opacity: 0.6;
-    }
-
-    .hint-text kbd {
-      display: inline-block;
-      padding: 1px 6px;
-      border-radius: 4px;
-      border: 1px solid var(--select-border);
-      background: var(--select-bg);
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-    }
 
     body { height: 100dvh; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
     .main-content { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); width: 100%; max-width: 1920px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: minmax(0,1fr) 304px; gap: 16px; align-items: stretch; }
@@ -557,10 +536,8 @@
     .scope-toggle.is-docked::before { content: ''; position: absolute; inset: -9px -4px; }
     .btn-primary, .btn-secondary { min-height: 48px; border-radius: 9px; box-shadow: none; }
     .btn-primary { background: var(--brand-accent); color: var(--accent-ink); }
-    .hint-text { margin: auto 0 0; padding: 14px; font-size: .7rem; opacity: 1; }
     input[type="range"] { min-height: 40px; }
     input[type="range"]:focus-visible { outline: 2px solid var(--brand-accent); }
-    .plot-hint { margin: 0; padding: 0 16px 12px; font-size: .7rem; color: var(--text-secondary); }
     .grid-legend { margin-top: 8px; }
     .slider-control { margin-bottom: 12px; }
     /* Narrow or very low windows, a phone on its side included: the page scrolls. */
@@ -570,7 +547,7 @@
       .plots { gap: 10px; }
       #visualizer { height: 230px; } .waveform-stage { flex: none; height: 290px; min-height: 0; }
       .controls-panel { overflow: visible; display: grid; grid-template-columns: 1fr 1fr; }
-      .info-bar, .controls-panel .hint-text { grid-column: 1 / -1; }
+      .info-bar { grid-column: 1 / -1; }
       .control-section { border-top: 1px solid var(--border); }
     }
     @media (max-width: 480px) { .controls-panel { display: block; } }

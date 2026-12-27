@@ -774,10 +774,6 @@ button:hover {
   color: var(--brand);
 }
 
-.md-statusbar-legal {
-  white-space: nowrap;
-}
-
 .md-statusbar a {
   color: var(--ink-2);
 }

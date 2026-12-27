@@ -326,12 +326,6 @@ a.mt-tool { text-decoration: none; }
   cursor: not-allowed;
 }
 
-.mt-tool-mono {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 0.82rem;
-}
-
 .pane-toolbar {
   flex: none;
   display: flex;
@@ -341,15 +335,6 @@ a.mt-tool { text-decoration: none; }
   padding: 6px 8px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--line);
-}
-
-.mt-tool-group {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  flex: none;
-  padding-right: 4px;
-  border-right: 1px solid var(--line);
 }
 
 .mt-tool-spacer {
@@ -1322,12 +1307,6 @@ a.mt-tool { text-decoration: none; }
   min-height: 260px;
 }
 
-.points-note {
-  margin: 0 0 10px;
-  font-size: 0.8rem;
-  color: var(--ink-3);
-}
-
 .points-scroll {
   flex: 1 1 0;
   min-height: 0;
@@ -1462,10 +1441,6 @@ a.mt-tool { text-decoration: none; }
 }
 
 .mt-status span {
-  white-space: nowrap;
-}
-
-.mt-statusbar-legal {
   white-space: nowrap;
 }
 
@@ -1639,10 +1614,6 @@ a.mt-tool { text-decoration: none; }
   font-size: 0.9rem;
 }
 
-body.modal-open {
-  overflow: hidden;
-}
-
 /* ---------------------------------------------------------------------- */
 /* Narrow screens: the panes stack and the page scrolls                    */
 /* ---------------------------------------------------------------------- */
@@ -1714,10 +1685,6 @@ body.modal-open {
   }
 
   /* The toolbars wrap here, so the group separators would dangle at row ends. */
-  .mt-tool-group {
-    padding-right: 0;
-    border-right: none;
-  }
 
   .pane-hint {
     display: none;
