@@ -4577,6 +4577,8 @@ ui.oneDToggle.addEventListener('change', () => {
             syncSphereMeshes();
         }
         clearAllTrails();
+        // A collision in 2D cannot be shown as one line of momentum.
+        state.lastCollision = null;
         setStatus('1D mode: balls move horizontally only.');
     } else {
         setStatus('2D mode restored.');
