@@ -355,7 +355,7 @@ test("a Newton's cradle's impacts show in the force readings", () => {
 });
 
 // A frictionless ball released from rest on half a cycloid of 160 planks, then a flat one: a brachistochrone.
-function brachistochrone() {
+function brachistochrone(x = 0.02, y = 2.51) {
   const scene = emptyScene();
   const h = 0.06, r = 0.08, pieces = 160;
   const at = (i) => { const q = (i * Math.PI) / pieces; return { x: q - Math.sin(q), y: 1.4 + Math.cos(q) }; };
@@ -367,7 +367,7 @@ function brachistochrone() {
   };
   for (let i = 0; i < pieces; i++) plank(at(i), at(i + 1), 0.036);
   plank(at(pieces), { x: at(pieces).x + 1.5, y: at(pieces).y }, 0.036);
-  const ball = S.makeBody(scene, 'ball', 0.02, 2.51);
+  const ball = S.makeBody(scene, 'ball', x, y);
   Object.assign(ball, { r, mass: 0.2, friction: 0, staticFriction: 0, restitution: 0 });
   scene.bodies.push(ball);
   return { scene, ball, mg: 0.2 * 9.81 };
@@ -396,6 +396,25 @@ test('a ball on a track of many planks shows one normal force arrow, which moves
       });
     });
     assert.ok(shown > 0.98 * steps, `step ${step}: shown for ${shown} of ${steps} steps`);
+  });
+});
+
+test('the normal force arrow goes as soon as the ball leaves the end of the track, not at a small hop', () => {
+  const { scene, ball, mg } = brachistochrone(0.08, 2.4); // touching the track from the start
+  const end = Math.PI + 1.5 + 0.018;
+  STEPS.forEach((step) => {
+    const sim = P.createSim(scene);
+    sim.h = step;
+    const arrows = (opts) => sim.forcesOn(ball.id, opts).filter((f) => f.label === 'N' && Math.hypot(f.fx, f.fy) > 0.01 * mg).length;
+    let hops = 0, past = 0; // a contact point is up to one step (at 6.2 m/s) behind the ball
+    run(sim, 1.5, () => {
+      const { x } = sim.readBody(ball.id), touching = arrows(), shown = arrows({ hold: true });
+      const at = `step ${step}, t = ${sim.t.toFixed(4)} s, x = ${x.toFixed(3)} m`;
+      if (x > 0.5 && x < end) { assert.equal(shown, 1, `${at}: ${shown} arrows on the track`); if (!touching) hops++; }
+      if (x > end + 7 * step && !touching) { assert.equal(shown, 0, `${at}: an arrow off the track`); past++; }
+    });
+    assert.ok(past > 0, 'the ball left the track');
+    if (step === STEPS[0]) assert.ok(hops > 2, `it hops on the way: ${hops} steps`);
   });
 });
 

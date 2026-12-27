@@ -809,7 +809,20 @@
     // instead of being left behind on every piece, and shows the mean force over RUN_MEAN,
     // because each corner between pieces gives a kick of one step.
     const RUN_MEAN = 1 / 30; // s of simulated time
+    const RUN_REACH = 1.15; // × the distance from the object's center to its contact point
     const runs = new Set(); // { body, dx, dy, list: [{ t, h, nx, ny, tx, ty }] }, forces on body
+    // Whether an object between two touches of a run still has a surface just beneath it: it may
+    // hop a little at a corner between pieces, but past the end of the surface nothing presses on it.
+    function overSurface({ body, dx, dy }) {
+      const c = body.getWorldCenter();
+      let found = false;
+      world.rayCast(pl.Vec2(c.x, c.y), pl.Vec2(c.x + RUN_REACH * dx, c.y + RUN_REACH * dy), (fixture) => {
+        if (fixture.getBody() === body || fixture.isSensor()) return -1; // look past it
+        found = true;
+        return 0;
+      });
+      return found;
+    }
     const inMean = (q) => sim.t - q.t < RUN_MEAN - 1e-9;
     // How a contact meets one of its objects: the point from the object's center, the unit
     // normal toward the object, and the velocity of the other object there.
@@ -2007,7 +2020,7 @@
       });
       held.forEach(addContact);
       if (opts.hold) runs.forEach((run) => {
-        if (run.body !== pb) return;
+        if (run.body !== pb || run.at !== sim.t && !overSurface(run)) return;
         const span = Math.ceil(RUN_MEAN / sim.lastStep - 1e-6) * sim.lastStep; // whole steps
         const mean = (k) => run.list.reduce((sum, q) => sum + q[k] * q.h, 0) / span;
         const p = { x: c.x + run.dx, y: c.y + run.dy };
