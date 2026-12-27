@@ -1398,17 +1398,23 @@ function findSpawnPosition(out) {
     const minGap = (SPHERE_RADIUS * 2) + (SPHERE_RADIUS * 0.25);
     let best = null;
     let bestClearance = -Infinity;
-    for (let attempt = 0; attempt < 40; attempt++) {
+    for (let attempt = 0; attempt < 200; attempt++) {
         const x = (Math.random() * 2 - 1) * rangeX;
         const y = rangeY === 0 ? 0 : (Math.random() * 2 - 1) * rangeY;
-        let clearance = Infinity;
+        // Clear of where the balls are now, and of where Reset will put them back.
+        let clearanceNow = Infinity;
+        let clearanceAtStart = Infinity;
         for (const other of spheres) {
-            clearance = Math.min(clearance, Math.hypot(other.position.x - x, other.position.y - y));
+            clearanceNow = Math.min(clearanceNow, Math.hypot(other.position.x - x, other.position.y - y));
+            const startY = state.oneD ? 0 : other.spawnPosition.y;
+            clearanceAtStart = Math.min(clearanceAtStart, Math.hypot(other.spawnPosition.x - x, startY - y));
         }
-        if (clearance >= minGap) {
+        if (clearanceNow >= minGap && clearanceAtStart >= minGap) {
             out.set(x, y, PLANE_Z);
             return;
         }
+        // With no room for both, clear of the balls as they are now comes first.
+        const clearance = clearanceNow >= minGap ? minGap + clearanceAtStart : clearanceNow;
         if (clearance > bestClearance) {
             bestClearance = clearance;
             best = { x, y };
