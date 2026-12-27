@@ -524,13 +524,7 @@
       };
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') input.blur(); // leaving the field commits it if it was changed
-        if (e.key === 'Escape') {
-          // Put the old value back before leaving, so there is nothing to commit; the quick settings then close.
-          input.value = fmtField(opt.display ? opt.display(opt.get()) : opt.get());
-          input.removeAttribute('aria-invalid');
-          input.blur();
-          return;
-        }
+        if (e.key === 'Escape') { input.removeAttribute('aria-invalid'); input.blur(); show(); }
         e.stopPropagation();
       });
       input.addEventListener('change', () => commit(input.value, id + ':typed'));
@@ -790,7 +784,7 @@
       el.innerHTML = `<div class="insp-swatch">${art}</div><div class="insp-head-text"><p class="icard-label">${esc(kindLabel)}</p><input class="insp-name" type="text" maxlength="40" aria-label="Name" spellcheck="false"></div>`;
       const inp = el.querySelector('input');
       inp.value = name;
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') inp.value = name; if (e.key === 'Enter' || e.key === 'Escape') inp.blur(); e.stopPropagation(); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') inp.blur(); e.stopPropagation(); });
       inp.addEventListener('change', () => { const v = inp.value.trim().slice(0, 40); if (v) onName(v); else inp.value = name; });
       return el;
     }
