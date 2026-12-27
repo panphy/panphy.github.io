@@ -171,7 +171,9 @@ function previewFormula() {
 	const row = probe.cells.findIndex(value => value !== '');
 	const deltaText = delta && row >= 0 && delta.cells[row] ? ` ± ${delta.cells[row]}` : '';
 	setDialogMessage('formula-message', row < 0
-		? 'The formula is valid. Rows fill in once their inputs have numbers.'
+		? (PlotModel.hasFormulaInputs(draft, probe, math)
+			? 'The formula is valid, but gives no real number for these readings, as with the square root of a negative number.'
+			: 'The formula is valid. Rows fill in once their inputs have numbers.')
 		: `Row ${row + 1} gives ${probe.cells[row]}${deltaText}.`, 'success');
 	return PlotModel.cleanFormulaText(text);
 }
@@ -573,7 +575,8 @@ async function exportCsv() {
 	const answer = window.prompt('Filename for the CSV file:', fallback);
 	if (answer === null) return;
 	const filename = `${sanitizeFilename(answer, fallback).replace(/\.csv$/i, '')}.csv`;
-	const blob = new Blob([PlotModel.buildCsv(sheet)], { type: 'text/csv;charset=utf-8' });
+	// The byte order mark tells Excel that the file is UTF-8, so that Δ and Ω read as themselves.
+	const blob = new Blob(['\ufeff', PlotModel.buildCsv(sheet)], { type: 'text/csv;charset=utf-8' });
 	await saveBlobWithFallback(blob, filename, { title: 'Save CSV file' });
 }
 

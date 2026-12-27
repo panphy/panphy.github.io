@@ -20,11 +20,12 @@ import {
 const PAGED_JS_URL = 'https://cdn.jsdelivr.net/npm/pagedjs@0.4.3/dist/paged.min.js';
 
 const PAPER_SIZES = {
-  A4: { css: 'A4', label: 'A4' },
-  letter: { css: 'letter', label: 'Letter' }
+  A4: { css: 'A4', label: 'A4', width: '210mm' },
+  letter: { css: 'letter', label: 'Letter', width: '8.5in' }
 };
 
 const PAGE_MARGIN = '20mm 15mm';
+const PAGE_SIDE_MARGINS = '30mm';
 const FOOTER_FONT = "9pt 'Figtree', 'Segoe UI', system-ui, sans-serif";
 
 const PAGED_BREAK_CSS = `.md-paged-doc .page-break { break-after: page; }
@@ -36,12 +37,12 @@ const PAGED_BREAK_CSS = `.md-paged-doc .page-break { break-after: page; }
 let pagedLoadPromise = null;
 
 function loadPagedJs() {
-  if (window.PagedModule) return Promise.resolve(window.PagedModule);
+  if (window.PagedModule?.Previewer) return Promise.resolve(window.PagedModule);
   if (!pagedLoadPromise) {
     pagedLoadPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = PAGED_JS_URL;
-      script.onload = () => (window.PagedModule ? resolve(window.PagedModule) : reject(new Error('Paged.js missing')));
+      script.onload = () => (window.PagedModule?.Previewer ? resolve(window.PagedModule) : reject(new Error('Paged.js missing')));
       script.onerror = () => reject(new Error('Paged.js failed to load'));
       document.head.appendChild(script);
     }).catch(error => {
@@ -143,13 +144,44 @@ export function initPagePreview({ source, whenRendered, onToggle }) {
     await Promise.all(images.map(image => (image.complete ? null : image.decode().catch(() => {}))));
   }
 
+  // Paper does not scroll: tables and equations wider than the page are made smaller to fit.
+  function shrinkWideContent(doc) {
+    const frame = document.createElement('div');
+    frame.style.cssText = `position:absolute;visibility:hidden;width:calc(${PAPER_SIZES[paperKey].width} - ${PAGE_SIDE_MARGINS})`;
+    frame.appendChild(doc);
+    pagesHost.appendChild(frame);
+    const wide = [...doc.querySelectorAll('table, mjx-container > svg')];
+    for (let pass = 0; pass < 2; pass += 1) { // borders do not shrink, so tables need a second pass
+      wide.map(element => {
+        let holder = element.parentElement;
+        while (!holder.clientWidth && holder !== frame) holder = holder.parentElement;
+        return [element, holder.clientWidth / element.getBoundingClientRect().width];
+      }).forEach(([element, scale]) => {
+        if (scale < 1) element.style.zoom = String(Math.floor(scale * (element.style.zoom || 1) * 1000) / 1000);
+      });
+    }
+    frame.remove();
+  }
+
   function buildContent() {
     const doc = document.createElement('div');
     doc.className = 'md-paged-doc';
     const copy = source.cloneNode(true);
-    copy.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+    // The preview keeps its ids, so rename these and whatever points to them: links, and the
+    // shapes of equations, which would vanish once the preview renders its equations again.
+    copy.querySelectorAll('[id]').forEach(element => { element.id = `page-${element.id}`; });
+    copy.querySelectorAll('a, use').forEach(element => {
+      for (const name of ['href', 'xlink:href']) {
+        const target = element.getAttribute(name);
+        if (target && target.startsWith('#')) element.setAttribute(name, `#page-${target.slice(1)}`);
+      }
+    });
     doc.append(...copy.childNodes);
-    return doc;
+    shrinkWideContent(doc);
+    // Paged.js drops the element it is given and keeps what is inside it on every page.
+    const flow = document.createElement('div');
+    flow.appendChild(doc);
+    return flow;
   }
 
   async function layOut() {
@@ -238,6 +270,13 @@ export function initPagePreview({ source, whenRendered, onToggle }) {
   });
   printButton.addEventListener('click', print);
   closeButton.addEventListener('click', close);
+  pagesHost.addEventListener('click', event => {
+    // Opening a link here would replace the editor.
+    const link = event.target.closest('a[href]');
+    if (!link || link.getAttribute('href').startsWith('#')) return;
+    event.preventDefault();
+    window.open(link.href, '_blank', 'noopener');
+  });
   overlay.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       event.preventDefault();

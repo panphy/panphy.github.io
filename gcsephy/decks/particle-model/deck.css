@@ -77,3 +77,7 @@
 /* Large-room labels (../assets/readable.css): the cooling curve's last label sits at the drawing's
    right edge, so the figure leaves room for it inside its panel. */
 .panel .fig[data-fig="cooling"] { margin-right: 48px; }
+/* Labels are larger here than in the workbook, which shares the drawings. */
+.fig[data-fig="pvGraph"] svg { overflow: visible; }
+.fig[data-fig="pvGraph"] text[transform] { transform: translate(8px, 82px) rotate(-90deg); }
+.fig[data-fig="displacement"] :is(path[d^="M150 90"], path[transform^="translate(180 90)"]) { translate: 6px 0; }

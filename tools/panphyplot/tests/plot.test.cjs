@@ -68,6 +68,20 @@ test('one visible fitted series keeps its legend, with stale and LaTeX fit label
 	assert.equal(elements.plot.layout.showlegend, false);
 });
 
+test('typeset names in a print legend are measured afresh, not at their width on screen', () => {
+	const { context, elements, run } = harness();
+	// Plotly remembers a typeset label's width by its text, whatever the size of the type.
+	run('latexMode = true; sheet.hiddenSeries = sheet.columns.slice(3, 5).map(column => column.id)');
+	context.plotGraph();
+	const { data, layout } = elements.plot;
+	const figure = context.buildPublicationFigure({ data, layout, dataset: {}, _fullLayout: {} });
+	assert.deepEqual(Array.from(figure.data, trace => trace.name), ['$x{}$', '$y{}$', '$\\text{Fit: }x{}$', '$\\text{Fit: }y{}$']);
+	run('latexMode = false');
+	context.plotGraph();
+	const plain = context.buildPublicationFigure({ data: elements.plot.data, layout: elements.plot.layout, dataset: {}, _fullLayout: {} });
+	assert.deepEqual(Array.from(plain.data, trace => trace.name), ['x', 'y', 'Fit: x', 'Fit: y']);
+});
+
 test('an axis label typed on the graph stands until its column headers change', () => {
 	const { context, run } = harness();
 	context.scheduleSaveState = () => {};

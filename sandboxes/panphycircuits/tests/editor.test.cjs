@@ -152,9 +152,10 @@ test('a touch tap on empty canvas clears the selection; a touch drag pans withou
   h.emit('pointerdown', { hit: 'bg', isPrimary: true }); h.emit('pointerup', { hit: 'bg' });
   assert.equal(h.app.selection.comps.size, 0);
   const d = setup(); d.app.selection.comps = new Set(['c1']);
-  d.app.renderer.applyCamera = () => {};
+  let pans = 0; d.app.renderer.applyCamera = () => {}; d.app.onPan = () => { pans++; };
   d.emit('pointerdown', { hit: 'bg', isPrimary: true }); d.emit('pointermove', { hit: 'bg', clientX: 160 }); d.emit('pointerup', { hit: 'bg', clientX: 160 });
   assert.equal(d.app.selection.comps.size, 1);
+  assert.equal(pans, 1, 'the new view is saved');
 });
 
 

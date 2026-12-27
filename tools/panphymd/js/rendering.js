@@ -99,6 +99,9 @@ export function matchMath(src) {
     if (/^\s*\d/.test(content) && /\s$/.test(content)) return null;
     // "$HOME and $PATH" — the second $ opens a word; it closes nothing.
     if (/^\S/.test(content) && /\s$/.test(content) && /[A-Za-z]/.test(src[end] || '')) return null;
+    // "Cost ($) and price ($)" and "prices in $ and costs in $ too" — words, not math.
+    if (/^\s*\)[^]*[\s(]$/.test(content) || /^\s[^]*\s\($/.test(content)) return null;
+    if (/^\s[^\\^_={}]*\s$/.test(content) && /[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(content)) return null;
   }
 
   return { raw: src.slice(0, end), tex: content.trim(), display };
@@ -289,7 +292,9 @@ function protectTableRowMath(line) {
 
     if (char === '$' && !isEscapedAt(line, cursor)) {
       const match = matchMath(line.slice(cursor));
-      if (match) {
+      // "Price / $ | Cost / $" — the bar between is the edge of a cell.
+      const crossesCells = match && /^\$\s+\|\s/.test(match.raw) && match.tex.split('|').length % 2 === 0;
+      if (match && !crossesCells) {
         const delimiter = match.display ? '$$' : '$';
         const inner = match.raw.slice(delimiter.length, -delimiter.length);
         output += delimiter + protectPipesInMath(inner) + delimiter;
@@ -305,16 +310,39 @@ function protectTableRowMath(line) {
   return output;
 }
 
-/**
- * Prepare Markdown source for marked: escape | inside math within GFM table
- * rows so absolute values and conditional bars do not split cells.
- * @param {string} input
- * @returns {string}
- */
-export function prepareMarkdownSource(input) {
-  if (!input || !input.includes('$') || !input.includes('|')) return input || '';
+const QUOTE_LINE = /^ {0,3}>[ \t]?/;
+const LIST_ITEM_START = /^( {0,3}(?:[-*+]|\d{1,9}[.)]))([ \t]+)(?=\S)/;
+const HEADING_LINE = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 
-  const lines = input.split('\n');
+/**
+ * Find the quote or list item that starts at `lines[from]`.
+ * @returns {string[]|null} The marker or indent to take off each of its lines
+ */
+function containerPrefixes(lines, from) {
+  const quote = QUOTE_LINE.exec(lines[from]);
+  if (quote) {
+    const prefixes = [];
+    for (let i = from, match = quote; match; match = i < lines.length && QUOTE_LINE.exec(lines[i])) {
+      prefixes.push(match[0]);
+      i += 1;
+    }
+    return prefixes;
+  }
+  const item = LIST_ITEM_START.exec(lines[from]);
+  if (!item) return null;
+  const first = item[1] + (item[2].length > 4 ? item[2][0] : item[2]);
+  const indent = new RegExp(`^(?: {${first.length}}|\\t)`);
+  const prefixes = [first];
+  for (let i = from + 1; i < lines.length; i += 1) {
+    const match = lines[i].trim() ? indent.exec(lines[i]) : [''];
+    if (!match) break;
+    prefixes.push(match[0]);
+  }
+  return prefixes;
+}
+
+/** Escape | inside math in the table rows of `lines`, in place, line for line. */
+function protectTables(lines) {
   let fenceChar = null;
   let fenceLength = 0;
   let inTable = false;
@@ -339,7 +367,16 @@ export function prepareMarkdownSource(input) {
       continue;
     }
 
-    if (!line.trim()) {
+    const prefixes = containerPrefixes(lines, i);
+    if (prefixes) {
+      const inner = protectTables(prefixes.map((prefix, k) => lines[i + k].slice(prefix.length)));
+      inner.forEach((text, k) => { lines[i + k] = prefixes[k] + text; });
+      i += prefixes.length - 1;
+      inTable = false;
+      continue;
+    }
+
+    if (!line.trim() || HEADING_LINE.test(line)) {
       inTable = false;
       continue;
     }
@@ -356,21 +393,41 @@ export function prepareMarkdownSource(input) {
     }
   }
 
-  return lines.join('\n');
+  return lines;
+}
+
+/**
+ * Prepare Markdown source for marked: escape | inside math within GFM table
+ * rows so absolute values and conditional bars do not split cells. Tables may
+ * sit in quotes and list items. The number of lines never changes.
+ * @param {string} input
+ * @returns {string}
+ */
+export function prepareMarkdownSource(input) {
+  if (!input || !input.includes('$') || !input.includes('|')) return input || '';
+  return protectTables(input.split('\n')).join('\n');
 }
 
 const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 
-/** How many elements a piece of HTML leaves open (negative: closes too many). */
-function countUnclosedTags(html) {
-  let depth = 0;
+// Elements that end an open <p>, as the HTML parser does.
+const CLOSES_PARAGRAPH = /^(?:address|article|aside|blockquote|center|details|dialog|dir|div|dl|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|hr|main|menu|nav|ol|p|pre|section|summary|table|ul)$/;
+
+/** Follow the tags of a piece of HTML; `open` lists the elements left open so far. */
+function trackOpenTags(html, open) {
   const tags = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-zA-Z][\w-]*)(?:[^>"']|"[^"]*"|'[^']*')*>/g;
   let match;
   while ((match = tags.exec(html))) {
-    if (!match[2] || VOID_TAGS.has(match[2].toLowerCase())) continue;
-    depth += match[1] ? -1 : 1;
+    if (!match[2]) continue;
+    const name = match[2].toLowerCase();
+    const endOf = tag => { if (open.includes(tag)) open.length = open.lastIndexOf(tag); };
+    if (match[1]) {
+      endOf(name); // also ends what is still open inside it, such as <li> in </ul>
+      continue;
+    }
+    if (CLOSES_PARAGRAPH.test(name)) endOf('p');
+    if (!VOID_TAGS.has(name)) open.push(name);
   }
-  return depth;
 }
 
 /**
@@ -378,17 +435,23 @@ function countUnclosedTags(html) {
  * parsed on their own: raw HTML left open in one token (<details>, <div>)
  * holds everything up to its closing tag.
  * @param {string[]} pieces - HTML of each top-level token, in order
+ * @param {number[]} [firstPieces] - Receives the index of each block's first piece
  * @returns {string[]}
  */
-export function groupHtmlBlocks(pieces) {
+export function groupHtmlBlocks(pieces, firstPieces = []) {
   const blocks = [];
-  let depth = 0;
-  for (const piece of pieces) {
-    if (!piece) continue;
-    if (depth > 0) blocks[blocks.length - 1] += piece;
-    else blocks.push(piece);
-    depth = Math.max(0, depth + countUnclosedTags(piece));
-  }
+  const open = [];
+  pieces.forEach((piece, index) => {
+    if (!piece) return;
+    const startsBlock = /^\s*<([a-zA-Z][\w-]*)/.exec(piece);
+    if (open.length === 1 && open[0] === 'p' && startsBlock && CLOSES_PARAGRAPH.test(startsBlock[1].toLowerCase())) open.length = 0;
+    if (open.length > 0) blocks[blocks.length - 1] += piece;
+    else {
+      blocks.push(piece);
+      firstPieces.push(index);
+    }
+    trackOpenTags(piece, open);
+  });
   return blocks;
 }
 

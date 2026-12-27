@@ -236,6 +236,7 @@
     }
 
     .banner-title {
+      margin: 0;
       font-family: var(--font-display);
       font-size: 1.6rem;
       font-weight: 800;
@@ -499,7 +500,9 @@
       #main {
         min-height: 500px;
       }
+    }
 
+    @media (max-width: 600px) {
       header.banner {
         flex-direction: column;
         text-align: center;
@@ -541,7 +544,7 @@
         <img src="/assets/panphy.png" alt="PanPhy logo">
       </a>
     </div>
-    <div class="banner-title">Graph Digitizer</div>
+    <h1 class="banner-title">Graph Digitizer</h1>
     <div class="banner-actions">
       <div class="theme-toggle">
         <button id="theme-button" data-panphy-theme-toggle aria-label="Toggle Light/Dark Theme" title="Toggle between light and dark themes">☀️</button>
@@ -736,7 +739,33 @@
     return { x, y };
   }
 
+  // A scan or photo is often turned a little. Both axes then lean by the same angle, which is
+  // measured from the calibration points. Points that do not lie along the axes disagree about
+  // the angle, and a lean under half a degree is within the error of clicking: use none for those.
+  let tilt = 0;
+  function measureTilt() {
+    if (calibrationX.length < 2 || calibrationY.length < 2) return 0;
+    const xRun = calibrationX[1].x - calibrationX[0].x, xRise = calibrationX[1].y - calibrationX[0].y;
+    const yRun = calibrationY[1].x - calibrationY[0].x, yRise = calibrationY[1].y - calibrationY[0].y;
+    if (!xRun || !yRise) return 0;
+    const leanX = Math.atan(xRise / xRun), leanY = Math.atan(-yRun / yRise), degree = Math.PI / 180;
+    if (Math.min(Math.abs(leanX), Math.abs(leanY)) < 0.5 * degree || Math.abs(leanX - leanY) > degree) return 0;
+    const weightX = xRun ** 2 + xRise ** 2, weightY = yRun ** 2 + yRise ** 2;
+    return (leanX * weightX + leanY * weightY) / (weightX + weightY);
+  }
+  const alongX = (x, y) => x * Math.cos(tilt) + y * Math.sin(tilt);
+  const alongY = (x, y) => y * Math.cos(tilt) - x * Math.sin(tilt);
+
+  function pixelToData(pixelX, pixelY) {
+    const x = slopeX * alongX(pixelX, pixelY) + interceptX;
+    const y = slopeY * alongY(pixelX, pixelY) + interceptY;
+    return { dataX: xAxisType === "log" ? Math.pow(10, x) : x, dataY: yAxisType === "log" ? Math.pow(10, y) : y };
+  }
+
   function updateCalibrationParameters() {
+    tilt = measureTilt();
+    const [x0, x1] = calibrationX.map(pt => alongX(pt.x, pt.y));
+    const [y0, y1] = calibrationY.map(pt => alongY(pt.x, pt.y));
     if (calibrationX.length >= 2) {
       if (calibrationX[1].x === calibrationX[0].x) {
         slopeX = interceptX = null;
@@ -746,12 +775,12 @@
         alert("Calibration points for the X axis must have different values.");
       } else if (xAxisType === "linear") {
         slopeX = (calibrationX[1].data - calibrationX[0].data) /
-          (calibrationX[1].x - calibrationX[0].x);
-        interceptX = calibrationX[0].data - slopeX * calibrationX[0].x;
+          (x1 - x0);
+        interceptX = calibrationX[0].data - slopeX * x0;
       } else {
         slopeX = (Math.log10(calibrationX[1].data) - Math.log10(calibrationX[0].data)) /
-          (calibrationX[1].x - calibrationX[0].x);
-        interceptX = Math.log10(calibrationX[0].data) - slopeX * calibrationX[0].x;
+          (x1 - x0);
+        interceptX = Math.log10(calibrationX[0].data) - slopeX * x0;
       }
     } else {
       slopeX = interceptX = null;
@@ -766,12 +795,12 @@
         alert("Calibration points for the Y axis must have different values.");
       } else if (yAxisType === "linear") {
         slopeY = (calibrationY[1].data - calibrationY[0].data) /
-          (calibrationY[1].y - calibrationY[0].y);
-        interceptY = calibrationY[0].data - slopeY * calibrationY[0].y;
+          (y1 - y0);
+        interceptY = calibrationY[0].data - slopeY * y0;
       } else {
         slopeY = (Math.log10(calibrationY[1].data) - Math.log10(calibrationY[0].data)) /
-          (calibrationY[1].y - calibrationY[0].y);
-        interceptY = Math.log10(calibrationY[0].data) - slopeY * calibrationY[0].y;
+          (y1 - y0);
+        interceptY = Math.log10(calibrationY[0].data) - slopeY * y0;
       }
     } else {
       slopeY = interceptY = null;
@@ -807,21 +836,7 @@
     if (slopeX === null || slopeY === null) {
       return;
     }
-    digitizedPoints = digitizedPoints.map(pt => {
-      let dataX;
-      let dataY;
-      if (xAxisType === "log") {
-        dataX = Math.pow(10, slopeX * pt.pixelX + interceptX);
-      } else {
-        dataX = slopeX * pt.pixelX + interceptX;
-      }
-      if (yAxisType === "log") {
-        dataY = Math.pow(10, slopeY * pt.pixelY + interceptY);
-      } else {
-        dataY = slopeY * pt.pixelY + interceptY;
-      }
-      return { ...pt, dataX, dataY };
-    });
+    digitizedPoints = digitizedPoints.map(pt => ({ ...pt, ...pixelToData(pt.pixelX, pt.pixelY) }));
     updateDataTable();
   }
 
@@ -918,6 +933,11 @@
           calibrationX = pendingRestoreState.calibrationX || [];
           calibrationY = pendingRestoreState.calibrationY || [];
           digitizedPoints = pendingRestoreState.digitizedPoints || [];
+          actionHistory = [
+            ...calibrationX.map(point => ({ type: "calibrationX", point })),
+            ...calibrationY.map(point => ({ type: "calibrationY", point })),
+            ...digitizedPoints.map(point => ({ type: "digitized", point }))
+          ];
           xAxisType = pendingRestoreState.xAxisType || "linear";
           yAxisType = pendingRestoreState.yAxisType || "linear";
           updateCalibrationParameters();
@@ -1121,8 +1141,11 @@
       updateStatus("Calibration point canceled.");
       return null;
     }
-    let val = parseFloat(input);
-    if (isNaN(val) || (isLog && val <= 0)) {
+    // Reads 10^3 too; parseFloat would take only the 10, or the 1 of 1,000.
+    const text = input.trim().replace(/−/g, "-");
+    const power = text.match(/^10\^([+-]?\d+(?:\.\d+)?)$/);
+    let val = power ? Math.pow(10, Number(power[1])) : Number(text);
+    if (!Number.isFinite(val) || (isLog && val <= 0)) {
       alert(isLog ? "Invalid number. Please enter a positive number for logarithmic scale." : "Invalid number. Please try again.");
       return promptForCalibrationValue();
     }
@@ -1144,7 +1167,10 @@
           redoHistory = [];
           updateUndoRedoButtons();
           updateStatus("Saved X point " + calibrationX.length + " of 2.");
-          if (calibrationPhase === "x1") {
+          if (calibrationX.length === 2) updateCalibrationParameters();
+          if (calibrationX.length === 2 && slopeX === null) {
+            undoAction(true); // the two points cannot make a scale: ask for the second one again
+          } else if (calibrationPhase === "x1") {
             calibrationPhase = "x2";
             updateStatus("Calibration: Click second point for x axis (x₂).");
           } else {
@@ -1158,11 +1184,13 @@
           redoHistory = [];
           updateUndoRedoButtons();
           updateStatus("Saved Y point " + calibrationY.length + " of 2.");
-          if (calibrationPhase === "y1") {
+          if (calibrationY.length === 2) updateCalibrationParameters();
+          if (calibrationY.length === 2 && slopeY === null) {
+            undoAction(true);
+          } else if (calibrationPhase === "y1") {
             calibrationPhase = "y2";
             updateStatus("Calibration: Click second point for y axis (y₂).");
           } else {
-            updateCalibrationParameters();
             updateDigitizedPointsFromCalibration();
             mode = "digitize";
             calibrationPhase = "";
@@ -1180,17 +1208,7 @@
         alert("Calibration incomplete.");
         return;
       }
-      let dataX, dataY;
-      if (xAxisType === "log") {
-        dataX = Math.pow(10, slopeX * x + interceptX);
-      } else {
-        dataX = slopeX * x + interceptX;
-      }
-      if (yAxisType === "log") {
-        dataY = Math.pow(10, slopeY * y + interceptY);
-      } else {
-        dataY = slopeY * y + interceptY;
-      }
+      const { dataX, dataY } = pixelToData(x, y);
       digitizedPoints.push({ pixelX: x, pixelY: y, dataX: dataX, dataY: dataY });
       actionHistory.push({ type: "digitized", point: { pixelX: x, pixelY: y, dataX: dataX, dataY: dataY } });
       redoHistory = [];
@@ -1275,8 +1293,8 @@
     updateStatus("Calibration: Click " + (count ? "second" : "first") + " point for " + axis + " axis (" + axis + (count ? "₂" : "₁") + ").");
   }
 
-  function undoAction() {
-    if (activeCalibration) {
+  function undoAction(discard = false) {
+    if (activeCalibration && !discard) {
       activeCalibration = null;
       redrawCanvas();
       updateUndoRedoButtons();
@@ -1285,7 +1303,7 @@
     }
     if (actionHistory.length === 0) return;
     const lastAction = actionHistory.pop();
-    redoHistory.push(lastAction);
+    if (!discard) redoHistory.push(lastAction);
     if (lastAction.type === "calibrationX") {
       calibrationX.pop();
       updateCalibrationParameters();

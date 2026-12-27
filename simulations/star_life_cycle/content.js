@@ -2,7 +2,7 @@
 import {
   AU_IN_RSUN, SUN_RADIUS_KM, LATE_FUELS, SN_COLLAPSE_END, SN_BREAKOUT,
   HELIUM_IGNITION_MASS, CHANDRASEKHAR_MASS, OPPENHEIMER_VOLKOFF_MASS, NEUTRON_STAR_RADIUS_KM, schwarzschildKm
-} from './physics.js';
+} from './physics.js?v=20261227a';
 
 const SUPERSCRIPT = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
 const superscript = n => String(n).split('').map(c => SUPERSCRIPT[c]).join('');
@@ -26,6 +26,7 @@ function years(exact) {
   if (exact === 0) return '0 years';
   // Rounded before the unit is chosen, so 999 million years reads as 1 billion, not 1,000 million.
   const y = Number(exact.toPrecision(2));
+  if (y === 1) return '1 year';
   if (y < 1 / 365 / 24 / 3600 * 60) return `${sig(y * 3.156e7)} s`;
   if (y < 1 / 365 / 24) return `${sig(y * 365 * 24 * 60)} minutes`;
   if (y < 2 / 365) return `${sig(y * 365 * 24)} hours`;
@@ -101,7 +102,6 @@ const onion = (stageIndex, ironGrowth = 0) => {
   const cShell = shell('C', 'Carbon and oxygen layer', 'Carbon fuses to neon and magnesium at the base of this layer.');
   const neShell = shell('Ne', 'Neon, oxygen and magnesium layer', 'Neon is broken up by gamma rays and rebuilt into oxygen and magnesium at the base of this layer.');
   const oShell = shell('O', 'Oxygen layer', 'Oxygen fuses to silicon and sulfur at the base of this layer.');
-  const siShell = shell('Si', 'Silicon and sulfur layer', 'Silicon is turned into iron and nickel at the base of this layer.');
   const core = (el, fuel) => ({
     name: `${fuel.fuel}-fusing core`, el, kind: 'fusion',
     info: `${fuel.fuel} is fusing into ${fuel.makes} at ${temp(fuel.coreT)}. This fuel lasts ${fuel.lasts}.`
@@ -143,15 +143,15 @@ export const STAGES = {
     body: c => `
       <p>The center is now dense enough to trap heat. It glows at about ${temp(c.stage.keys[0].T)}, but the energy comes from <b>gravitational collapse</b>, not from fusion.</p>
       <p>Gas keeps spiraling inward through the disk. Some of it is thrown out along the spin axis in two narrow <b>jets</b>. Planets may form from what is left of the disk.</p>
-      <p>The protostar keeps shrinking, and its core keeps getting hotter. When the core reaches about <b>10 million K</b>, hydrogen nuclei move fast enough to overcome their electrostatic repulsion and fuse. For this star that takes ${years(c.stage.years)}.</p>`,
+      <p>The protostar keeps shrinking, and its core keeps getting hotter. When the core reaches about <b>${temp(Math.min(1e7, c.ms.coreT))}</b>, hydrogen nuclei move fast enough to overcome their electrostatic repulsion and fuse. For this star that takes ${years(c.stage.years)}.</p>`,
     look: () => 'Watch the jets, then the disk clearing as the star shrinks. In the cutaway the whole interior is churning: a protostar is convective all the way through. Follow the dot on the HR diagram as it heads for the main sequence.',
     deeper: c => `
       <p><b>Virial theorem.</b> Half of the gravitational potential energy released heats the gas. The other half is radiated away, which is why the protostar shines.</p>
       <p><b>Kelvin–Helmholtz time.</b> \\(t \\approx \\dfrac{GM^2}{RL}\\), about ${years(c.life.kelvinHelmholtzYears)} here. Massive protostars are far more luminous, so they contract much faster.</p>
       <p><b>Hayashi track.</b> A fully convective protostar stays near 4000 K, so as \\(R\\) shrinks, \\(L = 4\\pi R^2\\sigma T^4\\) falls: the track drops almost straight down the HR diagram. Later the star heats up and moves left to the main sequence.</p>
-      <p>Protons need about \\(10^{7}\\) K to get close enough to tunnel through their electrostatic barrier. Below about 0.08 M<sub>☉</sub> the core never gets that hot and the object becomes a <b>brown dwarf</b>.</p>`,
-    layers: () => [
-      { name: 'Core (no hydrogen fusion yet)', el: 'H', kind: 'inert', r: 0.28, info: 'Getting hotter and denser as the protostar shrinks, but still below the 10 million K needed for hydrogen fusion.' },
+      <p>Protons need a core of at least a few million kelvin to get close enough to tunnel through their electrostatic barrier. Below about 0.08 M<sub>☉</sub> the core never gets that hot and the object becomes a <b>brown dwarf</b>.</p>`,
+    layers: c => [
+      { name: 'Core (no hydrogen fusion yet)', el: 'H', kind: 'inert', r: 0.28, info: `Getting hotter and denser as the protostar shrinks, but still below the ${temp(Math.min(1e7, c.ms.coreT))} needed for hydrogen fusion.` },
       { name: 'Convective interior', el: 'H', kind: 'convective', r: 1, info: 'Hot gas rises, cools at the surface and sinks again, carrying heat outward. The whole protostar is stirred like a pan of boiling water.' }
     ]
   },

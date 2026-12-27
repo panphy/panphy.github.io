@@ -22,7 +22,6 @@ const ELECTRON_RADIUS = 0.09;
 const NUCLEON_RADIUS = 0.17;
 const PLUM_RADIUS = 2;
 const RUTHERFORD_NUCLEUS = 0.23;
-const BOHR_NUCLEUS = 0.45;
 const CLOUD_NUCLEUS_SCALE = 0.6;
 const BOHR_RADII = [1.0, 1.95, 2.9];
 const ALPHA_SPEED = 4;
@@ -544,6 +543,14 @@ const ORBITAL_SPECS = {
   '2py': { name: '2py', electrons: 1, base: 1800, sample: () => sampleP(new THREE.Vector3(0, 1, 0)), radial: radial2p, peak: 4 * SCALE_N2 },
   '2pz': { name: '2pz', electrons: 0, base: 1800, sample: () => sampleP(new THREE.Vector3(0, 0, 1)), radial: radial2p, peak: 4 * SCALE_N2 }
 };
+// The share of each orbital's measurements that land within the graph: no point beyond it is
+// drawn, and one in six of the 2s orbital's lies out there.
+const SHARE_DRAWN = Object.fromEntries(ORBITAL_KEYS.map(key => {
+  const steps = 2000;
+  let sum = 0;
+  for (let i = 0; i < steps; i++) sum += ORBITAL_SPECS[key].radial((i + 0.5) / steps * CLOUD_RADIUS);
+  return [key, sum / steps * CLOUD_RADIUS];
+}));
 function sampleOrbital(key) {
   for (;;) {
     const point = ORBITAL_SPECS[key].sample();
@@ -647,7 +654,7 @@ function renderRadialGraph() {
     const bins = new Float64Array(RADIAL_BINS);
     shown.forEach((key, k) => {
       const item = cloud.find(entry => entry.key === key);
-      if (item.measured) item.bins.forEach((count, i) => { bins[i] += count / item.measured * weights[k] / weightSum; });
+      if (item.measured) item.bins.forEach((count, i) => { bins[i] += count / item.measured * SHARE_DRAWN[key] * weights[k] / weightSum; });
     });
     const width = (right - left) / RADIAL_BINS;
     bins.forEach((count, i) => {
@@ -962,6 +969,7 @@ const SLOW_RATE = 1;
 const SPAWN_INTERVAL = 0.135; // Beam seconds between alphas: as dense as before over the wider beam.
 const TRAIL_SAMPLE = 1 / 60; // Seconds between trail points, whatever the display's frame rate.
 // While the beam runs, one message says both what is hidden and what to watch.
+const PLUM_BEAM = 'ALPHA BEAM · The alpha particles arrive from the left as a wide, parallel beam. Spread-out positive charge only nudges them: they all pass almost straight through.';
 const RUTHERFORD_BEAM = `${PARTICLES.farElectrons} Watch: most alpha particles pass straight through, but a few pass close to the nucleus and are deflected or bounce back.`;
 function startBeam() {
   stopBeam();
@@ -974,7 +982,7 @@ function startBeam() {
   if (!state.playing) setPlaying(true);
   flyTo({ direction: new THREE.Vector3(0, 0.3, 1), distance: THREE.MathUtils.clamp(fitDistance(7), 15, 24), ...(state.model === 'rutherford' && { duration: SPREAD_TIME }) });
   setMath(readout, state.model === 'plum'
-    ? 'ALPHA BEAM · The alpha particles arrive from the left as a wide, parallel beam. Spread-out positive charge only nudges them: they all pass almost straight through.'
+    ? PLUM_BEAM
     : `${PARTICLES.alpha} They arrive from the left as a wide, parallel beam.`);
   if (state.model === 'rutherford') {
     select(null);
@@ -1011,7 +1019,7 @@ function stopBeam() {
   beam = null;
   spread.target = 0;
   $('electron-legend').hidden = state.model === 'cloud';
-  if (readout.textContent === RUTHERFORD_BEAM) setMath(readout, DEFAULT_READOUT[state.model]);
+  if ([PLUM_BEAM, RUTHERFORD_BEAM].includes(readout.textContent)) setMath(readout, DEFAULT_READOUT[state.model]);
   $('alpha').setAttribute('aria-pressed', 'false');
   $('alpha').textContent = 'Fire alpha particles';
   setBeamSlow(false);

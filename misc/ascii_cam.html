@@ -362,6 +362,11 @@
 			transform-origin: center center;
 		}
 
+		#captureBtn:disabled {
+			opacity: 0.5;
+			cursor: default;
+		}
+
 		.pause-hint {
 			font-size: 0.7rem;
 			color: var(--text-secondary);
@@ -591,7 +596,7 @@
 			</select>
 		</div>
 
-		<button id="captureBtn">
+		<button id="captureBtn" disabled>
 			<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 				<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
 				<polyline points="7 10 12 15 17 10"/>
@@ -622,7 +627,6 @@
 		const video = document.getElementById('video');
 		const canvas = document.getElementById('canvas');
 		const asciiFrame = document.getElementById('ascii-frame');
-		const asciiViewport = document.getElementById('ascii-viewport');
 		const asciiDiv = document.getElementById('ascii');
 		const resolutionRange = document.getElementById('resolutionRange');
 		const captureBtn = document.getElementById('captureBtn');
@@ -634,6 +638,7 @@
 		const charRamp = "@$B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/|()1{}[]?-_+~<>i!lI;:,\"^`'. ";
 		const MIN_CELL = 2; // smallest block (highest detail)
 		const MAX_CELL = 20; // largest block  (lowest detail)
+		const CHAR_WIDTH = 0.6; // of the font's height, so each block is this much narrower than tall
 		// Preferences, or nothing where storage is blocked.
 		const store = {
 			get(key) { try { return localStorage.getItem(key); } catch (err) { return null; } },
@@ -680,15 +685,15 @@
 			if (!cols || !rows) return;
 			const fontSize = parseFloat(getComputedStyle(asciiDiv).fontSize);
 			if (!fontSize) return;
-			// Monospace fonts typically have ~0.6em character width
-			const charWidth = fontSize * 0.6;
+			const charWidth = fontSize * CHAR_WIDTH;
 			const contentWidth = cols * charWidth;
 			const contentHeight = rows * fontSize;
 			const frameHeight = asciiFrame.clientHeight;
 			const framePadding = parseFloat(getComputedStyle(asciiFrame).paddingLeft) * 2;
 			if (!contentWidth || !contentHeight || !frameHeight) return;
-			// Scale based on available height
-			const scale = (frameHeight - framePadding) / contentHeight;
+			// As large as fits both the frame's height and the width of the screen
+			const maxWidth = parseFloat(getComputedStyle(asciiFrame).maxWidth) || Infinity;
+			const scale = Math.min((frameHeight - framePadding) / contentHeight, (maxWidth - framePadding) / contentWidth);
 			const scaledWidth = contentWidth * scale + framePadding;
 			// Set frame width to fit content with minimal dead space
 			asciiFrame.style.width = scaledWidth + 'px';
@@ -875,13 +880,14 @@
 			lastFrameTime = timestamp;
 
 			const cell = getCellSize();
-			const w = Math.floor(video.videoWidth / cell);
+			const w = Math.floor(video.videoWidth / (cell * CHAR_WIDTH));
 			const h = Math.floor(video.videoHeight / cell);
 			if (w <= 0 || h <= 0) return;
 
 			// Show the frame once we have valid video dimensions
 			if (!asciiFrame.classList.contains('ready')) {
 				asciiFrame.classList.add('ready');
+				captureBtn.disabled = false;
 			}
 
 			const gridChanged = w !== lastGridSize.w || h !== lastGridSize.h;

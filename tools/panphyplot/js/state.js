@@ -94,8 +94,18 @@ function getWeightingRequested() {
 }
 
 function getDatasetFitSignature(key) {
-	// ΔY is included: a weighted fit and χ²/ν both depend on it.
-	return JSON.stringify(getDatasetPoints(key).map(({ x, y, yError }) => [x, y, yError]));
+	// The uncertainties are included: a weighted fit and χ²/ν both depend on them.
+	return JSON.stringify(getDatasetPoints(key).map(({ x, y, yError, xError }) => (xError > 0 ? [x, y, yError, xError] : [x, y, yError])));
+}
+
+// Fits saved before ΔX was part of the signature carry one without it; a current fit takes the new one.
+function updateSavedFitSignatures() {
+	Object.entries(datasetFitResults).forEach(([key, result]) => {
+		if (!result || result.stale) return;
+		const points = getDatasetPoints(key);
+		if (!points.some(point => point.xError > 0)) return;
+		if (result.signature === JSON.stringify(points.map(({ x, y, yError }) => [x, y, yError]))) result.signature = getDatasetFitSignature(key);
+	});
 }
 
 function invalidatePendingFit(key = activeFitKey) {
@@ -189,6 +199,7 @@ function loadState(initialState = null) {
 	customFitStates = plotState.customFits;
 	fitExtents = plotState.extents;
 	pruneOrphanFits();
+	updateSavedFitSignatures();
 	if (typeof restoreProjectFitFunctions === 'function') restoreProjectFitFunctions();
 	refreshActiveFitKey();
 }

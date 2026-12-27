@@ -1008,8 +1008,7 @@ button:disabled {
   font-weight: 700;
 }
 
-#coordinates .empty-row,
-#coordinates .table-hint {
+#coordinates .empty-row {
   color: var(--text-secondary);
   font-size: 0.78rem;
 }

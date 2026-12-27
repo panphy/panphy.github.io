@@ -111,7 +111,8 @@
   const fmt = (v, d = 3) => {
     if (v === null || v === undefined || !Number.isFinite(v)) return '—';
     const a = Math.abs(v);
-    if (a !== 0 && (a < 1e-3 || a >= 1e5)) return v.toExponential(2).replace('-', '−');
+    if (a < 1e-7) return (0).toFixed(d); // rounding in the solver, not a reading
+    if (a < 1e-3 || a >= 1e5) return v.toExponential(2).replaceAll('-', '−');
     const out = a >= 100 ? v.toFixed(Math.max(0, d - 2)) : a >= 10 ? v.toFixed(Math.max(0, d - 1)) : v.toFixed(d);
     return out.replace(/^-/, '−');
   };
@@ -503,12 +504,12 @@
       const fromSlider = (v) => (opt.log ? Math.pow(10, v) : v);
       const sl = opt.slider;
       wrap.innerHTML = `<div class="field-row"><label for="${id}"${opt.help ? ` title="${esc(opt.help)}"` : ''}>${mathText(opt.label, opt.plain)}</label><span class="num"><input id="${id}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"><span class="unit">${esc(opt.unit || '')}</span></span></div>`
-        + (sl ? `<input class="slider" type="range" aria-label="${esc(opt.plain || opt.label)}" min="${toSlider(sl[0])}" max="${toSlider(sl[1])}" step="${opt.log ? 0.001 : opt.step || 0.01}">` : '');
+        + (sl ? `<input class="slider" type="range" aria-label="${esc(opt.plain || opt.label)}" min="${toSlider(sl[0])}" max="${toSlider(sl[1])}" step="${opt.log ? 0.005 : opt.step || 0.01}">` : '');
       const input = wrap.querySelector('input[type="text"]');
       const slider = wrap.querySelector('.slider');
-      const show = () => {
+      const show = (restore) => {
         const v = opt.get();
-        if (document.activeElement !== input) { input.value = fmtField(opt.display ? opt.display(v) : v); input.removeAttribute('aria-invalid'); }
+        if (restore === true || document.activeElement !== input) { input.value = fmtField(opt.display ? opt.display(v) : v); input.removeAttribute('aria-invalid'); }
         if (slider) slider.value = String(toSlider(Math.min(Math.max(v, sl[0]), sl[1])));
         input.disabled = !!(opt.disabled && opt.disabled());
         if (slider) slider.disabled = input.disabled;
@@ -524,7 +525,7 @@
       };
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') input.blur(); // leaving the field commits it if it was changed
-        if (e.key === 'Escape') { input.removeAttribute('aria-invalid'); input.blur(); show(); }
+        if (e.key === 'Escape') { show(true); input.blur(); } // the value in use again, so leaving changes nothing
         e.stopPropagation();
       });
       input.addEventListener('change', () => commit(input.value, id + ':typed'));
@@ -537,7 +538,7 @@
           opt.set(v, id + ':slider');
           input.value = fmtField(opt.display ? opt.display(v) : v);
         });
-        slider.addEventListener('keydown', (e) => e.stopPropagation());
+        slider.addEventListener('pointerdown', () => { heldSlider = slider; });
       }
       show();
       ui.fields.push(show);
@@ -784,8 +785,8 @@
       el.innerHTML = `<div class="insp-swatch">${art}</div><div class="insp-head-text"><p class="icard-label">${esc(kindLabel)}</p><input class="insp-name" type="text" maxlength="40" aria-label="Name" spellcheck="false"></div>`;
       const inp = el.querySelector('input');
       inp.value = name;
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') inp.blur(); e.stopPropagation(); });
-      inp.addEventListener('change', () => { const v = inp.value.trim().slice(0, 40); if (v) onName(v); else inp.value = name; });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') inp.value = name; if (e.key === 'Enter' || e.key === 'Escape') inp.blur(); e.stopPropagation(); });
+      inp.addEventListener('change', () => { const v = inp.value.trim().slice(0, 40); if (v) onName(name = v); else inp.value = name; });
       return el;
     }
 
@@ -814,6 +815,7 @@
       const b = () => S.bodyById(app.scene, body.id) || body;
       const param = (fn) => (v, key) => app.editParam(() => fn(b(), v), key);
       const setup = (fn) => (v, key) => app.edit(() => fn(b(), v), { coalesce: key, fromInspector: true });
+      const sized = (fn) => setup((x, v) => S.resizeBody(app.scene, x.id, () => fn(x, v)));
       const kindLabel = (b().kind === 'wedge' ? 'Ramp' : S.BODY_KINDS[b().kind].label) + (b().fixed ? ' · fixed' : ' · movable');
 
       const main = card('');
@@ -878,11 +880,11 @@
       drag.appendChild(dragFields(b));
       const geo = card('Size and position');
       const k = b().kind;
-      if (k === 'ball' || k === 'polygon') geo.appendChild(numField({ label: 'Radius \\(r\\)', plain: 'Radius r', unit: 'm', get: () => b().r, set: setup((x, v) => { x.r = v; }), min: L.r[0], max: L.r[1], slider: [0.05, 2], step: 0.01 }));
+      if (k === 'ball' || k === 'polygon') geo.appendChild(numField({ label: 'Radius \\(r\\)', plain: 'Radius r', unit: 'm', get: () => b().r, set: sized((x, v) => { x.r = v; }), min: L.r[0], max: L.r[1], slider: [0.05, 2], step: 0.01 }));
       if (k === 'custom') {
         // A merged or cut shape keeps its outline; width scales it evenly.
         const widthOf = (x) => { const v = S.vertices(x); return Math.max(...v.map((p) => p.x)) - Math.min(...v.map((p) => p.x)); };
-        geo.appendChild(numField({ label: 'Width', unit: 'm', get: () => widthOf(b()), set: setup((x, v) => { x.paths = PPM.shapes.scalePaths(x.paths, v / widthOf(x)); }), min: 0.02, max: 40, slider: [0.05, 10], step: 0.01, help: 'Scales the whole shape evenly.' }));
+        geo.appendChild(numField({ label: 'Width', unit: 'm', get: () => widthOf(b()), set: sized((x, v) => { x.paths = PPM.shapes.scalePaths(x.paths, v / widthOf(x)); }), min: 0.02, max: 40, slider: [0.05, 10], step: 0.01, help: 'Scales the whole shape evenly.' }));
         const info = document.createElement('p');
         info.className = 'field-help';
         const showInfo = () => { const d = PPM.shapes.decompose(b().paths); info.textContent = `Area ${fmt(d.area)} m², made of ${d.pieces.length} convex piece${d.pieces.length === 1 ? '' : 's'}.`; };
@@ -892,8 +894,8 @@
       }
       if (k === 'polygon') geo.appendChild(numField({ label: 'Sides', unit: '', get: () => b().sides, set: setup((x, v) => { x.sides = v; }), min: 3, max: 8, slider: [3, 8], step: 1, integer: true }));
       if (k === 'box' || k === 'plank' || k === 'wedge') {
-        geo.appendChild(numField({ label: 'Width \\(w\\)', plain: 'Width w', unit: 'm', get: () => b().w, set: setup((x, v) => { x.w = v; }), min: L.w[0], max: L.w[1], slider: [0.05, 10], step: 0.01 }));
-        geo.appendChild(numField({ label: 'Height \\(h\\)', plain: 'Height h', unit: 'm', get: () => b().h, set: setup((x, v) => { x.h = v; }), min: L.h[0], max: L.h[1], slider: [0.05, 10], step: 0.01 }));
+        geo.appendChild(numField({ label: 'Width \\(w\\)', plain: 'Width w', unit: 'm', get: () => b().w, set: sized((x, v) => { x.w = v; }), min: L.w[0], max: L.w[1], slider: [0.05, 10], step: 0.01 }));
+        geo.appendChild(numField({ label: 'Height \\(h\\)', plain: 'Height h', unit: 'm', get: () => b().h, set: sized((x, v) => { x.h = v; }), min: L.h[0], max: L.h[1], slider: [0.05, 10], step: 0.01 }));
       }
       if (k === 'wedge') {
         const angle = document.createElement('p');
@@ -902,7 +904,7 @@
         showAngle();
         ui.fields.push(showAngle);
         geo.appendChild(angle);
-        geo.appendChild(toggleField('Slope faces left', () => b().flip, (v) => app.edit(() => { b().flip = v; })));
+        geo.appendChild(toggleField('Slope faces left', () => b().flip, (v) => app.edit(() => S.resizeBody(app.scene, b().id, (x) => { x.flip = v; }))));
       }
       geo.appendChild(numField({ label: '\\(x\\)', plain: 'x', unit: 'm', get: () => b().x, set: setup((x, v) => moveBodyTo(x, v, x.y)), min: L.coord[0], max: L.coord[1] }));
       geo.appendChild(numField({ label: '\\(y\\)', plain: 'y', unit: 'm', get: () => b().y, set: setup((x, v) => moveBodyTo(x, x.x, v)), min: L.coord[0], max: L.coord[1] }));
@@ -968,7 +970,7 @@
     // Teeth on ring `ring` of wheel x (0 is the rim, whose teeth set the radius). Every gear on
     // that ring then slides its other wheel, or this one, back into mesh where it can.
     function setTeeth(x, ring, n) {
-      if (ring === 0) x.r = S.gearRadius(Math.max(n, ...(x.rings || []).map((m) => m + S.RING_GAP)));
+      if (ring === 0) S.resizeBody(app.scene, x.id, () => { x.r = S.gearRadius(Math.max(n, ...(x.rings || []).map((m) => m + S.RING_GAP))); });
       else x.rings = x.rings.map((m, i) => (i === ring - 1 ? Math.min(n, S.rimTeeth(x) - S.RING_GAP) : m));
       S.tidyLinks(app.scene);
       S.gearsOf(app.scene, x.id).forEach((l) => {
@@ -1213,15 +1215,22 @@
       return [hint, world, sys];
     }
 
+    let heldSlider = null;
+    ['pointerup', 'pointercancel'].forEach((type) => window.addEventListener(type, () => { heldSlider = null; }));
+    let shown = ''; // what the inspector was last built for
     ui.renderInspector = function renderInspector() {
       const body = $('inspector-body');
       const active = document.activeElement;
-      const toggle = active && body.contains(active) && active.matches('input[type="checkbox"]') ? active.closest('.toggle').textContent : null;
-      if (active && body.contains(active) && active.matches('input:not([type="radio"], [type="checkbox"])')) {
-        // Keep a field the user is typing in; refresh the others.
+      const inside = active && body.contains(active);
+      const toggle = inside && active.matches('input[type="checkbox"]') ? active.closest('.toggle').textContent : null;
+      const slider = inside && active.matches('.slider') ? active.getAttribute('aria-label') : null;
+      const now = JSON.stringify([app.selection, app.extra]);
+      if (now === shown && inside && (slider ? active === heldSlider : active.matches('input:not([type="radio"], [type="checkbox"])'))) {
+        // Keep a field the user is typing in or a slider being dragged; refresh the others.
         ui.refreshFields();
         return;
       }
+      shown = now;
       ui.fields = [];
       body.innerHTML = '';
       const sel = app.selection;
@@ -1234,6 +1243,8 @@
       // A switch can add or remove other settings; keep the focus on it.
       const same = toggle && [...body.querySelectorAll('.toggle')].find((el) => el.textContent === toggle);
       if (same) same.querySelector('input').focus({ preventScroll: true });
+      const sameSlider = slider && [...body.querySelectorAll('.slider')].find((el) => el.getAttribute('aria-label') === slider);
+      if (sameSlider) sameSlider.focus({ preventScroll: true });
       ui.updateReadings();
       quickFields.forEach((f) => f());
     };

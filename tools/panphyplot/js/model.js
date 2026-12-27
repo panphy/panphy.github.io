@@ -569,27 +569,36 @@
 		return rows;
 	}
 
+	const DECIMAL_COMMA = /^[+\-\u2212]?\d*,\d+(?:[eE][+\-\u2212]?\d+)?$/;
+
 	// Decimal commas (0,5) become points where the commas can mean nothing else: the cells are not
-	// separated by commas, no number has a decimal point, and some comma is not followed by exactly
-	// three digits, as in 1,250. Otherwise the cells are kept as they are, and marked invalid.
+	// separated by commas, no number has a decimal point, and some number cannot be thousands, as
+	// 1,250 can (0,125 cannot). Otherwise the cells are kept as they are, and marked invalid.
 	function convertDecimalCommas(rows, delimiter) {
-		const pattern = /^[+\-\u2212]?\d*,\d+(?:[eE][+\-\u2212]?\d+)?$/;
 		const cells = delimiter === ',' ? [] : rows.flat();
-		const commas = cells.filter(cell => pattern.test(cell));
-		if (!commas.length || commas.every(cell => /\d,\d{3}$/.test(cell))) return rows;
+		const commas = cells.filter(cell => DECIMAL_COMMA.test(cell));
+		if (!commas.length || commas.every(cell => /^[+\-\u2212]?[1-9]\d{0,2},\d{3}$/.test(cell))) return rows;
 		if (cells.some(cell => cell.includes('.') && Number.isFinite(parseNumber(cell)))) return rows;
-		return rows.map(row => row.map(cell => (pattern.test(cell) ? cell.replace(',', '.') : cell)));
+		return rows.map(row => row.map(cell => (DECIMAL_COMMA.test(cell) ? cell.replace(',', '.') : cell)));
 	}
 
-	function parseDelimited(text) {
+	// One column of decimal commas has no separator to find: every line under a heading without a
+	// comma is a number with one.
+	function isDecimalCommaColumn(source) {
+		const [heading, ...lines] = source.split('\n').map(line => line.trim());
+		return !heading.includes(',') && lines.length > 0 && lines.every(line => line === '' || DECIMAL_COMMA.test(line));
+	}
+
+	function parseDelimited(text, spreadsheet = false) {
 		const source = String(text ?? '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
-		const delimiter = detectDelimiter(source);
+		const delimiter = spreadsheet || isDecimalCommaColumn(source) ? '\t' : detectDelimiter(source);
 		return convertDecimalCommas(splitDelimited(source, delimiter), delimiter);
 	}
 
 	// Spreadsheets copy tab-separated rows; text separated by semicolons or commas is accepted too.
-	function parsePastedText(text) {
-		return parseDelimited(text);
+	// spreadsheet: the clipboard says that the text is a table's cells, so only tabs separate them.
+	function parsePastedText(text, spreadsheet = false) {
+		return parseDelimited(text, spreadsheet);
 	}
 
 	// A cell that is a value of some kind (1,250 or 5 % too) is not a heading.
@@ -752,6 +761,8 @@
 
 	// Column letters always mean their column, so a sixth column makes E a column, not Euler's number.
 	const FORMULA_CONSTANTS = new Set(['pi', 'e', 'tau', 'PI', 'E']);
+	// Only these two are never a column's name: a column named E (energy) or tau (time constant) is that column.
+	const RESERVED_CONSTANTS = new Set(['pi', 'e']);
 	const FORMULA_FUNCTIONS = new Set([
 		'abs', 'sqrt', 'cbrt', 'exp', 'log', 'log10', 'log2', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2',
 		'sinh', 'cosh', 'tanh', 'pow', 'square', 'cube', 'nthRoot', 'hypot', 'round', 'floor', 'ceil', 'sign',
@@ -820,7 +831,7 @@
 		sheet.columns.forEach((column) => {
 			const name = String(column.name || '').trim();
 			if (!IDENTIFIER_PATTERN.test(name) || counts.get(name) > 1 || symbols.has(name)) return;
-			if (FORMULA_CONSTANTS.has(name) || FORMULA_FUNCTIONS.has(name) || name === DELETED_COLUMN_SYMBOL) return;
+			if (RESERVED_CONSTANTS.has(name) || FORMULA_FUNCTIONS.has(name) || name === DELETED_COLUMN_SYMBOL) return;
 			symbols.set(name, column.id);
 		});
 		return symbols;
@@ -854,6 +865,7 @@
 			} else if (child.isSymbolNode && path !== 'fn') {
 				if (child.name === DELETED_COLUMN_SYMBOL) problem = 'This formula used a column that has been deleted.';
 				else if (symbols.has(child.name)) refs.set(child.name, symbols.get(child.name));
+				else if (FORMULA_FUNCTIONS.has(child.name)) problem = `${child.name} is a function here. To use a column with that name, type its letter.`;
 				else if (!FORMULA_CONSTANTS.has(child.name)) problem = `${child.name} is not a column letter or column name in this sheet.`;
 			}
 		});
@@ -895,6 +907,12 @@
 		return Number.isFinite(result) ? formatComputed(result) : '';
 	}
 
+	// Whether any row has a number for every input of a column's formula.
+	function hasFormulaInputs(sheet, column, math) {
+		const analysis = analyzeFormula(sheet, column.formula, math);
+		return analysis.ok && Array.from({ length: sheet.rowCount }, (_, row) => row).some(row => readFormulaScope(sheet, analysis, row));
+	}
+
 	function isPropagatedColumn(column) {
 		return typeof column.propagateFrom === 'string' && column.propagateFrom !== '';
 	}
@@ -933,7 +951,9 @@
 			if (!Number.isFinite(value)) continue;
 			const error = toAbsoluteError(errorColumn.cells[row], value, errorColumn.errorType);
 			if (!(error > 0)) continue;
-			const step = Math.max(Math.abs(value), error) * 1e-6;
+			// A small part of the uncertainty where that is finer, so that a fast wave, such as
+			// sin(2*pi*440*t) at a late t, is not stepped over.
+			const step = Math.max(Math.min(Math.max(Math.abs(value), error) * 1e-6, error * 1e-3), Math.abs(value) * 1e-9);
 			const moved = to => ({ ...scope, ...Object.fromEntries(symbols.map(symbol => [symbol, to])) });
 			const plus = evaluateScope(analysis, moved(value + step));
 			const minus = evaluateScope(analysis, moved(value - step));
@@ -1298,6 +1318,7 @@
 		getFormulaSymbols,
 		analyzeFormula,
 		recomputeFormulas,
+		hasFormulaInputs,
 		remapFormulaLetters,
 		remapFormulaNames,
 		getRepeatBaseName,

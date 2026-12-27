@@ -663,3 +663,32 @@ test('pasted bar names keep their brackets', () => {
 	model.applyPaste(sheet, 0, 0, model.parsePastedText('Class 9 (A)\tClass 9 (B)\n12\t15'), () => null);
 	assert.deepEqual(sheet.columns.map(column => column.name), ['Class 9 (A)', 'Class 9 (B)']);
 });
+
+test('decimal commas are recognized in one column and with three decimals', () => {
+	assert.deepEqual(model.parsePastedText('0,125\t1\n0,250\t2'), [['0.125', '1'], ['0.250', '2']]);
+	assert.deepEqual(model.parsePastedText('1,250\t1\n2,500\t2'), [['1,250', '1'], ['2,500', '2']]);
+	assert.deepEqual(model.parsePastedText('T / s\n0,5\n1,2'), [['T / s'], ['0.5'], ['1.2']]);
+	// Two columns as CSV text, or one column that the clipboard says came from a spreadsheet.
+	assert.deepEqual(model.parsePastedText('1,2\n3,4'), [['1', '2'], ['3', '4']]);
+	assert.deepEqual(model.parsePastedText('1,2\n3,4', true), [['1.2'], ['3.4']]);
+});
+
+test('a column named E or tau is that column in a formula, not a constant', () => {
+	const values = (name, formula) => {
+		const sheet = sheetWith([['X', ['1', '2']], ['Y', ['10', '30'], { name }], ['Y', ['', ''], { formula }]]);
+		model.recomputeFormulas(sheet, math);
+		return sheet.columns[2].cells;
+	};
+	assert.deepEqual(values('E', 'E/2'), ['5', '15']);
+	assert.deepEqual(values('tau', '1/tau'), ['0.1', '0.03333333333']);
+	assert.deepEqual(values('other', 'tau*A'), ['6.283185307', '12.56637061']);
+	assert.deepEqual(values('e', 'e*A'), ['2.718281828', '5.436563657']);
+});
+
+test('the uncertainty of a fast wave at a late time matches its derivative', () => {
+	const sheet = sheetWith([['X', ['100.0003'], { name: 't' }], ['xErr', ['0.00001']], ['Y', [''], { formula: 'sin(2*pi*440*t)' }], ['yErr', ['']]]);
+	sheet.columns[3].propagateFrom = sheet.columns[2].id;
+	model.recomputeFormulas(sheet, math);
+	const w = 2 * Math.PI * 440, expected = Math.abs(w * Math.cos(w * 100.0003)) * 1e-5;
+	assert.ok(Math.abs(Number(sheet.columns[3].cells[0]) / expected - 1) < 1e-4, `${sheet.columns[3].cells[0]} for ${expected}`);
+});

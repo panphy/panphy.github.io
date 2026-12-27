@@ -85,7 +85,7 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
 
   function normalizeScores(entries) {
     return (entries || []).map((e) => {
-      const val = sanitizeScore(e[SCORE_FIELD]);
+      const val = sanitizeScore(e?.[SCORE_FIELD]);
       return val === null ? null : { initials: e.initials, score: val };
     }).filter(Boolean);
   }
@@ -180,7 +180,7 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
       } catch (restErr) {
         console.error('Leaderboard fetch failed:', restErr);
         setStatus('Offline');
-        if (topScores.length === 0) renderTopScores();
+        if (topScores.length === 0) renderNote('Scores can’t be loaded right now');
       }
     }
   }
@@ -227,7 +227,7 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
     scoreList.innerHTML = '';
     const ranked = rankedScores();
     if (ranked.length === 0) {
-      scoreList.innerHTML = '<li class="kf-loading">No scores yet. Be the first!</li>';
+      renderNote('No scores yet. Be the first!');
       return;
     }
     ranked.forEach((entry) => {
@@ -246,8 +246,9 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
     });
   }
 
-  function renderLoading() {
-    if (scoreList) scoreList.innerHTML = '<li class="kf-loading">Loading…</li>';
+  // A line in place of the scores.
+  function renderNote(text) {
+    if (scoreList) scoreList.innerHTML = `<li class="kf-loading">${text}</li>`;
   }
 
   function isModalOpen() {
@@ -337,13 +338,10 @@ export function createLeaderboard({ formatScore, onModalClose = () => {} }) {
 
   function init() {
     initClient();
-    const cached = loadCache();
-    if (cached && cached.scores.length > 0) {
-      topScores = mergeRecentSubmission(normalizeScores(cached.scores));
-      renderTopScores();
-    } else {
-      renderLoading();
-    }
+    setStatus(''); // Live or Offline once the board has answered
+    topScores = normalizeScores(loadCache()?.scores);
+    if (topScores.length > 0) renderTopScores();
+    else renderNote('Loading…');
     fetchTopScores();
     if (initialsInput) {
       // Changing the text under an input method repeats its letters, so wait until it is done.

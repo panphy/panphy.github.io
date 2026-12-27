@@ -31,14 +31,17 @@ window.DeckMath = (() => {
     return map[`${fig}|${own}`] ?? map[own] ?? null;
   };
 
-  // Colour comes from the hidden original, so it follows the deck's CSS and the theme.
+  // Colour comes from the hidden original, so it follows the deck's CSS and the theme. A label with a halo
+  // (a stroke painted first) gets the same halo behind its maths, as a copy of the glyphs. The glyphs are
+  // drawn in their own units, so the stroke's width is scaled to match.
+  const hasHalo = cs => cs.stroke !== 'none' && cs.paintOrder.startsWith('stroke');
   function paint(text, math) {
     const cs = getComputedStyle(text);
-    math.style.fill = cs.fill;
-    const halo = cs.stroke !== 'none' && cs.paintOrder.startsWith('stroke');
+    const halo = math.matches('.svg-math-halo');
+    math.style.fill = halo ? cs.stroke : cs.fill;
     math.style.stroke = halo ? cs.stroke : 'none';
-    math.style.strokeWidth = halo ? cs.strokeWidth : '0';
-    math.style.paintOrder = halo ? 'stroke' : '';
+    const units = Number(math.getAttribute('viewBox').split(/[\s,]+/)[2]) / parseFloat(math.getAttribute('width'));
+    math.style.strokeWidth = halo ? `${parseFloat(cs.strokeWidth) * units}px` : '0';
     math.style.strokeLinejoin = 'round';
   }
 
@@ -83,6 +86,14 @@ window.DeckMath = (() => {
       out.querySelectorAll('[fill="currentColor"]').forEach(n => n.setAttribute('fill', 'inherit'));
       out.querySelectorAll('[stroke="currentColor"]').forEach(n => n.setAttribute('stroke', 'inherit'));
       out.classList.add('svg-math-tex');
+      if (hasHalo(cs)) {
+        const halo = out.cloneNode(true);
+        halo.classList.add('svg-math-halo');
+        halo.dataset.decor = '';
+        halo.querySelectorAll('[stroke-width]').forEach(n => n.removeAttribute('stroke-width'));
+        paint(text, halo);
+        g.appendChild(halo);
+      }
       paint(text, out);
       g.appendChild(out);
       x += vw * k;

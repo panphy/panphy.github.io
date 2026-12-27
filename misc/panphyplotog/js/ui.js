@@ -643,12 +643,7 @@ function handleCSVUpload(event) {
 		reader.onload = function(e) {
 			const text = e.target.result;
 
-			// **Clear the fitted curve for the active dataset**
-			if (fittedCurves.hasOwnProperty(activeSet)) {
-				delete fittedCurves[activeSet];
-			}
-
-			// **Parse the CSV and update the data**
+			// Parse the CSV and update the data; a file that cannot be used changes nothing.
 			parseCSV(text);
 		};
 		reader.onerror = function() {

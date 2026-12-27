@@ -324,6 +324,29 @@ test('a polynomial needs enough different x values, and writes its shift with on
 	const h=harness();h.elements['fit-method'].value='Polynomial-2';
 	h.setRows([['1','1'],['2','4'],['2','4.1']]);h.context.fitCurve();
 	assert.match(h.context.alerts[0],/3 different x values/);
-	h.setRows([['-4','1'],['-3','4'],['-2','9'],['-1','16']]);h.context.fitCurve();
-	assert.match(h.run('datasetFitResults[0].equation'),/x \+ 2\.5/);
+	h.setRows([['-2000.004','1'],['-2000.003','4'],['-2000.002','9'],['-2000.001','15']]);h.context.fitCurve();
+	assert.match(h.run('datasetFitResults[0].equation'),/x \+ 2000\.0025/);
+});
+test('a polynomial is written in x, and in a shifted variable only where x would not reproduce it', () => {
+	const h=harness();h.elements['fit-method'].value='Polynomial-2';
+	const equation=points=>{h.setRows(points.map(([x,y])=>[x,y]));h.run('updateData();fitCurve()');return h.run('datasetFitResults[0].equation');};
+	assert.equal(equation([1,2,3,4,5,6].map(x=>[x,4.9*x*x+2*x+1])),'y = 4.9x² + 2x + 1');
+	assert.equal(equation([1,2,3,4,5,6].map(x=>[x,x*x-2*x])),'y = 1x² - 2x');
+	assert.match(equation([1,2,3,4,5,6].map(x=>[x*1e-3+2000,x*x+(x===3?.1:0)])),/u = \(x - 2000\.0035\)/);
+});
+test('exact readings give an RMSE of zero and a confirmed fit', () => {
+	const h=harness();h.setRows([.1,.2,.3,.4,.5,.6].map(x=>[x,+(3e-7*x).toPrecision(12)]));h.run('updateData();fitCurve()');
+	assert.equal(h.run('datasetFitResults[0].rmse'),0);
+	// Readings typed to six figures from a curve: rounding hides the last improvement, not the fit.
+	for(const [method,f] of [['Exponential',x=>3*Math.exp(-.4*x)+1],['Power',x=>3*(x+1)**1.5-2]]) {
+		h.elements['fit-method'].value=method;h.setRows([1,2,3,4,5,6,7,8].map(x=>[x,+f(x).toPrecision(6)]));h.run('updateData();fitCurve()');
+		assert.match(h.run('datasetFitResults[0].status'),/^Converged/,method);
+	}
+});
+test('a CSV file that cannot be used leaves the fitted line in place', async () => {
+	const h=harness();h.setRows([[1,2],[2,4],[3,6]]);h.run('updateData();fitCurve()');
+	h.context.FileReader=class{readAsText(file){this.onload({target:{result:file}});}};
+	h.context.handleCSVUpload({target:{files:['only one row'],value:''}});
+	assert.equal(h.context.alerts.length,1);
+	assert.equal(h.run('Boolean(fittedCurves[0] && datasetFitResults[0])'),true);
 });

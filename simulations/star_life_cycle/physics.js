@@ -45,7 +45,8 @@ export function mainSequence(M) {
     R,
     T: temperatureFrom(L, R),
     years: 1e10 * (M / L) * mixing,
-    coreT: 1.57e7 * M ** (M < 1 ? 0.43 : 0.3)
+    // The CNO cycle is so sensitive to temperature that the core barely gets hotter above about 10 M☉.
+    coreT: 1.57e7 * (M < 10 ? M ** (M < 1 ? 0.43 : 0.3) : 10 ** 0.3 * (M / 10) ** 0.12)
   };
 }
 
@@ -141,7 +142,8 @@ export function buildLife(M) {
   };
 
   // A dense molecular cloud core: 10⁴ hydrogen molecules per cm³ at 10 K.
-  const cloudDensity = 1e10 * 2.33 * PROTON_MASS_KG;
+  // The helium that comes with them makes 2.8 proton masses for each molecule.
+  const cloudDensity = 1e10 * 2.8 * PROTON_MASS_KG;
   const freeFallYears = Math.sqrt(3 * Math.PI / (32 * G * cloudDensity)) / YEAR_S;
   const cloudRadius = Math.cbrt(3 * M * SOLAR_MASS_KG / (4 * Math.PI * cloudDensity)) / (SUN_RADIUS_KM * 1000);
   add({

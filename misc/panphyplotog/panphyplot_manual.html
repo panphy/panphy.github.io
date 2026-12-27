@@ -392,25 +392,6 @@
     }
 
     /* Tips Section */
-    .tips-list {
-      list-style: none;
-      padding: 0;
-    }
-
-    .tips-list > li {
-      position: relative;
-      padding-left: 28px;
-      margin-bottom: 1rem;
-    }
-
-    .tips-list > li::before {
-      content: '✓';
-      position: absolute;
-      left: 0;
-      top: 0;
-      color: var(--brand-accent);
-      font-weight: bold;
-    }
 
     /* Footer */
     footer {
@@ -499,7 +480,7 @@
     <h2>Choose a basic fit</h2>
     <p><strong>Best Fit</strong> starts open. Choose Linear, Quadratic, Cubic, Exponential or Power and press <strong>Fit Curve</strong>. Linear needs at least two points with distinct x values; quadratic needs three, cubic four, exponential three and the shifted power model four.</p>
     <p>The result shows the fitted equation, R² and a fit-status message. A high R² alone does not establish that a physical model is suitable. Changing measurements marks an existing fit as outdated: fit again to update it. <strong>Clear Fit</strong> removes the fitted line.</p>
-    <p>Copy the equation as ordinary text or as an image. The equation uses x and y for the horizontal and vertical variables, regardless of the column headings. Very small fitted coefficients use scientific notation. Polynomial results may use a centered, scaled variable u; its definition is included with the equation.</p>
+    <p>Copy the equation as ordinary text or as an image. The equation uses x and y for the horizontal and vertical variables, regardless of the column headings. Very small fitted coefficients use scientific notation. Where x lies far from zero, a polynomial result may use a centered, scaled variable u; its definition is included with the equation.</p>
     <h2>Import, export and copy</h2>
     <p><strong>Import .csv</strong> replaces the current dataset after confirmation. The first two columns supply x and y; named uncertainty columns, such as delta Time or delta Distance (%), are recognized. Other columns are reported as ignored.</p>
     <p><strong>Export .csv</strong> downloads the current measurements and enabled uncertainties. <strong>View Table</strong> provides a formatted table to copy into a report or spreadsheet, as an image, or as plain Markdown. The graph camera button downloads a PNG.</p>

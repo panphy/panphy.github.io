@@ -188,39 +188,23 @@ function ensureSyncAnchorMirror() {
   return mirror;
 }
 
-function getRenderedOutputAnchorOffsets() {
-  return Array.from(renderedOutput.children)
-    .map(element => element.offsetTop)
-    .filter(Number.isFinite);
+/** Where each block of the preview starts: its line in the source and its place in the preview. */
+function getBlockAnchors() {
+  const anchors = [];
+  let firstTop = null;
+  previewBlocks.forEach(({ line, nodes }) => {
+    const element = nodes.find(node => node.offsetParent);
+    if (!element) return; // comments, styles and the like show nothing
+    firstTop ??= element.offsetTop;
+    anchors.push({ line, outputY: element.offsetTop - firstTop });
+  });
+  return anchors;
 }
 
-function getSourceAnchorOffsets(content) {
-  if (!markedLib || typeof markedLib.lexer !== 'function') {
-    return [];
-  }
-
-  try {
-    // Lex with the configured defaults so the math extension applies and
-    // block anchors line up with what renderContent() produces.
-    const tokens = markedLib.lexer(content || '', markedLib.defaults);
-
-    const offsets = [];
-    let cursor = 0;
-
-    tokens.forEach(token => {
-      const raw = typeof token.raw === 'string' ? token.raw : '';
-      if (!raw) return;
-      if (token.type !== 'space') {
-        offsets.push(cursor);
-      }
-      cursor += raw.length;
-    });
-
-    return offsets;
-  } catch (error) {
-    console.warn('Failed to build sync-scroll source anchors.', error);
-    return [];
-  }
+function getLineOffsets(content) {
+  const offsets = [0];
+  for (let index = content.indexOf('\n'); index !== -1; index = content.indexOf('\n', index + 1)) offsets.push(index + 1);
+  return offsets;
 }
 
 function selectDistributedIndices(totalCount, selectedCount) {
@@ -339,25 +323,22 @@ function buildSyncAnchorMap(content, cycleId = renderCycleId) {
   }
   if (cycleId !== renderCycleId) return;
 
-  const sourceAnchorOffsets = getSourceAnchorOffsets(content);
-  const outputAnchorOffsets = getRenderedOutputAnchorOffsets();
-
-  if (!sourceAnchorOffsets.length || !outputAnchorOffsets.length) {
+  const blockAnchors = getBlockAnchors();
+  if (!blockAnchors.length) {
     clearSyncAnchorMap();
     return;
   }
 
-  const pairCount = Math.min(sourceAnchorOffsets.length, outputAnchorOffsets.length, MAX_SYNC_ANCHORS);
-  const sourceIndices = selectDistributedIndices(sourceAnchorOffsets.length, pairCount);
-  const outputIndices = selectDistributedIndices(outputAnchorOffsets.length, pairCount);
-
-  const sampledSourceOffsets = sourceIndices.map(index => sourceAnchorOffsets[index]);
-  const sampledInputOffsets = measureInputAnchorOffsets(content, sampledSourceOffsets);
-  if (sampledInputOffsets.length !== sampledSourceOffsets.length) {
+  const anchors = selectDistributedIndices(blockAnchors.length, Math.min(blockAnchors.length, MAX_SYNC_ANCHORS))
+    .map(index => blockAnchors[index]);
+  const lineOffsets = getLineOffsets(content);
+  // Measured from the start of the text, which the first block may not be.
+  const sampledSourceOffsets = [0, ...anchors.map(({ line }) => lineOffsets[line] ?? content.length)];
+  const sampledInputOffsets = measureInputAnchorOffsets(content, sampledSourceOffsets).slice(1);
+  if (sampledInputOffsets.length !== anchors.length) {
     clearSyncAnchorMap();
     return;
   }
-  const sampledOutputOffsets = outputIndices.map(index => outputAnchorOffsets[index]);
 
   const maxInputScrollTop = Math.max(0, markdownInput.scrollHeight - markdownInput.clientHeight);
   const maxOutputScrollTop = Math.max(0, renderedOutput.scrollHeight - renderedOutput.clientHeight);
@@ -365,7 +346,7 @@ function buildSyncAnchorMap(content, cycleId = renderCycleId) {
   const rawPairs = [{ inputY: 0, outputY: 0 }];
   for (let i = 0; i < sampledInputOffsets.length; i += 1) {
     const inputY = Math.max(0, Math.min(maxInputScrollTop, sampledInputOffsets[i]));
-    const outputY = Math.max(0, Math.min(maxOutputScrollTop, sampledOutputOffsets[i]));
+    const outputY = Math.max(0, Math.min(maxOutputScrollTop, anchors[i].outputY));
     rawPairs.push({ inputY, outputY });
   }
   rawPairs.push({ inputY: maxInputScrollTop, outputY: maxOutputScrollTop });
@@ -551,7 +532,7 @@ function createPreviewBuffer() {
   const buffer = document.createElement('div');
   buffer.className = 'mathjax-ignore';
   buffer.style.position = 'absolute';
-  buffer.style.width = `${renderedOutput.clientWidth}px`;
+  buffer.style.width = `${renderedOutput.clientWidth || inputPane.clientWidth}px`; // the preview may be the hidden tab
   buffer.style.fontFamily = computedStyle.fontFamily;
   buffer.style.fontSize = computedStyle.fontSize;
   buffer.style.lineHeight = computedStyle.lineHeight;
@@ -559,15 +540,19 @@ function createPreviewBuffer() {
   return buffer;
 }
 
-// The blocks on show, as { html, nodes }. A render only parses, cleans, typesets
-// and replaces the blocks that changed, so typing stays quick in long documents.
+// The blocks on show, as { html, nodes, line } (the source line each starts on). A render
+// only parses, cleans, typesets and replaces the blocks that changed, so typing stays quick
+// in long documents.
 let previewBlocks = [];
 let previewIsTypeset = true;
 
-function commitPreviewBlocks(buffer, blocks, { start, endBefore }) {
+function commitPreviewBlocks(buffer, blocks, { start, endBefore, endAfter }, lines) {
   dismissTableCopyActions();
   const scrollTop = renderedOutput.scrollTop;
   const removed = previewBlocks.splice(start, endBefore - start, ...blocks);
+  // Raw HTML that does not divide is one block for all the lines from `start` on.
+  const blockLines = blocks.length === endAfter - start ? lines : [...lines.slice(0, start + 1), ...lines.slice(endAfter)];
+  previewBlocks.forEach((block, i) => { block.line = blockLines[i]; });
   const following = previewBlocks.slice(start + blocks.length).find(block => block.nodes.length);
   removed.forEach(block => block.nodes.forEach(node => node.remove()));
   const content = document.createDocumentFragment();
@@ -1126,6 +1111,15 @@ function queueMathTypeset(isCurrent, hasMath, target, onTypeset) {
   return mathTypesetQueue;
 }
 
+// MathJax passes over math whose braces do not match: show it as it was typed.
+function showUnreadMath(target) {
+  target.querySelectorAll('.math-inline, .math-display').forEach(element => {
+    if (element.querySelector('mjx-container')) return;
+    const mark = element.classList.contains('math-display') ? '$$' : '$';
+    element.textContent = element.textContent.replace(/^\\[([]|\\[)\]]$/g, () => mark);
+  });
+}
+
 const wordCount = document.getElementById('wordCount');
 
 function updateWordCount() {
@@ -1138,11 +1132,26 @@ function updateWordCount() {
 const CROSS_BLOCK_TEX = /\\(?:(?:re)?new(?:command|environment)|def|let|label|(?:eq)?ref|DeclareMathOperator)(?![a-zA-Z])/;
 let forceFullRender = false;
 
-/** The document's HTML, one string per block that can be rendered on its own. */
+/** The document's HTML, one string per block that can be rendered on its own, and the line each starts on. */
 function parseMarkdownBlocks(source) {
-  const tokens = markedLib.lexer(prepareMarkdownSource(source), markedLib.defaults);
+  const prepared = prepareMarkdownSource(source);
+  const tokens = markedLib.lexer(prepared, markedLib.defaults);
   const parser = new markedLib.Parser(markedLib.defaults); // shared, so heading ids stay unique
-  return groupHtmlBlocks(tokens.map(token => parser.parse([token])));
+  const firstTokens = [];
+  const htmlBlocks = groupHtmlBlocks(tokens.map(token => parser.parse([token])), firstTokens);
+  const sourceLines = prepared.split('\n');
+  let line = 0;
+  const tokenLines = tokens.map(({ raw }) => {
+    const rawLines = raw.split('\n');
+    // Link definitions leave no token: step over their lines to where this one starts.
+    const first = rawLines[0].trim();
+    let start = line;
+    while (start < sourceLines.length && !sourceLines[start].includes(first)) start += 1;
+    if (start === sourceLines.length) start = line;
+    line = start + rawLines.length - 1;
+    return start;
+  });
+  return { htmlBlocks, lines: firstTokens.map(index => tokenLines[index]) };
 }
 
 /** Put cleaned HTML in the buffer; returns the blocks as { html, nodes }. */
@@ -1178,7 +1187,7 @@ function renderContent() {
     return;
   }
 
-  const htmlBlocks = parseMarkdownBlocks(inputText);
+  const { htmlBlocks, lines } = parseMarkdownBlocks(inputText);
   // Definitions and references reach equations in other blocks.
   const reusesBlocks = previewIsTypeset && !forceFullRender && !CROSS_BLOCK_TEX.test(inputText);
   forceFullRender = false;
@@ -1201,16 +1210,17 @@ function renderContent() {
   // Until MathJax has loaded, show the text rather than an out-of-date preview.
   const typesetsOffscreen = hasMath && canTypesetMath();
   if (!typesetsOffscreen) {
-    commitPreviewBlocks(buffer, newBlocks, change);
+    commitPreviewBlocks(buffer, newBlocks, change, lines);
     previewIsTypeset = !hasMath;
   }
 
   if (window.MathJax) {
     const target = typesetsOffscreen ? buffer : renderedOutput;
     queueMathTypeset(isCurrentRender, hasMath, target, () => {
+      if (canTypesetMath()) showUnreadMath(target);
       if (typesetsOffscreen) {
         if (isCurrentRender()) {
-          commitPreviewBlocks(buffer, newBlocks, change);
+          commitPreviewBlocks(buffer, newBlocks, change, lines);
           previewIsTypeset = true;
         } else buffer.remove();
       } else if (isCurrentRender()) {
@@ -1489,6 +1499,7 @@ const pagePreview = initPagePreview({
 
 function printToPDF() {
   if (isInFullscreen()) return;
+  renderPendingInput();
   pagePreview.open();
 }
 
@@ -1598,6 +1609,8 @@ async function exportHTML() {
   const fileName = await showFilenameModal('document.html', 'Export as HTML');
   if (!fileName) return;
 
+  renderPendingInput();
+  await mathTypesetQueue;
   const renderedHTML = renderedOutput.innerHTML;
   const currentFontSize = getCurrentFontSize();
   const exportTitle = getExportTitle();
@@ -1997,6 +2010,32 @@ async function openLinkedDocument(hash) {
 // ---------------------------------------------------------------------- //
 // Setup event listeners
 let queuedInputRenderRafId = 0;
+let queuedInputRenderTimeoutId = 0;
+let inputRenderMs = 0;
+const SLOW_RENDER_MS = 150;
+const SLOW_RENDER_PAUSE_MS = 300;
+
+function renderInput() {
+  queuedInputRenderRafId = 0;
+  window.clearTimeout(queuedInputRenderTimeoutId);
+  queuedInputRenderTimeoutId = 0;
+  const content = sourceEditor.value;
+  clearUntouchedSampleContentFlagIfEdited(content);
+  updateWordCount();
+  if (!shouldRenderPreviewDuringTyping()) return;
+  const startedAt = performance.now();
+  renderContent();
+  mathTypesetQueue.then(() => { inputRenderMs = performance.now() - startedAt; });
+}
+
+/** Bring the preview up to date with the editor before it is printed or exported. */
+function renderPendingInput() {
+  if (queuedInputRenderRafId || queuedInputRenderTimeoutId || !shouldRenderPreviewDuringTyping()) {
+    window.cancelAnimationFrame(queuedInputRenderRafId);
+    renderInput();
+    if (!shouldRenderPreviewDuringTyping()) renderContent();
+  }
+}
 
 function shouldRenderPreviewDuringTyping() {
   const isMobileViewport = window.matchMedia('(max-width: 900px)').matches;
@@ -2014,16 +2053,12 @@ const debouncedSyncAnchorMapRebuild = debounce(() => {
 markdownInput.addEventListener('input', () => {
   sourceEditor.compactInput();
   dismissRestoreUndoToast();
-  if (!queuedInputRenderRafId) {
-    queuedInputRenderRafId = requestAnimationFrame(() => {
-      queuedInputRenderRafId = 0;
-      const content = sourceEditor.value;
-      clearUntouchedSampleContentFlagIfEdited(content);
-      updateWordCount();
-      if (shouldRenderPreviewDuringTyping()) {
-        renderContent();
-      }
-    });
+  if (inputRenderMs > SLOW_RENDER_MS) {
+    // A long document that is always rendered whole would hold up every key: wait for a pause.
+    window.clearTimeout(queuedInputRenderTimeoutId);
+    queuedInputRenderTimeoutId = window.setTimeout(renderInput, SLOW_RENDER_PAUSE_MS);
+  } else if (!queuedInputRenderRafId) {
+    queuedInputRenderRafId = requestAnimationFrame(renderInput);
   }
   debouncedPersistDraft();
 });
@@ -2155,6 +2190,20 @@ document.addEventListener('click', event => {
   }
 });
 
+// Escape closes an open menu and goes back to its button.
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  for (const [panel, button, close] of [
+    [insertPanel, insertButton, closeInsertPanel],
+    [fontPanel, fontButton, closeFontPanel],
+    [previewFontPanel, previewFontButton, closePreviewFontPanel]
+  ]) {
+    if (!panel || panel.hidden) continue;
+    close();
+    button.focus({ preventScroll: true });
+  }
+});
+
 clearButton.addEventListener('click', async () => {
   dismissRestoreUndoToast();
   if (sourceEditor.value.trim() === '') {
@@ -2223,6 +2272,7 @@ syncScrollToggle.addEventListener('change', event => {
 // Print event handlers: light code colors, and a PDF named after the document.
 let titleBeforePrint = null;
 window.addEventListener('beforeprint', () => {
+  if (!pagePreview.isOpen()) renderPendingInput();
   highlightStyle.href = HIGHLIGHT_LIGHT_CSS_URL;
   if (titleBeforePrint === null) {
     titleBeforePrint = document.title;

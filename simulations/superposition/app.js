@@ -339,14 +339,16 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     const yLabel = yPx(-2 * s.amplitude) + 6;
+    // Below about 9 px apart the letters would run into each other; the dots still mark the nodes.
+    const letters = xPx(s.speed / s.frequency / 4) - xPx(0) >= 9;
     for (const p of P.standingWavePoints(s)) {
       if (p.x < from + 0.02) continue;
       const px = xPx(p.x);
       if (p.type === 'node') {
         ctx.fillStyle = colors.ink;
         ctx.beginPath(); ctx.arc(px, yPx(0), 3.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillText('N', Math.min(px, r.x + r.w - 6), yLabel);
-      } else {
+        if (letters) ctx.fillText('N', Math.min(px, r.x + r.w - 6), yLabel);
+      } else if (letters) {
         ctx.fillStyle = colors.ink2;
         ctx.fillText('A', px, yLabel);
       }
@@ -574,6 +576,7 @@
     const valueBox = el('span', 'field-value');
     const input = el('input', 'field-input');
     input.type = 'number';
+    input.autocomplete = 'off';
     input.id = id;
     input.min = spec.min; input.max = spec.max; input.step = spec.step;
     input.inputMode = 'decimal';
@@ -604,6 +607,7 @@
     minus.tabIndex = plus.tabIndex = -1; // the slider and the typed value already take keys
     const range = el('input', 'range');
     range.type = 'range';
+    range.autocomplete = 'off';
     range.min = spec.min; range.max = spec.max; range.step = spec.step;
     range.setAttribute('aria-label', `${spec.group ? spec.group + ' ' : ''}${spec.label}`);
     row.append(minus, range, plus);

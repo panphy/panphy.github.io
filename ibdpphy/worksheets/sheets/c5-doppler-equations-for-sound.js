@@ -311,7 +311,7 @@ Worksheet({
               scheme: ['\\(f_\\mathrm{o} = f_\\mathrm{s}\\dfrac{v}{v \\mp u_\\mathrm{s}}\\) (1)', 'Greatest \\(1500 \\times \\dfrac{340}{340 - 15.1}\\) = **1570~Hz** (1)', 'Least \\(1500 \\times \\dfrac{340}{340 + 15.1}\\) = **1440~Hz** (1)']
             },
             {
-              part: 'Mark on the diagram, with the letter X, the position of the loudspeaker when the greatest frequency is emitted. Explain your choice.',
+              part: 'Mark on the diagram, with the letter X, the position of the loudspeaker when it emits the sound that is heard with the greatest frequency. Explain your choice.',
               marks: 2,
               scheme: ['X at the bottom of the circle as drawn, where the loudspeaker moves to the right (1)', 'Its velocity there points straight toward the listener, so the whole speed counts (1)']
             },

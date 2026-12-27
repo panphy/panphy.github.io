@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { createKeyFireAudio } from './audio.js?v=64';
-import { createSeasonalEffects } from './seasonal-effects.js?v=64';
-import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=64';
-import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=64';
-import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=64';
-import { createLeaderboard } from './leaderboard.js?v=64';
-import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=64';
-import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=64';
-import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=64';
-import { createLowPolyCloud } from './lowpoly.js?v=64';
-import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=64';
-import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=64';
-import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=64';
-import { createWordDeck } from './word-decks.js?v=64';
-import { createStage } from './stages.js?v=64';
-import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=64';
-import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=64';
-import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=64';
-import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=64';
-import { createPlasmaCannon } from './plasma-cannon.js?v=64';
-import { createRideCart } from './ride-cart.js?v=64';
-import { keepInSky, SKY_ORDER } from './sky-layers.js?v=64';
-import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=64';
+import { createKeyFireAudio } from './audio.js?v=66';
+import { createSeasonalEffects } from './seasonal-effects.js?v=66';
+import { createPowerUpSystem, POWER_UP_TYPES } from './power-ups.js?v=66';
+import { ALL_WORDS, EASY_WORDS, HARD_WORDS, MEDIUM_WORDS, ROCK_UNITS, BOSS_PHRASES, BOSS_STORIES } from './question-bank.js?v=66';
+import { createEndingCinematic, wordArrivalTimes } from './ending-cinematic.js?v=66';
+import { createLeaderboard } from './leaderboard.js?v=66';
+import { createEnemyMesh, createLootPiece } from './enemy-meshes.js?v=66';
+import { normalPromptLengthCap, withinLength, LONGEST_MONSTER_WORD, hardGuestCount, bossPlan, bossFightOrder, beamChargeTime, planVariants } from './difficulty.js?v=66';
+import { createShieldPlate, createSplitterCores, createCasterOrb, createCasterBolt, createWings, createSpaceBat } from './monster-variants.js?v=66';
+import { createLowPolyCloud } from './lowpoly.js?v=66';
+import { placeHaze, litPalette, createLook, copyLook, lerpLook, updateLighting, makeSway, moonlessFill } from './lighting.js?v=66';
+import { createVisuals, GLOW_GAIN, MOON_GLOW_GAIN } from './visuals.js?v=66';
+import { pickTarget, getInputCharacter, buildSearchPrompt, buildAltSearchPrompts, altTermFor, escapeHtml, promptIndexForProgress } from './prompt-utils.js?v=66';
+import { createWordDeck } from './word-decks.js?v=66';
+import { createStage } from './stages.js?v=66';
+import { CHAPTERS, chapterForStage, GROUND_TONE, STAGE_COUNT } from './chapters.js?v=66';
+import { storyBeatForStage, STORY_BEATS, BOSS_SPEECHES } from './story.js?v=66';
+import { STORY_SCENES, GUARD_SCORE } from './story-scenes.js?v=66';
+import { createStoryteller, setFace, settleLantern } from './storyteller.js?v=66';
+import { createPlasmaCannon } from './plasma-cannon.js?v=66';
+import { createRideCart } from './ride-cart.js?v=66';
+import { keepInSky, SKY_ORDER } from './sky-layers.js?v=66';
+import { createUnderstudies, dismissUnderstudies } from './warm-up.js?v=66';
 
 // Monster, healer and chest words, and boss lines, are drawn from decks so they
 // do not repeat until a pool runs out; last run's words come after fresh ones.
@@ -92,6 +92,9 @@ const MAX_DELTA = 0.06;
 // Play is drawn at no more than about 60 frames a second, so a 120 Hz screen
 // does half the work. The slack lets a 60 Hz screen's slightly early frames through.
 const MIN_FRAME_MS = 1000 / 60 - 3;
+// Screens of up to 100 Hz draw every frame: skipping would leave a 75 Hz one at 37 a second,
+// which looks jerky and makes visuals.js take the computer for a slow one.
+const FAST_SCREEN_MS = 9.5;
 const IDLE_FRAME_INTERVAL = 100; // ~10 fps when not actively playing
 const WALL_Z = 4.6;
 const SPAWN_Z = -48;
@@ -324,6 +327,7 @@ let rankCounts = {};
 let typedBuffer = '';
 let activeTarget = null;
 let lastFrameTime = 0;
+let lastScreenFrame = 0; // the last frame the screen offered, drawn or not
 let rafId = null;
 let isTimeoutScheduled = false;
 let batterySaver = false;
@@ -376,6 +380,7 @@ let bossFight = null;
 let bossDeath = null;
 let slowMoTimer = 0;
 let kickTimer = 0;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let finalStageScenery = null;
 let sceneLeafMaterials = [];
 let sceneTrunkMaterial = null;
@@ -863,6 +868,8 @@ function resumeGame() {
   messagePanel.hidden = true;
   setPauseButtonState(true, false);
   updatePhaseDisplay();
+  if (bannerHeld) showBannerLater(...bannerHeld, 300);
+  bannerHeld = null;
   focusKeyboard();
   scheduleFrame();
 }
@@ -1027,10 +1034,10 @@ function handleKeyDown(event) {
   }
 
   if (event.key === 'Backspace') {
+    // Inside a composing word it arrives again as beforeinput.
+    if (event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
-    typedBuffer = typedBuffer.slice(0, -1);
-    playBackspaceSound();
-    selectTarget();
+    eraseTyped(1);
     return;
   }
 
@@ -1065,6 +1072,13 @@ function handleBeforeInput(event) {
   // composing word each time, so enter only the characters added since the last event.
   if (event.inputType === 'insertCompositionText' && typeof event.data === 'string') {
     const data = event.data;
+    if (composedText.startsWith(data)) {
+      // Letters deleted inside the composing word.
+      const removed = composedText.length - data.length;
+      composedText = data;
+      if (removed > 0) eraseTyped(removed);
+      return;
+    }
     const fresh = data.startsWith(composedText) ? data.slice(composedText.length) : data.slice(-1);
     composedText = data;
     for (const character of fresh) typeOrHurry(character);
@@ -1074,9 +1088,7 @@ function handleBeforeInput(event) {
 
   if (event.inputType === 'deleteContentBackward' || event.inputType === 'deleteWordBackward') {
     event.preventDefault();
-    typedBuffer = typedBuffer.slice(0, -1);
-    playBackspaceSound();
-    selectTarget();
+    eraseTyped(1);
     return;
   }
 
@@ -1086,6 +1098,12 @@ function handleBeforeInput(event) {
       typeOrHurry(character);
     }
   }
+}
+
+function eraseTyped(count) {
+  typedBuffer = typedBuffer.slice(0, -count);
+  playBackspaceSound();
+  selectTarget();
 }
 
 // A key typed on a touch keyboard: it hurries a storyteller on, or else it is a letter.
@@ -1217,6 +1235,7 @@ function defeatEnemy(enemy) {
   // Primed chain lightning goes off on a monster's or a rock's word alike.
   if (powerUps.isChainLightningPrimed()) {
     powerUps.clearChainLightningPrimed();
+    spawnRankPopup(enemy); // Ranked now, as typed: the kill itself waits for the burst.
     enemy.dying = true;
     typedBuffer = '';
     activeTarget = null;
@@ -1460,7 +1479,15 @@ function awardKill(enemy) {
   const typedLength = Math.max(1, enemy.searchPrompt.length);
   streak += 1;
   defeatedCount += 1;
-  const points = enemy.type.score + typedLength * 12 + Math.min(streak, 10) * 8;
+  let points = enemy.type.score + typedLength * 12 + Math.min(streak, 10) * 8;
+  if (enemy.summoned && !claimThrowScore()) {
+    points = 0;
+    enemy.noRank = true;
+  }
+  if (enemy.satellite) { // Progress in the fight, like one of the boss's words.
+    const boss = enemies.find(other => other.phraseBoss);
+    if (boss) boss.throwsScored = 0;
+  }
   const healed = enemy.isMedic ? Math.min(enemy.healAmount || SMALL_HEAL, MAX_LIFE - health) : 0;
   score += points;
   if (healed > 0) health += healed;
@@ -1557,7 +1584,9 @@ function animate(frameTime) {
     return;
   }
 
-  if (mode === 'running' && lastFrameTime && frameTime - lastFrameTime < MIN_FRAME_MS) {
+  const screenInterval = frameTime - lastScreenFrame;
+  lastScreenFrame = frameTime;
+  if (mode === 'running' && lastFrameTime && frameTime - lastFrameTime < MIN_FRAME_MS && screenInterval < FAST_SCREEN_MS) {
     rafId = requestAnimationFrame(animate);
     return;
   }
@@ -1607,7 +1636,8 @@ function animate(frameTime) {
     // motion of its death, a hit pause or a time freeze.
     if (bossSpeech) updateBossSpeechText(delta);
 
-    updateEnemies(currentDelta, gameTimeSeconds);
+    // A boss's beam may have ended the run just now.
+    if (mode === 'running') updateEnemies(currentDelta, gameTimeSeconds);
     updateHud(false);
   }
 
@@ -1976,6 +2006,7 @@ function advanceBossLine(boss, cleared = false) {
     score += 10 + boss.searchPrompt.length * 8;
   }
   boss.wordsDone += 1;
+  boss.throwsScored = 0;
   boss.flinch = 1;
   // In a word round, the word or long term that this word completes, if it completes one.
   const slot = boss.roundSlots?.[boss.wordIndex];
@@ -2253,10 +2284,21 @@ function splitComet(rock) {
   }
 }
 
+// What a boss throws or summons scores only this many times for each of the boss's words,
+// so a fight cannot be drawn out for points. Far more than anyone typing the words meets.
+const BOSS_THROWS_SCORED = 4;
+
+function claimThrowScore() {
+  const boss = enemies.find(enemy => enemy.phraseBoss);
+  if (!boss) return true;
+  boss.throwsScored = (boss.throwsScored || 0) + 1;
+  return boss.throwsScored <= BOSS_THROWS_SCORED;
+}
+
 function shatterRock(rock, scored = true) {
   if (scored) {
     streak += 1;
-    score += 40 + rock.searchPrompt.length * 10;
+    if (claimThrowScore()) score += 40 + rock.searchPrompt.length * 10;
     hitStopTimer = 0.04;
     kickTimer = Math.max(kickTimer, 0.1);
   }
@@ -4149,7 +4191,7 @@ function updateEnvironment(seconds, delta, isTimeFrozen) {
   updateMeteors(envDelta);
   emberLight.intensity = seasonEmberIntensityBase + Math.sin(seconds * 5.8) * 0.34;
   if (kickTimer > 0) kickTimer = Math.max(0, kickTimer - delta);
-  const shake = Math.max(damageTimer > 0 ? damageTimer * 0.45 : 0, kickTimer * 0.6);
+  const shake = reducedMotion.matches ? 0 : Math.max(damageTimer > 0 ? damageTimer * 0.45 : 0, kickTimer * 0.6);
   // A walking bob while the camera travels between stops.
   const walking = rail.state === 'travel' && mode === 'running' ? Math.sin(Math.PI * rail.t) : 0;
   const bob = Math.abs(Math.sin(rail.walkPhase)) * 0.09 * walking;
@@ -5562,7 +5604,7 @@ function updateDepartingMedics(delta) {
 
 // Hearts fly from a healer to the life meter, which swells as they land.
 function flyHeartsToMeter(from, healed) {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (reducedMotion.matches) return;
   const start = from.clone().project(camera);
   const x = (start.x * 0.5 + 0.5) * window.innerWidth;
   const y = (-start.y * 0.5 + 0.5) * window.innerHeight;
@@ -6805,7 +6847,7 @@ function spawnRankPopup(enemy, letters = enemy.searchPrompt.length - 1) {
 
 function spawnScorePopup(points, enemy, healed = 0) {
   const label = enemy.label;
-  if (!label || label.classList.contains('is-hidden')) return;
+  if (!label || label.classList.contains('is-hidden') || (points <= 0 && healed <= 0)) return;
   const left = parseFloat(label.style.left);
   const top = parseFloat(label.style.top);
   if (!Number.isFinite(left) || !Number.isFinite(top)) return;
@@ -7045,14 +7087,19 @@ function showBanner(text, variant = '') {
 
 // A hint shown a moment after what it explains; a new run drops any still waiting.
 let bannerTimers = [];
+let bannerHeld = null; // one that came due during a pause, for when the run resumes
 
 function showBannerLater(text, variant, delay) {
-  bannerTimers.push(window.setTimeout(() => { if (mode === 'running') showBanner(text, variant); }, delay));
+  bannerTimers.push(window.setTimeout(() => {
+    if (mode === 'running') showBanner(text, variant);
+    else if (mode === 'paused') bannerHeld = [text, variant];
+  }, delay));
 }
 
 function clearBannerTimers() {
   bannerTimers.forEach(id => window.clearTimeout(id));
   bannerTimers = [];
+  bannerHeld = null;
 }
 
 // Chain lightning: the bolt strikes the monster whose word was just typed, then leaps
@@ -7167,6 +7214,7 @@ function burstChain(chain) {
 
 // A white flash over the whole view (styles.css: .lightning-flash.show).
 function flashLightning() {
+  if (reducedMotion.matches) return;
   lightningFlash.classList.add('show');
   window.setTimeout(() => lightningFlash.classList.remove('show'), 140);
 }

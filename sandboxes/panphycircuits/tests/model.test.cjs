@@ -1272,6 +1272,32 @@ test('Tidy hangs a loudspeaker from the loop and steps the wire to a part whose 
   tidiesCleanly(rheostat.doc, 'realistic', 'bench rheostat');
 });
 
+test('Tidy stands a loudspeaker beside a ladder on two short wires, drawn as planned', () => {
+  // Both ends of a loudspeaker face one way, so it cannot sit on the side of the loop itself.
+  const side = sketch({ B: 'battery', P: 'speaker', R: 'resistor', L: 'lamp', C: 'capacitor' },
+    ['B.p P.a', 'P.b R.a', 'R.a L.a', 'R.a C.p', 'R.b L.b', 'R.b C.n', 'R.b B.n']);
+  tidiesCleanly(side.doc, 'schematic', 'loudspeaker beside a ladder');
+  assert.equal(side.T('schematic', 'P.a').x, side.T('schematic', 'P.b').x, 'standing upright');
+});
+
+test('Tidy joins a loudspeaker across a bridge by two short wires', () => {
+  const link = sketch({ B: 'battery', R1: 'resistor', R2: 'resistor', R3: 'resistor', R4: 'resistor', G: 'speaker' },
+    ['B.p R1.a', 'B.p R2.a', 'R1.b R3.a', 'R2.b R4.a', 'R3.b B.n', 'R4.b B.n', 'G.a R1.b', 'G.b R2.b']);
+  tidiesCleanly(link.doc, 'schematic', 'loudspeaker across a bridge');
+  const box = (name) => layout.compBounds(link.doc, 'schematic', link.ids[name]);
+  for (const arm of ['R1', 'R2', 'R3', 'R4']) assert.ok(!layout.overlaps(box('G'), box(arm), 15), `room for the label of ${arm}`);
+});
+
+test('Tidy keeps wires where it planned them: past a longer wire on the same line, and at gaps that are thirds', () => {
+  // Two wires from one end share a line for a while; the straight one must stay straight.
+  const past = sketch({ P0: 'battery', P1: 'switch', P2: 'switch', P3: 'resistor', P4: 'switch', P5: 'rheostat', P6: 'ldr', P7: 'fuse', P8: 'ammeter', P9: 'rheostat', P10: 'motor', P11: 'ammeter', P12: 'fuse' },
+    ['P2.a P0.p', 'P2.a P1.a', 'P12.b P0.n', 'P2.b P1.b', 'P2.b P3.a', 'P2.b P4.a', 'P3.b P5.b', 'P3.b P6.a', 'P4.b P5.a', 'P8.n P10.a', 'P10.a P9.a', 'P7.a P6.b', 'P8.p P7.b', 'P11.p P10.b', 'P10.b P9.b', 'P12.a P11.n']);
+  tidiesCleanly(past.doc, 'schematic', 'wires on one line');
+  const thirds = sketch({ S: 'acsupply', P: 'speaker', M: 'motor', L: 'inductor', F: 'fuse', A: 'ammeter', N: 'motor' },
+    ['L.a A.p', 'A.p P.a', 'P.a N.b', 'N.b S.p', 'S.n A.n', 'S.n N.a', 'P.b M.a', 'M.b S.n', 'L.b F.a', 'F.b S.n']);
+  tidiesCleanly(thirds.doc, 'schematic', 'gaps in thirds');
+});
+
 // Three lamps in parallel, an ammeter in each branch and one each side of the
 // battery. The left rail always has its two junctions in a chain; `right` is
 // how the ammeters' far ends are joined.

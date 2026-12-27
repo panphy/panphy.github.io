@@ -42,6 +42,7 @@
     }
     return ps;
   }
+  // The seeds used with motion arrows were picked so that no arrow touches a wall, a particle or another arrow.
   function gasPos(w, h, r, n, seed, gap) {
     const rand = rng(seed || 11), ps = [];
     let guard = 0;
@@ -61,7 +62,7 @@
     let ps, extra = "";
     if (kind === "solid") ps = solidPos(iw, ih, r, o.rows || 5);
     else if (kind === "liquid") ps = liquidPos(iw, ih, r, o.n || solidPos(iw, ih, r, o.rows || 5).length, o.seed);
-    else ps = gasPos(iw, ih, r, o.n || 7, o.seed);
+    else ps = gasPos(iw, ih, r, o.n || 7, o.seed || 880);
     ps = ps.map(([a, b, d]) => [a + pad, b + pad, d]);
     if (kind === "gas") {
       if (o.tails !== false) extra = ps.map(([a, b, d]) => { const L = o.fast ? 20 : 12; return arrow(x + a + (r + 1) * Math.cos(d), y + b + (r + 1) * Math.sin(d), x + a + (r + L) * Math.cos(d), y + b + (r + L) * Math.sin(d), "thin move", 4); }).join("");
@@ -166,7 +167,7 @@
     const o = opts || {}, W = 150, H = 120, y0 = 14;
     const one = (x, label, fast) => {
       const L = fast ? 22 : 12, r = 6, inset = 26;
-      const ps = gasPos(W - 2 * inset, H - 2 * inset, r, 7, fast ? 21 : 9, 4);
+      const ps = gasPos(W - 2 * inset, H - 2 * inset, r, 7, fast ? 2136 : 1622, 4);
       let b = `<rect class="ink paper" x="${x}" y="${y0}" width="${W}" height="${H}" rx="3"/>`;
       b += ps.map(([a, c, d]) => { const px = x + inset + a, py = y0 + inset + c, tail = fast ? 17 : 9; return arrow(px + (r + 1) * Math.cos(d), py + (r + 1) * Math.sin(d), px + (r + tail) * Math.cos(d), py + (r + tail) * Math.sin(d), "thin move", 4) + dot(px, py, r, "gas"); }).join("");
       [0.3, 0.7].forEach((u) => {

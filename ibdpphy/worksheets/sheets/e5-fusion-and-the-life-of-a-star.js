@@ -190,11 +190,11 @@ Worksheet({
           text: 'Some designs for fusion reactors use deuterium and helium-3 as fuel:',
           body: [
             { eq: '\\({}^{2}_{1}\\mathrm{H} + {}^{3}_{2}\\mathrm{He} \\rightarrow {}^{4}_{2}\\mathrm{He} + {}^{1}_{1}\\mathrm{H}\\)' },
-            { table: { head: ['Atom', '\\({}^{2}\\mathrm{H}\\)', '\\({}^{3}\\mathrm{He}\\)', '\\({}^{4}\\mathrm{He}\\)', '\\({}^{1}\\mathrm{H}\\)'], rows: [['Mass / u', '2.014102', '3.016029', '4.002602', '1.007825']] } },
+            { table: { head: ['Atom', '\\({}^{2}\\mathrm{H}\\)', '\\({}^{3}\\mathrm{He}\\)', '\\({}^{4}\\mathrm{He}\\)', '\\({}^{1}\\mathrm{H}\\)'], rows: [['Mass / u', '2.014102', '3.016029', '4.002603', '1.007825']] } },
             {
               part: 'Show that the energy released in one reaction is about 18~MeV.',
               marks: 3, lines: 5,
-              scheme: ['\\(\\Delta m = m_{\\mathrm{final}} - m_{\\mathrm{initial}} = (4.002602 + 1.007825) - (2.014102 + 3.016029)\\) (1)', '\\(\\Delta m = 5.010427 - 5.030131 = -0.019704\\)~u (1)', '\\(E_{\\mathrm{released}} = -\\Delta m c^{2}\\): \\(0.019704 \\times 931.5\\) = 18.4~MeV (1)']
+              scheme: ['\\(\\Delta m = m_{\\mathrm{final}} - m_{\\mathrm{initial}} = (4.002603 + 1.007825) - (2.014102 + 3.016029)\\) (1)', '\\(\\Delta m = 5.010428 - 5.030131 = -0.019703\\)~u (1)', '\\(E_{\\mathrm{released}} = -\\Delta m c^{2}\\): \\(0.019703 \\times 931.5\\) = 18.4~MeV (1)']
             },
             {
               part: 'Calculate the energy released per kilogram of fuel.',
@@ -457,7 +457,7 @@ Worksheet({
             {
               part: 'In the collapse, electrons are forced into protons to make neutrons. Use the limits on the mass of a core to explain why this happens in this core but not in the core left by a star like the Sun.',
               marks: 2, lines: 3,
-              scheme: ['This core is above the Chandrasekhar limit, so electron degeneracy pressure cannot stop the collapse (1)', 'The Sun leaves a core of about \\(0.6\\,M_{\\odot}\\), below the limit, which electron degeneracy pressure holds up as a white dwarf (1)']
+              scheme: ['This core has reached the Chandrasekhar limit, about \\(1.4\\,M_{\\odot}\\), so electron degeneracy pressure cannot stop the collapse (1)', 'The Sun leaves a core of about \\(0.6\\,M_{\\odot}\\), below the limit, which electron degeneracy pressure holds up as a white dwarf (1)']
             },
             {
               part: 'Estimates of the Oppenheimer–Volkoff limit range from about 2 to \\(3\\,M_{\\odot}\\). Discuss what can be concluded about the remnant of a core of \\(2.5\\,M_{\\odot}\\).',

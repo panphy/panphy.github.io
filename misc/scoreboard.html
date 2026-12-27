@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Scoreboard</title>
+<link rel="icon" type="image/png" href="/assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -708,10 +709,6 @@ dialog h3 { font-size: 18px; font-weight: 700; color: var(--dim); margin: 18px 0
     }
     return (Math.floor(ms / 100) / 10).toFixed(1);
   }
-  const formatMmSs = (ms) => {
-    const total = Math.ceil(ms / 1000);
-    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-  };
   const formatShot = (ms) => (ms >= LOW_SHOT_MS ? String(Math.ceil(ms / 1000)) : (Math.floor(ms / 100) / 10).toFixed(1));
 
   function periodLabel(p = state.period) {
@@ -1157,7 +1154,7 @@ dialog h3 { font-size: 18px; font-weight: 700; color: var(--dim); margin: 18px 0
     const next = Math.max(0, timeLeft(state.clock) + delta);
     if (state.clock.endAt) state.clock.endAt = Date.now() + next;
     else state.clock.ms = next;
-    if (next > 0) state.ended = false;
+    state.ended = next === 0 && !isRunning(); // a running clock ends by itself, with the buzzer
     commit();
   }
 

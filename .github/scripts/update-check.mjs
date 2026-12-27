@@ -18,6 +18,7 @@ let appRevision = 1;
 let textureRevision = 1;
 let moduleRevision = 1;
 let fontCssRevision = 1;
+const edge = new Map(); // Cloudflare's copies of files other than pages, by full URL.
 let failCheck = false;
 let fileDelay = 0; // Hold each precached file back a little longer than the one before.
 
@@ -43,8 +44,16 @@ function fixture(path) {
 
 async function serve(req, res) {
   const path = new URL(req.url, 'http://localhost').pathname;
+  if (path === '/stalled') {
+    req.socket.once('end', () => res.destroy()); // Or this process would never exit.
+    return res.writeHead(200, { 'Content-Type': 'text/plain' }).write('never finished');
+  }
   if (path === '/sw.js' && failCheck) return res.writeHead(503).end();
   if (fileDelay && cached.includes(path) && req.url.includes('?v=')) await sleep(fileDelay * (cached.indexOf(path) + 1));
+  if (path.endsWith('/sheet.pdf')) {
+    if (!edge.has(req.url)) edge.set(req.url, String(build));
+    return res.writeHead(200, { 'Content-Type': 'text/plain' }).end(edge.get(req.url));
+  }
   const body = fixture(path);
   if (body === undefined) return res.writeHead(404).end();
   const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
@@ -149,6 +158,8 @@ async function checkPublished(tab) {
   await focus(tab);
   await waitFor(tab, () => Boolean(document.querySelector('.panphy-update-action')));
   build = latest - 1;
+  // A request of the page that never finishes must not hold the banner at "Finishing...".
+  await tab.evaluate(() => { fetch('/stalled').then((response) => response.text()).catch(() => {}); });
   await clickUpdate(tab);
   await waitFor(tab, (id) => window.__BUILD_ID__ === id && document.readyState === 'complete', buildId(latest + 1));
   assert.equal(await tab.evaluate(() => document.querySelector('#revision')?.textContent), String(latest + 1));
@@ -183,6 +194,14 @@ async function checkSection(tab, scope) {
   await focus(tab);
   await sleep(300);
   assert.equal(await tab.evaluate(() => Boolean(document.querySelector('.gcse-update'))), false);
+
+  // A PDF opened from a link is not a page: Cloudflare keeps its old copy after a new release.
+  for (let release = 0; release < 2; release++) {
+    await tab.open(`${scope}/sheet.pdf`, 100);
+    assert.equal(await tab.evaluate(() => document.body.textContent), String(build));
+    build++;
+    await tab.open(path, 100);
+  }
 }
 
 await checkPages(['updates'], {

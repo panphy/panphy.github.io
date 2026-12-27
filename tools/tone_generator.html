@@ -166,7 +166,6 @@
     }
     .audio-statusbar a { color: var(--text-secondary); }
     #transportHint { font-family: var(--font-mono); }
-    .audio-statusbar-legal { margin-left: auto; white-space: nowrap; }
 
     /* ---------- Buttons ---------- */
     .button-icon {
@@ -481,7 +480,7 @@
       <div class="ch-head">
         <span class="ch-swatch" aria-hidden="true"></span>
         <h3 class="ch-title" data-role="title">Channel</h3>
-        <select data-role="wave">
+        <select data-role="wave" autocomplete="off">
           <option value="sine">Sine</option>
           <option value="square">Square</option>
           <option value="triangle">Triangle</option>
@@ -496,11 +495,11 @@
         <label class="row-label" data-role="freq-label">Frequency</label>
         <div class="stepper">
           <button type="button" class="step-btn" data-role="freq-down">&minus;</button>
-          <input type="number" class="num" data-role="freq-number" inputmode="decimal" step="0.1">
+          <input type="number" autocomplete="off" class="num" data-role="freq-number" inputmode="decimal" step="0.1">
           <button type="button" class="step-btn" data-role="freq-up">+</button>
         </div>
         <span class="unit">Hz</span>
-        <input type="range" data-role="freq-slider" min="0" max="5000" step="1" title="Logarithmic scale">
+        <input type="range" autocomplete="off" data-role="freq-slider" min="0" max="5000" step="1" title="Logarithmic scale">
       </div>
       <div class="ch-presets" role="group" data-role="presets">
         <button type="button" data-hz="256">256 Hz</button>
@@ -825,7 +824,7 @@
       const { label, name = label, unit, min, max, places = 0, value: initial, log, sliderStep = 1, apply, commit } = options;
       const row = document.createElement('div');
       row.className = 'control-row';
-      row.innerHTML = '<label class="row-label"></label><input type="range"><input class="num" type="number"><span class="unit"></span><button class="row-reset" type="button"></button>';
+      row.innerHTML = '<label class="row-label"></label><input type="range" autocomplete="off"><input class="num" type="number" autocomplete="off"><span class="unit"></span><button class="row-reset" type="button"></button>';
       const [labelEl, slider, number, unitEl, reset] = row.children;
       const id = 'control-' + (makeRow.count = (makeRow.count || 0) + 1);
       const LOG_STEPS = 1000;
@@ -1429,8 +1428,14 @@
       }
     });
 
+    // A mouse or touch click leaves no focus on a button, so Space then plays or pauses instead of
+    // pressing the button again. Keyboard presses keep focus.
+    document.addEventListener('click', (event) => {
+      if (event.detail > 0 && event.target.closest('button')) document.activeElement?.closest('button')?.blur();
+    });
+
     document.addEventListener('keydown', (event) => {
-      if (event.code !== 'Space' || event.target.closest?.('input, select, textarea, button, a, label')) return;
+      if (event.code !== 'Space' || event.target.closest?.('input:not([type="range"]), select, textarea, button, a, label')) return;
       event.preventDefault(); // also while it is held down, so it never scrolls the page
       if (!event.repeat) togglePlaying();
     });

@@ -241,7 +241,7 @@ Worksheet({
               marks: 3, lines: 5,
               scheme: ['The tea has the higher temperature: its molecules have the greater average kinetic energy (1)', 'The bath has the greater internal energy (1)', 'It has far more molecules, so the total energy is greater (1)']
             },
-            { p: 'A copper block at 90 °C is placed in contact with a larger aluminum block at 20 °C. They are insulated from the surroundings.' },
+            { p: 'A copper block at 90 °C is placed in contact with an aluminum block of larger mass at 20 °C. They are insulated from the surroundings.' },
             {
               part: 'Sketch a graph to show how the temperature of each block changes with time until thermal equilibrium.',
               marks: 2,

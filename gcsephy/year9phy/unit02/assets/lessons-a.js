@@ -11,7 +11,6 @@
   const A = new URLSearchParams(location.search).has("answers");
   const frame3 = [["Equation"], ["Substitute"], ["Answer", "unit:"]];
   const frame4 = [["Convert"], ["Equation"], ["Substitute"], ["Answer", "unit:"]];
-  const frameRe = [["Equation"], ["Rearrange"], ["Substitute"], ["Answer", "unit:"]];
 
   const lessons = [
     // ============================================================ 1
@@ -119,7 +118,7 @@
         { t: "follow", slide: 13, q: "A 450 g football is kicked at 20 m/s. Calculate the energy in its kinetic store.", steps: [["Convert", R`\(m = 450\ \text{g} = 0.450\ \text{kg}\)`], ["Equation", R`\(E_k = \tfrac{1}{2}\,m\,v^2\)`], ["Substitute", R`\(E_k = 0.5 \times 0.450 \times 20^2\)`], ["Answer", R`\(E_k = 90\) J`]],
           yt: { q: "A 300 g ball is thrown at 12 m/s. Calculate the energy in its kinetic store.", steps: [["Convert", R`\(m = 300\ \text{g} = 0.300\ \text{kg}\)`], ["Equation", R`\(E_k = \tfrac{1}{2}\,m\,v^2\)`], ["Substitute", R`\(E_k = 0.5 \times 0.300 \times 12^2\)`], ["Answer", R`\(E_k = 21.6\) J`]] } },
         { t: "sub", h: "Double the speed, four times the energy" },
-        { t: "compare", head: ["Speed of a 1200 kg car", R`\(v^2\)`, R`\(E_k\)`], rows: [["15 m/s", "225", "135 000 J"], ["30 m/s (2 × faster)", "900", "540 000 J (4 × more)"], ["45 m/s (3 × faster)", "2025", "1 215 000 J (9 × more)"]] },
+        { t: "compare", head: ["Speed of a 1200 <span class='nocase'>kg</span> car", R`\(v^2\)`, R`\(E_k\)`], rows: [["15 m/s", "225", "135 000 J"], ["30 m/s (2 × faster)", "900", "540 000 J (4 × more)"], ["45 m/s (3 × faster)", "2025", "1 215 000 J (9 × more)"]] },
         { t: "p", h: R`Twice the speed gives \(2^2 = 4\) times the energy. Three times the speed gives \(3^2 = 9\) times. This is why a crash at high speed does so much more damage, and why the brakes must transfer so much more energy to stop the car. Doubling the <strong>mass</strong> only doubles the energy, because the mass is not squared.` },
       ],
       try: [
@@ -139,7 +138,7 @@
           { t: "steps", items: ["Measure the trolley's mass on the balance in grams. Convert it to kilograms.", "Mark a 1.00 m section of the track with tape.", "Give the trolley a gentle push so it rolls through the section. Time how long it takes to cross the 1.00 m.", "Repeat twice more with the same push, and find the mean time.", "Calculate the speed, then the kinetic energy."] },
           { t: "q", p: "Record your results.", table: { head: ["Mass / g", "Mass / kg", "Time 1 / s", "Time 2 / s", "Time 3 / s", "Mean time / s"], rows: [[null, null, null, null, null, null]], ans: [["500", "0.500", "1.62", "1.55", "1.59", "1.59"]] } },
           { t: "q", p: R`Calculate the speed: \(\text{speed} = \dfrac{\text{distance}}{\text{time}}\).`, frame: frame3, frameA: [R`\(\text{speed} = \dfrac{\text{distance}}{\text{time}}\)`, R`\(\text{speed} = \dfrac{1.00}{1.59}\)`, "0.63 m/s (sample)"] },
-          { t: "q", p: "Calculate the energy in the trolley's kinetic store.", frame: frame3, frameA: [R`\(E_k = \tfrac{1}{2}\,m\,v^2\)`, R`\(E_k = 0.5 \times 0.500 \times 0.63^2\)`, "0.10 J (sample)"] },
+          { t: "q", p: "Calculate the energy in the trolley's kinetic store.", frame: frame3, frameA: [R`\(E_k = \tfrac{1}{2}\,m\,v^2\)`, R`\(E_k = 0.5 \times 0.500 \times 0.63^2\)`, "0.099 J (sample)"] },
           { t: "q", p: R`Which measurement has the biggest effect on your answer? {{the mass|the time*}} Explain why.`, lines: 2, a: "The time: the speed is worked out from it, and the speed is squared, so any error in the time is made bigger." },
         ] },
       ] },
@@ -152,7 +151,7 @@
         ["Convert 250 g to kilograms.", "0.250 kg"],
         ["The speed doubles. What happens to the kinetic energy?", R`It is multiplied by 4 (\(\times 4\)).`],
         ["The speed halves. What happens to the kinetic energy?", "It becomes a quarter."],
-        ["A 10 g bullet moves at 400 m/s. Calculate its kinetic energy.", R`\(0.5 \times 0.010 \times 400^2 = 800\) J`],
+        ["A 10 g bullet moves at 400 m/s. Calculate its kinetic energy.", R`\(0.5 \times 0.010 \times 400^2\) \(= 800\) J`],
         ["The mass doubles. What happens to the kinetic energy?", R`It is multiplied by 2 (\(\times 2\)).`],
       ] },
       summary: [R`\(E_k = \tfrac{1}{2}\,m\,v^2\): mass in kg, speed in m/s, energy in J.`, "Convert grams to kilograms: divide by 1000.", "Only the speed is squared: 2 × the speed gives 4 × the energy.", "2 × the mass gives 2 × the energy."],

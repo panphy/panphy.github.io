@@ -52,7 +52,10 @@ function formatExpEquation(A, b, c, useShift = false, x0 = 0) {
 
 function updateResults(equation, x, y, fitFunction, datasetIndex = activeSet, solver = null, choice = { kind: 'basic', method: document.getElementById('fit-method').value }) {
 	equation = formatEquationText(equation);
-	const residuals = x.map((value, i) => ({ x: value, y: y[i] - fitFunction(value) }));
+	let residuals = x.map((value, i) => ({ x: value, y: y[i] - fitFunction(value) }));
+	// Points on the curve leave only the rounding of the arithmetic, which is not an RMSE.
+	const { max: size } = minMaxFinite(y.map(Math.abs));
+	if (residuals.every(point => Math.abs(point.y) <= 1e-14 * size)) residuals = residuals.map(point => ({ x: point.x, y: 0 }));
 	const finiteResiduals = residuals.filter(point => Number.isFinite(point.y));
 	const rSquared = computeRSq(x, y, fitFunction);
 	let scale = 0;
@@ -134,6 +137,28 @@ function performLinearFit(x, y) {
 	}
 }
 
+// The polynomial in x, highest power first, or null where its coefficients would have to cancel so
+// closely (x far from zero, as with years) that the printed equation would miss the curve.
+function expandPolynomial(fit, x, y) {
+	const degree = fit.coefficients.length - 1;
+	// Horner's rule with u = (x - mean)/std, on arrays of coefficients.
+	let powers = [fit.coefficients[0]];
+	for (let i = 1; i <= degree; i++) {
+		const next = [...powers.map(value => value / fit.stdX), 0];
+		powers.forEach((value, k) => { next[k + 1] -= value * fit.meanX / fit.stdX; });
+		next[i] += fit.coefficients[i];
+		powers = next;
+	}
+	const { max: xSize } = minMaxFinite(x.map(Math.abs));
+	const { max: ySize } = minMaxFinite(y.map(Math.abs));
+	const { min: yMin, max: yMax } = minMaxFinite(y);
+	// What rounding alone leaves of a coefficient is zero.
+	powers = powers.map((value, i) => Math.abs(value) * xSize ** (degree - i) <= 1e-13 * ySize ? 0 : value);
+	const printed = powers.map(value => Number(value.toPrecision(8)));
+	const misses = x.some(value => Math.abs(printed.reduce((sum, c) => sum * value + c, 0) - polyEval(fit, value)) > 1e-3 * ((yMax - yMin) || ySize));
+	return misses || printed.some(value => !Number.isFinite(value)) ? null : powers;
+}
+
 function performPolynomialFit(x, y, degree) {
 	try {
 		const fit = polyfit(x, y, degree);
@@ -145,7 +170,9 @@ function performPolynomialFit(x, y, degree) {
 
 		let equation = 'y = ';
 		let first = true;
-		fit.coefficients.forEach((c, i) => {
+		const inX = expandPolynomial(fit, x, y);
+		const variable = inX ? 'x' : 'u';
+		(inX || fit.coefficients).forEach((c, i) => {
 			const power = degree - i;
 			if (c === 0) return;
 
@@ -157,16 +184,16 @@ function performPolynomialFit(x, y, degree) {
 			if (power === 0) {
 				term = `${absC}`;
 			} else if (power === 1) {
-				term = `${absC}u`;
+				term = `${absC}${variable}`;
 			} else {
-				term = `${absC}u^{${power}}`;
+				term = `${absC}${variable}^{${power}}`;
 			}
 
 			equation += `${sign}${term}`;
 		});
 		if (first) equation += '0';
 		const shift = fit.meanX === 0 ? 'x' : fit.meanX > 0 ? `x - ${formatFitNumber(fit.meanX)}` : `x + ${formatFitNumber(-fit.meanX)}`;
-		equation += `,\\ u = \\frac{${shift}}{${formatFitNumber(fit.stdX)}}`;
+		if (!inX) equation += `,\\ u = \\frac{${shift}}{${formatFitNumber(fit.stdX)}}`;
 
 		// Store the fitted curve for this dataset.
 		fittedCurves[activeSet] = { x: xFit, y: yFit, equation: equation };

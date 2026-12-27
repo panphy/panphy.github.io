@@ -88,14 +88,15 @@ window.DeckFigures.add(P => {
     // A compressed spring launching a ball: the spring, drawn horizontally.
     'a3-launcher': () => {
       // The spring lies along the line through the ball's center and touches it. Played once on a press: the
-      // spring pushes the ball out to the natural length (a quarter of an oscillation), then the ball leaves at v.
-      const wall = 96, cy = 298, r = 30, L0 = 192, Ln = 350, n = 80, hold = 0.3, tq = 1.2, w = Math.PI / (2 * tq), vx = (Ln - L0) * w, T = hold + tq + (800 - wall - Ln - r) / vx;
+      // spring pushes the ball out to the natural length (a quarter of an oscillation), then the ball leaves at v
+      // and stops 135 px further on, while it and its arrow are still inside the panel.
+      const wall = 96, cy = 298, r = 30, L0 = 192, Ln = 350, n = 80, hold = 0.3, tq = 1.2, w = Math.PI / (2 * tq), vx = (Ln - L0) * w, T = hold + tq + 135 / vx;
       const coil = L => spring(0, 0, L, 9, 28).match(/d="([^"]+)"/)[1];
       const lengthAt = t => t < hold ? L0 : t < hold + tq ? L0 + (Ln - L0) * (1 - Math.cos(w * (t - hold))) : Ln;
       const ballAt = t => t < hold + tq ? wall + lengthAt(t) + r : wall + Ln + r + vx * (t - hold - tq);
       const times = Array.from({ length: n + 1 }, (_, i) => i / n * T);
       const ball = `<circle r="${r}" style="fill:color-mix(in srgb, var(--brand-accent-strong) 30%, var(--viewer-bg));stroke:var(--brand-accent-strong);stroke-width:4"/>`;
-      const vArrow = arrow(42, 0, 202, 0, 'brand-accent', 5) + text(222, 10, 'v', 'lbl display', 'start');
+      const vArrow = arrow(42, 0, 122, 0, 'brand-accent', 5) + text(138, 10, 'v', 'lbl display', 'start');
       let s = surface(60, 330, 760, 330) + `<rect x="70" y="210" width="26" height="120" style="fill:var(--text-secondary)"/>`;
       s += `<line x1="${wall + L0}" y1="180" x2="${wall + L0}" y2="330" class="guide"/><line x1="${wall + Ln}" y1="180" x2="${wall + Ln}" y2="330" class="guide"/>` + both(wall + L0 + 6, 196, wall + Ln - 6, 196) + text(wall + (L0 + Ln) / 2, 180, 'Δx', 'lbl display') + text(wall + Ln, 372, 'natural length', 'lbl strong');
       // The still shows the ball at rest against the compressed spring, and faintly where it leaves at v.

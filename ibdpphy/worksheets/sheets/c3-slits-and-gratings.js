@@ -268,12 +268,12 @@ Worksheet({
             {
               part: 'Use the graph to determine the width of each slit.',
               marks: 3, lines: 4,
-              scheme: ['The envelope’s first minima are at ±12~mm (1)', '\\(\\theta = \\dfrac{12 \\times 10^{-3}}{1.50}\\) = \\(8.0 \\times 10^{-3}\\)~rad (1)', '\\(b = \\dfrac{\\lambda}{\\theta} = \\dfrac{480 \\times 10^{-9}}{8.0 \\times 10^{-3}}\\) = **\\(6.0 \\times 10^{-5}\\)~m** (1)']
+              scheme: ['The envelope’s first minima are at ±12~mm, where the third bright fringe is missing (1)', '\\(\\theta = \\dfrac{12 \\times 10^{-3}}{1.50}\\) = \\(8.0 \\times 10^{-3}\\)~rad (1)', '\\(b = \\dfrac{\\lambda}{\\theta} = \\dfrac{480 \\times 10^{-9}}{8.0 \\times 10^{-3}}\\) = **\\(6.0 \\times 10^{-5}\\)~m** (1)']
             },
             {
               part: 'Use the graph to determine the separation of the slits.',
               marks: 2, lines: 3,
-              scheme: ['Fringe spacing 4.0~mm (1)', '\\(d = \\dfrac{\\lambda D}{s} = \\dfrac{(480 \\times 10^{-9}) \\times 1.50}{4.0 \\times 10^{-3}}\\) = **\\(1.8 \\times 10^{-4}\\)~m** (1)']
+              scheme: ['Fringe spacing 4.0~mm (1)', '\\(d = \\dfrac{\\lambda D}{s} = \\dfrac{(480 \\times 10^{-9}) \\times 1.50}{4.0 \\times 10^{-3}}\\) = **\\(1.8 \\times 10^{-4}\\)~m** (1). Accept 1.8 to \\(1.9 \\times 10^{-4}\\)~m.']
             },
             {
               part: 'Explain why there is no bright fringe 12~mm from the center.',
@@ -344,7 +344,7 @@ Worksheet({
               scheme: 'For \\(n\\) = 0, \\(\\theta\\) = 0 for every wavelength, so all the colors recombine (1)'
             },
             {
-              part: 'A prism also splits white light into a spectrum. State two differences between the spectrum from the prism and the first-order spectrum from the grating.',
+              part: 'A prism also splits white light into a spectrum. State two differences between the spectrum from the prism and the spectra from the grating.',
               marks: 2, lines: 3,
               scheme: ['A prism deviates violet most; a grating deviates red most (1)', 'A prism gives one spectrum; a grating gives several orders (1)']
             }
@@ -416,7 +416,7 @@ Worksheet({
             {
               part: 'Determine the angle between the two second-order maxima.',
               marks: 3, lines: 4,
-              scheme: ['\\(d\\) = \\(1.67 \\times 10^{-6}\\)~m; \\(\\sin\\theta = \\dfrac{2 \\times (589.0 \\times 10^{-9})}{1.67 \\times 10^{-6}}\\), \\(\\theta\\) = 44.98° (1)', 'For 589.6~nm, \\(\\theta\\) = 45.03° (1)', 'Difference **0.06°** (1)']
+              scheme: ['\\(d\\) = \\(1.6667 \\times 10^{-6}\\)~m; \\(\\sin\\theta = \\dfrac{2 \\times (589.0 \\times 10^{-9})}{1.6667 \\times 10^{-6}}\\), \\(\\theta\\) = 44.975° (1)', 'For 589.6~nm, \\(\\theta\\) = 45.033° (1)', 'Difference **0.06°** (1). Accept 0.05° to 0.06°.']
             },
             {
               part: 'Slightly off a main maximum, the path difference across the whole lit width of the grating, from the first slit to the last, changes. Explain, by pairing slits as for a single slit, why the maximum falls to zero when this path difference has changed by \\(\\lambda\\).',

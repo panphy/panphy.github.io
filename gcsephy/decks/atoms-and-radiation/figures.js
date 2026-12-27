@@ -5,7 +5,8 @@
 // with LaTeX; "figure|label" for one figure). The Year 11 workbooks print the plain labels.
 window.DeckSvgTex = {
   'radius ≈ 1 × 10⁻¹⁰ m': 'radius \\(\\approx 1 \\times 10^{-10}\\) m',
-  'radius < 1/10 000': 'radius \\(< \\frac{1}{10\\,000}\\)',
+  'radius < 1/10 000': 'radius \\(< 1/10\\,000\\)',
+  'of the atom’s radius': 'of the atom’s',
   'notation|C': '\\(\\mathrm{C}\\)',
   'notation|12': '\\(12\\)',
   'notation|6': '\\(6\\)',

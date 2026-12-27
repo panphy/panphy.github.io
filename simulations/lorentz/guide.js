@@ -33,7 +33,6 @@
     left: Math.min(u.left, r.left), top: Math.min(u.top, r.top),
     right: Math.max(u.right, r.right), bottom: Math.max(u.bottom, r.bottom)
   }));
-  const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   const clip = (r, c) => ({
     left: Math.max(r.left, c.left), top: Math.max(r.top, c.top),
     right: Math.min(r.right, c.right), bottom: Math.min(r.bottom, c.bottom)
