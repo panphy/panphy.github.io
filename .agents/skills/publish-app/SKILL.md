@@ -10,7 +10,7 @@ General published apps live in `tools/`, `sandboxes/`, `simulations/` or `for_te
 ## Checklist
 
 1. Place it in the right directory and update the inventory it left (`beta/index.html` or `misc/index.html`).
-2. Link it from `index.html` and add it to `sitemap.xml` with today's `<lastmod>`. Give it a `<title>` naming what it is in search terms (such as "Electric Motor Simulation: DC and AC Motors in 3D — PanPhy Labs"), a meta description and a `<link rel="canonical">` to its `https://panphy.app/` address.
+2. Link it from `index.html` and add it to `sitemap.xml` with today's `<lastmod>` and to `llms.txt`. Give it a `<title>` naming what it is in search terms (such as "Electric Motor Simulation: DC and AC Motors in 3D — PanPhy Labs"), a meta description and a `<link rel="canonical">` to its `https://panphy.app/` address.
 3. Support light and dark themes through the shared theme controls (root `AGENTS.md`, Code and interface conventions), load the fonts and Spectrum design system, link `/assets/standalone-top.css`, and show the copyright line.
 4. For offline use, include `<script src="/assets/sw-register.js" defer></script>`, add the page and its assets to `ASSETS_TO_CACHE` (`sw.js`), and add its requirements to `OFFLINE_CARD_REQUIREMENTS` in `index.html`. Cache URLs must match exactly, CDN versions and query strings included.
 5. Name the page `<section>/<app>.html` with supporting files in `<section>/<app>/`, so that `getAssetGroup` (`sw.js`) and `getAppGroup` (`assets/sw-register.js`) give them one app name; otherwise add a matching rule to both.

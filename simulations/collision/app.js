@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { radialTexture } from '/assets/three-textures.js';
-import { advanceAxis, normalSpeed, applyPairImpulse, sweptContactNormal } from '/simulations/collision/physics.js?v=20261221';
+import { advanceAxis, normalSpeed, applyPairImpulse, sweptContactNormal, isLoggedCollision } from '/simulations/collision/physics.js?v=20261227';
 
 const ui = {
     startBtn: document.getElementById('startBtn'),
@@ -524,8 +524,6 @@ const MAX_FALL_SPEED = 15.0;
 // Heavy balls can make a light one much faster than any launch, and slowing it would lose energy and
 // momentum, so this safety cap is beyond what the balls' energy allows.
 const MAX_SPHERE_SPEED = 60.0;
-// Ball-ball approach speed needed before a collision is logged in the data panel.
-const COLLISION_LOG_MIN_SPEED = 0.15;
 const SPHERE_PALETTE = [0xF97316, 0x38BDF8, 0xE879F9, 0x22C55E, 0xFACC15];
 const TRAIL_LENGTH = 120;
 const TRAIL_MIN_STEP = 0.004;
@@ -864,14 +862,15 @@ function createStepper({
     };
     display(current);
 
-    input.addEventListener('change', () => {
+    const commitTyped = () => {
         const parsed = Number(input.value);
         if (input.value.trim() === '' || !Number.isFinite(parsed)) {
             display(current);
             return;
         }
         commit(parsed);
-    });
+    };
+    input.addEventListener('change', commitTyped);
     input.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
             input.blur();
@@ -904,6 +903,8 @@ function createStepper({
                 return;
             }
             event.preventDefault();
+            // The press leaves the focus in the field, so a value still being typed is taken first.
+            if (document.activeElement === input) commitTyped();
             stepOnce();
             repeatDelay = STEPPER_REPEAT_START_MS;
             stopHold();
@@ -1271,10 +1272,7 @@ function resizeStage() {
         state.lastDrawVideoTime = -1;
     }
 
-    if (state.oneD && state.boundaryMode === 'walls') {
-        stabilizeOneDWallPacking();
-        syncSphereMeshes();
-    }
+    keepSpheresInView();
     updateAddBtnState();
     positionDataPanel();
 }
@@ -1400,17 +1398,23 @@ function findSpawnPosition(out) {
     const minGap = (SPHERE_RADIUS * 2) + (SPHERE_RADIUS * 0.25);
     let best = null;
     let bestClearance = -Infinity;
-    for (let attempt = 0; attempt < 40; attempt++) {
+    for (let attempt = 0; attempt < 200; attempt++) {
         const x = (Math.random() * 2 - 1) * rangeX;
         const y = rangeY === 0 ? 0 : (Math.random() * 2 - 1) * rangeY;
-        let clearance = Infinity;
+        // Clear of where the balls are now, and of where Reset will put them back.
+        let clearanceNow = Infinity;
+        let clearanceAtStart = Infinity;
         for (const other of spheres) {
-            clearance = Math.min(clearance, Math.hypot(other.position.x - x, other.position.y - y));
+            clearanceNow = Math.min(clearanceNow, Math.hypot(other.position.x - x, other.position.y - y));
+            const startY = state.oneD ? 0 : other.spawnPosition.y;
+            clearanceAtStart = Math.min(clearanceAtStart, Math.hypot(other.spawnPosition.x - x, startY - y));
         }
-        if (clearance >= minGap) {
+        if (clearanceNow >= minGap && clearanceAtStart >= minGap) {
             out.set(x, y, PLANE_Z);
             return;
         }
+        // With no room for both, clear of the balls as they are now comes first.
+        const clearance = clearanceNow >= minGap ? minGap + clearanceAtStart : clearanceNow;
         if (clearance > bestClearance) {
             bestClearance = clearance;
             best = { x, y };
@@ -1490,10 +1494,7 @@ function restoreStartPositions(withLaunch) {
     for (const sphere of spheres) {
         restoreSphereStartPosition(sphere, withLaunch);
     }
-    if (state.oneD && state.boundaryMode === 'walls') {
-        stabilizeOneDWallPacking();
-    }
-    syncSphereMeshes();
+    keepSpheresInView();
     clearAllTrails();
     clearHandInteractionState();
     state.lastCollision = null;
@@ -1520,8 +1521,8 @@ function launchSphere(sphere) {
     clearGripReferencesToSphere(sphere);
     frameGrippedSpheres.delete(sphere);
     restoreSphereStartPosition(sphere, true);
+    keepSpheresInView();
     clearTrail(sphere);
-    syncSphereMeshes();
     renderDataPanel(true);
     const ballName = getBallLabel(sphere);
     if (state.paused) {
@@ -3042,6 +3043,21 @@ function constrainSphereToView(sphere, profile) {
     }
 }
 
+// Brings balls left outside a view that has become narrower back into it, also while paused.
+function keepSpheresInView() {
+    stabilizeOneDWallPacking();
+    for (const sphere of spheres) {
+        if (state.boundaryMode === 'walls') {
+            const { xLimit, yLimit } = getWallLimits();
+            sphere.position.x = Math.max(-xLimit, Math.min(xLimit, sphere.position.x));
+            sphere.position.y = Math.max(-yLimit, Math.min(yLimit, sphere.position.y));
+        } else {
+            constrainSphereToView(sphere);
+        }
+    }
+    syncSphereMeshes();
+}
+
 function isPinnedSphere(sphere) {
     return frameGrippedSpheres.has(sphere) || sphere === state.selectedSphere;
 }
@@ -3352,7 +3368,8 @@ function resolveSphereCollisions(applyVelocity = true) {
             }
 
             const pairRestitution = clampRestitution(state.ballRestitution);
-            const isSignificant = -relVelN >= COLLISION_LOG_MIN_SPEED;
+            const apartBefore = Math.hypot(b.prevSubstepX - a.prevSubstepX, b.prevSubstepY - a.prevSubstepY) > velocityContactDistance + 1e-6;
+            const isSignificant = isLoggedCollision(-relVelN, apartBefore, state.gravity > 0 && !is1D);
             applyPairImpulse(a.velocity, b.velocity, nx, ny, velInvMassA, velInvMassB, pairRestitution);
             recordCollisionImpulse(a, b, aPinned || bPinned, isSignificant);
         }
@@ -3815,6 +3832,23 @@ function updateOneDDependentUI() {
     renderDataPanel(true);
 }
 
+// The view has just been turned from mirrored to not, or back. Turning the balls' world the same way
+// leaves each one where it was on the screen, still moving the same way.
+function flipWorldX() {
+    for (const sphere of spheres) {
+        sphere.spawnPosition.x *= -1;
+        sphere.velocity.x *= -1;
+        placeSphere(sphere, -sphere.position.x, sphere.position.y);
+    }
+    velocityBeforeSelection.x *= -1;
+    for (const ball of state.lastCollision?.balls ?? []) {
+        ball.before = { x: -ball.before.x, y: ball.before.y };
+        ball.after = { x: -ball.after.x, y: ball.after.y };
+    }
+    clearAllTrails();
+    clearHandInteractionState();
+}
+
 // Rear cameras are not mirrored; front cameras are shown mirror-image like a mirror.
 function updateMirrorForStream(stream) {
     const track = stream ? stream.getVideoTracks()[0] : null;
@@ -3824,7 +3858,10 @@ function updateMirrorForStream(stream) {
         isRearCamera = settings.facingMode === 'environment' ||
             /\b(back|rear|environment)\b/i.test(track.label || '');
     }
-    state.mirrored = !isRearCamera;
+    if (state.mirrored === isRearCamera) {
+        state.mirrored = !isRearCamera;
+        flipWorldX();
+    }
     ui.stage.classList.toggle('no-mirror', isRearCamera);
     renderDataPanel(true);
 }
@@ -4549,6 +4586,8 @@ ui.oneDToggle.addEventListener('change', () => {
             syncSphereMeshes();
         }
         clearAllTrails();
+        // A collision in 2D cannot be shown as one line of momentum.
+        state.lastCollision = null;
         setStatus('1D mode: balls move horizontally only.');
     } else {
         setStatus('2D mode restored.');
