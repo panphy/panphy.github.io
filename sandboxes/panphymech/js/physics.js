@@ -871,7 +871,9 @@
     //
     // Ideal rods and ropes that share an object with another joint belong here too. Put right one
     // at a time, each would undo its neighbor's correction (a double pendulum lost a quarter of
-    // its energy in 20 s). One on its own keeps the simpler correction above.
+    // its energy in 20 s). One on its own keeps the simpler correction above if it pulls through the
+    // centers of mass; tied elsewhere it also turns the object, and a box hung by a corner would
+    // lose more than half its energy in 20 s.
     function groupJoints(list) {
       const group = new Map(); // dynamic body → its group
       const fixed = []; // joints with no moving end
@@ -888,7 +890,11 @@
       });
       return [...new Set(group.values()), ...fixed].map((g) => ({ ...g, bodies: [...g.bodies] }));
     }
-    const isLoneLine = (g) => g.joints.length === 1 && g.joints[0].line;
+    const atCenter = (pb, anchor) => { const c = pb.getWorldCenter(); return !(invInertiaOf(pb) > 0) || Math.hypot(anchor.x - c.x, anchor.y - c.y) < 1e-6; };
+    const isLoneLine = (g) => {
+      const { j, line } = g.joints[0];
+      return g.joints.length === 1 && line && atCenter(j.getBodyA(), j.getAnchorA()) && atCenter(j.getBodyB(), j.getAnchorB());
+    };
     // Solid ropes solve the hinges and glue they share objects with (see Solid ropes), so a rod or
     // rope tied to one of those objects stays on its own.
     const withSolidRope = new Set(solidRopes.flatMap((x) => [x.A, x.B]).filter((pb) => pb.isDynamic()));
@@ -980,8 +986,9 @@
           if (worst < tiny) break;
         }
         const lost = before - energy(parts);
-        // While something touches the parts a larger loss is a jolt, not a swing.
-        const most = g.bodies.some((pb) => touching.has(pb)) ? 0.01 : 0.1;
+        // While something touches the parts, or a rope jerks taut, a larger loss is a jolt, not a
+        // swing. Rods, hinges and glue alone cannot jolt, however fast a light part whips round.
+        const most = g.bodies.some((pb) => touching.has(pb)) ? 0.01 : lines.some((s) => s.rope) ? 0.1 : 0.5;
         if (lost > most * before) keepLineSpeeds(lines);
         if (!(lost > 0) || lost > most * before) return;
         // The motion of the whole group as one free body: its center of mass and its spin.
@@ -1755,6 +1762,7 @@
       contactForces.clear();
       earlier.clear();
       sim.lastStep = h;
+      noteVy();
       if (!(sim.t > 0)) world.findNewContacts(); // balls placed touching count from the start
       const skip = new Set();
       const tiny = 1e-3 * h; // parts shorter than this are not worth a step
@@ -1771,6 +1779,7 @@
       if (left > 0) go(left);
       sim.lastH = h;
       sim.t += h;
+      fadeStartVy();
       noteContacts();
     };
 
@@ -1799,13 +1808,28 @@
 
     // Box2D updates each velocity before the position (semi-implicit Euler), so in free fall an
     // object ends each step ½gh² lower than the exact path, and kinetic plus gravitational
-    // energy would fall by ½mg²h per second. Gravitational energy is therefore read at the
-    // height half a step earlier, measured from the object's starting velocity, y − ½h(vy − vy0):
-    // exact for free fall at every step, and the same as y at the start.
-    const startVy = new Map(); // planck body → vertical velocity at the start
-    bodies.forEach((pb) => startVy.set(pb, pb.getLinearVelocity().y));
+    // energy would fall by ½mg²h per second. Gravitational energy, and the height read out with it,
+    // is therefore taken half a step earlier, measured from the object's starting velocity,
+    // y − ½h(vy − vy0): exact for free fall at every step, and the same as y at the start. An impact
+    // takes the same share of vy0 as of the object's vertical speed, so that one thrown up and now
+    // lying on the floor is read where it lies.
+    const startVy = new Map(); // planck body → vertical velocity at the start, less what impacts took
+    bodies.forEach((pb) => { const vy = pb.getLinearVelocity().y; if (vy) startVy.set(pb, vy); });
+    const vyBefore = new Map();
+    function noteVy() { startVy.forEach((_, pb) => vyBefore.set(pb, pb.getLinearVelocity().y)); }
+    function fadeStartVy() {
+      if (!startVy.size) return;
+      const fade = (pb) => {
+        if (!startVy.has(pb)) return;
+        const was = vyBefore.get(pb), now = pb.getLinearVelocity().y;
+        if (Math.abs(now - was) < 0.1 || Math.abs(now) >= Math.abs(was)) return; // not an impact, or not slowed
+        startVy.set(pb, startVy.get(pb) * Math.abs(now / was));
+        vyBefore.set(pb, now); // once a step, however many contacts it has
+      };
+      contactForces.forEach((f) => { fade(f.A); fade(f.B); });
+    }
     function energyLag(pb, vy) {
-      return sim.t > 0 ? 0.5 * sim.lastH * (vy - (startVy.get(pb) || 0)) : 0;
+      return sim.t > 0 && scene.world.gravity ? 0.5 * sim.lastH * (vy - (startVy.get(pb) || 0)) : 0;
     }
 
     sim.readBody = function readBody(id) {
@@ -1814,9 +1838,9 @@
       if (!pb || !b) return null;
       const c = pb.getWorldCenter();
       const g = scene.world.gravity;
-      const h = c.y - (scene.world.gpeZero || 0); // height above the zero of gravitational energy
+      const zero = scene.world.gpeZero || 0; // height where gravitational energy is zero
       if (pb.isStatic()) {
-        return { x: c.x, y: c.y, angle: pb.getAngle(), vx: 0, vy: 0, speed: 0, omega: 0, KE: 0, KEt: 0, KEr: 0, GPE: b.mass * g * h, px: 0, py: 0, fixed: true };
+        return { x: c.x, y: c.y, angle: pb.getAngle(), vx: 0, vy: 0, speed: 0, omega: 0, KE: 0, KEt: 0, KEr: 0, GPE: b.mass * g * (c.y - zero), px: 0, py: 0, fixed: true };
       }
       const v = pb.getLinearVelocity();
       const w = pb.getAngularVelocity();
@@ -1825,9 +1849,10 @@
       const I = pb.getInertia() - m * (lc.x * lc.x + lc.y * lc.y);
       const KEt = 0.5 * m * (v.x * v.x + v.y * v.y);
       const KEr = 0.5 * I * w * w;
+      const y = c.y - energyLag(pb, v.y);
       return {
-        x: c.x, y: c.y, angle: pb.getAngle(), vx: v.x, vy: v.y, speed: Math.hypot(v.x, v.y), omega: w,
-        KE: KEt + KEr, KEt, KEr, GPE: m * g * (h - energyLag(pb, v.y)), px: m * v.x, py: m * v.y, fixed: false
+        x: c.x, y, angle: pb.getAngle(), vx: v.x, vy: v.y, speed: Math.hypot(v.x, v.y), omega: w,
+        KE: KEt + KEr, KEt, KEr, GPE: m * g * (y - zero), px: m * v.x, py: m * v.y, fixed: false
       };
     };
 

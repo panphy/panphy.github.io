@@ -36,15 +36,31 @@ function upwardCrossings(samples, mean) {
   return out;
 }
 
-// Semi-implicit Euler lags the exact position by ½·g·h·t (a few cm), which leaves fitted accelerations exact.
-test('free fall matches s = ½gt² and v = gt', () => {
+test('free fall matches s = ½gt² and v = gt, and GPE is mg × the height shown', () => {
   const scene = emptyScene();
   scene.bodies.push(S.makeBody(scene, 'ball', 0, 100));
   const sim = P.createSim(scene);
   run(sim, 2);
   const r = sim.readBody(scene.bodies[0].id);
   assert.ok(Math.abs(r.vy + 9.81 * sim.t) < 1e-6, `vy ${r.vy}`);
-  assert.ok(Math.abs(100 - 0.5 * 9.81 * sim.t * sim.t - r.y) < 0.05, `y ${r.y}`);
+  assert.ok(Math.abs(100 - 0.5 * 9.81 * sim.t * sim.t - r.y) < 1e-6, `y ${r.y}`);
+  assert.ok(Math.abs(r.GPE - scene.bodies[0].mass * 9.81 * r.y) < 1e-6, `GPE ${r.GPE}`);
+});
+
+test('a ball thrown up reads its true height in flight and after it lands', () => {
+  for (const e of [0, 0.5, 1]) {
+    const scene = S.createScene();
+    scene.world.floorRestitution = 1;
+    const ball = Object.assign(S.makeBody(scene, 'ball', 0, 1), { vy: 10, restitution: e });
+    scene.bodies.push(ball);
+    const sim = P.createSim(scene), start = sim.totals().E;
+    run(sim, 1);
+    assert.ok(Math.abs(sim.readBody(ball.id).y - (1 + 10 * sim.t - 0.5 * 9.81 * sim.t * sim.t)) < 1e-6, 'in flight');
+    run(sim, 20);
+    const r = sim.readBody(ball.id);
+    if (e === 1) assert.ok(Math.abs(sim.totals().E / start - 1) < 5e-3, `bounces without loss: ${sim.totals().E / start}`);
+    else assert.ok(Math.abs(r.y - ball.r) < 0.005 && Math.abs(r.GPE - ball.mass * 9.81 * r.y) < 1e-9, `e ${e}: lies at ${r.y}`);
+  }
 });
 
 test('projectile range matches v² sin 2θ / g', () => {
@@ -1055,7 +1071,7 @@ test('force arrows: a block on a ramp feels W, N = mg cos θ and friction μN, e
   assert.ok(Math.abs(mag(forces.W) - W) < 1e-9);
   assert.ok(Math.abs(mag(forces.N) - W * Math.cos(theta)) < 0.01 * W, `N ${mag(forces.N)}`);
   assert.ok(Math.abs(mag(forces.f) - 0.25 * W * Math.cos(theta)) < 0.01 * W, `friction ${mag(forces.f)}`);
-  const c = sim.readBody(block.id);
+  const c = sim.pose(block.id);
   assert.ok(Math.hypot(forces.W.x - c.x, forces.W.y - c.y) < 1e-9, 'weight at the center of mass');
   assert.ok(Math.hypot(forces.N.x - c.x, forces.N.y - c.y) > 0.15, 'normal reaction at the contact');
 });
@@ -1408,6 +1424,23 @@ function chain(kind, n, angle) {
   return scene;
 }
 
+test('objects hung off-center on one rod or rope keep their energy', () => {
+  for (const kind of ['rod', 'rope']) {
+    for (const [shape, x, y, angle] of [['box', 0, 0.25, 60], ['box', 0.25, 0.25, 60], ['plank', 0.6, 0, 45]]) {
+      const scene = emptyScene(), a = angle * Math.PI / 180;
+      const body = Object.assign(S.makeBody(scene, shape, 0, 0), { angle: a });
+      const hook = S.toWorld(body, { x, y });
+      body.x = 2 * Math.sin(a) - hook.x; body.y = -2 * Math.cos(a) - hook.y;
+      scene.bodies.push(body);
+      scene.links.push(Object.assign(S.makeLink(scene, kind, null, { x: 0, y: 0 }, body.id, { x, y }), { length: 2 }));
+      const sim = P.createSim(scene), start = sim.totals().E;
+      let swing = 0;
+      run(sim, 20, () => { swing = Math.max(swing, sim.totals().KE); });
+      assert.ok(Math.abs(sim.totals().E - start) < 0.01 * swing, `${shape} on a ${kind}: ${((sim.totals().E - start) / swing * 100).toFixed(2)}%`);
+    }
+  }
+});
+
 test('pendulums chained on ideal rods and ropes keep their energy', () => {
   for (const [kind, n, angle] of [['rod', 2, Math.PI / 2], ['rod', 2, 0.4], ['rope', 2, 0.4], ['rod', 3, 0.4], ['rope', 3, 0.4]]) {
     const kept = energyKept(chain(kind, n, angle), 20);
@@ -1452,5 +1485,5 @@ test('the floor catches a throw that lands kilometers away', () => {
   const sim = P.createSim(scene);
   sim.advance(35, null, Infinity);
   const now = sim.readBody(ball.id);
-  assert.ok(now.x > 4000 && Math.abs(now.y - ball.r) < 0.01, `at ${now.x}, ${now.y}`);
+  assert.ok(now.x > 4000 && Math.abs(now.y - ball.r) < 0.005, `at ${now.x}, ${now.y}`);
 });
