@@ -18,11 +18,16 @@ const times = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m
   m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 const apply = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 
+// A style may give a turn its unit: degrees otherwise.
+const ANGLES = { rad: 180 / Math.PI, grad: 0.9, turn: 360 };
+
 function transformOf(text) {
   let m = identity;
   for (const [, word, args] of String(text || '').matchAll(/([a-z]+)\s*\(([^)]*)\)/gi)) {
     const name = word.toLowerCase(); // a style's are read in small letters
     const v = numbers(args);
+    const unit = ANGLES[args.trim().match(/[\d.](rad|grad|turn)$/i)?.[1].toLowerCase()];
+    if (unit && v.length === 1) v[0] *= unit;
     const turn = (degrees) => { const t = (degrees * Math.PI) / 180; return [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), 0, 0]; };
     if (name === 'matrix' && v.length === 6) m = times(m, v);
     else if (name === 'translate') m = times(m, [1, 0, 0, 1, v[0] || 0, v[1] || 0]);
@@ -175,7 +180,7 @@ function rectPath(x, y, w, h, rx, ry) {
 // A shape's own size or place in the drawing's units: a plain number, or one with a unit of its own (10mm), or
 // a percentage of the view, [width, height]: a background is often 100% of it.
 function measure(el, name, [w, h]) {
-  const text = el.getAttribute(name) || '';
+  const text = styled(el, name);
   const value = Number.parseFloat(text) || 0;
   if (/%\s*$/.test(text)) return (value / 100) * (['x', 'width', 'cx', 'rx'].includes(name) ? w : ['y', 'height', 'cy', 'ry'].includes(name) ? h : Math.hypot(w, h) / Math.SQRT2);
   return /[a-z]\s*$/i.test(text) ? (lengthOf(text) ?? value * PX) / PX : value;
@@ -184,11 +189,16 @@ function measure(el, name, [w, h]) {
 // An element's outlines, in its own coordinates. view: how wide and high the drawing is in its units.
 function outlinesOf(el, view) {
   const n = (name) => measure(el, name, view);
+  const given = (name) => Number.parseFloat(styled(el, name)) >= 0;
   switch (el.localName.toLowerCase()) {
     case 'path': return subpaths(el.getAttribute('d'));
-    case 'rect': return n('width') > 0 && n('height') > 0 ? subpaths(rectPath(n('x'), n('y'), n('width'), n('height'), ...['rx', 'ry'].map((name) => (Number.parseFloat(el.getAttribute(name)) >= 0 ? n(name) : null)))) : [];
+    case 'rect': return n('width') > 0 && n('height') > 0 ? subpaths(rectPath(n('x'), n('y'), n('width'), n('height'), ...['rx', 'ry'].map((name) => (given(name) ? n(name) : null)))) : [];
     case 'circle': return n('r') > 0 ? subpaths(ellipsePath(n('cx'), n('cy'), n('r'), n('r'))) : [];
-    case 'ellipse': return n('rx') > 0 && n('ry') > 0 ? subpaths(ellipsePath(n('cx'), n('cy'), n('rx'), n('ry'))) : [];
+    case 'ellipse': {
+      // One radius given stands for both.
+      const [rx, ry] = [n(given('rx') ? 'rx' : 'ry'), n(given('ry') ? 'ry' : 'rx')];
+      return rx > 0 && ry > 0 ? subpaths(ellipsePath(n('cx'), n('cy'), rx, ry)) : [];
+    }
     case 'polygon':
     case 'polyline': {
       const v = numbers(el.getAttribute('points'));
@@ -207,8 +217,14 @@ function styled(el, name) {
 
 // Hidden as drawing programs hide a layer or a shape, by its own style or a class (as Illustrator
 // writes a hidden layer: .st0{display:none}): it is not part of the drawing.
-const hidden = (el, classes) => styled(el, 'display') === 'none' || ['hidden', 'collapse'].includes(styled(el, 'visibility'))
-  || (el.getAttribute('class') || '').split(/\s+/).some((name) => classes.hidden.has(name));
+const classed = (el, names) => (el.getAttribute('class') || '').split(/\s+/).some((name) => names.has(name));
+const gone = (el, classes) => styled(el, 'display') === 'none' || classed(el, classes.gone);
+// Whether an element can be seen, given whether what it is in can: one inside a hidden group may be shown again.
+function seen(el, classes, around) {
+  const own = styled(el, 'visibility');
+  if (own && own !== 'inherit') return !['hidden', 'collapse'].includes(own);
+  return around && !classed(el, classes.hidden);
+}
 
 // The fills the drawing's style sheets give to classes, as Illustrator writes them
 // (.a{fill:none;stroke:#000}): class name -> fill, lower case; and the classes that hide what has them.
@@ -216,30 +232,45 @@ const hidden = (el, classes) => styled(el, 'display') === 'none' || ['hidden', '
 function classFills(root) {
   const fills = new Map();
   fills.hidden = new Set();
+  fills.gone = new Set();
   for (const sheet of root.querySelectorAll('style')) {
     for (const [, names, body] of (sheet.textContent || '').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)) {
       const fill = body.match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i);
-      const gone = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))\s*(?:;|$)/i.test(body);
+      const off = /(?:^|;)\s*display\s*:\s*none\s*(?:;|$)/i.test(body);
+      const unseen = /(?:^|;)\s*visibility\s*:\s*(?:hidden|collapse)\s*(?:;|$)/i.test(body);
       for (const name of names.split(',')) {
         const plain = name.trim().match(/^\.([\w-]+)$/);
         if (plain && fill) fills.set(plain[1], fill[1].trim().toLowerCase());
-        if (plain && gone) fills.hidden.add(plain[1]);
+        if (plain && off) fills.gone.add(plain[1]);
+        if (plain && unseen) fills.hidden.add(plain[1]);
       }
     }
   }
   return fills;
 }
 
-// Where a <svg> inside the drawing puts what is in it: at x and y, its viewBox fitted to its width and
-// height and centered in them, as SVG does unless told otherwise; none where it gives no viewBox.
-function nestedOf(el) {
-  const n = (name) => Number.parseFloat(el.getAttribute(name)) || 0;
+// How a view, [width, height], is fitted within a width and height: [across, down, x, y], the scales and the
+// share of what room is left that goes before it. The same scale both ways, the less of the two, and
+// centered, unless preserveAspectRatio says otherwise.
+function fitOf(el, view, w, h) {
+  const [, align, how] = (el.getAttribute('preserveAspectRatio') || '').trim().match(/^(none|x(?:min|mid|max)y(?:min|mid|max))(?:\s+(meet|slice))?$/i) || [];
+  const [across, down] = [w / view[0], h / view[1]];
+  if (align?.toLowerCase() === 'none') return [across, down, 0, 0];
+  const k = (how?.toLowerCase() === 'slice' ? Math.max : Math.min)(across, down);
+  const share = (word) => ({ min: 0, max: 1 }[word?.toLowerCase()] ?? 0.5);
+  return [k, k, share(align?.slice(1, 4)), share(align?.slice(5))];
+}
+
+// Where a <svg> inside the drawing puts what is in it, and the view its percentages are of: at x and y, its
+// viewBox fitted to its width and height, which are all of the view around it where it gives none.
+function nestedOf(el, around) {
+  const n = (name) => measure(el, name, around);
   const box = numbers(el.getAttribute('viewBox'));
   const at = [1, 0, 0, 1, n('x'), n('y')];
-  if (box.length !== 4 || !(box[2] > 0 && box[3] > 0)) return at;
-  const [w, h] = [n('width') || box[2], n('height') || box[3]];
-  const k = Math.min(w / box[2], h / box[3]);
-  return times(at, [k, 0, 0, k, (w - k * box[2]) / 2 - k * box[0], (h - k * box[3]) / 2 - k * box[1]]);
+  const [w, h] = [n('width') || around[0] || box[2], n('height') || around[1] || box[3]];
+  if (box.length !== 4 || !(box[2] > 0 && box[3] > 0)) return { m: at, view: [w, h] };
+  const [across, down, left, top] = fitOf(el, [box[2], box[3]], w, h);
+  return { m: times(at, [across, 0, 0, down, (w - across * box[2]) * left - across * box[0], (h - down * box[3]) * top - down * box[1]]), view: [box[2], box[3]] };
 }
 
 // Whether an element is filled: by its own fill or the nearest one set above it, each from its
@@ -301,28 +332,29 @@ export function svgShape(text) {
   const root = doc.documentElement;
   if (!root || root.localName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) throw new Error('BAD_SVG');
 
-  // Millimeters to a user unit: from the drawing's stated width and height, the less of what each
-  // says, as the whole of the viewBox is fitted within them; or else from pixels.
+  // Millimeters to a user unit, across and down: from the drawing's stated width and height, as the whole of
+  // the viewBox is fitted within them, or from the one that is stated; or else from pixels.
   const box = numbers(root.getAttribute('viewBox'));
-  const said = box.length === 4 ? ['width', 'height'].map((name, i) => lengthOf(root.getAttribute(name)) / box[i + 2]).filter((k) => k > 0 && k < Infinity) : [];
-  const scale = said.length ? Math.min(...said) : PX;
-
-  const view = box.length === 4 ? [box[2], box[3]] : ['width', 'height'].map((name) => (lengthOf(root.getAttribute(name)) || 0) / PX);
+  const said = ['width', 'height'].map((name) => lengthOf(root.getAttribute(name)) || 0);
+  const each = box.length === 4 ? said.map((mm, i) => mm / box[i + 2]) : [];
+  const some = each.filter((k) => k > 0 && k < Infinity);
+  const [across, down] = some.length === 2 ? fitOf(root, [box[2], box[3]], ...said) : Array(2).fill(some[0] ?? PX);
+  const whole = box.length === 4 ? [box[2], box[3]] : said.map((mm) => mm / PX);
 
   let loops = [];
   let sideCount = 0;
   const classes = classFills(root);
-  const walk = (node, matrix) => {
+  const walk = (node, matrix, view, shown) => {
     for (const el of node.children) {
       const name = el.localName.toLowerCase();
-      if (SKIPPED.includes(name) || hidden(el, classes)) continue;
-      let m = times(matrix, transformOf(styled(el, 'transform')));
-      if (name === 'svg') m = times(m, nestedOf(el));
+      if (SKIPPED.includes(name) || gone(el, classes)) continue;
+      const visible = seen(el, classes, shown);
+      const m = times(matrix, transformOf(styled(el, 'transform')));
       const fills = filled(el, classes);
-      for (const path of outlinesOf(el, view)) {
+      for (const path of visible ? outlinesOf(el, view) : []) {
         // An open outline is one only if it is filled, as it is then drawn closed.
         if (!path.sides.length || !(path.closed || fills)) continue;
-        const move = (p) => { const [x, y] = apply(m, p); return [x * scale, -y * scale]; };
+        const move = (p) => { const [x, y] = apply(m, p); return [x, -y]; };
         const loop = { start: move(path.start), sides: path.sides.map((s) => (s.c1 ? { to: move(s.to), c1: move(s.c1), c2: move(s.c2) } : { to: move(s.to) })) };
         // A last straight side back to the start is the closing side itself.
         const last = loop.sides[loop.sides.length - 1];
@@ -333,10 +365,13 @@ export function svgShape(text) {
         const area = areaOf(pts);
         if (Math.abs(area) > 1e-4) loops.push({ loop, pts, area });
       }
-      if (name === 'g' || name === 'svg' || name === 'a' || name === 'switch') walk(el, m);
+      if (name === 'svg') {
+        const nested = nestedOf(el, view);
+        walk(el, times(m, nested.m), nested.view, visible);
+      } else if (name === 'g' || name === 'a' || name === 'switch') walk(el, m, view, visible);
     }
   };
-  walk(root, identity);
+  walk(root, [across, 0, 0, down, 0, 0], whole, seen(root, classes, true));
   if (!loops.length) throw new Error('NO_SHAPES');
 
   // Largest first: a loop inside an even number of others is an outline, and one inside an odd
