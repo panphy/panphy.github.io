@@ -1185,6 +1185,25 @@ kernelTest('the floor of a narrow hole, and the ledge of a post beside a box, ar
   close(open.volume, 7188.47);
 });
 
+// The first took 15 seconds to be found apart, and the second half a minute, one way after another.
+kernelTest('a rod clear of its nut is told apart at once, and a rod is cut by a twisted box in seconds', async () => {
+  const rod = await run('prim', { kind: 'coil', p: { dia: 6, wire: 1, pitch: 1, turns: 10, shape: 'triangle', solid: true, iso: true }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 18, h: 8 }, steps: [] });
+  const nut = await run('threadHole', { key: post.key, plane: { o: [0, 0, 8], x: [1, 0, 0], n: [0, 0, 1] }, at: [0, 0], thread: 6, wire: 1, pitch: 1, clear: 0.2, iso: true, depth: 9 });
+  const start = performance.now();
+  await assert.rejects(run('bool', { op: 'intersect', keys: [nut.key, rod.key] }), { message: 'EMPTY' });
+  await assert.rejects(run('bool', { op: 'fuse', keys: [nut.key, rod.key] }), { message: 'APART' });
+  assert.ok(performance.now() - start < 5000);
+  const long = await run('prim', { kind: 'coil', p: { dia: 8, wire: 1.5, pitch: 1.75, turns: 8.5, shape: 'triangle', solid: true }, steps: [] });
+  const box = await run('prim', { kind: 'box', p: { w: 18.5, d: 13.5, h: 38, twist: 360 }, steps: [{ t: [-1.5, -8, 0] }] });
+  const began = performance.now();
+  const left = await run('bool', { op: 'cut', keys: [long.key, box.key] });
+  assert.ok(performance.now() - began < 15000);
+  close(left.volume, 212.753, 1e-2); // as the kernel weighs it: with the rest, all of the rod
+  close(left.bbox[4], 4);
+  close(left.bbox[1], -2.758);
+});
+
 // Each of these gave a solid that looked as it did, with a hollow sealed in it or a hole a hair wide, and a
 // turned one took ten seconds to be refused.
 kernelTest('walls that reach the middle of the open face are refused, at once', async () => {

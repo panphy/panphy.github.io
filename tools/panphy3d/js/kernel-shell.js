@@ -1,7 +1,7 @@
 /* PanPhy3D kernel: Shell, with the ways tried where the engine's own fails, and booleans that go
    on to other ways. Part of kernel-core.js. */
 
-import { add, cross, dot, len, loopOrder, mul, sub, unit } from './geom.js?v=20261227a';
+import { add, cross, dot, len, loopOrder, meshesApart, mul, sub, unit } from './geom.js?v=20261227a';
 import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261227a';
 import { openSides, uncollapsed } from './mesh-simplify.js?v=20261227a';
 import { how, passed } from './kernel-engine.js?v=20261227a';
@@ -15,7 +15,7 @@ export function shellParts(kernel) {
   const {
     r, lent, get, facePrism, prismOn, fresh, welded, meshVolume, shellsOf, facetedSize, facetedMesh, triples, patchOf, faceLowPoly, edgesRound, withFacets, joinedPatches,
     nearestOf, facetGroups, transformed, compoundOf, knotsAlong, sideSurface, weighed, weighedDrawn, scaleFor, lineEdge, isValid, atOnce, circleThrough, CORNER_NEAR, straightEdge, offsetWire,
-    facePoints, loopWire, sewnShell, solidOfShells, boundsOf, shown, forget, partsOf, movedPoint, closedMesh, meshAt, normalBeside, roundOf, solidOf, unified, wallLoops, straightened
+    facePoints, loopWire, sewnShell, solidOfShells, boundsOf, shown, forget, partsOf, movedPoint, closedMesh, meshAt, normalBeside, roundOf, solidOf, unified, wallLoops, straightened, threadOf
   } = kernel;
 
   // A solid as walls of the given thickness inside its outer surface, open at one face, or null
@@ -902,6 +902,19 @@ export function shellParts(kernel) {
     }
   }
 
+  // Whether shapes with threads, whose other faces are flat or round, are certainly apart: the kernel takes
+  // seconds to say so of a rod in its nut. Told from triangles that lie no more than half of by from the
+  // surfaces they are of (measured over a thousand threads, whose sides are not the kernel's to mesh).
+  const APART_BY = [[DISPLAY, 0.1], [{ tolerance: 0.005, angularTolerance: 0.1 }, 0.02]];
+  function threadsApart(parts) {
+    const threads = parts.map((part) => part.faces.filter((face) => !EXACT_FACES.includes(String(face.geomType))));
+    if (!threads.some((list) => list.length) || !threads.flat().every((face) => threadOf(face))) return false;
+    return APART_BY.some(([setting, by]) => {
+      const meshes = parts.map((part) => meshAt(part.wrapped, setting));
+      return meshes.every((one, i) => meshes.slice(0, i).every((other) => meshesApart(other, one, by)));
+    });
+  }
+
   // The shapes given to these are kept, so they are not to be changed (atOnce).
   const cutOf = (a, b) => atOnce('BRepAlgoAPI_Cut', a, [b]);
   const commonOf = (a, b, fuzz = 0) => atOnce('BRepAlgoAPI_Common', a, [b], fuzz);
@@ -991,6 +1004,7 @@ export function shellParts(kernel) {
       if (op !== 'fuse' || sizeOf(out) > least * (1 + 1e-6) || (!exact && out.faces.length > parts[largest].faces.length)) return true;
       return parts.every((part, k) => k === largest || bulk(cutOf(part, parts[largest])) < volumes[k] * 1e-3);
     };
+    if (told && !told.shared && threadsApart(parts)) throw new Error(op === 'intersect' ? 'EMPTY' : 'APART');
     let out = null;
     try {
       out = made(parts[0]);
@@ -1020,10 +1034,29 @@ export function shellParts(kernel) {
         if (!ledged && believed(one)) ledged = one;
         return null;
       });
+      // A thread and a longer solid whose sides twist: with only as much of that as is beside the thread, the
+      // kernel is right at once where all of it took it many seconds, one half after another.
+      const beside = () => {
+        const [first, other] = parts;
+        const twisted = (part) => part.faces.some((face) => String(face.geomType) === 'BSPLINE_SURFACE' && !threadOf(face));
+        const threaded = (part) => part.faces.some((face) => threadOf(face));
+        const [thread, long] = threaded(first) && twisted(other) ? [first, other] : threaded(other) && twisted(first) ? [other, first] : [];
+        if (parts.length !== 2 || !thread || twisted(thread)) return null;
+        const [[low, high], [from, to]] = [boundsOf(thread), boundsOf(long)];
+        const past = [0, 1, 2].map((k) => Math.max(0, low[k] - from[k] - 1) + Math.max(0, to[k] - high[k] - 1));
+        const k = past.indexOf(Math.max(...past));
+        if (!past[k]) return null;
+        const slab = r.makeBox(from.map((v, i) => (i === k ? low[k] : v) - 1), to.map((v, i) => (i === k ? high[k] : v) + 1));
+        const near = commonOf(long, slab);
+        if (op === 'intersect') return commonOf(first === thread ? first : near, first === thread ? near : other);
+        if (op === 'cut' && first === thread) return cutOf(first, near);
+        const joined = op === 'cut' ? cutOf(near, thread) : atOnce('BRepAlgoAPI_Fuse', near, [thread]);
+        return atOnce('BRepAlgoAPI_Fuse', joined, [cutOf(long, slab)]);
+      };
       const until = performance.now() + BOOL_SEARCH_MS;
       // The hundred-thousandths first: two rings took 40 s a millionth aside, and a tenth of a second so.
-      for (const [k, way] of [...further(1e-5), () => made(parts[0], BOOL_FUZZ, others.map(aside)), () => made(parts[0], 0), ...(op === 'intersect' ? [byCuts] : []), ...halved, ...further(1e-4), ...further(1e-3)].entries()) {
-        if (k > 6 && performance.now() > until) break;
+      for (const [k, way] of [beside, ...further(1e-5), () => made(parts[0], BOOL_FUZZ, others.map(aside)), () => made(parts[0], 0), ...(op === 'intersect' ? [byCuts] : []), ...halved, ...further(1e-4), ...further(1e-3)].entries()) {
+        if (k > 7 && performance.now() > until) break;
         let again = null;
         try {
           again = way();
