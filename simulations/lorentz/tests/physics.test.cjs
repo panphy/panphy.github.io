@@ -133,3 +133,22 @@ test('every guide belongs to a scenario and every step says something', () => {
     }
   }
 });
+
+test('a speed below c never reads as 1.00c', () => {
+  // 0.95c seen from a frame moving the other way at 0.95c: 1.9 / 1.9025
+  assert.equal(P.speedText(P.velocityInFrame(0.95, -0.95)), '0.999');
+  assert.equal(P.speedText(P.velocityInFrame(-0.95, 0.95)), '-0.999');
+  assert.equal(P.speedText(0.385), '0.39');
+  for (let i = -95; i <= 95; i++) {
+    for (let j = -95; j <= 95; j++) {
+      const w = P.velocityInFrame(i / 100, j / 100);
+      assert.ok(Math.abs(Number(P.speedText(w))) < 1, `u = ${i / 100}, v = ${j / 100}`);
+    }
+  }
+});
+
+test('a lightlike pair has no proper time', () => {
+  const pair = P.pairMeasure({ x: 0, t: 0 }, { x: 0.005, t: 0.01 }, 0.6);
+  assert.equal(pair.kind, 'lightlike');
+  assert.equal(pair.proper, 0);
+});

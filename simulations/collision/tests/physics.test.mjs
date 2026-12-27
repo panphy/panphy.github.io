@@ -1,7 +1,7 @@
 // Collision Lab physics against textbook results: node --test simulations/collision/tests/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceAxis, applyPairImpulse, sweptContactNormal } from '../physics.js';
+import { advanceAxis, applyPairImpulse, sweptContactNormal, isLoggedCollision } from '../physics.js';
 
 const G = 9.8;
 
@@ -133,4 +133,16 @@ test('balls that miss, move apart, stay still or already overlap have no swept c
     assert.equal(sweptContactNormal(0.5, 0, 0.5, 0, 0.36), null);
     assert.equal(sweptContactNormal(0.3, 0, 0.1, 0, 0.36), null);
     assert.equal(sweptContactNormal(1, 0, 0.5, 0, 0.36), null);
+});
+
+test('slow collisions are shown, resting contacts are not', () => {
+    // A ball launched at 0.1 m/s, or at 0.01 m/s, really hits the next one.
+    assert.equal(isLoggedCollision(0.1, true, false), true);
+    assert.equal(isLoggedCollision(0.01, true, false), true);
+    // Two balls lying together under the strongest gravity press at g × one substep.
+    assert.equal(isLoggedCollision(20 / 180, true, true), false);
+    // Balls that stay in touch exchange only rounding-size impulses.
+    assert.equal(isLoggedCollision(6e-5, true, false), false);
+    assert.equal(isLoggedCollision(0.1, false, false), false);
+    assert.equal(isLoggedCollision(0.2, true, true), true);
 });

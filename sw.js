@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-24T00:12:36Z';
+const BUILD_ID = '2026-12-27T11:46:50Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -465,12 +465,12 @@ const ASSETS_TO_CACHE = [
   '/simulations/fission_fusion/app.js?v=20261221a',
   '/simulations/fission_fusion/content.js',
   '/simulations/electric_motors.html',
-  '/simulations/electric_motors/style.css?v=20261209a',
+  '/simulations/electric_motors/style.css?v=20261227',
   '/simulations/electric_motors/app.js?v=20261221b',
   '/simulations/electric_motors/content.js',
   '/simulations/charges_in_fields.html',
   '/simulations/charges_in_fields/style.css?v=20261130e',
-  '/simulations/charges_in_fields/app.js?v=20261221d',
+  '/simulations/charges_in_fields/app.js?v=20261227',
   '/simulations/charges_in_fields/content.js',
   '/simulations/star_life_cycle.html',
   '/simulations/star_life_cycle/style.css?v=20261221a',
@@ -505,8 +505,8 @@ const ASSETS_TO_CACHE = [
   '/simulations/lorentz_learn.html',
   '/simulations/collision.html',
   '/simulations/collision/styles.css?v=20261221b',
-  '/simulations/collision/app.js?v=20261221b',
-  '/simulations/collision/physics.js?v=20261221',
+  '/simulations/collision/app.js?v=20261227',
+  '/simulations/collision/physics.js?v=20261227',
   '/simulations/collision/collision_assets/models/hand_landmarker.task',
   '/simulations/collision/collision_assets/mediapipe/tasks-vision-0.10.32/vision_bundle.mjs',
   '/simulations/collision/collision_assets/mediapipe/tasks-vision-0.10.32/wasm/vision_wasm_internal.js',
