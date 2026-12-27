@@ -14,7 +14,7 @@ const SHELL_SEARCH_MS = 40000; // how long ways of hollowing a solid with facets
 export function shellParts(kernel) {
   const {
     r, lent, get, facePrism, prismOn, fresh, welded, meshVolume, shellsOf, facetedSize, facetedMesh, triples, patchOf, faceLowPoly, edgesRound, withFacets, joinedPatches,
-    nearestOf, facetGroups, transformed, compoundOf, knotsAlong, sideSurface, weighed, weighedDrawn, scaleFor, isValid, atOnce, circleThrough, CORNER_NEAR, straightEdge, offsetWire,
+    nearestOf, facetGroups, transformed, compoundOf, knotsAlong, sideSurface, weighed, weighedDrawn, scaleFor, lineEdge, isValid, atOnce, circleThrough, CORNER_NEAR, straightEdge, offsetWire,
     facePoints, loopWire, sewnShell, solidOfShells, boundsOf, shown, forget, partsOf, movedPoint, closedMesh, meshAt, normalBeside, roundOf, solidOf, unified, wallLoops, straightened
   } = kernel;
 
@@ -38,6 +38,11 @@ export function shellParts(kernel) {
       () => flatShell(base, face, wall), () => sideShell(base, face, wall),
       () => cappedShell(base, face, wall, false), () => cappedShell(base, face, wall, true),
       () => cappedShell(base, face, wall, false, { join: 'GeomAbs_Intersection' })];
+    // The end of a loft that is round where the other has corners: the kernel's ways mostly fail there, after
+    // up to half a minute, so walls made of sections come first where those are as thick all over.
+    if (String(base.faces[face].geomType) === 'PLANE' && base.faces.filter((one) => String(one.geomType) === 'BSPLINE_SURFACE').length > 1 && base.faces[face].edges.every((edge) => String(edge.geomType) !== 'LINE')) ways.unshift(() => sideShell(base, face, wall, true));
+    // The kernel's ways fail on a turned side that comes to a point on the axis, after seconds at it.
+    if (!facets && base.faces.some((one) => String(one.geomType) === 'REVOLUTION_SURFACE' && one.edges.some((edge) => r.getOC().BRep_Tool.Degenerated(edge.wrapped)))) ways.unshift(() => turnedShell(base, face, wall));
     if (roundedBy(base, wall)) {
       ways.push(() => cappedShell(base, face, wall, true, { past: OVERSHOOT }),
         () => cappedShell(base, face, wall, true, { join: 'GeomAbs_Intersection', past: OVERSHOOT }));
@@ -1106,54 +1111,81 @@ export function shellParts(kernel) {
     return near(ax + (abx * v + acx * w), ay + (aby * v + acy * w), az + (abz * v + acz * w));
   }
 
-  // A solid of one curved side between two flat ends, as a loft is, hollowed through one end. The
-  // kernel's walls fail where that side is creased along its length (a smooth loft's side is
-  // straight pieces round) or its seam is a curve (a loft between two circles). Such a side, cut
+  // A solid of one curved side between two flat ends, as a loft is, or of several side by side, hollowed
+  // through one end. The kernel's walls fail where that side is creased along its length (a smooth loft's
+  // side is straight pieces round) or its seam is a curve (a loft between two circles), and at the end
+  // where several run smoothly on from one another (the round one of a loft from a square). Such a side, cut
   // across square to the ends, is sampled in sections, and each section moved in within its own
   // plane (insetSection). Those sections, from a wall short of the end that stays to the open end,
   // make the inner side, and the walls are made of the faces. Null for any other solid, and where
-  // the walls would not be a wall thick everywhere.
-  function sideShell(base, face, wall) {
+  // the walls would not be a wall thick everywhere; even: nor where they would be much thicker anywhere.
+  function sideShell(base, face, wall, even = false) {
     const oc = r.getOC();
     const faces = base.faces;
     const flats = faces.filter((one) => String(one.geomType) === 'PLANE');
-    if (faces.length !== 3 || flats.length !== 2 || String(faces[face].geomType) !== 'PLANE') return null;
-    const side = faces.find((one) => String(one.geomType) !== 'PLANE');
+    if (faces.length < 3 || flats.length !== 2 || String(faces[face].geomType) !== 'PLANE') return null;
+    const sides = faces.filter((one) => String(one.geomType) !== 'PLANE');
+    const [side] = sides;
     const open = faces[face];
     const keep = flats.find((one) => one !== open);
     const e = unit(tuple(open.normalAt())); // out of the open end
     if (dot(e, unit(tuple(keep.normalAt()))) > -1 + 1e-9) return null;
     const level = (p) => dot(e, p);
-    let outer;
-    const surface = new oc.BRepAdaptor_Surface(side.wrapped, true);
-    try {
-      // Round the side is u and along it v, or the other way about.
-      const closedIn = (d) => surface[`Is${d}Closed`]() || surface[`Is${d}Periodic`]();
-      const [round, along] = closedIn('U') ? ['U', 'V'] : closedIn('V') ? ['V', 'U'] : [];
-      if (!round) return null;
-      const C1 = oc.GeomAbs_Shape.GeomAbs_C1;
-      const spline = surface.GetType() === oc.GeomAbs_SurfaceType.GeomAbs_BSplineSurface;
-      const straight = (d) => !spline || surface[`${d}Degree`]() === 1;
-      // Where the side is creased, and points enough between to follow it: none round a side of
-      // straight pieces, and more along one that curves that way.
-      const params = (d, total) => {
-        const count = surface[`Nb${d}Intervals`](C1);
-        const list = new oc.NCollection_Array1_double(1, count + 1);
-        surface[`${d}Intervals`](list, C1);
-        const ends = Array.from({ length: count + 1 }, (_, i) => list.Value(i + 1));
-        list.delete();
-        const each = d === round && spline && straight(d) ? 1 : Math.max(2, Math.ceil(total / count));
-        return [...ends.slice(0, -1).flatMap((a, i) => Array.from({ length: each }, (_, k) => a + ((ends[i + 1] - a) * k) / each)), ends[count]];
-      };
-      const us = params(round, 96).slice(0, -1);
-      outer = params(along, straight(along) ? 12 : 48).map((v) => us.map((u) => {
-        const p = surface.Value(...(round === 'U' ? [u, v] : [v, u]));
-        const out = [p.X(), p.Y(), p.Z()];
-        p.delete();
-        return out;
-      }));
-    } finally {
-      surface.delete();
+    // The side as rows of points round it, or null. part: it is one of several, and goes only part of the way.
+    const sampledSide = (one, part) => {
+      const surface = new oc.BRepAdaptor_Surface(one.wrapped, true);
+      try {
+        // Round the side is u and along it v, or the other way about.
+        const closedIn = (d) => surface[`Is${d}Closed`]() || surface[`Is${d}Periodic`]();
+        const levelIn = (d) => {
+          const [a, b] = [0, 1].map((k) => { const p = surface.Value(...['U', 'V'].map((way) => (k && way === d ? surface[`Last${way}Parameter`]() : surface[`First${way}Parameter`]()))); const at = [p.X(), p.Y(), p.Z()]; p.delete(); return at; });
+          return Math.abs(level(a) - level(b)) < 1e-6;
+        };
+        const [round, along] = (part ? levelIn : closedIn)('U') ? ['U', 'V'] : (part ? levelIn : closedIn)('V') ? ['V', 'U'] : [];
+        if (!round) return null;
+        const C1 = oc.GeomAbs_Shape.GeomAbs_C1;
+        const spline = surface.GetType() === oc.GeomAbs_SurfaceType.GeomAbs_BSplineSurface;
+        const straight = (d) => !spline || surface[`${d}Degree`]() === 1;
+        // Where the side is creased, and points enough between to follow it: none round a side of
+        // straight pieces, and more along one that curves that way.
+        const params = (d, total) => {
+          const count = surface[`Nb${d}Intervals`](C1);
+          const list = new oc.NCollection_Array1_double(1, count + 1);
+          surface[`${d}Intervals`](list, C1);
+          const ends = Array.from({ length: count + 1 }, (_, i) => list.Value(i + 1));
+          list.delete();
+          const each = d === round && spline && straight(d) ? 1 : Math.max(2, Math.ceil(total / count));
+          return [...ends.slice(0, -1).flatMap((a, i) => Array.from({ length: each }, (_, k) => a + ((ends[i + 1] - a) * k) / each)), ends[count]];
+        };
+        const us = params(round, part ? Math.max(16, 96 / sides.length) : 96).slice(0, part ? undefined : -1);
+        return params(along, straight(along) ? 12 : 48).map((v) => us.map((u) => {
+          const p = surface.Value(...(round === 'U' ? [u, v] : [v, u]));
+          const out = [p.X(), p.Y(), p.Z()];
+          p.delete();
+          return out;
+        }));
+      } finally {
+        surface.delete();
+      }
+    };
+    let outer = sampledSide(side, sides.length > 1);
+    if (!outer) return null;
+    if (sides.length > 1) {
+      // One after another round the solid, each from where the last one ends.
+      const left = sides.slice(1).map((one) => ({ one, rows: sampledSide(one, true) }));
+      if (left.some(({ rows }) => rows?.length !== outer.length)) return null;
+      const upward = (rows) => (level(rows[0][0]) > level(rows[rows.length - 1][0]) ? rows.reverse() : rows);
+      upward(outer);
+      const meet = (rows, i, j) => outer.every((row, k) => len(sub(row.at(i), rows[k].at(j))) < 1e-4);
+      while (left.length) {
+        const next = left.findIndex(({ rows }) => meet(upward(rows), -1, 0) || meet(rows, -1, -1));
+        if (next < 0) return null;
+        const [{ rows }] = left.splice(next, 1);
+        if (!meet(rows, -1, 0)) for (const row of rows) row.reverse();
+        outer = outer.map((row, k) => [...row, ...rows[k].slice(1)]);
+      }
+      if (!meet(outer, -1, 0)) return null;
+      outer = outer.map((row) => row.slice(0, -1));
     }
     // Each row round the side must be a section, flat and square to the ends, from end to end.
     const size = len(sub(...base.boundingBox.bounds));
@@ -1256,6 +1288,7 @@ export function shellParts(kernel) {
         return null;
       }
       let thinnest = Infinity;
+      let thickest = 0;
       const push = (m, from, to, d) => {
         for (let i = from; i <= to; i++) {
           const n = (i + count) % count;
@@ -1272,12 +1305,14 @@ export function shellParts(kernel) {
           if (!next) continue;
           const middle = nearest(mul(add(add(p, rows[m][(i + 1) % count]), add(next[i], next[(i + 1) % count])), 0.25));
           thinnest = Math.min(thinnest, middle);
+          thickest = Math.max(thickest, middle);
           if (middle < wall * 0.99) {
             push(m, i - 1, i + 1, middle);
             push(m + 1, i - 1, i + 1, middle);
           }
         }
       }
+      if (even && thickest > wall * 1.05 + 0.01) return null;
       if (thinnest >= wall * 0.99) break;
       if (pass === 3) {
         if (thinnest < wall * 0.95 - 1e-3) return null;
@@ -1294,7 +1329,7 @@ export function shellParts(kernel) {
       const hole = r.assembleWire([lip]);
       let ring = r.makeFace(outline, [hole]);
       if (r.measureArea(ring) > r.measureArea(open)) ring = r.makeFace(outline, [fresh(hole.wrapped.Reversed())]);
-      const walls = welded([side.clone(), keep.clone(), ring, innerSide, r.makeFace(r.assembleWire([cap]))]);
+      const walls = welded([...sides.map((one) => one.clone()), keep.clone(), ring, innerSide, r.makeFace(r.assembleWire([cap]))]);
       const left = r.measureVolume(walls);
       return isValid(walls) && walls.solids.length === 1 && left > 0 && left < r.measureVolume(base) - 1e-6 ? walls : null;
     } catch {
@@ -1707,6 +1742,80 @@ export function shellParts(kernel) {
       }
     }
     return null;
+  }
+
+  // The walls of a solid turned about an axis whose side closes on it, as an egg's does, open at the flat
+  // face across the axis at one end: the kernel cannot move a side in that comes to a point. Its outline,
+  // from the edge of the opening to the axis, is made whole by its mirror images in the axis and in the
+  // opening, so that the inside is a wall from the side up to the opening too, and moved in as a drawing's
+  // wall is; what is left of it on one side of both is turned. Null for any other solid.
+  function turnedShell(base, face, wall) {
+    const oc = r.getOC();
+    const made = [];
+    const keep = (shape) => (made.push(shape), shape);
+    try {
+      const open = base.faces[face];
+      if (String(open.geomType) !== 'PLANE' || open.edges.length !== 1 || String(open.edges[0].geomType) !== 'CIRCLE') return null;
+      const [n, at] = [unit(tuple(open.normalAt())), tuple(open.center)];
+      const x = unit(sub(tuple(open.edges[0].startPoint), at));
+      const y = cross(n, x);
+      const flat = (p) => [Math.hypot(dot(sub(p, at), x), dot(sub(p, at), y)), dot(sub(p, at), n)];
+      const placed = ([across, up]) => add(at, add(mul(x, across), mul(n, up)));
+      // Each other face as a line beside the axis: the seam of one that is turned, brought round to one side, or
+      // the straight line across a flat one.
+      const lines = [];
+      for (const [f, one] of base.faces.entries()) {
+        if (f === face) continue;
+        if (String(one.geomType) === 'PLANE') {
+          if (Math.abs(dot(unit(tuple(one.normalAt())), n)) < 1 - 1e-9 || one.edges.some((edge) => String(edge.geomType) !== 'CIRCLE')) return null;
+          const radii = one.edges.map((edge) => flat(tuple(edge.startPoint)));
+          if (radii.length > 2) return null;
+          lines.push(keep(lineEdge(placed(radii[0]), placed(radii[1] || [0, radii[0][1]]))));
+          continue;
+        }
+        const own = lent(oc.TopoDS.Face(one.wrapped));
+        const seam = one.edges.find((edge) => !oc.BRep_Tool.Degenerated(edge.wrapped) && oc.BRep_Tool.IsClosed(edge.wrapped, own));
+        if (!seam) return null;
+        const away = sub(tuple(seam.pointAt(0.5)), at);
+        lines.push(keep(seam.clone().rotate(-Math.atan2(dot(away, y), dot(away, x)) * 180 / Math.PI, at, n)));
+      }
+      const ends = lines.flatMap((line) => [tuple(line.startPoint), tuple(line.endPoint)]);
+      const alone = ends.filter((p, i) => !ends.some((q, j) => i !== j && len(sub(p, q)) < 1e-5)).map(flat);
+      if (alone.length !== 2 || !alone.some(([, up]) => Math.abs(up) < 1e-5) || !alone.some(([across, up]) => across < 1e-5 && up < -wall)) return null;
+      // In order from the opening to the axis, and so on round the whole outline, as a wire is put together.
+      const chain = [];
+      for (let from = placed(alone.find(([, up]) => Math.abs(up) < 1e-5)); lines.length;) {
+        const next = lines.findIndex((line) => [line.startPoint, line.endPoint].some((p) => len(sub(tuple(p), from)) < 1e-5));
+        if (next < 0) return null;
+        const [line] = lines.splice(next, 1);
+        const [a, b] = [tuple(line.startPoint), tuple(line.endPoint)];
+        from = len(sub(a, from)) < 1e-5 ? b : a;
+        chain.push(line);
+      }
+      const both = (list, way) => [...list, ...list.map((line) => keep(line.clone().mirror(new r.Plane(at, cross(way, y), way), at))).reverse()];
+      const whole = r.assembleWire(both(both(chain, x), n));
+      const size = len(sub(...base.boundingBox.bounds));
+      const plane = { o: at, x, n: cross(x, n) };
+      const quarter = keep(r.makeFace(loopWire([placed([0, 0]), placed([size, 0]), placed([size, -size]), placed([0, -size])])));
+      const inside = keep(compoundOf(wallLoops(straightened(whole), plane, { t: wall, out: false }).map((loop) => r.makeFace(loop))));
+      const hollows = atOnce('BRepAlgoAPI_Common', inside, [quarter]).faces.map((one) => keep(r.revolution(one, at, n, 360)));
+      const [solid, taken] = [weighedDrawn(base), hollows.reduce((sum, one) => sum + weighedDrawn(one), 0)];
+      const outside = keep(compoundOf(base.faces.filter((_, f) => f !== face).map((one) => one.clone())));
+      // All of it opens at the face: a neck the walls close off would leave the rest sealed inside.
+      if (hollows.some((one) => !one.faces.some((side) => levelWith(side, n, at)))) return null;
+      if (!(taken > TIGHT) || !apartBy(keep(compoundOf(hollows.map((one) => one.clone()))), outside, wall)) return null;
+      for (const way of [() => openedInto(base, open, n, at, hollows), () => atOnce('BRepAlgoAPI_Cut', base, hollows)]) {
+        let walls = null;
+        try { walls = way(); } catch { /* the next */ }
+        if (walls && walls.solids.length === 1 && Math.abs(solid - taken - weighedDrawn(walls)) < 3e-3 * solid && isValid(walls)) return walls;
+        walls?.delete();
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      for (const one of made) one.delete();
+    }
   }
 
   // Whether a face is flat and in the plane through at with n its way out.

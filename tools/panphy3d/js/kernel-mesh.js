@@ -4,7 +4,7 @@
 import { add, box2d, cross, dot, fillRegion, len, mul, sub, unit } from './geom.js?v=20261223j';
 import { borderLine, bordersOf, faceMesh, locate, normalAt, reachOf, spanAt } from './sweep.js?v=20261223j';
 import { threadStrip } from './kernel-thread.js?v=20261223j';
-import { mended, openSides, readStl, stlBytes, uncollapsed } from './mesh-simplify.js?v=20261223j';
+import { mended, openSides, readStl, stlBytes, uncollapsed, unfolded } from './mesh-simplify.js?v=20261223j';
 import { DISPLAY, FREE_FACES, TIGHT } from './kernel-base.js?v=20261223j';
 
 // The settings an export is tried at, in turn, until its mesh is closed (see closedMesh).
@@ -139,10 +139,10 @@ export function meshParts(kernel) {
     const round = roundFaces(shape);
     const meshed = (setting, turns = false) => {
       const raw = meshAt(shape, setting, faces || round.length > 0, turns);
-      if (!round.length) return { raw, mesh: uncollapsed(raw), filled: 0, short: 0 };
+      if (!round.length) return { raw, mesh: unfolded(uncollapsed(raw)), filled: 0, short: 0 };
       const { mesh, filled, short } = covered(raw, round, setting);
       if (!faces) delete mesh.faceOf;
-      return { raw, mesh: uncollapsed(mesh), filled, short };
+      return { raw, mesh: unfolded(uncollapsed(mesh)), filled, short };
     };
     if (evenly) {
       for (const setting of [settings[0], ...FINER]) {

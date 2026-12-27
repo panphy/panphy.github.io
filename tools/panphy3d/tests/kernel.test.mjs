@@ -1087,6 +1087,48 @@ kernelTest('a smooth loft and a loft between circles offset and hollow at their 
   for (const face of Array.from(cone.facePlanar).flatMap((flat, f) => (flat ? [f] : []))) assert.equal(await can(cone.key, face, 2), true);
 });
 
+kernelTest('a loft from a square to a circle is hollowed from its round end too', async () => {
+  const square = { kind: 'rect', cx: 0, cy: 0, w: 20, h: 20 };
+  const solid = await run('prim', { kind: 'loft', p: { a: drawn(square), b: drawn(circle(0, 0, 6)), h: 24 }, steps: [] });
+  const top = Array.from(solid.facePlanar).findIndex((flat, f) => flat && solid.normals[solid.indices[solid.faceGroups[2 * f]] * 3 + 2] > 0.99);
+  const [walls] = await run('load', { breps: [await run('hollowBrep', { key: solid.key, face: top, wall: 1 })] });
+  const [least, most] = await wallsOf(walls, solid, top, 1);
+  assert.ok(least > 0.98 && most < 1.06, `${least} to ${most}`);
+});
+
+kernelTest('a turned solid that closes to a point on its axis is hollowed from its flat end', async () => {
+  // An egg, one with a straight side below its curve, and one standing on its point, tilted.
+  for (const [pts, runs, steps] of [
+    [[[0, 0], [10, 0], [12, 10], [8, 20], [0, 24]], [[1, 4]], []],
+    [[[0, 0], [8, 0], [6, 9], [6.5, 18], [0, 28]], [[2, 4]], []],
+    [[[0, 0], [5.5, 8], [9.5, 16], [6.5, 23.5], [0, 23.5]], [[0, 2]], [{ r: { angle: 55, axis: [1, 0, 0], center: [3, 2, 1] } }]]
+  ]) {
+    const solid = await run('prim', { kind: 'revolve', p: { profile: { kind: 'free', pts, runs }, angle: 360 }, steps });
+    const open = Array.from(solid.facePlanar).findIndex(Boolean);
+    for (const wall of [0.8, 2]) {
+      const [walls] = await run('load', { breps: [await run('hollowBrep', { key: solid.key, face: open, wall })] });
+      const [least, most] = await wallsOf(walls, solid, open, wall);
+      assert.ok(least > wall - 0.03 && most < 1.1 * wall, `${wall}: ${least} to ${most}`); // thickest at a crease, whose inside is sharp
+    }
+    assert.equal(await run('canHollow', { key: solid.key, face: open, wall: 11 }), false);
+  }
+});
+
+kernelTest('the walls of a loft are exported with two triangles on every edge', async () => {
+  // Where points of the inside of an inward corner come to one place, two triangles lay back to back.
+  const corner = { kind: 'poly', pts: [[-12, -12], [12, -12], [12, -3], [-1, -3], [-1, 12], [-12, 12]] };
+  const solid = await run('prim', { kind: 'loft', p: { a: drawn({ kind: 'circle', cx: 0, cy: 2, r: 8, ry: 12 }), b: drawn(corner), h: 19 }, steps: [] });
+  const [walls] = await run('load', { breps: [await run('hollowBrep', { key: solid.key, face: 7, wall: 2 })] });
+  const [{ positions, indices }] = await run('fine', { keys: [walls.key] });
+  const place = (i) => positions.subarray(3 * i, 3 * i + 3).join();
+  const sides = new Map();
+  for (let i = 0; i < indices.length; i++) {
+    const name = [place(indices[i]), place(indices[i % 3 === 2 ? i - 2 : i + 1])].sort().join(' ');
+    sides.set(name, (sides.get(name) || 0) + 1);
+  }
+  assert.deepEqual([...new Set(sides.values())], [2]);
+});
+
 kernelTest('a drawing tapped a hair inside a face cuts through it without leaving a skin', async () => {
   const box = await run('prim', { kind: 'box', p: { w: 20, d: 20, h: 20 }, steps: [] });
   const top = box.facePlanar.findIndex((_, f) => box.normals[box.indices[box.faceGroups[2 * f]] * 3 + 2] > 0.99);
