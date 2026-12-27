@@ -577,6 +577,9 @@ function transformerCircuit(np, ns, load = 1000, source = 'acsupply') {
 for (const [np, ns] of [[100, 200], [200, 100], [100, 100]]) {
   test(`transformer ${np}:${ns}: AC turns ratio, load current and isolation`, () => {
     const c = transformerCircuit(np, ns);
+    // Whole cycles in equal steps; the automatic step starts far shorter.
+    c.doc.settings.dt = 0.002;
+    c.sim.setDoc(c.doc);
     let vp2 = 0, vs2 = 0, power = 0;
     for (let k = 0; k < 1000; k++) {
       c.sim.step();
@@ -1022,4 +1025,42 @@ test('the growing step keeps a two-stage RC and a transistor multivibrator on ti
   assert.ok(rises.length > 5, `${rises.length} cycles`);
   const period = (rises.at(-1) - rises[1]) / (rises.length - 2);
   assert.ok(period > 0.6 && period < 0.7, `period ${period} s`);
+});
+
+// The largest difference from a run in short equal steps, as a share of the largest value.
+function autoStepError(spec, value, end, fine) {
+  const run = (dt) => {
+    const c = build(spec);
+    c.doc.settings.dt = dt;
+    c.sim.setDoc(c.doc);
+    c.sim.setRunning(true);
+    const out = [[0, value(c)]];
+    while (c.sim.t < end) c.sim.advance(1 / 60, 1e9, () => 0, (r) => out.push([r.t, value(c)]));
+    return out;
+  };
+  const auto = run('auto'), exact = run(fine);
+  let worst = 0, peak = 0, k = 1;
+  for (const [t, v] of auto) {
+    if (t > end) break;
+    while (exact[k][0] < t) k++;
+    const [t0, v0] = exact[k - 1], [t1, v1] = exact[k];
+    const want = v0 + (v1 - v0) * (t - t0) / (t1 - t0);
+    worst = Math.max(worst, Math.abs(v - want));
+    peak = Math.max(peak, Math.abs(want));
+  }
+  return worst / peak;
+}
+
+test('the automatic step resolves a transformer’s leakage and its ringing with a capacitor', () => {
+  const comps = { S: ['battery', { emf: 6, r: 1 }], T: ['transformer', { np: 146, ns: 55 }], R: ['resistor', { R: 1000 }], C: ['capacitor', { C: 1e-5 }] };
+  const wires = [['S.p', 'T.p1'], ['S.n', 'T.p2'], ['T.s1', 'R.a'], ['T.s2', 'R.b']];
+  const load = (c) => c.read('R').v('a', 'b');
+  const { C, ...plain } = comps;
+  assert.ok(autoStepError({ comps: { ...plain, R: ['resistor', { R: 100 }] }, wires }, load, 0.03, 5e-6) < 0.01, 'leakage');
+  assert.ok(autoStepError({ comps, wires: [...wires, ['C.p', 'T.s1'], ['C.n', 'T.s2']] }, load, 0.03, 5e-6) < 0.01, 'ringing');
+});
+
+test('the automatic step counts a motor’s coil resistance beside a capacitor or an inductor', () => {
+  assert.ok(autoStepError({ comps: { C: ['ecap', { C: 1e-3, v0: 6 }], M: ['motor'] }, wires: [['C.p', 'M.a'], ['C.n', 'M.b']] }, (c) => c.read('C').v('p', 'n'), 0.1, 1e-5) < 0.01);
+  assert.ok(autoStepError({ comps: { S: ['battery'], L: ['inductor', { L: 0.01 }], M: ['motor'] }, wires: [['S.p', 'L.a'], ['L.b', 'M.a'], ['M.b', 'S.n']] }, (c) => c.read('L').i('a'), 0.05, 1e-5) < 0.01);
 });

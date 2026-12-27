@@ -294,7 +294,9 @@
         if (!text) continue;
         const pl = doc.layouts[v].comps[c.id];
         const side = v === 'schematic' && (c.type === 'npn' || c.type === 'pnp');
-        const vertical = side || ((layout.quarterTurn(pl.r) & 1) === 1 && !['scope', 'dcsupply', 'acsupply', 'ammeter', 'voltmeter', 'ohmmeter'].includes(c.type));
+        // Boxes keep upright however they are turned; in the diagram the supplies are symbols that turn with the wire.
+        const boxes = ['scope', 'ammeter', 'voltmeter', 'ohmmeter', ...(v === 'realistic' ? ['dcsupply', 'acsupply'] : [])];
+        const vertical = side || ((layout.quarterTurn(pl.r) & 1) === 1 && !boxes.includes(c.type));
         let x, y, anchor;
         const art = layout.artFor(v, c.type);
         const sensor = v === 'realistic' && ['ldr', 'thermistor'].includes(c.type);
@@ -587,7 +589,7 @@
 
     function sync() {
       const next = app.sim.compiled;
-      const key = `${app.doc.settings.currentFlow}:${app.doc.settings.speed}:${app.sim.dt}`;
+      const key = `${app.doc.settings.currentFlow}:${app.doc.settings.speed}`;
       if (compiled === next && config === key) return;
       compiled = next; config = key; elapsed = 0; profiles = [];
       if (!compiled || !app.doc.settings.currentFlow) return;

@@ -76,7 +76,7 @@ Worksheet({
           scheme: 'Galileo: \\(c + 0.20c\\); special relativity: \\(c\\) in every frame.'
         },
         {
-          text: 'The speed of light measured on the Earth is the same in all directions, although the Earth moves round the Sun. What does this suggest?',
+          text: 'The speed of light measured on the Earth is the same in all directions and from every source, although the Earth moves round the Sun. What does this suggest?',
           options: [
             'The Earth is at rest in the medium that carries light.',
             'The speed of light depends on the speed of its source.',

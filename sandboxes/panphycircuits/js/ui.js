@@ -835,7 +835,8 @@
       $('btn-undo').disabled = !app.canUndo();
       $('btn-redo').disabled = !app.canRedo();
       const hasSel = app.selection.comps.size + app.selection.wires.size > 0;
-      ['btn-duplicate', 'btn-delete'].forEach((id) => { $(id).disabled = !hasSel; });
+      $('btn-delete').disabled = !hasSel;
+      $('btn-duplicate').disabled = !app.selection.comps.size; // a wire is copied only with the parts it joins
       ['btn-rotate', 'btn-rotate-ccw'].forEach((id) => { $(id).disabled = !app.canRotateSelection(); });
       $('btn-mirror').disabled = !app.canMirrorSelection();
       ['btn-tidy', 'btn-clear'].forEach((id) => { $(id).disabled = app.doc.components.length === 0; });

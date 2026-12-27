@@ -46,7 +46,7 @@ window.DeckFigures.add(P => {
       const on = labeled(el), fixed = 'still' in el.dataset, mode = on ? 'once' : 'loop', dur = on ? 2.4 : 7, w = 326, dx = 140;
       const wall = x2 => `<path d="M130,150 H${x2} M130,370 H${x2} M130,150 V370" style="fill:none;stroke:var(--text-secondary);stroke-width:6;stroke-linecap:round"/>`;
       const piston = `<rect x="460" y="156" width="26" height="208" rx="4" style="fill:var(--brand-accent-strong)"/><rect x="486" y="250" width="${fixed ? 110 : 200}" height="20" style="fill:var(--brand-accent-strong)"/>`;
-      const force = arrow(486, 210, 590, 210, 'brand-primary', 6) + (on ? text(540, 190, 'F = PA', 'lbl mono strong') : '');
+      const force = arrow(460, 210, 590, 210, 'brand-primary', 6) + (on ? text(540, 190, 'F = PA', 'lbl mono strong') : '');
       if (fixed) return svg('90 120 560 280', wall(540) + gas(134, 154, w, 212, 26, 11).still + piston, 'A gas in a cylinder closed by a piston');
       let s = wall(700);
       if (on) s += text(300, 130, 'gas at pressure P', 'lbl') + `<line x1="473" y1="380" x2="473" y2="440" class="guide"/><line x1="613" y1="380" x2="613" y2="440" class="guide"/>` + arrow(479, 426, 607, 426, 'brand-accent', 4) + text(543, 462, 'Δx', 'lbl display') + text(300, 462, 'piston of area A', 'lbl');

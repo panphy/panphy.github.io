@@ -19,14 +19,15 @@ window.DeckFigures.add(P => {
     'e4-fission': el => {
       const on = labeled(el), cx = 330, cy = 250, T = 3.2, r = 11;
       const uranium = cluster(cx, cy, 92, 143, r), barium = cluster(0, 0, 56, 85, r), krypton = cluster(0, 0, 36, 56, r);
-      const flights = [[230, -150], [250, 10], [210, 150]];
+      const flights = [[230, -150], [250, -50], [-150, 140]];
       let s = '';
+      // The fragments fly apart with equal and opposite momenta, so krypton goes 141/92 times as far as barium.
       if (on) s += text(cx, 440, '²³⁵U', 'lbl strong') + text(cx, 476, 'absorbs a slow neutron', 'lbl');
-      const after = `<g transform="translate(${cx - 150} ${cy - 60})">${barium}</g><g transform="translate(${cx + 150} ${cy + 70})">${krypton}</g>` + flights.map(([dx, dy]) => neutron(cx + dx * 0.9, cy + dy * 0.9)).join('');
-      const still = after + (on ? text(cx - 150, cy + 60, '¹⁴¹Ba', 'lbl strong') + text(cx + 150, cy + 170, '⁹²Kr', 'lbl strong') + text(cx + 300, cy - 190, '3 neutrons', 'lbl', 'middle') + arrow(cx - 190, cy - 150, cx - 260, cy - 180, 'brand-accent', 5) + arrow(cx + 200, cy + 150, cx + 270, cy + 180, 'brand-accent', 5) : '');
+      const after = `<g transform="translate(${cx - 130} ${cy - 52})">${barium}</g><g transform="translate(${cx + 178} ${cy + 75})">${krypton}</g>` + flights.map(([dx, dy]) => neutron(cx + dx * 0.9, cy + dy * 0.9)).join('');
+      const still = after + (on ? text(cx - 130, cy + 76, '¹⁴¹Ba', 'lbl strong') + text(cx + 178, cy + 184, '⁹²Kr', 'lbl strong') + text(cx + 300, cy - 190, '3 neutrons', 'lbl', 'middle') + arrow(cx - 190, cy - 150, cx - 260, cy - 180, 'brand-accent', 5) + arrow(cx + 235, cy + 135, cx + 305, cy + 165, 'brand-accent', 5) : '');
       const mover = `<g transform="translate(40 ${cy})">${track([[40, cy], [cx - 90, cy], [cx - 90, cy]], T, { loop: false, extra: 'keyTimes="0;0.3;1"' })}${vanish(0.3, T)}${neutron(0, 0)}</g>` + `<g>${vanish(0.36, T)}${uranium}</g>`
-        + `<g opacity="0">${appear(0.36, T)}<g transform="translate(${cx - 40} ${cy - 16})"><g>${leave(-110, -44, 0.36, T)}${barium}</g></g><g transform="translate(${cx + 40} ${cy + 20})"><g>${leave(110, 50, 0.36, T)}${krypton}</g></g>${flights.map(([dx, dy]) => `<g transform="translate(${cx} ${cy})"><g>${leave(dx * 0.9, dy * 0.9, 0.36, T)}${neutron(0, 0)}</g></g>`).join('')}</g>`
-        + (on ? `<g opacity="0">${appear(0.9, T)}${text(cx - 150, cy + 60, '¹⁴¹Ba', 'lbl strong')}${text(cx + 150, cy + 170, '⁹²Kr', 'lbl strong')}${text(cx + 300, cy - 190, '3 neutrons', 'lbl', 'middle')}</g>` : '') + PLAY;
+        + `<g opacity="0">${appear(0.36, T)}<g transform="translate(${cx - 40} ${cy - 16})"><g>${leave(-90, -36, 0.36, T)}${barium}</g></g><g transform="translate(${cx + 40} ${cy + 20})"><g>${leave(138, 55, 0.36, T)}${krypton}</g></g>${flights.map(([dx, dy]) => `<g transform="translate(${cx} ${cy})"><g>${leave(dx * 0.9, dy * 0.9, 0.36, T)}${neutron(0, 0)}</g></g>`).join('')}</g>`
+        + (on ? `<g opacity="0">${appear(0.9, T)}${text(cx - 130, cy + 76, '¹⁴¹Ba', 'lbl strong')}${text(cx + 178, cy + 184, '⁹²Kr', 'lbl strong')}${text(cx + 300, cy - 190, '3 neutrons', 'lbl', 'middle')}</g>` : '') + PLAY;
       return svg(on ? '20 30 680 470' : '60 50 600 420', s + twoState(still, mover), 'A slow neutron is absorbed by a uranium-235 nucleus, which splits into two smaller nuclei, barium-141 and krypton-92, moving apart at high speed, together with three fast neutrons');
     },
 
