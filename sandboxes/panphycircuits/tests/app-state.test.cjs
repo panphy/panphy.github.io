@@ -295,3 +295,16 @@ test('a coil switched off discharges through a lamp far over its rating', () => 
   assert.equal(failed, 0, 'steps with no solution');
   assert.ok(last < 1e-3, `coil current ${last} A`);
 });
+
+test('a view still as Fit left it is fitted again when the workspace changes size; one the user moved is kept', () => {
+  const { app } = setup(circuit.createDoc());
+  let fits = 0; app.fit = () => { fits++; };
+  app.renderer.applyCamera = () => {};
+  const k = app.cameras[app.doc.view];
+  Object.assign(k, { tx: 10, ty: 20, z: 0.5, fit: '10,20,0.5' });
+  app.workspaceResized();
+  assert.equal(fits, 1);
+  k.tx = 60;
+  app.workspaceResized();
+  assert.equal(fits, 1);
+});

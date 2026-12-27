@@ -285,7 +285,13 @@
     app.renderer.applyCamera();
     app.onZoom();
   };
-  app.onZoom = function () { ui.updateStatus(); };
+  app.onZoom = function () { ui.updateStatus(); scheduleSave(); };
+  app.onPan = function () { scheduleSave(); };
+  // Whether a view is still where Fit put it, so it may follow a change in the size of the workspace.
+  const asFitted = (k) => k.fit === `${k.tx},${k.ty},${k.z}`;
+  app.workspaceResized = function () {
+    if (asFitted(app.cameras[app.doc.view])) app.fit(); else app.renderer.applyCamera();
+  };
   const CANVAS_TOP = 16;
 
   // ---------- Selection, tools ----------
@@ -641,7 +647,7 @@
   app.showGraph = function (on) {
     const panel = document.getElementById('graph-panel');
     const opening = on && panel.hidden;
-    const k = app.cameras[app.doc.view], refit = panel.hidden === on && k.fit === `${k.tx},${k.ty},${k.z}`;
+    const k = app.cameras[app.doc.view], refit = panel.hidden === on && asFitted(k);
     panel.hidden = !on;
     // The graph takes its room from the circuit: fit again if the view is still as Fit left it,
     // unless that would make a tall circuit too small to work with.
@@ -756,7 +762,8 @@
     ui.renderInspector(true);
     ui.renderLive();
     ui.updateStatus();
-    if (!opts.cameras) app.fit();
+    // A view saved as Fit left it is fitted to the window it now opens in.
+    if (!opts.cameras || (opts.cameras[doc.view] && asFitted(opts.cameras[doc.view]))) app.fit();
     app.graph.draw(true);
     scheduleSave();
   }
@@ -938,7 +945,7 @@
     } catch (e) { restored = false; }
     if (!restored) loadDoc(circuit.createDoc(), { label: 'New circuit' });
     app.setTool('select');
-    window.addEventListener('resize', () => { app.renderer.applyCamera(); app.graph.draw(true); ui.renderLive(); });
+    window.addEventListener('resize', () => { app.workspaceResized(); app.graph.draw(true); ui.renderLive(); });
     // Leaving the page keeps a change made just before.
     window.addEventListener('pagehide', () => { if (saveTimer !== null) saveNow(); });
     window.addEventListener('panphy:theme-change', () => { app.renderAll(); app.graph.draw(true); });
