@@ -206,7 +206,7 @@ export function showFilenameModal(defaultFilename, title = 'Enter file name') {
 
     const exportBtn = document.createElement('button');
     exportBtn.className = 'btn-primary';
-    exportBtn.textContent = 'Export';
+    exportBtn.textContent = title.split(' ')[0] === 'Save' ? 'Save' : 'Export';
 
     buttons.appendChild(cancelBtn);
     buttons.appendChild(exportBtn);
