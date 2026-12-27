@@ -1424,6 +1424,26 @@ function chain(kind, n, angle) {
   return scene;
 }
 
+test('a block on a ramp just too steep for static friction slides with the dynamic one, and sticks where it turns back', () => {
+  const ramp = (deg, mus, mud, up) => {
+    const t = deg * Math.PI / 180, scene = emptyScene();
+    const rough = { friction: mud, staticFriction: mus, restitution: 0 };
+    const wedge = Object.assign(S.makeBody(scene, 'wedge', 0, 0), { w: 18, h: 18 * Math.tan(t), fixed: true }, rough);
+    const top = S.vertices(wedge)[2], along = 8;
+    const block = Object.assign(S.makeBody(scene, 'box', top.x + along * Math.cos(t) + 0.25 * Math.sin(t), top.y - along * Math.sin(t) + 0.25 * Math.cos(t)), { angle: -t, vx: -up * Math.cos(t), vy: up * Math.sin(t) }, rough);
+    scene.bodies.push(wedge, block);
+    const sim = P.createSim(scene);
+    run(sim, 1);
+    return sim.readBody(block.id).speed;
+  };
+  const t = 31.2 * Math.PI / 180, v = 9.81 * (Math.sin(t) - 0.3 * Math.cos(t));
+  const mus = Math.tan(31 * Math.PI / 180);
+  assert.ok(Math.abs(ramp(31.2, mus, 0.3, 0) / v - 1) < 0.02, `slides at ${ramp(31.2, mus, 0.3, 0)}, not ${v}`);
+  assert.ok(ramp(30.8, mus, 0.3, 0) < 1e-6, 'held just below');
+  assert.ok(ramp(20, 0.37, 0.1, 3) < 1e-6 && ramp(20, 0.6, 0, 3) < 1e-6, 'sent up, it sticks at the top');
+  assert.ok(ramp(20, 0.36, 0.1, 3) > 0.5, 'sent up a ramp too steep to hold it, it comes back');
+});
+
 test('objects hung off-center on one rod or rope keep their energy', () => {
   for (const kind of ['rod', 'rope']) {
     for (const [shape, x, y, angle] of [['box', 0, 0.25, 60], ['box', 0.25, 0.25, 60], ['plank', 0.6, 0, 45]]) {

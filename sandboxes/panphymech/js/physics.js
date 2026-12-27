@@ -14,8 +14,9 @@
   const POSITION_ITERATIONS = 5;
   const MAX_TRANSLATION = 20; // m per step: 9600 m/s at the longest step
   const MAX_ROTATION = 40; // rad per step: about 19,000 rad/s at the longest step
-  // Contacts slipping slower than this (m/s) hold with static friction. Below it, a sliding
-  // object stops within a step; a resting one never creeps.
+  // Contacts slipping slower than this (m/s) hold with static friction, unless they are already
+  // sliding one way against all the friction there is. Below it, a sliding object stops within a
+  // step; a resting one never creeps.
   const SLIP_SPEED = 0.01;
   // A spring is applied as the force it has at the start of each step while ω·h stays below this:
   // that neither gains nor loses energy. Beyond it (a stiff spring on a very light object, at the
@@ -75,6 +76,10 @@
     }
 
     const world = new pl.World({ gravity: pl.Vec2(0, -scene.world.gravity), allowSleep: false });
+    // How many steps in a row each contact has slipped the same way with friction at its limit.
+    // From the second on it slides, however slowly: a block on a ramp just too steep for static
+    // friction would otherwise creep, held by it, until it reached SLIP_SPEED.
+    const slipping = new WeakMap(); // planck contact → { way, steps }
     // Box2D adds this step's gravity to the velocities before it applies restitution, so a
     // bounce reflects an approach speed that is too large by g·h and every bounce gains height.
     // Scale each contact's restitution so it reflects the approach speed before that gravity.
@@ -106,10 +111,14 @@
         const va = A.getLinearVelocityFromWorldPoint(p);
         const vb = B.getLinearVelocityFromWorldPoint(p);
         vn += ((vb.x - va.x) * n.x + (vb.y - va.y) * n.y) / count;
-        slip = Math.max(slip, Math.abs((vb.x - va.x) * n.y - (vb.y - va.y) * n.x));
+        const s = (vb.x - va.x) * n.y - (vb.y - va.y) * n.x;
+        if (Math.abs(s) > Math.abs(slip)) slip = s;
       }
+      const was = slipping.get(contact);
+      const steps = was && was.way * slip > 0 ? was.steps : 0;
+      slipping.set(contact, { way: Math.sign(slip), steps });
       const dA = fA.getFriction(), dB = fB.getFriction();
-      contact.setFriction(slip < SLIP_SPEED ? Math.sqrt(staticFriction(fA) * staticFriction(fB)) : Math.sqrt(dA * dB));
+      contact.setFriction(Math.abs(slip) < SLIP_SPEED && steps < 2 ? Math.sqrt(staticFriction(fA) * staticFriction(fB)) : Math.sqrt(dA * dB));
       if (!(e > 0)) return;
       if (vn >= 0) { contact.setRestitution(0); return; }
       const g = world.getGravity();
@@ -803,6 +812,8 @@
         jn += impulse.normalImpulses[i]; jt += impulse.tangentImpulses[i];
       }
       const n = wm.normal; const inv = 1 / sim.lastStep;
+      const state = slipping.get(contact), limit = contact.getFriction() * jn;
+      if (state && limit > 0) state.steps = Math.abs(jt) > 0.99999 * limit ? state.steps + 1 : 0;
       // A fast collision also reports the impulses of Box2D's time-of-impact sub-steps: add
       // them to the step's, so the force is the whole impulse of the step over its length.
       const prev = contactForces.get(contact);
