@@ -113,7 +113,8 @@ export function textField({ label: text, get, set, title, disabled }) {
   });
   input.addEventListener('keydown', (event) => {
     event.stopPropagation();
-    if (event.key === 'Enter') input.blur();
+    if (event.key === 'Escape') input.value = get(); // as in a name's or a number's field, it gives up what was typed
+    if (event.key === 'Enter' || event.key === 'Escape') input.blur();
   });
   syncs.push(sync);
   sync();
