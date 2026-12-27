@@ -1167,6 +1167,55 @@ kernelTest('a turned solid that closes to a point on its axis is hollowed from i
   }
 });
 
+// Where sides rise from the open face, the hollow can come nearer to them than the wall: a face narrower than
+// it opens all the same. The floor of the hole was left in place, with the hollow right under it.
+kernelTest('the floor of a narrow hole, and the ledge of a post beside a box, are opened by a thick wall', async () => {
+  const flat = ({ positions: p, indices: t, faceGroups, facePlanar }, z) => [...facePlanar.keys()].find((f) => {
+    const corners = [...t.subarray(faceGroups[2 * f], faceGroups[2 * f] + faceGroups[2 * f + 1])];
+    return facePlanar[f] && corners.every((i) => Math.abs(p[3 * i + 2] - z) < 1e-4);
+  });
+  const box = await run('prim', { kind: 'box', p: { w: 30, d: 30, h: 24 }, steps: [] });
+  const hole = await run('extrude', { profile: circle(0, 0, 3), plane: { o: [0, 0, 24], x: [1, 0, 0], n: [0, 0, 1] }, dist: -8, host: box.key });
+  const [walls] = await run('load', { breps: [await run('hollowBrep', { key: hole.key, face: flat(hole, 16), wall: 4 })] });
+  assert.equal(flat(walls, 16), undefined);
+  const wide = await run('prim', { kind: 'box', p: { w: 22, d: 29.5, h: 27.5 }, steps: [] });
+  const post = await run('prim', { kind: 'cylinder', p: { dia: 8.5, h: 19.5 }, steps: [{ t: [-9.5, -0.5, 0] }] });
+  const both = await run('bool', { op: 'fuse', keys: [wide.key, post.key] });
+  const [open] = await run('load', { breps: [await run('hollowBrep', { key: both.key, face: flat(both, 19.5), wall: 2 })] });
+  close(open.volume, 7188.47);
+});
+
+// Each of these gave a solid that looked as it did, with a hollow sealed in it or a hole a hair wide, and a
+// turned one took ten seconds to be refused.
+kernelTest('walls that reach the middle of the open face are refused, at once', async () => {
+  const cylinder = await run('prim', { kind: 'cylinder', p: { dia: 13, h: 20 }, steps: [] });
+  const cone = await run('prim', { kind: 'cylinder', p: { dia: 22, top: 9, h: 12 }, steps: [] });
+  const prism = await run('prim', { kind: 'prism', p: { sides: 8, dia: 20, top: 20, h: 20 }, steps: [] });
+  const egg = await run('prim', { kind: 'revolve', p: { profile: { kind: 'free', pts: [[0, 0], [10, 0], [12, 10], [8, 20], [0, 24]], runs: [[1, 4]] }, angle: 360 }, steps: [] });
+  // The first flat face whose corners' heights come to z on average.
+  const flat = ({ positions: p, indices: t, faceGroups, facePlanar }, z) => [...facePlanar.keys()].find((f) => {
+    const corners = [...t.subarray(faceGroups[2 * f], faceGroups[2 * f] + faceGroups[2 * f + 1])];
+    return facePlanar[f] && Math.abs(corners.reduce((sum, i) => sum + p[3 * i + 2], 0) / corners.length - z) < 0.01;
+  });
+  const start = performance.now();
+  for (const [mesh, face, wall] of [[cylinder, flat(cylinder, 20), 6.63], [cone, flat(cone, 12), 5.1], [egg, flat(egg, 0), 11]]) {
+    assert.equal(await run('canHollow', { key: mesh.key, face, wall }), false, `${wall}`);
+    await assert.rejects(run('hollowBrep', { key: mesh.key, face, wall }), { message: 'FAILED' });
+  }
+  assert.ok(performance.now() - start < 6000);
+  // Between sides that lean toward each other the opening is that much of the face, and not sealed below it.
+  const [side] = await run('load', { breps: [await run('hollowBrep', { key: prism.key, face: flat(prism, 10), wall: 2.9 })] });
+  assert.ok(Math.abs(side.volume - prism.volume) > 100 && side.facePlanar.length > prism.facePlanar.length);
+  // Just thin enough: the opening is as wide as is left.
+  for (const [mesh, wall, wide] of [[cylinder, 6.4, 0.1], [cone, 3.9, 4.5 - 3.9 * Math.hypot(1, 6.5 / 12)]]) {
+    const [open] = await run('load', { breps: [await run('hollowBrep', { key: mesh.key, face: flat(mesh, mesh === cone ? 12 : 20), wall })] });
+    const [{ positions: p }] = await run('fine', { keys: [open.key] });
+    let least = Infinity;
+    for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i + 2] - (mesh === cone ? 12 : 20)) < 1e-4) least = Math.min(least, Math.hypot(p[i], p[i + 1]));
+    assert.ok(Math.abs(least - wide) < 2e-3, `${wall}: ${least}, not ${wide}`);
+  }
+});
+
 kernelTest('a box with a post or a ball standing out of its sides is hollowed from its faces', async () => {
   const cylinder = (dia, h, t) => run('prim', { kind: 'cylinder', p: { dia, h }, steps: [{ t }] });
   // A post right through one side, which parts that side in two; one standing out by less than

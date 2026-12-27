@@ -7,7 +7,7 @@ import { castOnce, isWhole, sparePool } from './kernel-engine.js?v=20261227a';
 
 export const DISPLAY = { tolerance: 0.05, angularTolerance: 0.25 };
 export const FREE_FACES = ['BSPLINE_SURFACE', 'BEZIER_SURFACE', 'OFFSET_SURFACE', 'OTHER_SURFACE']; // whose solids the kernel's volume can be far out on
-const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
+export const EXACT_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
 export const TIGHT = 1e-6;
 export const TAU = 2 * Math.PI;
 export const tuple = (v) => [v.x, v.y, v.z];

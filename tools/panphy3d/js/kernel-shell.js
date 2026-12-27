@@ -5,7 +5,7 @@ import { add, cross, dot, len, loopOrder, mul, sub, unit } from './geom.js?v=202
 import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261227a';
 import { openSides, uncollapsed } from './mesh-simplify.js?v=20261227a';
 import { how, passed } from './kernel-engine.js?v=20261227a';
-import { DISPLAY, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261227a';
+import { DISPLAY, EXACT_FACES, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261227a';
 import { EXPORT } from './kernel-mesh.js?v=20261227a';
 
 const DRAWN_FACES = [...FREE_FACES, 'EXTRUSION_SURFACE']; // the sides of a freehand drawing, pulled up straight too
@@ -32,6 +32,7 @@ export function shellParts(kernel) {
       const out = besideHinges(base, face, wall, facets, hinges);
       if (out || hinges.some((one) => one.out)) return out; // the ways below would hollow the knuckles too
     }
+    if (!facets && !part && !hinges.length && tooThick(base, face, wall)) return null;
     const joined = [() => shellJoined(base, face, wall, false), () => shellJoined(base, face, wall, true)];
     const flat = facets && base.faces.every((one) => String(one.geomType) === 'PLANE');
     const ways = flat ? [() => facetShell(base, face, wall), ...(facets === 'cut' ? joined : [])] : [...(facets ? [] : [() => prismShell(base, face, wall)]), ...joined,
@@ -61,14 +62,65 @@ export function shellParts(kernel) {
     if (facets && (part || !flat)) ways.push(() => meshedShell(base, face, wall));
     // Last, for a few simple faces: where a ball or a post stands out of a solid by less than the wall, nothing
     // is left of it inside, and the kernel's ways fail. Tried on any other solid it only makes a refusal slow.
-    if (!facets && !part && !caps.length && base.faces.length <= 40 && base.faces.every((one) => SIMPLE_FACES.includes(String(one.geomType)))) ways.push(() => meshedShell(base, face, wall, true));
+    if (!facets && !part && !caps.length && base.faces.length <= 40 && base.faces.every((one) => EXACT_FACES.includes(String(one.geomType)))) ways.push(() => meshedShell(base, face, wall, true));
     for (const way of ways) {
       const out = way();
       if (!out) continue;
-      if (closedWalls(base, out) && !((facets || caps.length) && runsThrough(out)) && !(caps.length && undrawn(out))) return out;
+      if (closedWalls(base, out) && opened(base, face, out) && !((facets || caps.length) && runsThrough(out)) && !(caps.length && undrawn(out))) return out;
       out.delete();
     }
     return null;
+  }
+
+  // Whether walls are open at the face: between sides that lean toward each other the hollow can end before it,
+  // sealed in, and the solid look as it did. The face is then there as it was, or its opening lies below it.
+  function opened(base, face, out) {
+    const [whole, middle] = [r.measureArea(base.faces[face]), tuple(base.faces[face].center)];
+    const n = String(base.faces[face].geomType) === 'PLANE' && unit(tuple(base.faces[face].normalAt()));
+    const high = (p) => dot(sub(tuple(p), middle), n);
+    return !out.faces.some((one) => (len(sub(tuple(one.center), middle)) < 1e-4 && Math.abs(r.measureArea(one) - whole) < whole * 1e-6)
+      || (n && String(one.geomType) === 'PLANE' && Math.abs(high(one.center)) < 1e-4 && len(cross(unit(tuple(one.normalAt())), n)) < 1e-6 && one.edges.some((edge) => Math.abs(high(edge.startPoint)) > 1e-3)));
+  }
+
+  // Whether walls are plainly too thick: a hollow lies a wall or more from every face but the open one, and there
+  // it ends, so where no point of that face is so far from the others there can be none. The ways above can
+  // take ten seconds to find that out. A chamfer or a round edge along the open face is not counted, nor is a
+  // side that rises from it, as the hollow can come nearer to those. Asked of the triangles shown, which lie
+  // within 0.05 mm of the faces.
+  const THICK_ASKS = 4e5; // triangles measured to at the most, in a tenth of a second: a solid of many is left to the ways above
+  function tooThick(base, face, wall) {
+    if (String(base.faces[face].geomType) !== 'PLANE') return false;
+    const up = unit(tuple(base.faces[face].normalAt()));
+    const rim = base.faces[face].edges;
+    const top = dot(tuple(base.faces[face].center), up) + 1e-3;
+    const uncounted = new Set(base.faces.flatMap((one, f) => {
+      const shared = f === face ? null : rim.find((own) => one.edges.some((edge) => edge.isSame(own)));
+      return shared && (dot(up, unit(tuple(one.normalAt(shared.pointAt(0.5))))) > 0.6 || one.edges.some((edge) => [0, 0.5, 1].some((t) => dot(tuple(edge.pointAt(t)), up) > top))) ? [f] : [];
+    }));
+    // In a post or a cone the hollow is gone where the wall reaches the axis. A hair past it, the kernel turns it inside out.
+    const side = rim.length === 1 && String(rim[0].geomType) === 'CIRCLE' && base.faces.find((one, f) => f !== face && !uncounted.has(f) && one.edges.some((edge) => edge.isSame(rim[0])));
+    if (side && ['CYLINDRE', 'CONE'].includes(String(side.geomType)) && circleThrough(...[0.1, 0.4, 0.7].map((t) => tuple(rim[0].pointAt(t)))).radius < wall + 1e-6) return true;
+    const { positions, indices, faceOf } = meshAt(base.wrapped, DISPLAY, true);
+    const [open, others] = [[], []];
+    for (let i = 0; i < indices.length; i += 3) if (!uncounted.has(faceOf[i / 3])) (faceOf[i / 3] === face ? open : others).push([0, 1, 2].map((k) => Array.from(positions.subarray(3 * indices[i + k], 3 * indices[i + k] + 3))));
+    if (!open.length) return false;
+    let left = THICK_ASKS;
+    const parts = open.map((corners) => ({ corners, others }));
+    while (parts.length) {
+      const { corners: [a, b, c], others: near } = parts.pop();
+      const p = mul(add(add(a, b), c), 1 / 3);
+      const reach = Math.max(...[a, b, c].map((q) => len(sub(q, p))));
+      const offs = near.map((corners) => len(sub(onTriangle(p, ...corners), p)));
+      const off = offs.reduce((least, one) => Math.min(least, one), Infinity);
+      left -= near.length;
+      if (off > wall - 0.1 || left < 0) return false;
+      if (off + reach < wall - 0.1) continue; // no point of it is far enough
+      // Only what is about as near as the nearest can be the nearest to a point of it.
+      const nearest = near.filter((_, i) => offs[i] <= off + 2 * reach);
+      const [ab, bc, ca] = [[a, b], [b, c], [c, a]].map(([q, s]) => mul(add(q, s), 0.5));
+      for (const corners of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) parts.push({ corners, others: nearest });
+    }
+    return true;
   }
 
   // The hinges merged with a solid, told by their knuckles, which are part of a cylinder with a cone, or
@@ -686,7 +738,6 @@ export function shellParts(kernel) {
     }
     return best && best.out;
   }
-  const SIMPLE_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
   const FACETS_FINE = 700; // triangles of a solid whose walls are only made closer to the thickness asked: more take the kernel ten seconds
   const normalOf = (triangles) => unit(triangles.reduce((sum, { corners: [a, b, c] }) => add(sum, cross(sub(b, a), sub(c, a))), [0, 0, 0]));
 
