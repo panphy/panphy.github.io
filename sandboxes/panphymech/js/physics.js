@@ -803,19 +803,93 @@
     // arrows would rarely reach the screen. Each contact keeps its strongest force from when it
     // began, and force arrows go on showing a contact that has ended until IMPACT_HOLD after that.
     const IMPACT_HOLD = 0.15; // s of simulated time
-    const recentContacts = new Map(); // planck contact (or impact, see Ball impacts) → { f, start, peak, ended }
+    const recentContacts = new Map(); // planck contact (or impact, see Ball impacts) → { f, start, peak, ended, last, touches, run, recent }
+    // An object rolling or sliding along a surface built of many pieces makes a new contact with
+    // each piece. Those are one contact to the eye, a run: its arrow moves with the object
+    // instead of being left behind on every piece, and shows the mean force over RUN_MEAN,
+    // because each corner between pieces gives a kick of one step.
+    const RUN_MEAN = 1 / 30; // s of simulated time
+    const runs = new Set(); // { body, dx, dy, list: [{ t, h, nx, ny, tx, ty }] }, forces on body
+    const inMean = (q) => sim.t - q.t < RUN_MEAN - 1e-9;
+    // How a contact meets one of its objects: the point from the object's center, the unit
+    // normal toward the object, and the velocity of the other object there.
+    function touchOf(f, pb) {
+      if (f.impact || !pb.isDynamic()) return null;
+      const c = pb.getWorldCenter(), sign = f.B === pb ? 1 : -1, other = f.B === pb ? f.A : f.B;
+      const v = other.getLinearVelocityFromWorldPoint(pl.Vec2(f.x, f.y));
+      return { pb, other, dx: f.x - c.x, dy: f.y - c.y, nx: sign * f.ux, ny: sign * f.uy, vx: v.x, vy: v.y };
+    }
+    const touchesOf = (f) => [touchOf(f, f.A), touchOf(f, f.B)].filter(Boolean);
+    // The same part of an object meeting the next piece: a neighbor that faces within 15° of the
+    // last one and does not move against it.
+    const follows = (a, b) => a.pb === b.pb && a.other !== b.other && a.nx * b.nx + a.ny * b.ny > 0.966 &&
+      Math.hypot(a.dx - b.dx, a.dy - b.dy) < 0.3 * Math.hypot(a.dx, a.dy) && Math.hypot(a.vx - b.vx, a.vy - b.vy) < 0.1;
+    function sampleOf(f, pb, h, t) {
+      const sign = f.B === pb ? 1 : -1;
+      return { t, h, nx: sign * f.nx, ny: sign * f.ny, tx: sign * f.tx, ty: sign * f.ty };
+    }
+    // Continue the run of the contacts that this new one follows, or begin one with them. One
+    // that began in the same step can only bring it into a run already going.
+    function joinRun(r) {
+      recentContacts.forEach((o, contact) => {
+        if (o === r || o.start === r.start && !o.run) return;
+        const pair = o.touches.flatMap((a) => r.touches.filter((b) => follows(a, b)))[0];
+        if (!pair) return;
+        // After a longer gap it is another bounce, with an arrow of its own.
+        if (r.start - o.last < RUN_MEAN) {
+          const run = o.run || r.run || { body: pair.pb, dx: 0, dy: 0, list: o.recent.map((q) => sampleOf(q.f, pair.pb, q.h, q.t)) };
+          runs.add(run);
+          if (r.run && r.run !== run) {
+            const old = r.run;
+            run.list.push(...old.list); runs.delete(old);
+            recentContacts.forEach((x) => { if (x.run === old) x.run = run; });
+          }
+          r.run = o.run = run;
+        }
+        if (o.ended) recentContacts.delete(contact); else if (o.start < r.start) o.passed = true;
+      });
+    }
     function noteContacts() {
+      const fresh = [];
       contactForces.forEach((f, contact) => {
         const n = Math.hypot(f.nx, f.ny);
         const r = recentContacts.get(contact);
-        // Box2D keeps a contact while the objects are close, so a new touch starts afresh.
-        if (!r || r.ended) recentContacts.set(contact, { f, start: sim.t, peak: n, ended: false });
-        else if (n > r.peak) { r.f = f; r.peak = n; }
+        // Box2D keeps a contact while the objects are close, so a new touch starts afresh,
+        // though a run goes on through a short gap.
+        if (!r || r.ended) {
+          const now = { f, start: sim.t, peak: n, ended: false, last: sim.t, touches: touchesOf(f), run: r && sim.t - r.last < RUN_MEAN ? r.run : null, recent: [] };
+          if (now.run) runs.add(now.run);
+          recentContacts.set(contact, now); fresh.push(now);
+        } else {
+          r.last = sim.t;
+          if (n > r.peak) { r.f = f; r.peak = n; }
+        }
+        // The forces over the last RUN_MEAN, for a run that may begin with this contact.
+        const { recent } = recentContacts.get(contact);
+        recent.push({ f, h: sim.lastStep, t: sim.t });
+        while (!inMean(recent[0])) recent.shift();
+      });
+      fresh.forEach(joinRun);
+      contactForces.forEach((f, contact) => {
+        const { run } = recentContacts.get(contact);
+        if (!run) return;
+        run.list.push(sampleOf(f, run.body, sim.lastStep, sim.t));
+        // Pieces touched at once share the arrow, at the center of their forces.
+        const c = run.body.getWorldCenter(), n = Math.hypot(f.nx, f.ny);
+        if (run.at !== sim.t) { run.at = sim.t; run.n = 0; }
+        run.n += n;
+        const share = run.n > 0 ? n / run.n : 1;
+        run.dx += share * (f.x - c.x - run.dx); run.dy += share * (f.y - c.y - run.dy);
+      });
+      runs.forEach((run) => {
+        run.list = run.list.filter(inMean);
+        if (!run.list.length) runs.delete(run);
       });
       recentContacts.forEach((r, contact) => {
         if (contactForces.has(contact)) return;
         r.ended = true;
-        if (sim.t - r.start >= IMPACT_HOLD) recentContacts.delete(contact);
+        // One in a run is kept only while the next piece may still follow it.
+        if (r.passed || sim.t - r.start >= IMPACT_HOLD && !(r.run && sim.t - r.last < RUN_MEAN)) recentContacts.delete(contact);
       });
     }
     world.on('post-solve', (contact, impulse) => {
@@ -837,7 +911,7 @@
       // them to the step's, so the force is the whole impulse of the step over its length.
       const prev = contactForces.get(contact);
       contactForces.set(contact, {
-        A: contact.getFixtureA().getBody(), B: contact.getFixtureB().getBody(), x: px, y: py,
+        A: contact.getFixtureA().getBody(), B: contact.getFixtureB().getBody(), x: px, y: py, ux: n.x, uy: n.y,
         nx: n.x * jn * inv + (prev ? prev.nx : 0), ny: n.y * jn * inv + (prev ? prev.ny : 0),
         tx: n.y * jt * inv + (prev ? prev.tx : 0), ty: -n.x * jt * inv + (prev ? prev.ty : 0)
       });
@@ -1903,7 +1977,7 @@
     // weight W at the center of mass, normal reaction N and friction f at each contact,
     // spring force F_s, tension T and joint reaction R at attachments, and drag D. With
     // { hold: true } (for arrows on screen), a contact that ended within IMPACT_HOLD of
-    // beginning still shows its strongest force.
+    // beginning still shows its strongest force, and a run of contacts its mean force.
     sim.forcesOn = function forcesOn(id, opts = {}) {
       const pb = bodies.get(id);
       if (!pb || pb.isStatic()) return [];
@@ -1924,10 +1998,22 @@
         add('N', f, sign * f.nx, sign * f.ny);
         add('f', f, sign * f.tx, sign * f.ty);
       };
+      const inRun = (r) => !!r && !!r.run && r.run.body === pb;
       // Balls often stay touching after an impact: its arrow then stands in for that contact's.
-      const held = opts.hold ? [...recentContacts.values()].filter((r) => r.ended && sim.t - r.start < IMPACT_HOLD).map((r) => r.f) : [];
-      contactForces.forEach((f) => { if (!held.some((o) => o.impact && o.A === f.A && o.B === f.B)) addContact(f); });
+      const held = opts.hold ? [...recentContacts.values()].filter((r) => r.ended && !inRun(r) && sim.t - r.start < IMPACT_HOLD).map((r) => r.f) : [];
+      contactForces.forEach((f, contact) => {
+        if (opts.hold && inRun(recentContacts.get(contact))) return;
+        if (!held.some((o) => o.impact && o.A === f.A && o.B === f.B)) addContact(f);
+      });
       held.forEach(addContact);
+      if (opts.hold) runs.forEach((run) => {
+        if (run.body !== pb) return;
+        const span = Math.ceil(RUN_MEAN / sim.lastStep - 1e-6) * sim.lastStep; // whole steps
+        const mean = (k) => run.list.reduce((sum, q) => sum + q[k] * q.h, 0) / span;
+        const p = { x: c.x + run.dx, y: c.y + run.dy };
+        add('N', p, mean('nx'), mean('ny'));
+        add('f', p, mean('tx'), mean('ty'));
+      });
       // A rod, rope or spring often joins an object at its center, but its pull acts where it
       // meets the object's surface: the first point of the object on the way in from the
       // connector's other end (or, for a solid one, its next joint).

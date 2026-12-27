@@ -354,6 +354,96 @@ test("a Newton's cradle's impacts show in the force readings", () => {
   assert.ok(Math.abs(tension / (9.81 + v * v / 2) - 1) < 0.08, `greatest tension ${tension} N`); // mg + mv²/L
 });
 
+// A frictionless ball released from rest on half a cycloid of 160 planks, then a flat one: a brachistochrone.
+function brachistochrone() {
+  const scene = emptyScene();
+  const h = 0.06, r = 0.08, pieces = 160;
+  const at = (i) => { const q = (i * Math.PI) / pieces; return { x: q - Math.sin(q), y: 1.4 + Math.cos(q) }; };
+  const plank = (a, b, extra) => {
+    const w = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / w, uy = (b.y - a.y) / w;
+    const p = S.makeBody(scene, 'plank', (a.x + b.x) / 2 + (uy * h) / 2, (a.y + b.y) / 2 - (ux * h) / 2);
+    Object.assign(p, { angle: Math.atan2(uy, ux), w: w + extra, h, fixed: true, friction: 0, staticFriction: 0, restitution: 0 });
+    scene.bodies.push(p);
+  };
+  for (let i = 0; i < pieces; i++) plank(at(i), at(i + 1), 0.036);
+  plank(at(pieces), { x: at(pieces).x + 1.5, y: at(pieces).y }, 0.036);
+  const ball = S.makeBody(scene, 'ball', 0.02, 2.51);
+  Object.assign(ball, { r, mass: 0.2, friction: 0, staticFriction: 0, restitution: 0 });
+  scene.bodies.push(ball);
+  return { scene, ball, mg: 0.2 * 9.81 };
+}
+
+test('a ball on a track of many planks shows one normal force arrow, which moves with it', () => {
+  const { scene, ball, mg } = brachistochrone();
+  STEPS.forEach((step) => {
+    const sim = P.createSim(scene);
+    sim.h = step;
+    let shown = 0, steps = 0;
+    run(sim, 1.3, () => {
+      const N = sim.forcesOn(ball.id, { hold: true }).filter((f) => f.label === 'N' && Math.hypot(f.fx, f.fy) > 0.01 * mg);
+      const c = sim.readBody(ball.id);
+      if (sim.t < 0.55) return; // it hops at first, where the track is steep
+      steps++;
+      assert.ok(N.length <= 1, `step ${step}, t = ${sim.t.toFixed(3)} s: ${N.length} arrows`);
+      N.forEach((f) => {
+        const away = Math.hypot(f.x - c.x, f.y - c.y);
+        assert.ok(away < 1.2 * ball.r, `t = ${sim.t.toFixed(3)} s: arrow ${away.toFixed(3)} m from the ball`);
+        const size = Math.hypot(f.fx, f.fy) / mg;
+        // On a cycloid N = 2mg cos(slope), released from rest.
+        const theta = Math.acos(Math.max(-1, Math.min(1, 1 - (2.51 - c.y))));
+        if (c.x > 1 && c.x < 3) assert.ok(Math.abs(size / (2 * Math.sin(theta / 2)) - 1) < 0.25, `t = ${sim.t.toFixed(3)} s: N = ${size.toFixed(2)} mg`);
+        shown++;
+      });
+    });
+    assert.ok(shown > 0.98 * steps, `step ${step}: shown for ${shown} of ${steps} steps`);
+  });
+});
+
+test('where the next plank takes over, the normal force arrow is the mean force of the last 1/30 s', () => {
+  STEPS.forEach((step) => {
+    // Each plank slopes 2° more than the last, and they overlap.
+    const scene = emptyScene();
+    let x = -0.5, y = 0;
+    for (let i = 0; i < 6; i++) {
+      const angle = (i * 2 * Math.PI) / 180, w = 0.5, h = 0.1;
+      const p = S.makeBody(scene, 'plank', x + (w / 2) * Math.cos(angle) + (h / 2) * Math.sin(angle), y + (w / 2) * Math.sin(angle) - (h / 2) * Math.cos(angle));
+      Object.assign(p, { angle, w: w + 0.036, h, fixed: true, friction: 0, staticFriction: 0, restitution: 0 });
+      scene.bodies.push(p);
+      x += w * Math.cos(angle); y += w * Math.sin(angle);
+    }
+    const ball = S.makeBody(scene, 'ball', -0.4, 0.1);
+    Object.assign(ball, { r: 0.1, mass: 1, vx: 2, friction: 0, staticFriction: 0, restitution: 0 });
+    scene.bodies.push(ball);
+    const sim = P.createSim(scene);
+    sim.h = step;
+    const size = (opts) => {
+      const N = sim.forcesOn(ball.id, opts).filter((f) => f.label === 'N' && Math.hypot(f.fx, f.fy) > 0.1);
+      if (opts) assert.ok(N.length <= 1, `step ${step}, t = ${sim.t.toFixed(3)} s: ${N.length} arrows`);
+      return Math.hypot(N.reduce((sum, f) => sum + f.fx, 0), N.reduce((sum, f) => sum + f.fy, 0));
+    };
+    const window = Math.ceil(1 / 30 / step - 1e-6), raw = [];
+    run(sim, 1.2, () => {
+      raw.push(size());
+      if (sim.t < 0.05) return;
+      const mean = raw.slice(-window).reduce((sum, n) => sum + n, 0) / window, shown = size({ hold: true });
+      assert.ok(Math.abs(shown - mean) < 0.15 * 9.81, `step ${step}, t = ${sim.t.toFixed(3)} s: shown ${shown.toFixed(2)} N, mean ${mean.toFixed(2)} N`);
+    });
+    assert.ok(sim.readBody(ball.id).x > 1, 'the ball crossed at least three joints');
+  });
+});
+
+test('a bounce keeps its arrow for 0.15 s', () => {
+  const scene = emptyScene(true);
+  const ball = S.makeBody(scene, 'ball', 0, 1);
+  Object.assign(ball, { r: 0.1, mass: 1, restitution: 1 });
+  scene.bodies.push(ball);
+  scene.world.floorRestitution = 1;
+  const sim = P.createSim(scene);
+  let shown = 0;
+  run(sim, 0.8, () => { if (sim.forcesOn(ball.id, { hold: true }).some((f) => f.label === 'N' && f.fy > 100)) shown += sim.h; });
+  assert.ok(Math.abs(shown - 0.15) < 0.01, `bounce arrow shown for ${shown} s`);
+});
+
 // Balls in a row, touching unless given an x, with nothing else acting.
 function row(specs) {
   const scene = emptyScene();
