@@ -162,3 +162,10 @@ test('a merged shape always survives a reload', () => {
   assert.equal(merge(60, 1), 1);
   assert.equal(merge(2, 250), 2, 'too far apart: left as they were');
 });
+
+test('a readout shows solver rounding as zero, and real small values as they are', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '../js/ui.js'), 'utf8');
+  const start = ui.indexOf('const fmt = ') + 12, end = ui.indexOf('\n  };\n', start) + 4;
+  const fmt = vm.runInNewContext(`(${ui.slice(start, end)})`);
+  for (const [v, text] of [[1.4e-18, '0.000'], [-3.8e-8, '0.000'], [0, '0.000'], [6.8e-7, '6.80e−7'], [-2e-4, '−2.00e−4'], [-1.5, '−1.500'], [123.456, '123.5'], [NaN, '—']]) assert.equal(fmt(v), text);
+});

@@ -111,7 +111,8 @@
   const fmt = (v, d = 3) => {
     if (v === null || v === undefined || !Number.isFinite(v)) return '—';
     const a = Math.abs(v);
-    if (a !== 0 && (a < 1e-3 || a >= 1e5)) return v.toExponential(2).replace('-', '−');
+    if (a < 1e-7) return (0).toFixed(d); // rounding in the solver, not a reading
+    if (a < 1e-3 || a >= 1e5) return v.toExponential(2).replaceAll('-', '−');
     const out = a >= 100 ? v.toFixed(Math.max(0, d - 2)) : a >= 10 ? v.toFixed(Math.max(0, d - 1)) : v.toFixed(d);
     return out.replace(/^-/, '−');
   };
