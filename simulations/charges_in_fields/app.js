@@ -335,7 +335,14 @@ function fields(position, time) {
 }
 // The dee on the left is positive when this is positive, so the field in the gap points to the right.
 function gapVoltage(time) {
-  return state.values.gap * 1000 * Math.cos(2 * Math.PI * state.values.frequency * 1e6 * time);
+  return state.values.gap * 1000 * Math.cos(2 * Math.PI * state.values.frequency * 1e6 * time + lab.oscillatorPhase);
+}
+// A new frequency carries on from the point the oscillator has reached in its cycle. Without this the voltage
+// would jump, and a particle in step would be thrown out of it.
+function setOscillatorFrequency(frequency) {
+  const tracer = lab?.kind === 'cyclotron' ? lab.tracers.find(t => t.alive) : null;
+  if (tracer) lab.oscillatorPhase += 2 * Math.PI * (state.values.frequency - frequency) * 1e6 * tracer.t;
+  state.values.frequency = frequency;
 }
 // The plates' edges and the screen. A step that would pass one stops there first, so the field acts for exactly
 // the time spent between the plates and the particle lands exactly on the screen.
@@ -509,7 +516,7 @@ function newLab(kind) {
   fieldGroups.E.visible = state.showE;
   fieldGroups.B.visible = state.showB;
   group.add(fieldGroups.E, fieldGroups.B);
-  lab = { kind, group, tracks, fieldGroups, fieldDrawn: {}, tracers: [], arrows: { force }, spots: [], time: 0, spawnClock: 0, emitted: new Array(HISTOGRAM_BINS).fill(0), passed: new Array(HISTOGRAM_BINS).fill(0) };
+  lab = { kind, group, tracks, fieldGroups, fieldDrawn: {}, tracers: [], arrows: { force }, spots: [], time: 0, oscillatorPhase: 0, spawnClock: 0, emitted: new Array(HISTOGRAM_BINS).fill(0), passed: new Array(HISTOGRAM_BINS).fill(0) };
   return group;
 }
 function plates(group, halfGap, length, { swap = false } = {}) {
@@ -897,6 +904,7 @@ function fireTracer(mode = state.mode) {
     while (lab.tracers.length) removeTracer(lab.tracers[0]);
     lab.energy = [];
     lab.crossings = 0;
+    lab.oscillatorPhase = 0;
     const fc = cyclotronFrequency(key);
     const tracer = makeTracer({ key, pos: new THREE.Vector3(0, 0, 0), vel: new THREE.Vector3(0, 0, 0), color, realPerDisplay: CYCLOTRON_TURN_TIME === 0 ? 1 : 1 / fc / CYCLOTRON_TURN_TIME, maxStep: 1 / fc / 700, trailSize: 40000, dots: false });
     // A new injection starts a fresh trace at the same phase as the gap voltage.
@@ -1447,7 +1455,11 @@ function setValue(key, value, { user = false } = {}) {
   const spec = stepperSpec(key);
   const previous = state.values[key];
   // An empty or unreadable entry leaves the value as it was.
-  if (Number.isFinite(value)) state.values[key] = Number(THREE.MathUtils.clamp(value, spec.min, spec.max).toFixed(spec.decimals + EXTRA_DECIMALS));
+  if (Number.isFinite(value)) {
+    const next = Number(THREE.MathUtils.clamp(value, spec.min, spec.max).toFixed(spec.decimals + EXTRA_DECIMALS));
+    if (key === 'frequency') setOscillatorFrequency(next);
+    else state.values[key] = next;
+  }
   const input = $(`input-${key}`);
   if (input) {
     const tuned = key === 'frequency' && state.autotune && !user;
@@ -1698,7 +1710,7 @@ function buildMode(animate, { keepTracks = false } = {}) {
   drawGraph();
 }
 // Put kept tracks, counts and graphs into the new apparatus, recolored for the current theme.
-const KEPT_KEYS = ['tracks', 'tracers', 'time', 'spawnClock', 'emitted', 'passed', 'flash', 'energy', 'crossings'];
+const KEPT_KEYS = ['tracks', 'tracers', 'time', 'spawnClock', 'emitted', 'passed', 'flash', 'energy', 'crossings', 'oscillatorPhase'];
 function restoreTracks(kept) {
   lab.tracks.removeFromParent();
   for (const key of KEPT_KEYS) lab[key] = kept[key];

@@ -470,7 +470,7 @@ const ASSETS_TO_CACHE = [
   '/simulations/electric_motors/content.js',
   '/simulations/charges_in_fields.html',
   '/simulations/charges_in_fields/style.css?v=20261130e',
-  '/simulations/charges_in_fields/app.js?v=20261221d',
+  '/simulations/charges_in_fields/app.js?v=20261227',
   '/simulations/charges_in_fields/content.js',
   '/simulations/star_life_cycle.html',
   '/simulations/star_life_cycle/style.css?v=20261221a',
