@@ -252,7 +252,7 @@ export function showFilenameModal(defaultFilename, title = 'Enter file name') {
 
     const resolveFilename = (raw) => {
       let name = raw.trim();
-      if (!name) return null;
+      if (!name) return defaultFilename; // still shown in the empty box
       if (expectedExt && !name.toLowerCase().endsWith(expectedExt.toLowerCase())) {
         const lastSegment = name.split('.').pop() || '';
         const isLikelyExtension = /^[a-z]{1,4}$/i.test(lastSegment);

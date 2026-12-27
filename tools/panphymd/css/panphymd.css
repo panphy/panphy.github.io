@@ -547,6 +547,11 @@ button:hover {
   }
 }
 
+/* Keyboard: it opens while the focus is on Math or in the submenu. */
+.insert-math-group:focus-within .insert-submenu {
+  display: flex;
+}
+
 /* Touch: the Math templates sit in the panel under a small heading. */
 @media (hover: none) {
   .insert-chevron {
