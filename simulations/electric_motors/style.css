@@ -96,6 +96,12 @@ body[data-mode="ac"] .equation .status { min-height: 3em; }
 .endview canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; margin: 4px 0; }
 .endview p { margin: 0 0 4px; font-size: .7rem; line-height: 1.4; }
 #endview-rule { min-height: 4.2em; }
+/* A phone on its side is too short for the text below the picture, so it goes beside it. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .endview:not([hidden]) { display: grid; grid-template-columns: 140px 136px; grid-template-rows: auto auto 1fr; column-gap: 10px; width: auto; }
+  .endview h3 { grid-column: 1 / -1; }
+  .endview canvas { grid-row: 2 / 4; }
+}
 @media (max-width: 760px) {
   .models { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .legend { padding: 6px 12px; }
