@@ -1600,7 +1600,10 @@
       const e = fA.getRestitution() * fB.getRestitution();
       if (!(e > 0)) return null;
       const a = A.getPosition(), b = B.getPosition(), va = A.getLinearVelocity(), vb = B.getLinearVelocity();
-      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      const dx = b.x - a.x, dy = b.y - a.y;
+      // Most neighbors in a pile do not approach each other: pass over those quickly.
+      if ((vb.x - va.x) * dx + (vb.y - va.y) * dy >= 0) return null;
+      const d = Math.hypot(dx, dy);
       if (!(d > 1e-9)) return null;
       const ra = fA.getShape().getRadius(), rb = fB.getShape().getRadius();
       const n = { x: dx / d, y: dy / d }, ux = vb.x - va.x, uy = vb.y - va.y;
@@ -1670,12 +1673,12 @@
     }
 
     // One impact: restitution along the normal, then friction up to μ times that impulse.
-    // False if the balls cannot move apart.
+    // Returns the objects it moved, or null if the balls cannot move apart.
     function hit(s) {
       const { A, B, n, ra, rb } = s;
       const nA = kick(A, -n.x, -n.y, 0), nB = kick(B, n.x, n.y, 0);
       const kn = (nB.on.x - nA.on.x) * n.x + (nB.on.y - nA.on.y) * n.y;
-      if (!(kn > 1e-9 * (invMassOf(A) + invMassOf(B)))) return false;
+      if (!(kn > 1e-9 * (invMassOf(A) + invMassOf(B)))) return null;
       const P = -(1 + s.e) * s.vn / kn;
       const t = { x: -n.y, y: n.x };
       const slide = (va, wa, vb, wb) => (vb.x - va.x) * t.x + (vb.y - va.y) * t.y - wa * ra - wb * rb;
@@ -1702,7 +1705,7 @@
         nx: P * n.x * inv + (prev ? prev.nx : 0), ny: P * n.y * inv + (prev ? prev.ny : 0),
         tx: J * t.x * inv + (prev ? prev.tx : 0), ty: J * t.y * inv + (prev ? prev.ty : 0)
       });
-      return true;
+      return new Set([...nA.moved.keys(), ...nB.moved.keys()]);
     }
     // Impacts are kept apart from the lasting contact of the same two balls, which goes on after.
     const impactKeys = new WeakMap();
@@ -1711,17 +1714,26 @@
       return impactKeys.get(contact);
     }
 
-    // Pass an impact on, the fastest approach first, until no touching balls approach.
+    // Pass an impact on, the fastest approach first, until no touching balls approach. An impact
+    // changes only the contacts of the balls it moved, so only those are looked at again.
     function passImpacts(first, skip) {
-      if (!hit(first)) skip.add(first.contact);
-      for (let i = 0; i < 1000; i++) {
+      const place = new Map(); // contact → its place in the world's list, which settles ties
+      const closing = new Map(); // touching contacts whose balls approach
+      const look = (c) => {
+        const s = approach(c);
+        if (fast(s) && s.gap < TOUCHING && !skip.has(c)) closing.set(c, s); else closing.delete(c);
+      };
+      const strike = (s) => {
+        const moved = hit(s);
+        if (!moved) { skip.add(s.contact); closing.delete(s.contact); return; }
+        moved.forEach((pb) => { for (let e = pb.getContactList(); e; e = e.next) look(e.contact); });
+      };
+      for (let c = world.getContactList(); c; c = c.getNext()) { place.set(c, place.size); look(c); }
+      strike(first);
+      for (let i = 0; i < 1000 && closing.size; i++) {
         let next = null;
-        for (let c = world.getContactList(); c; c = c.getNext()) {
-          const s = approach(c);
-          if (fast(s) && s.gap < TOUCHING && !skip.has(c) && (!next || s.vn < next.vn)) next = s;
-        }
-        if (!next) return;
-        if (!hit(next)) skip.add(next.contact);
+        closing.forEach((s, c) => { if (!next || s.vn < next.vn || (s.vn === next.vn && place.get(c) < place.get(next.contact))) next = s; });
+        strike(next);
       }
     }
 

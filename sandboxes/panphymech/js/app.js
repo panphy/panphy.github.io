@@ -677,7 +677,7 @@
     if (!app.sim) rebuild();
     app.running = !app.running;
     lastFrame = performance.now();
-    behindFrames = 0;
+    pace = newPace();
     app.editor.cancel();
     if (app.running) app.select(null);
     app.ui.syncToolbar();
@@ -877,7 +877,8 @@
   let lastFrame = performance.now();
   let lastReadings = 0;
   let lastGraph = 0;
-  let behindFrames = 0;
+  const newPace = () => ({ due: 0, done: 0, real: 0 }); // s: simulated time wanted and covered, and real time
+  let pace = newPace();
 
   function updateTime() {
     const t = app.sim ? app.sim.t : 0;
@@ -886,19 +887,20 @@
 
   function frame(now) {
     requestAnimationFrame(frame);
-    const dtReal = Math.min((now - lastFrame) / 1000, 0.05);
+    const elapsed = (now - lastFrame) / 1000;
+    const dtReal = Math.min(elapsed, 0.05); // a long frame, or time in a hidden tab, is not made up for
     lastFrame = now;
     if (app.running && app.sim) {
-      const t0 = performance.now();
+      const t0 = app.sim.t;
       const budget = Math.max(200, Math.ceil((dtReal * app.speed) / app.sim.h) + 4);
-      const ok = app.sim.advance(dtReal * app.speed, (s) => app.recorder.sample(s), Math.min(budget, 4000));
-      const busy = performance.now() - t0;
-      behindFrames = !ok || busy > 28 ? Math.min(behindFrames + 1, 60) : Math.max(behindFrames - 1, 0);
-      const note = $('run-note');
-      const showNote = behindFrames > 20;
-      if (note.hidden === showNote) {
-        note.hidden = !showNote;
-        note.textContent = 'Running slower than real time';
+      app.sim.advance(dtReal * app.speed, (s) => app.recorder.sample(s), Math.min(budget, 4000));
+      // Whether the run keeps up, judged each second from the time it covered.
+      pace.due += elapsed * app.speed; pace.done += app.sim.t - t0; pace.real += elapsed;
+      if (pace.real >= 1) {
+        const note = $('run-note');
+        note.hidden = pace.done > 0.9 * pace.due;
+        note.textContent = note.hidden ? '' : 'Running slower than real time';
+        pace = newPace();
       }
       needsDraw = true;
       updateTime();
@@ -1027,6 +1029,7 @@
     needsDraw = true;
     needsGraph = true;
   });
+  document.addEventListener('visibilitychange', () => { lastFrame = performance.now(); pace = newPace(); });
   new ResizeObserver(resizeAll).observe($('workspace'));
   new ResizeObserver(() => { needsGraph = true; }).observe($('graph-canvas'));
   window.addEventListener('pagehide', () => store.set(SCENE_KEY, S.serialize(app.scene)));
