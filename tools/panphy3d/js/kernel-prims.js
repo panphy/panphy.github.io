@@ -16,6 +16,23 @@ const PRESSURE_ANGLE = (20 * Math.PI) / 180;
 const BACKLASH = 0.1;
 const involute = (a) => Math.tan(a) - a;
 
+// Below its base circle a tooth's side is a straight line in, and on a gear of few teeth the tips of the
+// teeth it meets run into that: a gear of 6 of module 2 jammed on a rack or on a gear of 20. This is the
+// path a rack's tip cuts there, as far from it as teeth are elsewhere, as [distance out, half the tooth's
+// angle], outermost first; a rack's reaches deepest of any. Null where a tip would not touch the side.
+function undercut(m, z, root, halfAt) {
+  const pitch = (m * z) / 2;
+  const base = pitch * Math.cos(PRESSURE_ANGLE);
+  const tip = (Math.PI * m / 2 - BACKLASH) / 2 - m * Math.tan(PRESSURE_ANGLE); // half a rack tooth's width at its tip
+  const path = (spare) => Array.from({ length: 400 }, (_, i) => {
+    // The gear turns by t as the rack moves along; its tip starts on the line between their middles.
+    const t = (i / 400) * (Math.PI / 3);
+    const [x, y] = [pitch - m, pitch * t + tip + spare];
+    return [Math.hypot(x, y), Math.PI / z - (Math.atan2(y, x) - t)];
+  }).filter(([rr, half]) => rr > root && rr < pitch && half < halfAt(Math.max(rr, base)));
+  return path(0).length ? path(BACKLASH).sort((a, b) => b[0] - a[0]) : null;
+}
+
 export function primParts(kernel) {
   const {
     r, font, prismOn, welded, lineEdge, tidy, lowPolyOf, flatSided, lettersIn, hasLetters, curvesOf, relocated, sideEdge, drawing, smoothCurve, spun,
@@ -226,7 +243,7 @@ export function primParts(kernel) {
 
   // A spur gear of `teeth` teeth of module m, h thick, centered on the z axis and standing on
   // z = 0, with a tooth along +x. Its sides are involutes of the base circle, joined to the root
-  // circle by a straight line where that is the smaller. bore: a hole through its middle.
+  // circle by a straight line where that is the smaller, cut back where a mate's tip needs it. bore: a hole through its middle.
   function spurGear({ teeth, module: m, h, bore }) {
     const z = Math.round(teeth);
     const pitch = (m * z) / 2;
@@ -243,21 +260,32 @@ export function primParts(kernel) {
     const step = (2 * Math.PI) / z;
     if (!(halfAt(low) < step / 2)) throw new Error('BAD_GEAR');
     const polar = (rr, a) => [rr * Math.cos(a), rr * Math.sin(a), 0];
+    // A side from the root out: the line, the cut, what is left of the line, and the involute.
+    const cut = root < low ? undercut(m, z, root, halfAt) : null;
+    const [inner, outer] = cut ? [cut[cut.length - 1][0], cut[0][0]] : [low, low];
+    const foot = Math.max(low, outer);
+    const along = (from, to, at) => Array.from({ length: 12 }, (_, i) => { const rr = from + ((to - from) * i) / 11; return [rr, at(rr)]; });
+    const cutAt = (rr) => (rr === inner || rr === outer ? halfAt(Math.max(rr, low)) : cut.find((p) => p[0] <= rr)[1]);
+    const pieces = [
+      ...(root < inner ? [[[root, halfAt(low)], [inner, halfAt(low)]]] : []),
+      ...(cut ? [along(inner, outer, cutAt)] : []),
+      ...(outer < foot ? [[[outer, halfAt(low)], [foot, halfAt(low)]]] : []),
+      along(foot, tip, halfAt)
+    ];
     const side = (c, sign) => {
-      const pts = Array.from({ length: 12 }, (_, i) => {
-        const rr = low + ((tip - low) * i) / 11;
-        return polar(rr, c + sign * halfAt(rr));
+      const edges = pieces.map((piece) => {
+        const pts = piece.map(([rr, half]) => polar(rr, c + sign * half));
+        if (sign > 0) pts.reverse();
+        return pts.length === 2 ? lineEdge(...pts) : r.makeBSplineApproximation(pts);
       });
-      return r.makeBSplineApproximation(sign < 0 ? pts : pts.reverse());
+      return sign < 0 ? edges : edges.reverse();
     };
     const edges = [];
     for (let i = 0; i < z; i++) {
       const c = i * step;
-      if (root < low) edges.push(lineEdge(polar(root, c - halfAt(low)), polar(low, c - halfAt(low))));
-      edges.push(side(c, -1));
+      edges.push(...side(c, -1));
       edges.push(r.makeThreePointArc(polar(tip, c - halfAt(tip)), polar(tip, c), polar(tip, c + halfAt(tip))));
-      edges.push(side(c, 1));
-      if (root < low) edges.push(lineEdge(polar(low, c + halfAt(low)), polar(root, c + halfAt(low))));
+      edges.push(...side(c, 1));
       edges.push(r.makeThreePointArc(polar(root, c + halfAt(low)), polar(root, c + step / 2), polar(root, c + step - halfAt(low))));
     }
     const solid = prismOn(r.makeFace(r.assembleWire(edges)), new r.Vector([0, 0, h]));

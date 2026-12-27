@@ -1294,6 +1294,20 @@ kernelTest('gears, racks and worms of one module mesh without touching', async (
   assert.equal(await meet(gear, worm), 0);
 });
 
+kernelTest('a gear of few teeth runs along a rack without touching', async () => {
+  // Below the base circle its sides were straight in, and the rack's tips ran into them.
+  for (const [teeth, module] of [[6, 2], [8, 5]]) {
+    const pitch = (module * teeth) / 2;
+    const rack = await run('prim', { kind: 'rack', p: { teeth: 9, module, w: 4, h: 4 * module }, steps: [{ r: { angle: -90, axis: [1, 0, 0], center: [0, 0, 0] } }, { t: [0, -pitch - 3 * module, 2] }] });
+    for (const part of [0, 0.125, 0.25, 0.375, 0.5]) {
+      // A gap over the rack's middle tooth, then on by part of a tooth.
+      const turn = (360 / teeth) * part;
+      const gear = await run('prim', { kind: 'gear', p: { teeth, module, h: 4, bore: 0 }, steps: [{ r: { angle: -90 + 180 / teeth + turn, axis: [0, 0, 1], center: [0, 0, 0] } }, { t: [(-turn * Math.PI * pitch) / 180, 0, 0] }] });
+      await assert.rejects(run('bool', { op: 'intersect', keys: [gear.key, rack.key] }), /EMPTY|APART/, `${teeth} teeth, ${part} of one on`);
+    }
+  }
+});
+
 kernelTest('a gear whose bore reaches its teeth is refused', async () => {
   await assert.rejects(run('prim', { kind: 'gear', p: { teeth: 10, module: 2, h: 5, bore: 16 }, steps: [] }), /BAD_GEAR/);
   await assert.rejects(run('prim', { kind: 'worm', p: { module: 3, starts: 1, dia: 12, length: 10, bore: 0 }, steps: [] }), /BAD_GEAR/);
