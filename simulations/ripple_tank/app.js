@@ -903,12 +903,28 @@ function drawOverlay() {
 
   const r = state.settings.refraction;
   if (!r.twoRegions) return;
-  // Region names along the far edge, centered in each side of the boundary.
+  // Region names near the far edge, centered in each side of the boundary, or nearer the front where a
+  // slanting boundary leaves too little room. A strip with no room anywhere has its name moved outward.
   const nEdge = boundaryNormal(r);
-  const labelY = -HALF + 1.1;
-  const xb = THREE.MathUtils.clamp((r.offset - nEdge.y * labelY) / nEdge.x, -HALF, HALF);
-  label('Region 1', (-HALF + xb) / 2, labelY, css.r1, 0, 0);
-  label('Region 2', (xb + HALF) / 2, labelY, css.r2, 0, 0);
+  const boundaryX = (y) => THREE.MathUtils.clamp((r.offset - nEdge.y * y) / nEdge.x, -HALF, HALF);
+  const REGION_LABEL_ROOM = 84; // px: the name, and a gap each side
+  for (const [text, color, edge] of [['Region 1', css.r1, -HALF], ['Region 2', css.r2, HALF]]) {
+    const strip = (y) => { // the screen vector from the boundary to the tank's edge
+      const a = project(boundaryX(y), y);
+      const b = project(edge, y);
+      return a && b ? [b[0] - a[0], b[1] - a[1]] : [0, 0];
+    };
+    let labelY = -HALF + 1.1;
+    while (labelY < HALF - 1.6 && Math.hypot(...strip(labelY)) < REGION_LABEL_ROOM) labelY += 0.5;
+    if (Math.hypot(...strip(labelY)) < REGION_LABEL_ROOM) labelY = -HALF + 1.1;
+    const [dx, dy] = strip(labelY);
+    const room = Math.hypot(dx, dy) || 1;
+    const push = Math.max(0, REGION_LABEL_ROOM - room) / 2 / room;
+    const labelX = (boundaryX(labelY) + edge) / 2;
+    const at = project(labelX, labelY)?.[0] ?? 0;
+    const pushX = THREE.MathUtils.clamp(at + dx * push, 32, w - 32) - at; // and never off the canvas
+    label(text, labelX, labelY, color, push ? pushX : 0, dy * push);
+  }
   // The boundary and its two end handles: drag the line to move it, an end to turn it.
   const [endA, endB] = boundaryEnds(r);
   path([[endA.x, endA.y], [endB.x, endB.y]]);
@@ -1160,6 +1176,7 @@ function card(title, colorVar, switchSpec, ...children) {
     sw.title = switchSpec.title;
     const input = el('input');
     input.type = 'checkbox';
+    input.autocomplete = 'off';
     input.checked = switchSpec.get();
     input.setAttribute('aria-label', switchSpec.title);
     input.addEventListener('change', () => {
@@ -1198,7 +1215,6 @@ function buildControls() {
   const at = focusable().findIndex((node) => node.matches(':focus-visible'));
   fillControls();
   if (at >= 0) focusable()[at]?.focus();
-    input.autocomplete = 'off';
 }
 
 function fillControls() {
@@ -1545,6 +1561,8 @@ canvas.addEventListener('pointermove', (event) => {
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('button');
   if (btn && e.detail > 0) btn.blur();
+  // A switch clicked with the mouse keeps no focus either, or Space would flip it back instead of playing.
+  if (e.target.matches('input[type="checkbox"]') && !e.target.matches(':focus-visible')) e.target.blur();
 });
 document.addEventListener('keydown', (e) => {
   const t = e.target;
@@ -1583,8 +1601,6 @@ function animate(now) {
   last = now;
   if (state.playing) {
     if (state.mode === 'diffraction') advance(dt * state.rate);
-  // A switch clicked with the mouse keeps no focus either, or Space would flip it back instead of playing.
-  if (e.target.matches('input[type="checkbox"]') && !e.target.matches(':focus-visible')) e.target.blur();
     else state.t += dt * state.rate;
   }
   controls.update();
