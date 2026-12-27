@@ -24,20 +24,23 @@
   --gutter: clamp(16px, 4vw, 48px);
   --standalone-top-bg: #FBFBF9;
 }
-[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #2C4654;
-  --grid: rgba(246, 238, 219, .06);
-  --ink: #F6EEDB;
-  --muted: #B4C4CA;
-  --card: #35525F;
-  --line: rgba(246, 238, 219, .18);
-  --soft: #314D5A;
-  --teal: #8AD3C6;
-  --hl: #F4A488;
-  --hl-soft: rgba(216, 119, 89, .16);
-  --on-accent: #10262C;
-  --standalone-top-bg: #2C4654;
+/* On paper every page uses the light colors: the dark ones are cream, unreadable on white. */
+@media screen {
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #2C4654;
+    --grid: rgba(246, 238, 219, .06);
+    --ink: #F6EEDB;
+    --muted: #B4C4CA;
+    --card: #35525F;
+    --line: rgba(246, 238, 219, .18);
+    --soft: #314D5A;
+    --teal: #8AD3C6;
+    --hl: #F4A488;
+    --hl-soft: rgba(216, 119, 89, .16);
+    --on-accent: #10262C;
+    --standalone-top-bg: #2C4654;
+  }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -153,6 +156,7 @@ footer a { color: var(--ink); font-weight: 600; }
 @media print {
   .bar, #theme-button { display: none !important; }
   body { background: #fff; }
-  .card, .scroll { break-inside: avoid; }
+  h2, h3, .sub, .eq-head { break-after: avoid; }
+  li, tr, figure, .key dl > div { break-inside: avoid; }
   #tip { display: none; }
 }

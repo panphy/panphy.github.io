@@ -457,7 +457,7 @@ Worksheet({
             {
               part: 'In the collapse, electrons are forced into protons to make neutrons. Use the limits on the mass of a core to explain why this happens in this core but not in the core left by a star like the Sun.',
               marks: 2, lines: 3,
-              scheme: ['This core is above the Chandrasekhar limit, so electron degeneracy pressure cannot stop the collapse (1)', 'The Sun leaves a core of about \\(0.6\\,M_{\\odot}\\), below the limit, which electron degeneracy pressure holds up as a white dwarf (1)']
+              scheme: ['This core has reached the Chandrasekhar limit, about \\(1.4\\,M_{\\odot}\\), so electron degeneracy pressure cannot stop the collapse (1)', 'The Sun leaves a core of about \\(0.6\\,M_{\\odot}\\), below the limit, which electron degeneracy pressure holds up as a white dwarf (1)']
             },
             {
               part: 'Estimates of the Oppenheimer–Volkoff limit range from about 2 to \\(3\\,M_{\\odot}\\). Discuss what can be concluded about the remnant of a core of \\(2.5\\,M_{\\odot}\\).',

@@ -74,7 +74,7 @@ Worksheet({
           scheme: 's^{2} divided by m^{3}.'
         },
         {
-          text: 'A dwarf planet orbits the Sun with an average radius of 9.0~AU. What is its orbital period?',
+          text: 'A small icy body orbits the Sun with an average radius of 9.0~AU. What is its orbital period?',
           options: ['3.0 years', '9.0 years', '27 years', '81 years'],
           columns: 2,
           answer: 'C',
