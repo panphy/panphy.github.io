@@ -51,7 +51,7 @@ test('grid legend and markers use the same time span', () => {
 test('Space leaves focused controls alone, and holding it down toggles only once', () => {
   const app = loadAnalyzer();
   app.run('var toggleCount = 0; toggleRunPause = () => { toggleCount++; };');
-  for (const tag of ['input', 'button', 'select', 'summary', 'a', 'textarea', '[contenteditable]']) {
+  for (const tag of ['input:not([type="range"])', 'button', 'select', 'summary', 'a', 'textarea', '[contenteditable]']) {
     app.run(`handleGlobalSpaceShortcut({ code: 'Space', repeat: false, target: { closest: (selector) => selector.includes('${tag}') }, preventDefault: () => { throw new Error('Native key handling blocked'); } })`);
   }
   app.run("var prevented = 0; handleGlobalSpaceShortcut({ code: 'Space', repeat: true, target: { closest: () => null }, preventDefault() { prevented++; } })");
@@ -280,7 +280,8 @@ test('spectrum range fits the sound and ticks fall on round frequencies', () => 
   const app = loadAnalyzer();
   const binWidth = 48000 / 2048;
   // A note at about 300 Hz with harmonics up to about 900 Hz, over a quiet floor.
-  app.run('var levels = new Uint8Array(1024).fill(10); levels[13] = 170; levels[26] = 120; levels[38] = 90;');
+  app.run('var bar = (db) => Math.round((db - SPECTRUM_MIN_DB) / (SPECTRUM_MAX_DB - SPECTRUM_MIN_DB) * 255);');
+  app.run('var levels = new Uint8Array(1024).fill(bar(-97)); levels[13] = bar(-53); levels[26] = bar(-67); levels[38] = bar(-75);');
   const end = app.run(`autoSpectrumEndFrequency(levels, ${binWidth}, 24000)`);
   assert.equal(end, 1200);
   assert.equal(app.run(`autoSpectrumEndFrequency(new Uint8Array(1024), ${binWidth}, 24000)`), null);
@@ -312,6 +313,46 @@ test('Full range shows every bin and turning it off returns to the fitted range'
   assert.equal(app.run('getFrequencyZoomRange().endIndex'), 30);
   app.run('resetFrequencyZoom(); setFullRange(false)');
   assert.equal(app.run('getFrequencyZoomRange().endIndex'), 52);
+});
+
+test('no steady tone is too loud for the spectrum, and levels are decibels below full scale', () => {
+  const app = loadAnalyzer();
+  mockAudio(app);
+  return app.run('startSpectrum()').then(() => {
+    // The Blackman window halves a full-scale tone and scales it by 0.42; a square wave's first harmonic is 4/π larger.
+    const loudest = 20 * Math.log10(0.21 * 4 / Math.PI);
+    assert.ok(app.run('analyzer.maxDecibels') > loudest);
+    assert.ok(app.run('analyzer.minDecibels') === -100);
+    const bar = (amplitude) => (20 * Math.log10(0.21 * amplitude) + 100) / 90 * 255;
+    for (const amplitude of [1, 0.5, 0.1, 0.01]) {
+      assert.ok(Math.abs(app.run(`binLevelDb(${bar(amplitude)})`) - 20 * Math.log10(amplitude)) < 0.1, `amplitude ${amplitude}`);
+    }
+    app.run(`var csv = ''; downloadCSV = (text) => { csv = text; }; lastFreqFrame = new Uint8Array(1024); lastFreqFrame[10] = ${Math.round(bar(0.5))}; exportSpectrumAsCSV();`);
+    const [header, row] = app.run('csv').split('charset=utf-8,')[1].trim().split('\n');
+    assert.match(header, /Level \(dB/);
+    assert.ok(Math.abs(Number(row.split(',')[1]) + 6) < 0.3, row);
+  });
+});
+
+test('the automatic gain keeps the loudest sound inside the plot', () => {
+  const app = loadAnalyzer();
+  for (const peak of [0.05, 0.2, 0.5, 1]) {
+    app.run(`adaptiveWaveGain = 1; for (let i = 0; i < 300; i++) getAdaptiveWaveGain([${peak}]);`);
+    const height = app.run(`${peak} * AUTO_WAVE_REFERENCE_SCALE * adaptiveWaveGain`);
+    assert.ok(height > 0.3 && height <= 1.001, `peak ${peak} drawn at ${height} of the half height`);
+  }
+});
+
+test('a second finger takes no part in a zoom', () => {
+  const app = loadAnalyzer();
+  app.run(`sampleRate = 48000; analyzer = { frequencyBinCount: 1024 }; freqCanvasSize = { width: 1024, height: 200 };
+    freqCanvas.getBoundingClientRect = () => ({ left: 0, top: 0 }); freqCanvas.setPointerCapture = () => {};
+    var finger = (pointerId, clientX) => ({ pointerId, clientX, pointerType: 'touch', preventDefault() {} });
+    showFullRange = true;
+    onFreqPointerDown(finger(1, 100)); onFreqPointerDown(finger(2, 900)); onFreqPointerMove(finger(2, 800)); onFreqPointerUp(finger(2, 800));`);
+  assert.equal(app.run('freqZoomRange'), null);
+  app.run('onFreqPointerMove(finger(1, 200)); onFreqPointerUp(finger(1, 200));');
+  assert.deepEqual(JSON.parse(app.run('JSON.stringify(freqZoomRange)')), { startIndex: 100, endIndex: 200 });
 });
 
 test('exported times are as far apart as the samples', () => {

@@ -96,4 +96,18 @@ test('a duration is rounded before its unit is chosen', () => {
   assert.equal(fmt.years(9.94e8), '990 million years');
   assert.equal(fmt.years(9.96e5), '1 million years');
   assert.equal(fmt.years(1000), '1,000 years');
+  assert.equal(fmt.years(1), '1 year');
+});
+
+test('the core of a main-sequence star rises steeply with mass only up to about ten solar masses', () => {
+  close(mainSequence(1).coreT, 1.57e7, 1e4, 'the Sun');
+  close(mainSequence(10 * (1 + 1e-9)).coreT / mainSequence(10 * (1 - 1e-9)).coreT, 1, 1e-6, 'no jump at 10');
+  // Detailed models of the hydrogen-burning core give about 36 million K at 25 and 42 million K at 100 solar masses.
+  close(mainSequence(25).coreT, 3.6e7, 2e6, '25 solar masses');
+  close(mainSequence(100).coreT, 4.2e7, 2e6, '100 solar masses');
+});
+
+test('a cloud of ten thousand hydrogen molecules per cubic centimeter falls in on itself in about 0.3 million years', () => {
+  // 2.8 proton masses per hydrogen molecule: 71% of the mass is hydrogen.
+  close(buildLife(1).freeFallYears, 3.08e5, 3e3, 'free-fall time');
 });

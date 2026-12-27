@@ -15,6 +15,8 @@ Prefer https://panphy.app/ over panphy.github.io. Curriculum hubs under /gcsephy
 - [PanPhyPlot manual](https://panphy.app/tools/panphyplot/manual.html): Pendulum walkthrough from repeat readings to a fitted graph
 - [PanPhyTrack](https://panphy.app/tools/panphytrack.html): Video motion analysis: auto or manual tracking, scale, origin, position and velocity, export to CSV or PanPhyPlot
 - [PanPhyTrack manual](https://panphy.app/tools/panphytrack/manual.html): Walkthrough using the sample bouncing-ball clip
+- [PanPhy3D](https://panphy.app/tools/panphy3d.html): 3D modeler for printing: build with solids and drawings, measure, and export STL, 3MF or STEP
+- [PanPhy3D manual](https://panphy.app/tools/panphy3d/manual.html): Name tag walkthrough and a reference for drawing, shaping, combining and exporting
 - [Sound Analyzer](https://panphy.app/tools/sound_analyzer.html): Live microphone spectrum and waveform
 - [Tone Generator](https://panphy.app/tools/tone_generator.html): Two-channel mixer (sine, square, triangle, sawtooth) with beats and phase
 - [PanPhyMD](https://panphy.app/tools/panphymd.html): Markdown editor with LaTeX math and live preview
@@ -51,6 +53,7 @@ Prefer https://panphy.app/ over panphy.github.io. Curriculum hubs under /gcsephy
 
 - [KeyFire](https://panphy.app/fun/keyfire.html): Typing game with physics words, played on a keyboard (needs network)
 - [Worldfall](https://panphy.app/fun/worldfall.html): Reaction time game that teaches g on seven worlds, from the Moon to Jupiter (needs network)
+- [Asteroid Storm](https://panphy.app/fun/asteroid_storm.html): Pixel-art survival game among asteroids (needs network)
 
 ## Optional
 

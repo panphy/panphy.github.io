@@ -228,7 +228,7 @@ Worksheet({
             {
               part: 'In change 1 the gas pushes a piston outward. Explain, in terms of the atoms of the gas, why the internal energy of the gas rises by less than the thermal energy supplied.',
               marks: 2, lines: 4,
-              scheme: ['Atoms that hit the piston as it moves away rebound with a smaller speed (1)', 'So the total kinetic energy of the atoms, the internal energy, decreases (1)']
+              scheme: ['Atoms that hit the piston as it moves away rebound with a smaller speed (1)', 'So part of the energy supplied leaves the gas as work done on the piston, and the total kinetic energy of the atoms, the internal energy, rises by less (1)']
             }
           ]
         },

@@ -24,12 +24,12 @@ window.DeckFigures.add(P => {
       return svg(on ? '150 40 560 480' : '220 70 360 360', twoState(at(cx, cy, `<g transform="rotate(-50)">${wheel(r, 6, on)}</g>`), at(cx, cy, `<g><animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="5s" repeatCount="indefinite"/>${wheel(r, 6, on)}</g>`)) + s, 'A wheel turning about a fixed axis through its center. A mark on the wheel has turned through an angular displacement delta theta; every point of the wheel turns through the same angle in the same time');
     },
 
-    // The torque of a force on a spanner: force, distance from the axis and the angle between them.
+    // The torque of a force on a wrench: force, distance from the axis and the angle between them.
     'a4-torque': () => {
       const px = 170, py = 330, L = 420, th = 55, ex = px + L, fx = ex + 150 * Math.cos(rad(-th)), fy = py + 150 * Math.sin(rad(-th));
       let s = `<rect x="${px - 20}" y="${py - 22}" width="${L + 40}" height="44" rx="20" style="${BODY}"/><path d="M${px},${py - 34} l30,17 v34 l-30,17 l-30,-17 v-34 Z" style="fill:var(--text-secondary)"/>` + dot(px, py) + arrow(ex, py, fx, fy, 'brand-primary', 6) + `<line x1="${ex}" y1="${py}" x2="${ex + 190}" y2="${py}" class="guide"/><path d="M${ex + 70},${py} A70,70 0 0 0 ${f(ex + 70 * Math.cos(rad(-th)))},${f(py + 70 * Math.sin(rad(-th)))}" class="guide accent"/>`;
       s += arrow(ex, py, ex, fy, 'brand-primary', 3, 'stroke-dasharray="8 7"') + text(ex + 90, py - 26, 'θ', 'lbl greek', 'start') + text(fx + 14, fy + 6, 'F', 'lbl display', 'start') + text(ex - 16, (py + fy) / 2, 'F sin θ', 'lbl mono', 'end') + both(px, py + 60, ex, py + 60) + text((px + ex) / 2, py + 100, 'r', 'lbl display italic') + text(px - 44, py + 10, 'axis', 'lbl', 'end') + turn(px, py, 76, -20, -150) + text(px - 90, py - 60, 'τ', 'lbl greek', 'end');
-      return svg('20 110 780 360', s, 'A spanner turning a nut. A force F is applied at the end of the handle, a distance r from the axis, at an angle theta to the handle. Only the component of the force at right angles to the handle, F sine theta, turns the nut. The torque here is counterclockwise');
+      return svg('20 110 780 360', s, 'A wrench turning a nut. A force F is applied at the end of the handle, a distance r from the axis, at an angle theta to the handle. Only the component of the force at right angles to the handle, F sine theta, turns the nut. The torque here is counterclockwise');
     },
 
     // Bodies in rotational equilibrium. data-kind: seesaw (two weights about a pivot) or plank (a loaded plank on two supports).

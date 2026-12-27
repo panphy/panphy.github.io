@@ -199,3 +199,28 @@ test('long connectors and much-turned objects come back from a file as they were
   assert.ok(Math.abs(Math.sin(back.bodies[0].angle) - Math.sin(10098.97)) < 1e-9);
   assert.ok(Math.abs(Math.cos(back.bodies[0].angle) - Math.cos(10098.97)) < 1e-9);
 });
+
+test('a start taken from a long run comes back from a file where it was, as fast as it was', () => {
+  const h = setup();
+  const b = h.body('ball', 3200, -1500, { vx: 620, vy: -700, omega: 300 });
+  const back = S.parse(S.serialize(h.scene)).scene.bodies[0];
+  for (const key of ['x', 'y', 'vx', 'vy', 'omega']) assert.equal(back[key], b[key], key);
+});
+
+test('resizing an object keeps what is tied to it on it, and refits rods and ropes', () => {
+  const h = setup();
+  const tie = (kind, b, x, y) => { const l = S.makeLink(h.scene, kind, null, { x: 0, y: 6 }, b.id, { x, y }); if (kind === 'rope') l.length = S.linkLength(h.scene, l); h.scene.links.push(l); return l; };
+  const plank = h.body('plank', 0, 3, { w: 2, h: 0.1 });
+  const rope = tie('rope', plank, 1, 0), spring = tie('spring', plank, -0.5, 0.05), rest = spring.rest;
+  const pin = S.makeLink(h.scene, 'hinge', plank.id, { x: -1, y: 0 }, null, { x: -1, y: 3 }); h.scene.links.push(pin);
+  S.resizeBody(h.scene, plank.id, (b) => { b.w = 0.5; });
+  near(rope.lb.x, 0.25); near(rope.length, Math.hypot(0.25, 3)); near(spring.lb.x, -0.125); near(spring.lb.y, 0.05); assert.equal(spring.rest, rest);
+  near(pin.la.x, -0.25); near(pin.lb.x, -0.25); near(pin.lb.y, 3);
+  const ramp = h.body('wedge', 5, 1, { w: 3, h: 1 }), corner = S.vertices(ramp)[2], held = tie('spring', ramp, corner.x, corner.y);
+  S.resizeBody(h.scene, ramp.id, (b) => { b.flip = !b.flip; });
+  assert.ok(S.vertices(ramp).some((v) => Math.hypot(v.x - held.lb.x, v.y - held.lb.y) < 1e-9), 'a turned ramp keeps its corner tied');
+  // A wheel on a car: the pin joins two objects, so it stays where it is.
+  const car = h.body('box', 0, 10, { w: 2 }), wheel = h.body('ball', 0.8, 10), axle = S.makeLink(h.scene, 'hinge', wheel.id, { x: 0, y: 0 }, car.id, { x: 0.8, y: 0 }); h.scene.links.push(axle);
+  S.resizeBody(h.scene, car.id, (b) => { b.w = 3; });
+  near(axle.lb.x, 0.8);
+});

@@ -110,7 +110,7 @@ Groups find the energy in the kinetic store of a trolley rolling along the bench
 4. Speed = distance ÷ time.
 5. Calculate Eₖ. Repeat three times and find the mean speed.
 
-Sample results: mass 500 g, times 1.62 s, 1.55 s, 1.59 s; mean 1.59 s; speed 1.00 ÷ 1.59 = 0.63 m/s; Eₖ = 0.5 × 0.500 × 0.63² ≈ 0.10 J.
+Sample results: mass 500 g, times 1.62 s, 1.55 s, 1.59 s; mean 1.59 s; speed 1.00 ÷ 1.59 = 0.63 m/s; Eₖ = 0.5 × 0.500 × 0.63² ≈ 0.099 J.
 
 Discussion: the answer is tiny. Compare it with the car. Which measurement has the biggest effect on the result, and why? (The time: an error in speed is squared.)
 

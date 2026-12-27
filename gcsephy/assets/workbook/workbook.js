@@ -534,7 +534,7 @@
       <div class="sheet-head"><div><div class="eyebrow">After ${reviewAfter}</div><h2 class="page-title">Unit review</h2></div>
       <div class="sheet-meta">${RS.minutes || 45} minutes<br>${combined} marks${tripleMarks ? `<br>+ ${tripleMarks} Triple only` : ""}</div></div>
       ${eqs.length ? keep(secHead("learn", "Equations") + compareTable({ head: ["In words", "In symbols", "Units"], plainFirst: true, cls: "sheet-eqs",
-        rows: eqs.map((e) => [e.words, `<strong>${e.eq}</strong>${e.ht ? " (HT)" : ""}`, e.units]) })) : ""}
+        rows: eqs.map((e) => [e.words, `<strong>${e.eq}</strong>`, e.units]) })) : ""}
       ${keep(secHead("learn", "Plan") + plan)}</section>`;
     const body = all.map((x, i) => {
       const tag = x.isTriple ? `<span class="triple-tag">Triple only</span>` : "";
@@ -625,6 +625,14 @@
   book.innerHTML = bar + (REVISION ? revision() : SEL ? cover() + LESSONS.map(lesson).join("") + toolkit() + glossary() + quickAnswers()
     : REVIEW ? cover() + (RS ? sectionedReview() : review() + ext() + toolkit() + glossary())
     : cover() + LESSONS.map(lesson).join("") + toolkit() + review() + ext() + glossary() + quickAnswers());
+  // Keep a number on the same line as its unit (12 cm, 9.8 N/kg) and its groups of three digits together.
+  const UNIT = "(?:[kmµ]?(?:g|m|s|V|A|W|J|N|C|Ω|Pa|Hz|Bq|Sv)|[MG](?:W|J|Ω|Hz|Bq)|cm|nm|kWh|°C|K|h|min|minutes?|hours?|seconds?|days?|years?|%)";
+  const SPLIT = new RegExp(`(\\\\\\(.*?\\\\\\)|\\d) (?=${UNIT}(?![A-Za-z]))|(\\d) (?=\\d{3}(?!\\d))|(\\\\\\(.*?\\\\\\))`, "gs");
+  const texts = document.createTreeWalker(book, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const n = texts.currentNode;
+    if (!n.parentElement.closest("svg, style, script")) n.data = n.data.replace(SPLIT, (all, unit, digit, maths) => maths || `${unit || digit}\u00a0`);
+  }
   document.body.appendChild(book);
 
   // Typeset the maths, then tell the PDF build the page is ready. Offline, the LaTeX source stays.

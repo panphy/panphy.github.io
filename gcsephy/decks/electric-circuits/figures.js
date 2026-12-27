@@ -94,8 +94,9 @@ window.DeckSvgTex = {
     }),
     // Evenly spaced arrowheads at one speed: the same current passes every ammeter.
     threeAmmeters: () => currentFlow(
-      D.circuit({ w: 360, h: 200, wires: [LOOP], parts: [['cell', 180, 40, 'h', '6 V'], ['ammeter', 40, 95, 'v', '0.60 A', 'r'], ['ammeter', 320, 95, 'v', '0.60 A', 'l'], ['ammeter', 110, 150, 'h', '0.60 A', 'b'], ['resistor', 230, 150, 'h', '10 Ω', 'b']], caption: 'Three ammeters in one loop give the same reading.' }),
-      LOOP, [['M320 40 H40 V150 H320 Z', 13, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]]]),
+      D.circuit({ w: 360, h: 200, wires: [LOOP], parts: [['battery', 180, 40, 'h', '6 V'], ['ammeter', 40, 95, 'v', '0.60 A', 'r'], ['ammeter', 320, 95, 'v', '0.60 A', 'l'], ['ammeter', 110, 150, 'h', '0.60 A', 'b'], ['resistor', 230, 150, 'h', '10 Ω', 'b']], caption: 'Three ammeters in one loop give the same reading.' }),
+      LOOP, [['M320 40 H40 V150 H320 Z', 13, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]]],
+      '<rect class="mask" x="158" y="24" width="44" height="32"/>'),
 
     // Mission 3
     voltmeter: () => D.circuit({ w: 360, h: 240, wires: [LOOP, 'M130 150 V205 H230 V150'], parts: [['battery', 180, 40, 'h', '6 V'], ['ammeter', 40, 95, 'v'], ['resistor', 180, 150, 'h', '10 Ω'], ['voltmeter', 180, 205, 'h', 'reads 6 V', 'b']], dots: [[130, 150], [230, 150]], caption: 'Ammeter in series. Voltmeter across the resistor, in parallel.' }),

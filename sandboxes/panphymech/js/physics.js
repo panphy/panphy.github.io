@@ -14,9 +14,11 @@
   const POSITION_ITERATIONS = 5;
   const MAX_TRANSLATION = 20; // m per step: 9600 m/s at the longest step
   const MAX_ROTATION = 40; // rad per step: about 19,000 rad/s at the longest step
-  // Contacts slipping slower than this (m/s) hold with static friction. Below it, a sliding
-  // object stops within a step; a resting one never creeps.
+  // Contacts slipping slower than this (m/s) hold with static friction, unless they are already
+  // sliding one way against all the friction there is. Below it, a sliding object stops within a
+  // step; a resting one never creeps.
   const SLIP_SPEED = 0.01;
+  const SLIDE_STEPS = 12; // see slipping
   // A spring is applied as the force it has at the start of each step while ω·h stays below this:
   // that neither gains nor loses energy. Beyond it (a stiff spring on a very light object, at the
   // shortest step) it is solved implicitly, which stays stable but damps the oscillation.
@@ -75,6 +77,12 @@
     }
 
     const world = new pl.World({ gravity: pl.Vec2(0, -scene.world.gravity), allowSleep: false });
+    // How many steps in a row each contact has slipped faster the same way with friction at its
+    // limit. After SLIDE_STEPS of them it slides, however slowly: a block on a ramp just too steep
+    // for static friction would otherwise creep, held by it, until it reached SLIP_SPEED. Fewer
+    // steps would let go of a held stack while it settles. A slide should have had dynamic
+    // friction from its start, so it then gets back what static friction took beyond that.
+    const slipping = new WeakMap(); // planck contact → { slip, steps, limit, extra }
     // Box2D adds this step's gravity to the velocities before it applies restitution, so a
     // bounce reflects an approach speed that is too large by g·h and every bounce gains height.
     // Scale each contact's restitution so it reflects the approach speed before that gravity.
@@ -106,10 +114,21 @@
         const va = A.getLinearVelocityFromWorldPoint(p);
         const vb = B.getLinearVelocityFromWorldPoint(p);
         vn += ((vb.x - va.x) * n.x + (vb.y - va.y) * n.y) / count;
-        slip = Math.max(slip, Math.abs((vb.x - va.x) * n.y - (vb.y - va.y) * n.x));
+        const s = (vb.x - va.x) * n.y - (vb.y - va.y) * n.x;
+        if (Math.abs(s) > Math.abs(slip)) slip = s;
       }
-      const dA = fA.getFriction(), dB = fB.getFriction();
-      contact.setFriction(slip < SLIP_SPEED ? Math.sqrt(staticFriction(fA) * staticFriction(fB)) : Math.sqrt(dA * dB));
+      const was = slipping.get(contact);
+      const slides = was && was.limit && was.slip * slip >= 0 && Math.abs(slip) > Math.abs(was.slip);
+      const steps = slides ? was.steps + 1 : 0;
+      const mud = Math.sqrt(fA.getFriction() * fB.getFriction()), mus = Math.sqrt(staticFriction(fA) * staticFriction(fB));
+      const held = Math.abs(slip) < SLIP_SPEED && steps < SLIDE_STEPS;
+      slipping.set(contact, { slip, steps, limit: false, extra: slides ? was.extra : 0, share: held && mus > mud ? 1 - mud / mus : 0 });
+      contact.setFriction(held ? mus : mud);
+      if (steps === SLIDE_STEPS && was.extra) {
+        const p = wm.points[count - 1], x = was.extra * n.y, y = -was.extra * n.x;
+        if (A.isDynamic()) A.applyLinearImpulse(pl.Vec2(x, y), p, true);
+        if (B.isDynamic()) B.applyLinearImpulse(pl.Vec2(-x, -y), p, true);
+      }
       if (!(e > 0)) return;
       if (vn >= 0) { contact.setRestitution(0); return; }
       const g = world.getGravity();
@@ -202,16 +221,15 @@
         pb.setMassData({ mass: b.mass, center: pl.Vec2(0, 0), I: k * b.mass * b.r * b.r });
         return;
       }
-      const pieces = polygonPieces(b).map(planckPolygon).filter(Boolean);
-      const density = b.mass / Math.max(S.area(b), 1e-9);
-      let mass = 0, cx = 0, cy = 0, I = 0;
-      pieces.forEach((shape) => {
-        const md = { mass: 0, center: pl.Vec2(0, 0), I: 0 };
-        shape.computeMass(md, density);
-        mass += md.mass; cx += md.mass * md.center.x; cy += md.mass * md.center.y; I += md.I;
-      });
-      if (!(mass > 0)) return;
-      pb.setMassData({ mass, center: pl.Vec2(cx / mass, cy / mass), I });
+      // Added up over triangles from the origin; Planck's own sum loses the corners it welds.
+      let area = 0, cx = 0, cy = 0, J = 0;
+      polygonPieces(b).forEach((piece) => piece.forEach((p, i) => {
+        const q = piece[(i + 1) % piece.length], c = p.x * q.y - q.x * p.y;
+        area += c / 2; cx += c * (p.x + q.x) / 6; cy += c * (p.y + q.y) / 6;
+        J += c * (p.x * p.x + p.x * q.x + q.x * q.x + p.y * p.y + p.y * q.y + q.y * q.y) / 12;
+      }));
+      if (!(area !== 0)) return;
+      pb.setMassData({ mass: b.mass, center: pl.Vec2(cx / area, cy / area), I: J * b.mass / area });
     }
 
     // Planck integrates linear damping implicitly: v /= 1 + h*c/m. This
@@ -803,6 +821,11 @@
         jn += impulse.normalImpulses[i]; jt += impulse.tangentImpulses[i];
       }
       const n = wm.normal; const inv = 1 / sim.lastStep;
+      const state = slipping.get(contact), limit = contact.getFriction() * jn;
+      if (state) {
+        state.limit = limit > 0 && Math.abs(jt) > 0.99999 * limit;
+        state.extra += state.share * jt;
+      }
       // A fast collision also reports the impulses of Box2D's time-of-impact sub-steps: add
       // them to the step's, so the force is the whole impulse of the step over its length.
       const prev = contactForces.get(contact);
@@ -871,7 +894,9 @@
     //
     // Ideal rods and ropes that share an object with another joint belong here too. Put right one
     // at a time, each would undo its neighbor's correction (a double pendulum lost a quarter of
-    // its energy in 20 s). One on its own keeps the simpler correction above.
+    // its energy in 20 s). One on its own keeps the simpler correction above if it pulls through the
+    // centers of mass; tied elsewhere it also turns the object, and a box hung by a corner would
+    // lose more than half its energy in 20 s.
     function groupJoints(list) {
       const group = new Map(); // dynamic body → its group
       const fixed = []; // joints with no moving end
@@ -888,7 +913,11 @@
       });
       return [...new Set(group.values()), ...fixed].map((g) => ({ ...g, bodies: [...g.bodies] }));
     }
-    const isLoneLine = (g) => g.joints.length === 1 && g.joints[0].line;
+    const atCenter = (pb, anchor) => { const c = pb.getWorldCenter(); return !(invInertiaOf(pb) > 0) || Math.hypot(anchor.x - c.x, anchor.y - c.y) < 1e-6; };
+    const isLoneLine = (g) => {
+      const { j, line } = g.joints[0];
+      return g.joints.length === 1 && line && atCenter(j.getBodyA(), j.getAnchorA()) && atCenter(j.getBodyB(), j.getAnchorB());
+    };
     // Solid ropes solve the hinges and glue they share objects with (see Solid ropes), so a rod or
     // rope tied to one of those objects stays on its own.
     const withSolidRope = new Set(solidRopes.flatMap((x) => [x.A, x.B]).filter((pb) => pb.isDynamic()));
@@ -980,8 +1009,9 @@
           if (worst < tiny) break;
         }
         const lost = before - energy(parts);
-        // While something touches the parts a larger loss is a jolt, not a swing.
-        const most = g.bodies.some((pb) => touching.has(pb)) ? 0.01 : 0.1;
+        // While something touches the parts, or a rope jerks taut, a larger loss is a jolt, not a
+        // swing. Rods, hinges and glue alone cannot jolt, however fast a light part whips round.
+        const most = g.bodies.some((pb) => touching.has(pb)) ? 0.01 : lines.some((s) => s.rope) ? 0.1 : 0.5;
         if (lost > most * before) keepLineSpeeds(lines);
         if (!(lost > 0) || lost > most * before) return;
         // The motion of the whole group as one free body: its center of mass and its spin.
@@ -1582,7 +1612,10 @@
       const e = fA.getRestitution() * fB.getRestitution();
       if (!(e > 0)) return null;
       const a = A.getPosition(), b = B.getPosition(), va = A.getLinearVelocity(), vb = B.getLinearVelocity();
-      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      const dx = b.x - a.x, dy = b.y - a.y;
+      // Most neighbors in a pile do not approach each other: pass over those quickly.
+      if ((vb.x - va.x) * dx + (vb.y - va.y) * dy >= 0) return null;
+      const d = Math.hypot(dx, dy);
       if (!(d > 1e-9)) return null;
       const ra = fA.getShape().getRadius(), rb = fB.getShape().getRadius();
       const n = { x: dx / d, y: dy / d }, ux = vb.x - va.x, uy = vb.y - va.y;
@@ -1652,12 +1685,12 @@
     }
 
     // One impact: restitution along the normal, then friction up to μ times that impulse.
-    // False if the balls cannot move apart.
+    // Returns the objects it moved, or null if the balls cannot move apart.
     function hit(s) {
       const { A, B, n, ra, rb } = s;
       const nA = kick(A, -n.x, -n.y, 0), nB = kick(B, n.x, n.y, 0);
       const kn = (nB.on.x - nA.on.x) * n.x + (nB.on.y - nA.on.y) * n.y;
-      if (!(kn > 1e-9 * (invMassOf(A) + invMassOf(B)))) return false;
+      if (!(kn > 1e-9 * (invMassOf(A) + invMassOf(B)))) return null;
       const P = -(1 + s.e) * s.vn / kn;
       const t = { x: -n.y, y: n.x };
       const slide = (va, wa, vb, wb) => (vb.x - va.x) * t.x + (vb.y - va.y) * t.y - wa * ra - wb * rb;
@@ -1684,7 +1717,7 @@
         nx: P * n.x * inv + (prev ? prev.nx : 0), ny: P * n.y * inv + (prev ? prev.ny : 0),
         tx: J * t.x * inv + (prev ? prev.tx : 0), ty: J * t.y * inv + (prev ? prev.ty : 0)
       });
-      return true;
+      return new Set([...nA.moved.keys(), ...nB.moved.keys()]);
     }
     // Impacts are kept apart from the lasting contact of the same two balls, which goes on after.
     const impactKeys = new WeakMap();
@@ -1693,17 +1726,26 @@
       return impactKeys.get(contact);
     }
 
-    // Pass an impact on, the fastest approach first, until no touching balls approach.
+    // Pass an impact on, the fastest approach first, until no touching balls approach. An impact
+    // changes only the contacts of the balls it moved, so only those are looked at again.
     function passImpacts(first, skip) {
-      if (!hit(first)) skip.add(first.contact);
-      for (let i = 0; i < 1000; i++) {
+      const place = new Map(); // contact → its place in the world's list, which settles ties
+      const closing = new Map(); // touching contacts whose balls approach
+      const look = (c) => {
+        const s = approach(c);
+        if (fast(s) && s.gap < TOUCHING && !skip.has(c)) closing.set(c, s); else closing.delete(c);
+      };
+      const strike = (s) => {
+        const moved = hit(s);
+        if (!moved) { skip.add(s.contact); closing.delete(s.contact); return; }
+        moved.forEach((pb) => { for (let e = pb.getContactList(); e; e = e.next) look(e.contact); });
+      };
+      for (let c = world.getContactList(); c; c = c.getNext()) { place.set(c, place.size); look(c); }
+      strike(first);
+      for (let i = 0; i < 1000 && closing.size; i++) {
         let next = null;
-        for (let c = world.getContactList(); c; c = c.getNext()) {
-          const s = approach(c);
-          if (fast(s) && s.gap < TOUCHING && !skip.has(c) && (!next || s.vn < next.vn)) next = s;
-        }
-        if (!next) return;
-        if (!hit(next)) skip.add(next.contact);
+        closing.forEach((s, c) => { if (!next || s.vn < next.vn || (s.vn === next.vn && place.get(c) < place.get(next.contact))) next = s; });
+        strike(next);
       }
     }
 
@@ -1740,8 +1782,9 @@
       // other between steps, so those are checked along their whole path, as balls always are.
       fastBodies.forEach(({ pb, size }) => { const v = pb.getLinearVelocity(); pb.setBullet(Math.hypot(v.x, v.y) * dt > 0.2 * size); });
       // Solid rods need more solver passes to stay on their pins; solid ropes are held exactly
-      // (see Solid ropes) and need them only against contacts.
-      world.step(dt, solidRods ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
+      // (see Solid ropes) and need them only against contacts. A tall stack that friction only just
+      // holds on a slope needs them too; in a large scene they would cost too much time.
+      world.step(dt, solidRods || (!solids.size && scene.bodies.length <= 30) ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
       keepLineSpeeds(loneLines);
       keepSwingSpeeds();
       keepPulleySpeeds();
@@ -1755,6 +1798,7 @@
       contactForces.clear();
       earlier.clear();
       sim.lastStep = h;
+      noteVy();
       if (!(sim.t > 0)) world.findNewContacts(); // balls placed touching count from the start
       const skip = new Set();
       const tiny = 1e-3 * h; // parts shorter than this are not worth a step
@@ -1771,6 +1815,7 @@
       if (left > 0) go(left);
       sim.lastH = h;
       sim.t += h;
+      fadeStartVy();
       noteContacts();
     };
 
@@ -1799,13 +1844,28 @@
 
     // Box2D updates each velocity before the position (semi-implicit Euler), so in free fall an
     // object ends each step ½gh² lower than the exact path, and kinetic plus gravitational
-    // energy would fall by ½mg²h per second. Gravitational energy is therefore read at the
-    // height half a step earlier, measured from the object's starting velocity, y − ½h(vy − vy0):
-    // exact for free fall at every step, and the same as y at the start.
-    const startVy = new Map(); // planck body → vertical velocity at the start
-    bodies.forEach((pb) => startVy.set(pb, pb.getLinearVelocity().y));
+    // energy would fall by ½mg²h per second. Gravitational energy, and the height read out with it,
+    // is therefore taken half a step earlier, measured from the object's starting velocity,
+    // y − ½h(vy − vy0): exact for free fall at every step, and the same as y at the start. An impact
+    // takes the same share of vy0 as of the object's vertical speed, so that one thrown up and now
+    // lying on the floor is read where it lies.
+    const startVy = new Map(); // planck body → vertical velocity at the start, less what impacts took
+    bodies.forEach((pb) => { const vy = pb.getLinearVelocity().y; if (vy) startVy.set(pb, vy); });
+    const vyBefore = new Map();
+    function noteVy() { startVy.forEach((_, pb) => vyBefore.set(pb, pb.getLinearVelocity().y)); }
+    function fadeStartVy() {
+      if (!startVy.size) return;
+      const fade = (pb) => {
+        if (!startVy.has(pb)) return;
+        const was = vyBefore.get(pb), now = pb.getLinearVelocity().y;
+        if (Math.abs(now - was) < 0.1 || Math.abs(now) >= Math.abs(was)) return; // not an impact, or not slowed
+        startVy.set(pb, startVy.get(pb) * Math.abs(now / was));
+        vyBefore.set(pb, now); // once a step, however many contacts it has
+      };
+      contactForces.forEach((f) => { fade(f.A); fade(f.B); });
+    }
     function energyLag(pb, vy) {
-      return sim.t > 0 ? 0.5 * sim.lastH * (vy - (startVy.get(pb) || 0)) : 0;
+      return sim.t > 0 && scene.world.gravity ? 0.5 * sim.lastH * (vy - (startVy.get(pb) || 0)) : 0;
     }
 
     sim.readBody = function readBody(id) {
@@ -1814,9 +1874,9 @@
       if (!pb || !b) return null;
       const c = pb.getWorldCenter();
       const g = scene.world.gravity;
-      const h = c.y - (scene.world.gpeZero || 0); // height above the zero of gravitational energy
+      const zero = scene.world.gpeZero || 0; // height where gravitational energy is zero
       if (pb.isStatic()) {
-        return { x: c.x, y: c.y, angle: pb.getAngle(), vx: 0, vy: 0, speed: 0, omega: 0, KE: 0, KEt: 0, KEr: 0, GPE: b.mass * g * h, px: 0, py: 0, fixed: true };
+        return { x: c.x, y: c.y, angle: pb.getAngle(), vx: 0, vy: 0, speed: 0, omega: 0, KE: 0, KEt: 0, KEr: 0, GPE: b.mass * g * (c.y - zero), px: 0, py: 0, fixed: true };
       }
       const v = pb.getLinearVelocity();
       const w = pb.getAngularVelocity();
@@ -1825,9 +1885,10 @@
       const I = pb.getInertia() - m * (lc.x * lc.x + lc.y * lc.y);
       const KEt = 0.5 * m * (v.x * v.x + v.y * v.y);
       const KEr = 0.5 * I * w * w;
+      const y = c.y - energyLag(pb, v.y);
       return {
-        x: c.x, y: c.y, angle: pb.getAngle(), vx: v.x, vy: v.y, speed: Math.hypot(v.x, v.y), omega: w,
-        KE: KEt + KEr, KEt, KEr, GPE: m * g * (h - energyLag(pb, v.y)), px: m * v.x, py: m * v.y, fixed: false
+        x: c.x, y, angle: pb.getAngle(), vx: v.x, vy: v.y, speed: Math.hypot(v.x, v.y), omega: w,
+        KE: KEt + KEr, KEt, KEr, GPE: m * g * (y - zero), px: m * v.x, py: m * v.y, fixed: false
       };
     };
 

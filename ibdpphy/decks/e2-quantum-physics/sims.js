@@ -140,7 +140,7 @@ function photocell(fig) {
 
 // ---- Slide 28: Compton scattering ----
 function compton(fig) {
-  const LI = 71.0, SHIFT = 2.43;            // incoming wavelength and h / mc, in pm
+  const LI = 71.0, SHIFT = 2.426;           // incoming wavelength and h / mc, in pm
   const EX = 400, EY = 235;                 // the electron, at rest
   const LAM = 44, STRETCH = 26, CYCLES = 3;  // drawn wavelength: λi, then the extra per unit of 1 − cos θ (not to scale)
   const T_IN = 1.6, T_OUT = 2.2, T_HOLD = 0.9, CYCLE = T_IN + T_OUT + T_HOLD;

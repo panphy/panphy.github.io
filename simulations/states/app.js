@@ -421,12 +421,15 @@ function speedColor(s, out) {
   return out.copy(palette.mid).lerp(palette.fast, (t - 0.55) / 0.45);
 }
 
-function updateParticleColors() {
+function speedOf(i) {
   const vel = sim.vel;
+  const b = i * 3;
+  return Math.sqrt(vel[b] * vel[b] + vel[b + 1] * vel[b + 1] + vel[b + 2] * vel[b + 2]);
+}
+
+function updateParticleColors() {
   for (let i = 0; i < N; i++) {
-    const b = i * 3;
-    const speed = Math.sqrt(vel[b] * vel[b] + vel[b + 1] * vel[b + 1] + vel[b + 2] * vel[b + 2]);
-    smoothSpeed[i] += (speed - smoothSpeed[i]) * 0.25;
+    smoothSpeed[i] += (speedOf(i) - smoothSpeed[i]) * 0.25;
     if (state.colorMode === 'neighbors') neighborColor(smoothCoordination[i], tmpColor);
     else if (state.colorMode === 'speed') speedColor(smoothSpeed[i], tmpColor);
     else tmpColor.copy(palette.plain);
@@ -594,7 +597,8 @@ function resetSimulation() {
   state.phaseCandidate = 'solid';
   state.phaseCandidateCount = 0;
   smoothCoordination.set(sim.coordination);
-  smoothSpeed.fill(0);
+  // Colored for the speeds they start with, also when the sample is reset while paused.
+  for (let i = 0; i < N; i++) smoothSpeed[i] = speedOf(i);
   state.accumulator = 0;
   updateStructure();
   syncScene();
@@ -930,6 +934,7 @@ document.addEventListener('keydown', (event) => {
 
 new MutationObserver(() => {
   applyTheme();
+  updateParticleColors();
   drawCurve();
 }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 

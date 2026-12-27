@@ -40,7 +40,9 @@ async function currentDeployKey() {
   return deployKey;
 }
 
-const isPage = (url) => url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+// Everything without a file extension is a page or redirects to one. A PDF opened from
+// a link is a navigation, but Cloudflare keeps it like any other file.
+const isPage = (url) => !/\.(?!html$)[^./]+$/i.test(url.pathname);
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -56,11 +58,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (req.mode === 'navigate' || isPage(url) || url.searchParams.has(DEPLOY_PARAM)) {
+  if (isPage(url) || url.searchParams.has(DEPLOY_PARAM)) {
     event.respondWith((async () => {
       try {
         const res = await fetch(req, { cache: 'no-cache' });
-        if (isPage(url) || req.mode === 'navigate') noteDeploy(res);
+        if (isPage(url)) noteDeploy(res);
         return res;
       } catch (error) {
         try {

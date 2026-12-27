@@ -37,7 +37,7 @@ need not be memorised. This was first required for 2025–2027 and is now perman
   which links the
   [Ofqual decision](https://www.gov.uk/government/consultations/proposed-changes-to-the-assessment-of-mathematics-physics-and-combined-science-gcses/outcome/decisions-proposed-changes-to-the-assessment-of-mathematics-physics-and-combined-science-gcses)
   and the [sheet](https://www.aqa.org.uk/filestore/physics/AQA-GCSE-Science-8463-INS-AI-V2.3.pdf).
-- The sheet has Q = I t, V = I R, P = V I, P = I² R, E = P t, E = Q V and (HT) V_p I_p = V_s I_s. It does
+- The sheet has Q = I t, V = I R, P = V I, P = I² R, E = P t, E = Q V and V_p I_p = V_s I_s. It does
   **not** have R_total = R₁ + R₂, which students must learn.
 - The deck and workbook still teach every equation, and say which are on the sheet. If AQA changes this,
   update those labels, the note on the deck's Equation toolkit slides, `assets/plans.js` in this unit and in

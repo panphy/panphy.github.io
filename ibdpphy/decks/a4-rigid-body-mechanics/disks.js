@@ -76,7 +76,7 @@ function build(THREE, fig, index) {
   // What has happened so far, one line per stage, in the deck's fonts. Earlier lines stay, in a
   // quieter color, so none of them disappears before it can be read.
   const caption = document.createElement('div');
-  caption.style.cssText = 'position:absolute;left:12px;top:4px;font:500 26px/1.35 var(--font-body);color:var(--text-secondary);';
+  caption.style.cssText = 'position:absolute;left:12px;top:4px;font:500 26px/1.35 var(--font-body);color:var(--text-secondary);background:var(--viewer-bg);';
   holder.appendChild(caption);
   const STAGES = ['before', 'slip', 'after'];
   const words = {

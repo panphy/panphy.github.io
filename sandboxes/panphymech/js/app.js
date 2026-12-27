@@ -1,12 +1,18 @@
 // PanPhyMech: application state, the run loop, undo, autosave, files and shortcuts.
 (function (root) {
   // On a phone the app does not fit: it says so and sends the visitor back to the homepage.
-  // The app never starts there.
-  if (root.matchMedia && root.matchMedia('(max-width: 599px), (max-height: 500px) and (pointer: coarse)').matches) {
+  // The app never starts there. A window made that narrow later says the same until it is widened.
+  if (root.matchMedia) {
+    const narrow = root.matchMedia('(max-width: 599px), (max-height: 500px) and (pointer: coarse)');
+    const started = !narrow.matches;
     const dialog = document.getElementById('dlg-phone');
-    dialog.addEventListener('close', () => root.location.assign('/'));
-    dialog.showModal();
-    return;
+    if (dialog && dialog.addEventListener) dialog.addEventListener('close', () => { if (narrow.matches) root.location.assign('/'); });
+    if (narrow.addEventListener) {
+      narrow.addEventListener('change', () => {
+        if (narrow.matches) { if (!dialog.open) dialog.showModal(); } else if (started) dialog.close(); else root.location.reload();
+      });
+    }
+    if (!started) { dialog.showModal(); return; }
   }
   const PPM = root.PPM;
   const S = PPM.scene;
@@ -671,7 +677,7 @@
     if (!app.sim) rebuild();
     app.running = !app.running;
     lastFrame = performance.now();
-    behindFrames = 0;
+    pace = newPace();
     app.editor.cancel();
     if (app.running) app.select(null);
     app.ui.syncToolbar();
@@ -871,7 +877,8 @@
   let lastFrame = performance.now();
   let lastReadings = 0;
   let lastGraph = 0;
-  let behindFrames = 0;
+  const newPace = () => ({ due: 0, done: 0, real: 0 }); // s: simulated time wanted and covered, and real time
+  let pace = newPace();
 
   function updateTime() {
     const t = app.sim ? app.sim.t : 0;
@@ -880,19 +887,20 @@
 
   function frame(now) {
     requestAnimationFrame(frame);
-    const dtReal = Math.min((now - lastFrame) / 1000, 0.05);
+    const elapsed = (now - lastFrame) / 1000;
+    const dtReal = Math.min(elapsed, 0.05); // a long frame, or time in a hidden tab, is not made up for
     lastFrame = now;
     if (app.running && app.sim) {
-      const t0 = performance.now();
+      const t0 = app.sim.t;
       const budget = Math.max(200, Math.ceil((dtReal * app.speed) / app.sim.h) + 4);
-      const ok = app.sim.advance(dtReal * app.speed, (s) => app.recorder.sample(s), Math.min(budget, 4000));
-      const busy = performance.now() - t0;
-      behindFrames = !ok || busy > 28 ? Math.min(behindFrames + 1, 60) : Math.max(behindFrames - 1, 0);
-      const note = $('run-note');
-      const showNote = behindFrames > 20;
-      if (note.hidden === showNote) {
-        note.hidden = !showNote;
-        note.textContent = 'Running slower than real time';
+      app.sim.advance(dtReal * app.speed, (s) => app.recorder.sample(s), Math.min(budget, 4000));
+      // Whether the run keeps up, judged each second from the time it covered.
+      pace.due += elapsed * app.speed; pace.done += app.sim.t - t0; pace.real += elapsed;
+      if (pace.real >= 1) {
+        const note = $('run-note');
+        note.hidden = pace.done > 0.9 * pace.due;
+        note.textContent = note.hidden ? '' : 'Running slower than real time';
+        pace = newPace();
       }
       needsDraw = true;
       updateTime();
@@ -947,12 +955,14 @@
   document.addEventListener('pointerdown', () => { keyFocus = false; }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key.startsWith('Arrow')) keyFocus = true; }, true);
   // Space belongs to a button reached with the keyboard, or in an open menu. A button that was
-  // just clicked keeps the focus, but Space still plays.
-  const onButton = (e) => { const b = e.target.closest && e.target.closest('button, summary'); return !!b && (keyFocus || !!b.closest('.menu')); };
+  // just clicked keeps the focus, but Space still plays. A switch, a choice or a color is the same.
+  const onButton = (e) => { const b = e.target.closest && e.target.closest('button, summary, input:not([type="range"])'); return !!b && (keyFocus || !!b.closest('.menu')); };
 
   document.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
+    // Sliders, switches and choices take only their own keys: after using one, Space still plays and Ctrl+Z undoes.
+    const typing = tag === 'INPUT' && !['range', 'checkbox', 'radio', 'color'].includes(e.target.type);
+    if (typing || tag === 'SELECT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
     // A focused graph or handle has already used the key.
     if (document.querySelector('dialog[open]') || e.defaultPrevented) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -1019,6 +1029,7 @@
     needsDraw = true;
     needsGraph = true;
   });
+  document.addEventListener('visibilitychange', () => { lastFrame = performance.now(); pace = newPace(); });
   new ResizeObserver(resizeAll).observe($('workspace'));
   new ResizeObserver(() => { needsGraph = true; }).observe($('graph-canvas'));
   window.addEventListener('pagehide', () => store.set(SCENE_KEY, S.serialize(app.scene)));

@@ -146,7 +146,7 @@ export function createLeaderboard({ list, status }) {
   }
 
   const cached = loadCache();
-  if (cached) scores = cached.map((e) => ({ initials: e.initials, score: sanitize(e.score) })).filter((e) => e.score !== null);
+  if (cached) scores = cached.map((e) => ({ initials: String(e?.initials || '???'), score: sanitize(e?.score) })).filter((e) => e.score !== null);
   render();
   refresh();
   window.addEventListener('online', refresh);
