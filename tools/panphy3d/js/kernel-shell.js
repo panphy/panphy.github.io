@@ -47,7 +47,7 @@ export function shellParts(kernel) {
       ways.push(() => cappedShell(base, face, wall, true, { past: OVERSHOOT }),
         () => cappedShell(base, face, wall, true, { join: 'GeomAbs_Intersection', past: OVERSHOOT }));
     }
-    ways.push(() => unroundedShell(base, face, wall));
+    ways.push(() => unroundedShell(base, face, wall), () => cutOpenShell(base, face, wall));
     // A dome or a dish the kernel can seldom move in, and it can take most of a minute to say so: the hollow
     // of one is worked out from its triangles, the inside in flat facets. Only the ways that sometimes make
     // one, whose walls are then smooth inside, come before it: the first six, but for a dome over more than
@@ -59,6 +59,9 @@ export function shellParts(kernel) {
     }
     if (part) ways.splice(flat ? 1 : 0, ways.length, ...(caps.length ? [() => meshedShell(base, face, wall, true)] : []), () => partShell(base, face, wall, part));
     if (facets && (part || !flat)) ways.push(() => meshedShell(base, face, wall));
+    // Last, for a few simple faces: where a ball or a post stands out of a solid by less than the wall, nothing
+    // is left of it inside, and the kernel's ways fail. Tried on any other solid it only makes a refusal slow.
+    if (!facets && !part && !caps.length && base.faces.length <= 40 && base.faces.every((one) => SIMPLE_FACES.includes(String(one.geomType)))) ways.push(() => meshedShell(base, face, wall, true));
     for (const way of ways) {
       const out = way();
       if (!out) continue;
@@ -683,6 +686,7 @@ export function shellParts(kernel) {
     }
     return best && best.out;
   }
+  const SIMPLE_FACES = ['PLANE', 'CYLINDRE', 'CONE', 'SPHERE', 'TORUS'];
   const FACETS_FINE = 700; // triangles of a solid whose walls are only made closer to the thickness asked: more take the kernel ten seconds
   const normalOf = (triangles) => unit(triangles.reduce((sum, { corners: [a, b, c] }) => add(sum, cross(sub(b, a), sub(c, a))), [0, 0, 0]));
 
@@ -1742,6 +1746,35 @@ export function shellParts(kernel) {
       }
     }
     return null;
+  }
+
+  // The walls of a solid whose sides beside the open face lean out from it, as a post does that comes
+  // through the side of a box: the kernel cannot carry their inner faces on to the opening. The hollow with
+  // no opening is made instead, and opened straight down from the face, a wall in from its outline.
+  function cutOpenShell(base, face, wall) {
+    const made = [];
+    const keep = (shape) => (made.push(shape), shape);
+    try {
+      const open = base.faces[face];
+      if (String(open.geomType) !== 'PLANE' || open.clone().innerWires().length) return null;
+      const [n, at] = [unit(tuple(open.normalAt())), tuple(open.center)];
+      const plane = { o: at, x: unit(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), n };
+      const mouths = wallLoops(straightened(open.clone().outerWire()), plane, { t: wall, out: false });
+      if (!mouths.length) return null;
+      const inner = hollowIn(base, -1, wall);
+      if (!inner) return null;
+      const ways = mouths.map((mouth) => keep(facePrism(keep(r.makeFace(mouth)), mul(n, -1.01 * wall))));
+      const hollow = keep(atOnce('BRepAlgoAPI_Fuse', keep(inner), ways));
+      const outside = keep(compoundOf(base.faces.filter((_, f) => f !== face).map((one) => one.clone())));
+      if (hollow.solids.length !== 1 || !apartBy(hollow, outside, wall)) return null;
+      const walls = atOnce('BRepAlgoAPI_Cut', base, [hollow]);
+      const solid = weighedDrawn(base);
+      return walls.solids.length === 1 && Math.abs(solid - weighedDrawn(hollow) - weighedDrawn(walls)) < 3e-3 * solid && isValid(walls) ? walls : null;
+    } catch {
+      return null;
+    } finally {
+      for (const one of made) one.delete();
+    }
   }
 
   // The walls of a solid turned about an axis whose side closes on it, as an egg's does, open at the flat

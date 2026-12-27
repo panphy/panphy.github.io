@@ -1114,6 +1114,27 @@ kernelTest('a turned solid that closes to a point on its axis is hollowed from i
   }
 });
 
+kernelTest('a box with a post or a ball standing out of its sides is hollowed from its faces', async () => {
+  const cylinder = (dia, h, t) => run('prim', { kind: 'cylinder', p: { dia, h }, steps: [{ t }] });
+  // A post right through one side, which parts that side in two; one standing out by less than
+  // the wall, but for its own narrow top and the side it stands out of; and a ball.
+  for (const [size, other, wall, left = []] of [
+    [[26, 20, 12.5], await cylinder(17.5, 18, [-1.5, 7, 0]), 1.2],
+    [[22, 30, 21.5], await cylinder(10, 8, [-8, 3.5, 0]), 2.5, [1, 6]],
+    [[30, 30, 20], await run('prim', { kind: 'sphere', p: { dia: 26 }, steps: [{ t: [10, 8, 4] }] }), 1.5]
+  ]) {
+    const box = await run('prim', { kind: 'box', p: { w: size[0], d: size[1], h: size[2] }, steps: [] });
+    const solid = await run('bool', { op: 'fuse', keys: [box.key, other.key] });
+    for (const [face, flat] of solid.facePlanar.entries()) {
+      if (!flat || left.includes(face)) continue;
+      const [walls] = await run('load', { breps: [await run('hollowBrep', { key: solid.key, face, wall })] });
+      const [{ open = 0 }] = await run('fine', { keys: [walls.key] });
+      assert.equal(open, 0);
+      assert.ok(walls.volume > 0.1 * solid.volume && walls.volume < 0.75 * solid.volume, `${size} face ${face}: ${walls.volume} of ${solid.volume}`);
+    }
+  }
+});
+
 kernelTest('the walls of a loft are exported with two triangles on every edge', async () => {
   // Where points of the inside of an inward corner come to one place, two triangles lay back to back.
   const corner = { kind: 'poly', pts: [[-12, -12], [12, -12], [12, -3], [-1, -3], [-1, 12], [-12, 12]] };
