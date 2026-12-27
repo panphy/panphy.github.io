@@ -16,6 +16,12 @@
     return `<g transform="translate(${n(x)} ${n(y)}) scale(${fx} 1) rotate(${-90 * (ctx.r || 0)})">${inner}</g>`;
   }
 
+  // Wrap markup so it lies along the part, as printing on a case does, but never mirrored or upside down.
+  function along(ctx, x, y, inner) {
+    const r = (((ctx.r || 0) % 4) + 4) % 4;
+    return `<g transform="translate(${n(x)} ${n(y)}) scale(${ctx.f ? -1 : 1} 1) rotate(${r >= 1 && r < 3 ? 180 : 0})">${inner}</g>`;
+  }
+
   function text(x, y, str, cls = '', extra = '') {
     return `<text x="${n(x)}" y="${n(y)}" class="${cls}" ${extra}>${esc(str)}</text>`;
   }
@@ -23,6 +29,11 @@
   // Upright text at (x, y), centered, with an optional anchor.
   function utext(ctx, x, y, str, cls = '', anchor = 'middle', extra = '') {
     return up(ctx, x, y, `<text x="0" y="0" class="${cls}" text-anchor="${anchor}" dominant-baseline="central" ${extra}>${esc(str)}</text>`);
+  }
+
+  // Centered text printed along the part.
+  function ptext(ctx, x, y, str, cls = '') {
+    return along(ctx, x, y, text(0, 0, str, cls, 'text-anchor="middle" dominant-baseline="central"'));
   }
 
   // Shared gradients and filters. Each id is defined once per document and shared
@@ -114,6 +125,6 @@ ${glow('ppc-glow-white', '#FFFFFF', '#CFE0FF')}
     return `rgb(${r},${g},${b})`;
   }
 
-  PPC.artCommon = { esc, n, up, text, utext, defs, shadow, filamentColor };
+  PPC.artCommon = { esc, n, up, along, text, utext, ptext, defs, shadow, filamentColor };
   if (typeof module === 'object' && module.exports) module.exports = PPC.artCommon;
 })(typeof globalThis === 'object' ? globalThis : this);
