@@ -6,16 +6,24 @@ window.DeckFigures.add(P => {
   const line = (d, color, width = 5, extra = '') => `<path d="${d}" style="fill:none;stroke:var(--${color});stroke-width:${width};stroke-linecap:round;stroke-linejoin:round" ${extra}/>`;
   const tri = u => { const v = ((u % 2) + 2) % 2; return v < 1 ? v : 2 - v; };
   // A box of gas whose molecules never stop, as in the B.4 deck: each one bounces between the
-  // walls for ever. With grow ≠ 1 the box breathes between width w and w × grow, and each
-  // molecule is squeezed back by the same factor so that it stays round.
+  // walls for ever. With grow ≠ 1 the box breathes between width w and w × grow at a constant
+  // temperature: the molecules keep their speeds, so in the smaller box they hit the ends more often.
+  // squeeze(t) is the width at a time t of the loop (0 to 1), as a fraction of w.
+  const squeeze = (t, grow) => 1 + (grow - 1) * Math.min(1, t / 0.4, Math.max(0, (0.9 - t) / 0.4));
   function gas(x0, y0, w, h, n, seed, { grow = 1, dur = 7, r = 8 } = {}) {
     const rand = seeded(seed), T = 10, steps = 100;
     const atoms = Array.from({ length: n }, () => ({ a: 1 + Math.floor(rand() * 3), b: 1 + Math.floor(rand() * 3), p: rand() * 2, q: rand() * 2 }));
     const at = (atom, t, width) => [r + (width - 2 * r) * tri(atom.p + 2 * atom.a * t), y0 + r + (h - 2 * r) * tri(atom.q + 2 * atom.b * t)];
     const dot = `<circle r="${r}" style="fill:var(--brand-primary)"/>`, shade = width => `<rect x="0" y="${y0}" width="${f(width)}" height="${h}" style="fill:var(--brand-primary);opacity:.14"/>`;
-    const stretch = (from, to) => grow === 1 ? '' : `<animateTransform attributeName="transform" type="scale" values="${from} 1;${to} 1;${to} 1;${from} 1;${from} 1" keyTimes="0;0.4;0.5;0.9;1" dur="${dur}s" repeatCount="indefinite"/>`;
     const still = `<g transform="translate(${x0} 0)">${shade(w)}${atoms.map(atom => { const [x, y] = at(atom, 0.37, w); return `<g transform="translate(${f(x)} ${f(y)})">${dot}</g>`; }).join('')}</g>`;
-    const mover = `<g transform="translate(${x0} 0)"><g>${stretch(1, f(grow * 1000) / 1000)}${shade(w)}${atoms.map(atom => `<g>${track(Array.from({ length: steps + 1 }, (_, i) => at(atom, i / steps, w)), T)}<g>${stretch(1, f(1000 / grow) / 1000)}${dot}</g></g>`).join('')}</g></g>`;
+    if (grow === 1) return { still, mover: `<g transform="translate(${x0} 0)">${shade(w)}${atoms.map(atom => `<g>${track(Array.from({ length: steps + 1 }, (_, i) => at(atom, i / steps, w)), T)}${dot}</g>`).join('')}</g>` };
+    // crossed[i]: how many times a molecule of steady speed has crossed the box by step i, as a share
+    // of its crossings in the whole loop, so that every molecule ends the loop where it began.
+    const n2 = 200, room = i => w * squeeze(i / n2, grow) - 2 * r, crossed = [0];
+    for (let i = 1; i <= n2; i++) crossed.push(crossed[i - 1] + 2 / (room(i - 1) + room(i)));
+    const path = atom => crossed.map((c, i) => [r + room(i) * tri(atom.p + 2 * atom.a * c / crossed[n2]), at(atom, i / n2, w)[1]]);
+    const tint = `<g><animateTransform attributeName="transform" type="scale" values="1 1;${grow} 1;${grow} 1;1 1;1 1" keyTimes="0;0.4;0.5;0.9;1" dur="${dur}s" repeatCount="indefinite"/>${shade(w)}</g>`;
+    const mover = `<g transform="translate(${x0} 0)">${tint}${atoms.map(atom => `<g>${track(path(atom), dur)}${dot}</g>`).join('')}</g>`;
     return { still, mover };
   }
   const carried = (body, dx, dur) => `<g><animateTransform attributeName="transform" type="translate" values="0,0;${dx},0;${dx},0;0,0;0,0" keyTimes="0;0.4;0.5;0.9;1" dur="${dur}s" repeatCount="indefinite"/>${body}</g>`;
@@ -42,8 +50,11 @@ window.DeckFigures.add(P => {
       const needle = `<line x1="250" y1="80" x2="250" y2="46" style="stroke:var(--proton);stroke-width:5;stroke-linecap:round"/>`;
       let s = cyl + gauge;
       if (on) s += text(250, 20, 'pressure gauge', 'lbl') + text(470, 420, 'half the volume: twice the pressure', 'lbl strong') + text(470, 456, 'the temperature is kept constant', 'lbl');
-      const still = box.still + piston + `<g transform="rotate(-50 250 80)">${needle}</g>`;
-      const turn = `<animateTransform attributeName="transform" type="rotate" values="-50 250 80;50 250 80;50 250 80;-50 250 80;-50 250 80" keyTimes="0;0.4;0.5;0.9;1" dur="${dur}s" repeatCount="indefinite"/>`;
+      // The dial reads zero at the left end of its arc, 115° round from the top, and the needle turns in
+      // proportion to the pressure: 75° for P, 150° for 2P. P goes as 1/V, so it rises faster and faster.
+      const angle = t => f(-115 + 75 / squeeze(t, grow)), when = Array.from({ length: 21 }, (_, i) => i / 20);
+      const still = box.still + piston + `<g transform="rotate(${angle(0)} 250 80)">${needle}</g>`;
+      const turn = `<animateTransform attributeName="transform" type="rotate" values="${when.map(t => `${angle(t)} 250 80`).join(';')}" dur="${dur}s" repeatCount="indefinite"/>`;
       const mover = box.mover + carried(piston, dx, dur) + `<g>${turn}${needle}</g>` + `<circle cx="250" cy="80" r="6" style="fill:var(--text-main)"/>`;
       return svg(on ? '100 -10 730 480' : '100 20 730 370', s + twoState(still, mover), 'A gas in a cylinder with a piston and a pressure gauge. As the piston is pushed in and the volume halves, the reading on the gauge doubles; as the piston moves out again the pressure falls back. The temperature stays constant');
     },

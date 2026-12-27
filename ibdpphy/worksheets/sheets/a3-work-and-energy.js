@@ -202,7 +202,7 @@ Worksheet({
         {
           text: 'A block of mass 4.0~kg is released from rest and slides 2.5~m down a ramp at 30° to the horizontal. A friction force of 8.0~N acts on the block as it slides.',
           body: [
-            { figure: 'incline', angle: 30, label: '30°', blockAt: 0.4 },
+            { figure: 'incline', angle: 30, label: '30°', blockAt: 0.4, motion: false },
             {
               part: 'Draw and label, on the diagram, the forces acting on the block.',
               marks: 2,
@@ -477,7 +477,7 @@ Worksheet({
             {
               part: 'Show that the block stays on the table all the way to P, and explain why the method of (c) would fail for a block of mass 1.5~kg.',
               marks: 3, lines: 3,
-              scheme: ['The upward component of the tension is at most 20~N, just above P (1)', 'The weight is \\(2.5 \\times 9.8\\) = 24.5~N, more than 20~N, so the normal force never falls to zero (1)', 'The 1.5~kg block weighs 14.7~N: it would be lifted off the table before reaching P, so the model of sliding on the table fails (1)']
+              scheme: ['The upward component of the tension is greatest at P, where the string is vertical: 20~N (1)', 'The weight is \\(2.5 \\times 9.8\\) = 24.5~N, more than 20~N, so the normal force never falls to zero (1)', 'The 1.5~kg block weighs 14.7~N: it would be lifted off the table before reaching P, so the model of sliding on the table fails (1)']
             }
           ]
         }

@@ -27,14 +27,15 @@ window.DeckFigures.add(P => {
 
   return {
     // Deuterium and tritium fuse to helium-4 and a neutron. Played with →. Also drawn plain.
+    // The products leave with equal and opposite momenta: the neutron at four times the speed of the helium.
     'e5-fusion': el => {
       const on = labeled(el), cy = 240, r = 22, T = 3;
       const d = cluster(0, 0, 1, 1, r), t = cluster(0, 0, 1, 2, r), he = cluster(0, 0, 2, 2, r), n = ball(0, 0, r, 'neutron', '');
       const at = (x, y, body) => `<g transform="translate(${x} ${y})">${body}</g>`;
       const still = at(170, cy - 110, d) + at(170, cy + 110, t) + arrow(250, cy - 80, 330, cy - 30, 'text-secondary', 4) + arrow(250, cy + 80, 330, cy + 30, 'text-secondary', 4) + at(470, cy, he) + at(650, cy, n) + arrow(520, cy - 60, 580, cy - 100, 'brand-accent', 5) + arrow(690, cy + 30, 760, cy + 60, 'brand-accent', 5) + (on ? text(170, cy - 170, '²H', 'lbl strong') + text(170, cy + 190, '³H', 'lbl strong') + text(470, cy + 90, '⁴He', 'lbl strong') + text(650, cy + 70, 'neutron', 'lbl') : '');
       const mover = `<g transform="translate(110 ${cy - 6})">${track([[110, cy - 6], [380, cy - 6], [380, cy - 6]], T, { loop: false, extra: 'keyTimes="0;0.4;1"' })}${vanish(0.42, T)}${d}</g><g transform="translate(700 ${cy + 6})">${track([[700, cy + 6], [430, cy + 6], [430, cy + 6]], T, { loop: false, extra: 'keyTimes="0;0.4;1"' })}${vanish(0.42, T)}${t}</g>`
-        + `<g opacity="0">${appear(0.42, T)}<g transform="translate(400 ${cy})">${track([[400, cy], [400, cy], [250, cy - 30]], T, { loop: false, extra: 'keyTimes="0;0.42;1"' })}${he}</g><g transform="translate(420 ${cy})">${track([[420, cy], [420, cy], [720, cy + 50]], T, { loop: false, extra: 'keyTimes="0;0.42;1"' })}${n}</g></g>`
-        + (on ? `<g opacity="0">${appear(0.92, T)}${text(250, cy + 60, '⁴He', 'lbl strong')}${text(720, cy + 120, 'neutron', 'lbl')}</g>` + `<g>${vanish(0.1, T)}${text(110, cy - 60, '²H', 'lbl strong')}${text(700, cy + 100, '³H', 'lbl strong')}</g>` : '') + PLAY;
+        + `<g opacity="0">${appear(0.42, T)}<g transform="translate(400 ${cy})">${track([[400, cy], [400, cy], [325, cy - 12]], T, { loop: false, extra: 'keyTimes="0;0.42;1"' })}${he}</g><g transform="translate(420 ${cy})">${track([[420, cy], [420, cy], [720, cy + 50]], T, { loop: false, extra: 'keyTimes="0;0.42;1"' })}${n}</g></g>`
+        + (on ? `<g opacity="0">${appear(0.92, T)}${text(325, cy + 60, '⁴He', 'lbl strong')}${text(720, cy + 120, 'neutron', 'lbl')}</g>` + `<g>${vanish(0.1, T)}${text(110, cy - 60, '²H', 'lbl strong')}${text(700, cy + 100, '³H', 'lbl strong')}</g>` : '') + PLAY;
       return svg(on ? '60 30 760 420' : '80 60 720 360', twoState(still, mover), 'A deuterium nucleus, one proton and one neutron, and a tritium nucleus, one proton and two neutrons, fuse to make a helium-4 nucleus and a free neutron, which fly apart with a great deal of kinetic energy');
     },
 

@@ -111,7 +111,7 @@ model3d('parallax', ({ THREE, scene, css, label, fig, holder }) => {
   label('very distant stars', [W, WALL[1] / 2 + 0.4, 0]);
   const pLabel = label('\\(p\\)', [D - (ARC + 0.45) * Math.cos(P / 2), 0.05, (ARC + 0.45) * Math.sin(P / 2)]);
   const auLabel = label('1 AU', [0.5, -0.1, R / 2]);
-  const ghostLabel = label('six months later', [0, 0.42, -R]);
+  const ghostLabel = label('six months<br>later', [0, 0.8, -R]);
   [pLabel, auLabel, ghostLabel].forEach(el => { el.style.fontWeight = '700'; });
 
   // The inset, a strip under the model: the patch of the wall round the nearby star, as seen from the Earth.

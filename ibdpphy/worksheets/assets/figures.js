@@ -8,12 +8,13 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  // Label text with tspans for italics, superscripts and subscripts.
+  // Label text with tspans for italics, superscripts and subscripts. Chrome ignores the dy of an empty tspan,
+  // so the one that returns to the baseline holds a zero-width space.
   function label(s, size) {
     const sm = (size * 0.72).toFixed(2);
     let out = esc(s)
-      .replace(/\^\{([^}]*)\}/g, (_, t) => `<tspan dy="${(-size * 0.38).toFixed(2)}" font-size="${sm}">${t.replace(/-/g, '−')}</tspan><tspan dy="${(size * 0.38).toFixed(2)}"></tspan>`)
-      .replace(/_\{([^}]*)\}/g, (_, t) => `<tspan dy="${(size * 0.22).toFixed(2)}" font-size="${sm}">${t}</tspan><tspan dy="${(-size * 0.22).toFixed(2)}"></tspan>`)
+      .replace(/\^\{([^}]*)\}/g, (_, t) => `<tspan dy="${(-size * 0.38).toFixed(2)}" font-size="${sm}">${t.replace(/-/g, '−')}</tspan><tspan dy="${(size * 0.38).toFixed(2)}">\u200b</tspan>`)
+      .replace(/_\{([^}]*)\}/g, (_, t) => `<tspan dy="${(size * 0.22).toFixed(2)}" font-size="${sm}">${t}</tspan><tspan dy="${(-size * 0.22).toFixed(2)}">\u200b</tspan>`)
       .replace(/\*([^*]+)\*/g, '<tspan font-style="italic">$1</tspan>')
       .replace(/~/g, '\u00a0');
     return out;

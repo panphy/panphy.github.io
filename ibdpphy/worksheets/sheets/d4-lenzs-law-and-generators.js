@@ -377,7 +377,7 @@ Worksheet({
               scheme: '\\(f = \\dfrac{1}{T} = \\dfrac{1}{0.80}\\) = **1.25~Hz** (1)'
             },
             {
-              part: 'State two times between \\(t\\) = 0 and \\(t\\) = 0.80~s at which the emf is zero. Explain your answer.',
+              part: 'State two times, from \\(t\\) = 0 to \\(t\\) = 0.80~s, at which the emf is zero. Explain your answer.',
               marks: 2, lines: 2,
               scheme: ['Any two of 0, 0.40~s and 0.80~s (1)', 'The magnet is momentarily at rest at the top and bottom of its motion, so the flux is not changing (1)']
             },
