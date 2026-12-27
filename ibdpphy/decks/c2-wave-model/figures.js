@@ -55,10 +55,11 @@ window.DeckFigures.add(P => {
 
     // Which way each particle is moving: the wave now and a moment later.
     'c2-moving': () => {
-      const x0 = 110, y0 = 250, amp = 110, lambda = 300, shift = 0.9;
+      const x0 = 110, y0 = 250, amp = 110, lambda = 300, shift = 0.6;
       let s = arrow(x0, y0, 800, y0, 'text-secondary', 2.5) + line(sine(x0, 760, y0, amp, lambda, shift), 'brand-primary', 3, 'stroke-dasharray="10 9" opacity=".7"') + line(sine(x0, 760, y0, amp, lambda), 'brand-primary', 6);
       const yAt = (x, ph) => y0 - amp * Math.sin(TAU * (x - x0) / lambda - ph);
-      [0.5, 1, 1.5, 2].forEach(k => { const x = x0 + k * lambda / 2; const y1 = yAt(x, 0), y2 = yAt(x, shift); s += `<circle cx="${x}" cy="${f(y1)}" r="10" style="fill:var(--brand-accent-strong)"/>` + (Math.abs(y2 - y1) > 12 ? arrow(x, y1 + Math.sign(y2 - y1) * 14, x, y2, 'brand-accent', 5) : ''); });
+      // Arrows only where the wave crosses the axis: at a crest or trough the particle is momentarily at rest.
+      [0.5, 1, 1.5, 2].forEach(k => { const x = x0 + k * lambda / 2; const y1 = yAt(x, 0), y2 = yAt(x, shift); s += `<circle cx="${x}" cy="${f(y1)}" r="10" style="fill:var(--brand-accent-strong)"/>` + (Number.isInteger(k) ? arrow(x, y1 + Math.sign(y2 - y1) * 14, x, y2, 'brand-accent', 5) : ''); });
       s += arrow(560, 70, 700, 70, 'brand-accent', 6) + text(540, 80, 'wave', 'lbl strong', 'end') + text(430, 440, 'dashed: the same wave a moment later', 'lbl') + text(x0 + lambda / 4, y0 - amp - 20, 'at a crest: at rest', 'lbl small halo');
       return svg('80 30 740 430', s, 'A wave traveling to the right, drawn now as a solid curve and a moment later as a dashed curve. Comparing the two shows which way each particle is moving: particles just ahead of a crest are moving up, particles just behind it are moving down, and a particle at a crest or trough is momentarily at rest');
     },
