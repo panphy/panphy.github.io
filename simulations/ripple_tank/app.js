@@ -838,6 +838,34 @@ function interferenceLinesValid(s) {
   return s.s1.on && s.s2.on && s.s1.frequency === s.s2.frequency;
 }
 
+// The nodal and antinodal lines stand still while the waves run, and there can be hundreds of them, so they
+// are drawn on a canvas of their own and copied from it until the settings, the view or the theme change.
+const linesCanvas = document.createElement('canvas');
+let linesKey = '';
+function drawInterferenceLines(s) {
+  const key = JSON.stringify([s.separation, s.speed, s.s1.frequency, s.s2.phase, state.show.antinodal, state.show.nodal,
+    overlay.width, overlay.height, css.nodal, css.antinodal, camera.matrixWorld.elements, camera.projectionMatrix.elements]);
+  if (key !== linesKey) {
+    linesKey = key;
+    linesCanvas.width = overlay.width;
+    linesCanvas.height = overlay.height;
+    const lambda = P.wavelength(s.speed, s.s1.frequency);
+    for (const kind of ['antinodal', 'nodal']) {
+      if (!state.show[kind]) continue;
+      for (const d of P.interferenceOrders(s.separation, lambda, s.s2.phase, kind)) {
+        path(P.hyperbola(s.separation, d, HALF - 0.4));
+        haloStroke(kind === 'nodal' ? css.nodal : css.antinodal, 2.2, kind === 'nodal' ? [7, 6] : []);
+      }
+    }
+    linesCanvas.getContext('2d').drawImage(overlay, 0, 0); // the lines are the first thing drawn, so nothing else is on it
+    return;
+  }
+  octx.save();
+  octx.setTransform(1, 0, 0, 1, 0, 0);
+  octx.drawImage(linesCanvas, 0, 0);
+  octx.restore();
+}
+
 function drawOverlay() {
   const w = wrap.clientWidth;
   const h = wrap.clientHeight;
@@ -859,16 +887,7 @@ function drawOverlay() {
   if (state.mode === 'interference') {
     const s = state.settings.interference;
     const a = s.separation / 2;
-    if (interferenceLinesValid(s)) {
-      const lambda = P.wavelength(s.speed, s.s1.frequency);
-      for (const kind of ['antinodal', 'nodal']) {
-        if (!state.show[kind]) continue;
-        for (const d of P.interferenceOrders(s.separation, lambda, s.s2.phase, kind)) {
-          path(P.hyperbola(s.separation, d, HALF - 0.4));
-          haloStroke(kind === 'nodal' ? css.nodal : css.antinodal, 2.2, kind === 'nodal' ? [7, 6] : []);
-        }
-      }
-    }
+    if (interferenceLinesValid(s) && (state.show.antinodal || state.show.nodal)) drawInterferenceLines(s);
     if (state.show.probe) {
       const p = s.probe;
       if (s.s1.on) { path([[-a, 0], [p.x, p.y]]); haloStroke(css.s1, 2.2); }
