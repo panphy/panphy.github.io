@@ -1409,6 +1409,7 @@ td[align="right"] {
     overflow: visible !important;
     font-family: var(--preview-font-family, 'Figtree', 'Segoe UI', system-ui, -apple-system, sans-serif) !important;
     line-height: 1.6 !important;
+    overflow-wrap: break-word;
   }
 
   #renderedOutput h1,
@@ -1735,6 +1736,7 @@ td[align="right"] {
   font-size: var(--print-font-size, 11pt);
   line-height: 1.6;
   color: #000000;
+  overflow-wrap: break-word;
 }
 
 .md-paged-doc > :first-child {
@@ -1759,6 +1761,12 @@ td[align="right"] {
   margin: 20px 0 2px;
   border-radius: 8px;
   background-color: #f0f0f0;
+}
+
+/* A box that scrolls cannot continue on the next page. */
+.md-paged-doc pre,
+.md-paged-doc pre code {
+  overflow: visible;
 }
 
 .md-paged-doc pre code {
