@@ -121,7 +121,7 @@
           "When a gas in a sealed can is cooled, the pressure [[decreases|increases / decreases / stays the same]].",
         ] },
         { t: "q", p: "A gas in a sealed steel can is heated. Put the statements in order, 1 to 4, to explain what happens.", order: [[3, "Each collision with the wall exerts a bigger force."], [1, "The average kinetic energy of the molecules increases, so they move faster."], [4, "The pressure of the gas increases."], [2, "The molecules hit the walls more often."]],
-          a: "Order: 3, 1, 4, 2 (reading down the list)." },
+          a: "Order: 3, 1, 4, 2 (reading down the list). Also accept 2, 1, 4, 3: hitting harder and hitting more often happen together." },
         { t: "q", p: "A car is driven for a long time on a hot day. Explain why the pressure of the air in its tyres increases. Assume the volume of a tyre does not change.", lines: 4, a: "The air in the tyre gets hotter, so the molecules move faster (their average kinetic energy increases). They collide with the tyre wall more often and with more force, so the pressure increases." },
         { t: "q", type: "Challenge", p: "A sealed bottle of air is put in a freezer. Mia says, “The pressure falls because some of the air particles disappear.” Explain why Mia is wrong, and give the correct reason.", lines: 4, a: "The bottle is sealed, so the number of particles stays the same. The pressure falls because the molecules move more slowly: they hit the walls less often and with less force." },
       ],
