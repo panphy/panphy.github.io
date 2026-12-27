@@ -269,7 +269,7 @@
       </tbody>
     </table>
 
-<div class="note"><strong>Case matters</strong><p>Use lowercase <code>pi</code> and <code>e</code>. Column letters take priority: <code>E</code> refers to column E when it exists, so use <code>e</code> or <code>exp(A)</code> for Euler’s number.</p></div>
+<div class="note"><strong>Case matters</strong><p>Use lowercase <code>pi</code> and <code>e</code>. Column letters and names take priority: <code>E</code> refers to column E, or to a column named E, when there is one, so use <code>e</code> or <code>exp(A)</code> for Euler’s number.</p></div>
 </section>
 <section class="panel" aria-labelledby="recipes"><p class="eyebrow">Try it on your sheet</p><h2 id="recipes" tabindex="-1">Formula ideas</h2>
 <p>Use these expressions in <strong>Data → Formula</strong>, replacing the column letters as needed.</p>
@@ -284,7 +284,7 @@
 <div><dt>Average two columns</dt><dd><code>(A+B)/2</code><span>Both readings must be present.</span></dd></div>
 </dl></section>
 <section class="panel" aria-labelledby="custom-fits"><p class="eyebrow">In the fit inspector</p><h2 id="custom-fits" tabindex="-1">Custom fit syntax</h2>
-<p>A custom fit uses <code>x</code> for the independent variable and parameter names such as <code>a</code> and <code>b</code>. For a straight line, enter <code>a*x+b</code>. The operators, trig, roots, logs and rounding syntax above work here too.</p>
+<p>A custom fit uses <code>x</code> for the independent variable and parameter names such as <code>a</code> and <code>b</code>. For a straight line, enter <code>a*x+b</code>. The operators, trig, roots, logs and rounding syntax above work here too. <code>pi</code> and <code>e</code> are its only constants: any other name, such as <code>tau</code> or <code>phi</code>, is a parameter.</p>
 <p><a href="/tools/panphyplot/manual.html#fitting">See fit types and custom formulas in the manual →</a></p>
 <div class="note"><strong>Formula not working?</strong><p>Check spelling and capitalization, column names and parentheses. Use <code>*</code> for multiplication. A formula column needs a finite real result; division by zero or an out-of-range input leaves the result blank.</p></div>
 </section>

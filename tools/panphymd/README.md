@@ -24,7 +24,8 @@ HTML, CSS and ES modules, no build step.
   makes. A stray dollar sign therefore never becomes math. All output passes through DOMPurify.
 - **Rendering is incremental.** Each top-level block of the document keeps its HTML and nodes; an edit parses the
   whole text but cleans, typesets and replaces only the blocks that changed (`groupHtmlBlocks` and `diffBlocks` in
-  `js/rendering.js`). A document with `\newcommand`, `\label` or `\ref` is always rendered whole.
+  `js/rendering.js`). A document with `\newcommand`, `\label` or `\ref` is always rendered whole,
+  after a pause in typing if that is slow.
 - **Editing the text from code** goes through `replaceInputRange`; setting the editor's value empties Undo.
 - **marked** stays at 4.x: the code highlighting callback needs it. Library versions are pinned in
   `tools/panphymd.html`, and Paged.js in `js/page-preview.js`.

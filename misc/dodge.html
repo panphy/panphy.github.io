@@ -99,6 +99,33 @@
             text-decoration: underline;
         }
 
+        /* Phones: the game shrinks to fit, with the scores below it */
+        @media (max-width: 700px), (max-height: 600px) {
+            body {
+                height: auto;
+                min-height: 100vh;
+                overflow: auto;
+            }
+
+            #container {
+                flex-direction: column-reverse;
+                align-items: center;
+            }
+
+            #gameContainer {
+                max-width: 100%;
+            }
+
+            #topScores {
+                margin: 0;
+            }
+
+            canvas {
+                box-sizing: border-box;
+                max-width: 100%;
+                max-height: 96vh;
+            }
+        }
     </style>
 </head>
 <body>
@@ -132,7 +159,7 @@ const TRIANGLE_SIZE = 15;
 const DOT_RADIUS = 5;
 let MIN_DOT_SPEED = 2;
 let MAX_DOT_SPEED = 6;
-let speedIncreaseInterval = 1500; // 1.5 seconds
+const speedIncreaseSteps = 90; // 1.5 seconds
 
 let gameOver = false;
 let score = 0;
@@ -279,8 +306,9 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
     if (isPointerDown && !gameOver) {
         e.preventDefault(); // Prevent default behaviors
-        const deltaX = e.clientX - pointerStartX;
-        const deltaY = e.clientY - pointerStartY;
+        const scale = SCREEN_WIDTH / canvas.clientWidth; // the canvas is drawn smaller on a phone
+        const deltaX = (e.clientX - pointerStartX) * scale;
+        const deltaY = (e.clientY - pointerStartY) * scale;
         let newX = triangleStartX + deltaX;
         let newY = triangleStartY + deltaY;
 
@@ -328,7 +356,8 @@ function resetGame() {
         cancelAnimationFrame(animationId);
     }
 
-    gameLoop();
+    lastFrame = due = 0;
+    animationId = requestAnimationFrame(gameLoop);
 }
 
 // Update the top scores and show it
@@ -346,42 +375,59 @@ function updateTopScores(newScore) {
     });
 }
 
-// Game loop
-function gameLoop() {
+// Game loop: 60 steps a second on every screen, however often it refreshes
+const STEP = 1000 / 60;
+let lastFrame = 0;
+let due = 0; // time not yet played, in ms
+
+function step() {
+    score++;
+    if (score % speedIncreaseSteps === 0) {
+        MIN_DOT_SPEED += 0.2;
+        MAX_DOT_SPEED += 0.2;
+    }
+    player.move();
+
+    if (Math.random() * 100 < dotSpawnRate) {
+        dots.push(new Dot());
+    }
+
+    for (let i = dots.length - 1; i >= 0; i--) {
+        const dot = dots[i];
+        dot.move();
+
+        if (checkCollision(player, dot)) {
+            gameOver = true;
+        }
+
+        if (dot.isOffScreen()) {
+            dots.splice(i, 1);
+        }
+    }
+
+    dotSpawnRate += 0.02;
+}
+
+function gameLoop(now) {
+    // A slow frame plays up to four steps; time in a hidden tab is not made up for.
+    due = Math.min(due + (lastFrame ? now - lastFrame : STEP), 4 * STEP);
+    lastFrame = now;
+    // Half a step early, so a 60 Hz screen plays exactly one step a frame.
+    while (due > STEP / 2 && !gameOver) {
+        step();
+        due -= STEP;
+    }
+
+    ctx.clearRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    ctx.fillStyle = '#f5f5f5';
     if (!gameOver) {
-        ctx.clearRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-        score++;
-        ctx.fillStyle = '#f5f5f5';
         ctx.font = '18px Arial';
         ctx.fillText('Score: ' + score, 10, 20);
-
-        player.move();
         player.draw();
-
-        if (Math.random() * 100 < dotSpawnRate) {
-            dots.push(new Dot());
-        }
-
-        for (let i = dots.length - 1; i >= 0; i--) {
-            const dot = dots[i];
-            dot.move();
-            dot.draw();
-
-            if (checkCollision(player, dot)) {
-                gameOver = true;
-                updateTopScores(score);
-            }
-
-            if (dot.isOffScreen()) {
-                dots.splice(i, 1);
-            }
-        }
-
-        dotSpawnRate += 0.02;
+        dots.forEach((dot) => dot.draw());
         animationId = requestAnimationFrame(gameLoop);
     } else {
-        ctx.clearRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-        ctx.fillStyle = '#f5f5f5';
+        updateTopScores(score);
         ctx.font = '40px Arial';
         ctx.textAlign = 'center';
         ctx.fillText('Game Over', SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 40);
@@ -392,12 +438,6 @@ function gameLoop() {
         ctx.textAlign = 'start'; // Reset text alignment
     }
 }
-
-// Increase dot speed periodically
-setInterval(() => {
-    MIN_DOT_SPEED += 0.2;
-    MAX_DOT_SPEED += 0.2;
-}, speedIncreaseInterval);
 
 // Start the game
 resetGame();

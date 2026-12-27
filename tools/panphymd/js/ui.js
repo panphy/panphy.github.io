@@ -206,7 +206,7 @@ export function showFilenameModal(defaultFilename, title = 'Enter file name') {
 
     const exportBtn = document.createElement('button');
     exportBtn.className = 'btn-primary';
-    exportBtn.textContent = 'Export';
+    exportBtn.textContent = title.split(' ')[0] === 'Save' ? 'Save' : 'Export';
 
     buttons.appendChild(cancelBtn);
     buttons.appendChild(exportBtn);
@@ -252,7 +252,7 @@ export function showFilenameModal(defaultFilename, title = 'Enter file name') {
 
     const resolveFilename = (raw) => {
       let name = raw.trim();
-      if (!name) return null;
+      if (!name) return defaultFilename; // still shown in the empty box
       if (expectedExt && !name.toLowerCase().endsWith(expectedExt.toLowerCase())) {
         const lastSegment = name.split('.').pop() || '';
         const isLikelyExtension = /^[a-z]{1,4}$/i.test(lastSegment);
