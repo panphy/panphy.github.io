@@ -205,7 +205,7 @@ Worksheet({
             {
               part: 'Calculate the time of flight of the stone.',
               marks: 2, lines: 3,
-              scheme: '\\(v = u + at\\): \\(24.5 = 3.42 + 9.8t\\) (1); \\(t =\\) **2.1~s** (1). Allow ecf from (b).'
+              scheme: '\\(v = u + at\\): \\(24.5 = 3.42 + 9.8t\\) (1); \\(t =\\) **2.1~s** (1). Accept 2.2~s. Allow ecf from (b).'
             },
             {
               part: 'Calculate how far from the foot of the cliff the stone lands.',
@@ -414,7 +414,7 @@ Worksheet({
             {
               part: 'Determine the minimum launch speed for the dart to hit the target before the target reaches the ground.',
               marks: 3, lines: 6,
-              scheme: ['Target falls 4.0~m: \\(4.0 = \\tfrac{1}{2} \\times 9.8t^{2}\\), \\(t\\) = 0.90~s (1)', 'The dart must cover 6.0~m horizontally in this time: \\(u\\cos 14^{\\circ} = \\dfrac{6.0}{0.90}\\) (1); \\(u\\) = **6.8~m~s^{-1}** (1)']
+              scheme: ['Target falls 4.0~m: \\(4.0 = \\tfrac{1}{2} \\times 9.8t^{2}\\), \\(t\\) = 0.90~s (1)', 'The dart must cover 6.0~m horizontally in this time: \\(u\\cos 14^{\\circ} = \\dfrac{6.0}{0.90}\\) (1); \\(u\\) = **6.8~m~s^{-1}** (1). Accept 6.9~m~s^{-1}.']
             }
           ]
         }

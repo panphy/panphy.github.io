@@ -370,7 +370,7 @@ Worksheet({
             {
               part: 'The mass is placed in water, which increases the damping. Sketch, on the graph, how the amplitude now varies with driving frequency.',
               marks: 3,
-              scheme: ['A lower peak (1)', 'A broader peak, the curve below the original everywhere and never crossing it (1)', 'The peak at a slightly lower frequency (1)']
+              scheme: ['A lower peak (1)', 'A broader peak, the curve starting from the same point as the original and then below it, never crossing it (1)', 'The peak at a slightly lower frequency (1)']
             }
           ]
         },
@@ -488,7 +488,7 @@ Worksheet({
             {
               part: 'The shock absorbers of the car wear out, so its damping becomes lighter. Discuss how this changes the bouncing of the car over the ridges, both at the speed found in (b) and at other speeds.',
               marks: 2, lines: 4,
-              scheme: ['At the resonant speed the amplitude of bouncing is larger, because the resonance peak is taller (1)', 'At speeds well away from it there is little change, because lighter damping also makes the peak narrower (1)']
+              scheme: ['At the resonant speed the amplitude of bouncing is larger, because the resonance peak is taller (1)', 'At speeds well away from it there is little change, because damping affects the amplitude mainly near resonance (1)']
             }
           ]
         }
