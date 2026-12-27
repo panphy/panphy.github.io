@@ -1782,8 +1782,9 @@
       // other between steps, so those are checked along their whole path, as balls always are.
       fastBodies.forEach(({ pb, size }) => { const v = pb.getLinearVelocity(); pb.setBullet(Math.hypot(v.x, v.y) * dt > 0.2 * size); });
       // Solid rods need more solver passes to stay on their pins; solid ropes are held exactly
-      // (see Solid ropes) and need them only against contacts.
-      world.step(dt, solidRods ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
+      // (see Solid ropes) and need them only against contacts. A tall stack that friction only just
+      // holds on a slope needs them too; in a large scene they would cost too much time.
+      world.step(dt, solidRods || (!solids.size && scene.bodies.length <= 30) ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
       keepLineSpeeds(loneLines);
       keepSwingSpeeds();
       keepPulleySpeeds();
