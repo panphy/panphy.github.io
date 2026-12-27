@@ -311,6 +311,10 @@ function isKnownMathIdentifier(name) {
 	return typeof math === 'object' && math !== null && name in math;
 }
 
+// The constants of a custom formula. Any other name is a parameter, even one that math.js knows,
+// such as tau, phi, gamma, E or i: the fitted value takes its place.
+const CUSTOM_FIT_CONSTANTS = new Set(['pi', 'e', 'PI']);
+
 function extractCustomFitParameters(node) {
 	const parameterNames = [];
 	const seen = new Set();
@@ -337,7 +341,7 @@ function extractCustomFitParameters(node) {
 			usesY = true;
 			return;
 		}
-		if (isKnownMathIdentifier(symbolName)) return;
+		if (CUSTOM_FIT_CONSTANTS.has(symbolName)) return;
 		if (!CUSTOM_FIT_IDENTIFIER_REGEX.test(symbolName)) {
 			if (!invalidIdentifier) invalidIdentifier = symbolName;
 			return;
@@ -757,7 +761,11 @@ function buildCustomFitEquationLatex(parsedExpression, parameterNames, parameter
 			value.traverse(child => fitted.add(child));
 			return value;
 		}
-		return node.isConstantNode || node.isSymbolNode ? node : node.map(substitute);
+		if (node.isConstantNode || node.isSymbolNode) return node;
+		const result = node.map(substitute);
+		// A negative value after a multiplication sign needs brackets: 5 × (−2), never 5 × −2.
+		if (result.isOperatorNode && result.op === '*' && result.args[1].isOperatorNode && result.args[1].fn === 'unaryMinus') result.args[1] = new math.ParenthesisNode(result.args[1]);
+		return result;
 	};
 	try {
 		const tex = substitute(parsedExpression).toTex({
@@ -1116,6 +1124,8 @@ function runLeastSquares(data, params, model, sigmas, options = {}) {
 	return fitCore.solveScaledLeastSquares(data, params, residualFn, { maxIterations: 400, tolerance: 1e-12, ...options });
 }
 
+const WEIGHT_PASS_LIMIT = 60;
+
 // spec: { names, params, model(params, x), refine } — refine: false keeps closed-form parameters.
 function finalizeParametricFit(data, spec) {
 	let params = spec.params.slice();
@@ -1142,21 +1152,27 @@ function finalizeParametricFit(data, spec) {
 				? ' Not weighted: where the curve is flat, a ±ΔX gives no uncertainty in y. Add ±ΔY to weight this fit.'
 				: ' Not weighted: every point needs a ±ΔY or ±ΔX above zero.';
 		} else {
-			for (let pass = 0; pass < 5; pass++) {
-				const sigmas = effectiveSigmas(data, modelAt(params));
-				if (!sigmas) break;
+			// With ±ΔX the weights follow the curve's slope, so fit and weights are repeated until the
+			// weights settle. Where they swing to and fro, each step then goes half-way.
+			let sigmas = effectiveSigmas(data, modelAt(params));
+			let change = Infinity;
+			for (let pass = 0; pass < WEIGHT_PASS_LIMIT && change > 1e-9; pass++) {
 				const result = runLeastSquares(data, params, spec.model, sigmas, spec);
 				if (!result) break;
-				const moved = result.params.some((value, index) => Math.abs(value - params[index]) > 1e-10 * Math.max(1, Math.abs(value)));
 				params = result.params;
 				solver = result;
 				weighted = true;
-				if (!moved) break;
+				const next = effectiveSigmas(data, modelAt(params));
+				if (!next) break;
+				change = next.reduce((most, sigma, index) => Math.max(most, Math.abs(sigma / sigmas[index] - 1)), 0);
+				const previous = sigmas;
+				sigmas = pass < 8 ? next : next.map((sigma, index) => Math.sqrt(sigma * previous[index]));
 			}
+			if (weighted && change > 1e-3) solver = { ...solver, converged: false, reason: 'weights' };
 		}
 	}
 	const sigmas = effectiveSigmas(data, modelAt(params));
-	const residuals = data.map(point => point.y - spec.model(params, point.x));
+	const residuals = residualsBeyondRounding(data, modelAt(params));
 	const atBound = params.some((value, i) => ['min', 'max'].some(side => spec.bounds?.[i]?.[side] != null && Math.abs(value - spec.bounds[i][side]) <= 1e-8 * (Math.abs(spec.scales?.[i]) || Math.abs(value) || 1)));
 	if (atBound) note += ' A parameter reached its bound; symmetric parameter uncertainties are not shown.';
 	const uncertainties = !atBound && residuals.every(Number.isFinite)
@@ -1172,6 +1188,24 @@ function finalizeParametricFit(data, spec) {
 			? spec.names.map((name, index) => ({ name, value: params[index], uncertainty: uncertainties[index] }))
 			: null
 	};
+}
+
+// Residuals of points that lie on the curve are only the rounding of the arithmetic (1e-17); as
+// zeros they do not show as an uncertainty or an RMSE.
+const ROUNDING_SHARE = 1e-14;
+
+function residualsBeyondRounding(data, fitFunction) {
+	const residuals = data.map(point => point.y - fitFunction(point.x));
+	const size = data.reduce((most, point) => Math.max(most, Math.abs(point.y)), 0);
+	return residuals.every(value => Math.abs(value) <= ROUNDING_SHARE * size) ? residuals.map(() => 0) : residuals;
+}
+
+// Polynomial coefficients, highest power first, without those that rounding alone leaves: a
+// constant of 4e-16 beside readings near 1 is zero.
+function dropRoundedCoefficients(coefficients, data) {
+	const { max: xSize } = minMaxFinite(data.map(point => Math.abs(point.x)));
+	const { max: ySize } = minMaxFinite(data.map(point => Math.abs(point.y)));
+	return coefficients.map((value, index) => (Math.abs(value) * xSize ** (coefficients.length - 1 - index) <= 10 * ROUNDING_SHARE * ySize ? 0 : value));
 }
 
 function sampleCurve(data, fitFunction, count = 300) {
@@ -1226,8 +1260,8 @@ function updateResults(equation, x, y, fitFunction, datasetIndex = activeFitKey,
 	const rSquared = computeRSq(x, y, fitFunction);
 	let scale = 0;
 	for (const point of finiteResiduals) scale = Math.max(scale, Math.abs(point.y));
-	const rmse = scale === 0 ? 0 : scale * Math.sqrt(finiteResiduals.reduce((sum, point) => sum + (point.y / scale) ** 2, 0) / finiteResiduals.length);
-	const stopReason = solver?.reason === 'iteration-limit' ? 'iteration limit reached' : solver?.reason === 'insensitive' ? 'a parameter has no effect on the curve' : 'no further improvement found';
+	const rmse = scale <= ROUNDING_SHARE * y.reduce((most, value) => Math.max(most, Math.abs(value)), 0) ? 0 : scale * Math.sqrt(finiteResiduals.reduce((sum, point) => sum + (point.y / scale) ** 2, 0) / finiteResiduals.length);
+	const stopReason = solver?.reason === 'iteration-limit' ? 'iteration limit reached' : solver?.reason === 'insensitive' ? 'a parameter has no effect on the curve' : solver?.reason === 'weights' ? 'the weights from ±ΔX did not settle' : 'no further improvement found';
 	let status = solver ? (solver.converged ? `Converged in ${solver.iterations} ${solver.iterations === 1 ? 'iteration' : 'iterations'}.` : `Convergence not confirmed: ${stopReason}. Try different initial parameters.`) : 'Least-squares solution calculated.';
 	if (finiteResiduals.length !== x.length) status = 'Fit is undefined for some measurements. Check the model and initial parameters.';
 	const result = {
@@ -1498,9 +1532,8 @@ function performLinearFit(x, y) {
 			refine: false
 		});
 		const centered = final.params;
-		const slope = centered[0];
-		const intercept = centered[1] - slope * xMean;
-		const residuals = data.map(point => point.y - model(centered, point.x));
+		const [slope, intercept] = dropRoundedCoefficients([centered[0], centered[1] - centered[0] * xMean], data);
+		const residuals = residualsBeyondRounding(data, xi => model(centered, xi));
 		const covariance = data.length > 2 && residuals.every(Number.isFinite)
 			? PanPhyPlotStats.parameterCovariance(numericJacobian(model, centered, data), residuals, final.weighted ? final.chiSigmas : null)
 			: null;
@@ -1585,8 +1618,8 @@ function performPolynomialFit(x, y, degree) {
 		const { xFit, yFit } = sampleCurve(data, fitFunction, 300);
 		// Carry the coefficients and their covariance from u to x: a = T b, Cov(a) = T Cov(b) Tᵀ.
 		const transform = polynomialToXMatrix(degree, fit.meanX, fit.stdX);
-		const xCoefficients = transform.map(row => row.reduce((sum, value, col) => sum + value * uCoefficients[col], 0));
-		const residuals = data.map(point => point.y - fitFunction(point.x));
+		const xCoefficients = dropRoundedCoefficients(transform.map(row => row.reduce((sum, value, col) => sum + value * uCoefficients[col], 0)), data);
+		const residuals = residualsBeyondRounding(data, fitFunction);
 		const covariance = residuals.every(Number.isFinite)
 			? PanPhyPlotStats.parameterCovariance(numericJacobian(model, uCoefficients, data), residuals, final.weighted ? final.chiSigmas : null)
 			: null;

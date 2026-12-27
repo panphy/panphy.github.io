@@ -16,7 +16,7 @@ function harness() {
 	context.window = context;
 	vm.createContext(context);
 	for (const file of ['vendor/math.min.js', 'fit-core.js']) vm.runInContext(fs.readFileSync(path.join(js, file), 'utf8'), context);
-	const source = fs.readFileSync(path.join(js, 'fitting.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'window.testFit = { getCustomFitDataStats, getCustomFitGuessByName, buildCustomFitInitialCandidates, solveLinearCustomFit, finalizeParametricFit, performLinearFit, performPowerFit, scanCustomFitMagnitudes, buildCustomFitEquationLatex }; })();');
+	const source = fs.readFileSync(path.join(js, 'fitting.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'window.testFit = { getCustomFitDataStats, getCustomFitGuessByName, buildCustomFitInitialCandidates, solveLinearCustomFit, finalizeParametricFit, performLinearFit, performPowerFit, scanCustomFitMagnitudes, buildCustomFitEquationLatex, extractCustomFitParameters, dropRoundedCoefficients }; })();');
 	vm.runInContext(source, context);
 	return { context, core: context.PanPhyFitCore, api: context.testFit, elements, setData: points => { data = points; } };
 }
@@ -344,4 +344,45 @@ test('large uneven data (a gap, a shifted and a repeated time) still finds its f
 	data.push({ ...data[10] });
 	const fit = core.solveSinusoidal(data, core.estimateSinusoidal(data));
 	assert.ok(fit.converged); near(fit.params.k, 41); near(Math.abs(fit.params.A), 3);
+});
+
+test('a weighted fit with ±ΔX repeats until its weights belong to its own curve', () => {
+	const w = harness();
+	w.context.getWeightingRequested = () => true;
+	const curve = (p, x) => p[0] * Math.exp(p[1] * x) + p[2];
+	const wobble = [0.02, -0.03, 0.01, 0.04, -0.02, -0.01, 0.03, -0.04, 0.02, 0.01, -0.03, 0.02];
+	for (const unit of [1, 1e-6]) {
+		const data = wobble.map((e, i) => ({ x: i * 0.7, y: unit * (3 * Math.exp(-0.5 * i * 0.7) + 1 + e), yError: unit * 0.002, xError: 0.05 + 0.03 * (i % 4) }));
+		const fit = w.api.finalizeParametricFit(data, { names: ['A', 'b', 'c'], params: [3 * unit, -0.5, unit], model: curve, refine: false });
+		// At the answer, the gradient of Σ((y - f)/σ)² with σ from that same curve is zero: compare
+		// each term with the size of its parts.
+		const [A, b] = fit.params;
+		const sums = [0, 0, 0], sizes = [0, 0, 0];
+		data.forEach((point) => {
+			const e = Math.exp(b * point.x), slope = A * b * e;
+			const weight = 1 / (point.yError ** 2 + (slope * point.xError) ** 2);
+			[e, A * point.x * e, 1].forEach((d, i) => { const term = weight * d * (point.y - curve(fit.params, point.x)); sums[i] += term; sizes[i] += Math.abs(term); });
+		});
+		sums.forEach((sum, i) => assert.ok(Math.abs(sum) < 1e-6 * sizes[i], `unit ${unit}, parameter ${i}: ${sum / sizes[i]}`));
+	}
+});
+
+test('in a custom formula only pi and e are constants', () => {
+	const names = formula => [...h.api.extractCustomFitParameters(h.context.math.parse(formula)).parameterNames];
+	assert.deepEqual(names('A*exp(-x/tau)+c'), ['A', 'tau', 'c']);
+	assert.deepEqual(names('A*exp(-gamma*x)*sin(2*pi*x/T-phi)'), ['A', 'gamma', 'T', 'phi']);
+	assert.deepEqual(names('E+i*x*e'), ['E', 'i']);
+});
+
+test('points exactly on a line give no rounding noise as an uncertainty or intercept', () => {
+	const x = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
+	const data = x.map(value => ({ x: value, y: +(3e-7 * value).toPrecision(12) }));
+	const fit = h.api.finalizeParametricFit(data, { names: ['m'], params: [3e-7], model: ([m], value) => m * value, refine: false });
+	assert.equal(fit.parameters[0].uncertainty, 0);
+	assert.deepEqual([...h.api.dropRoundedCoefficients([2, 4e-16], [{ x: 1, y: 2 }, { x: 2, y: 4 }])], [2, 0]);
+	assert.deepEqual([...h.api.dropRoundedCoefficients([2, 4e-9], [{ x: 1, y: 2 }, { x: 2, y: 4 }])], [2, 4e-9]);
+});
+
+test('a negative value after a multiplication sign is bracketed', () => {
+	assert.match(h.api.buildCustomFitEquationLatex(h.context.math.parse('exp(-x)*a-c'), ['a', 'c'], [-5, -3]), /\\cdot\\left\(-5\\right\) \+ 3/);
 });
