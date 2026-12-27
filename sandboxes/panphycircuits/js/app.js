@@ -80,6 +80,7 @@
     app.doc.layouts = data.layouts;
   }
   app.restoreSnapshot = function (s) { applySnapshot(s); afterChange(); };
+  function initialEnergy(c) { return c.props.v0 ?? c.props.i0; }
   // Go to a step in the history, which may be in the circuit open before this one.
   function goTo(entry) {
     const moved = entry.own !== own;
@@ -93,9 +94,15 @@
       app.selection.comps.clear(); app.selection.wires.clear();
       app.lastElecKey = '';
     }
+    const stored = new Map(app.doc.components.map((c) => [c.id, initialEnergy(c)]));
     applySnapshot(entry.snap);
     afterChange();
-    if (!moved) return;
+    if (!moved) {
+      // Changing an initial voltage or current sets the part's charge or current at once, so undoing it does too.
+      const changed = app.doc.components.filter((c) => stored.has(c.id) && stored.get(c.id) !== initialEnergy(c)).map((c) => c.id);
+      if (changed.length) app.electricalChanged({ initialConditions: changed });
+      return;
+    }
     if (app.cameras[app.doc.view].fitted) app.renderer.applyCamera(); else app.fit();
     ui.renderLibrary();
   }

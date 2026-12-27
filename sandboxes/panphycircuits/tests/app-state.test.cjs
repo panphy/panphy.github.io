@@ -102,6 +102,25 @@ test('initial-energy slider updates apply the newest signed value without advanc
   }
 });
 
+test('undoing or redoing an initial voltage or current sets the charge or current with it', () => {
+  for (const [type, key, a, b, history, stored] of [['capacitor', 'v0', 'p', 'n', 'capHist', 'v1'], ['inductor', 'i0', 'a', 'b', 'indHist', 'i1']]) {
+    const doc = circuit.createDoc();
+    const part = circuit.addComponent(doc, type), load = circuit.addComponent(doc, 'resistor', { props: { R: 10 } });
+    wire(doc, part, a, load, 'a'); wire(doc, part, b, load, 'b');
+    const { app } = setup(doc);
+    app.paused = true; app.sim.setRunning(false);
+    part.props[key] = 2; app.commit('Initial'); app.applyInitialEnergy(part.id);
+    app.undo();
+    assert.equal(app.sim[history][part.id][stored], 0, `${type} undone`);
+    app.redo();
+    assert.equal(app.sim[history][part.id][stored], 2, `${type} redone`);
+    // Undoing anything else leaves the stored charge or current alone.
+    app.sim[history][part.id][stored] = 1.5;
+    circuit.getComp(app.doc, load.id).props.R = 20; app.commit('Resistance'); app.undo();
+    assert.equal(app.sim[history][part.id][stored], 1.5);
+  }
+});
+
 test('new slider edits after undo discard redo and create their own undo step', () => {
   const doc = circuit.createDoc(); const resistor = circuit.addComponent(doc, 'resistor');
   const { app } = setup(doc);
