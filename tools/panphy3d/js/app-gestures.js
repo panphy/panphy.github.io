@@ -1108,6 +1108,9 @@ function startGesture(pos, event) {
       setLabel(even, () => ({ x: pos.x, y: pos.y - 40 }));
     }, HOLD_MS);
   }
+  // The edges round about are found, once for each object, before a drag begins rather than in its
+  // first frame.
+  if (selecting && !pending.shift && state.sel.type === 'bodies') edgesAround();
   return pending;
 }
 

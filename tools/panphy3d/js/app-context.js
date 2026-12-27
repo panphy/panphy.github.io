@@ -263,19 +263,10 @@ export function openContextByKeys() {
   show(rowsFor(null), room.left + at.x, room.top + at.y, true);
 }
 
-// A press anywhere else closes it; so does a change of the window. The keys move through its rows.
+// A press anywhere else closes it; so does a change of the window. Its keys are menuKeys's (app-wiring.js).
 document.addEventListener('pointerdown', (event) => {
   if (!menu.hidden && !(event.target instanceof Node && menu.contains(event.target))) closeContext();
 }, true);
 window.addEventListener('resize', closeContext);
 window.addEventListener('blur', closeContext);
 menu.addEventListener('contextmenu', (event) => event.preventDefault());
-menu.addEventListener('keydown', (event) => {
-  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
-  const all = [...menu.querySelectorAll('button:not(:disabled)')];
-  if (event.key === 'Home' || event.key === 'End') all[event.key === 'Home' ? 0 : all.length - 1]?.focus();
-  else if (step) all[(all.indexOf(document.activeElement) + step + all.length) % all.length]?.focus();
-  else if (event.key === 'Tab') closeContext();
-  else return;
-  event.preventDefault();
-});

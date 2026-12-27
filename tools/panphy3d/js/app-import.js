@@ -12,7 +12,7 @@ import { svgShape } from './svg.js?v=20261227b';
 import { tracePicture } from './trace.js?v=20261227b';
 import {
   $, AXES, COUNTS, IMPORT_LIMIT, ISO_CLEAR, MESSAGES, PRESETS, SCREWS, TEXT_DEFAULT, body, boxMiddle, countNames, kernel, kindName, meshOf, newId,
-  MOST_OBJECTS, historyFloor, nextColor, nextName, selectedIds, sketchOf, state, thinnest, toast, translation, turnAbout, withBody, lastGroup
+  MOST_OBJECTS, historyFloor, historyTop, nextColor, nextName, selectedIds, sketchOf, state, thinnest, toast, translation, turnAbout, withBody, lastGroup
 } from './app-state.js?v=20261227b';
 import { keep, op, pieces, placed, run, setBusyAt, setFailText } from './app-kernel.js?v=20261227b';
 import { bodyForFeature, refresh, setDoc } from './app-document.js?v=20261227b';
@@ -519,7 +519,7 @@ export function step(by) {
   return run(async () => {
     endLive();
     const at = state.at + by;
-    if (at < historyFloor() || at >= state.history.length) return void refresh(); // a pull may have ended
+    if (at < historyFloor() || at > historyTop()) return void refresh(); // a pull may have ended
     state.at = at;
     state.doc = state.history[at];
     scheduleSave();

@@ -1758,7 +1758,7 @@ export function boxesApart(kind, boxes) {
 // As boxesApart, from the objects' surfaces, for an intersection or a cut, which the kernel can take
 // seconds over to refuse (a threaded rod in a nut, with a clearance). Only objects further apart than
 // their meshes can be off are taken to be apart.
-const MESH_OFF = 0.06; // the display mesh is made to within 0.05 mm (DISPLAY in kernel-base.js)
+const MESH_OFF = 0.1; // each display mesh is made to within 0.05 mm (DISPLAY in kernel-base.js), and there are two
 function meshesApart(kind, list) {
   if (kind === 'merge') return null;
   const [first, ...rest] = list.map(meshOf);
@@ -1938,21 +1938,27 @@ export function mirrorSelection(axis) {
 }
 
 // Lines the selected objects up on one axis: by their low sides (at = 0), centers (0.5) or high
-// sides (1), within the box around them all.
+// sides (1), within the box around them all. A group lines up as one, so that its objects, as the
+// two leaves of a hinge, stay as they are put together.
 function alignBodies(ids, axis, at) {
-  if (ids.length < 2) return undefined;
+  if (O.alignUnits(state.doc, ids).length < 2) return undefined;
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
   // Centers are true centers (centroids), not the middles of boxes, which are off for a pentagon;
   // a part that turns about an axis, such as a threaded rod, is centered on the middle of its axis.
-  const placeOf = (b) => {
-    const mesh = meshOf(b);
-    return at === 0.5 ? (G.axisMiddle(b.prim) ?? G.meshCentroid(mesh))[i] : mesh.bbox[i] + at * (mesh.bbox[i + 3] - mesh.bbox[i]);
-  };
-  const target = G.alignTarget(ids.map(body).filter(Boolean).map((b) => ({ bbox: meshOf(b).bbox, place: placeOf(b) })), box, i, at);
+  const middleOf = (b) => (G.axisMiddle(b.prim) ?? G.meshCentroid(meshOf(b)))[i];
+  const units = O.alignUnits(state.doc, ids).map((unit) => {
+    const bbox = boxOf(unit);
+    const list = unit.map(body);
+    // An open mesh has no volume to weigh, or one below zero.
+    const weights = list.map((b) => Math.max(1e-9, meshOf(b).volume || 0));
+    const middle = list.reduce((sum, b, k) => sum + middleOf(b) * weights[k], 0) / weights.reduce((sum, w) => sum + w, 0);
+    return { ids: unit, bbox, place: at === 0.5 ? middle : bbox[i] + at * (bbox[i + 3] - bbox[i]) };
+  });
+  const target = G.alignTarget(units, box, i, at);
   return transformEach(ids, (b) => {
     const d = [0, 0, 0];
-    d[i] = target - placeOf(b);
+    d[i] = target - units.find((unit) => unit.ids.includes(b.id)).place;
     return Math.abs(d[i]) > 1e-9 ? translation(...d) : null;
   });
 }

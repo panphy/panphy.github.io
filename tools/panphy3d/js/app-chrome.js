@@ -8,7 +8,7 @@ import { shapeArt } from './icons.js?v=20261227b';
 import { problemSummary } from './beds.js?v=20261227b';
 import {
   $, BOOL_OPS, DRAW_LIST, DRAW_TOOLS, FAMILY_STARTS, INTRO_KEY, MAKE_LIST, NONE, PICK_TOOLS, SOLIDS,
-  TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, isLine, loftPair, makeTool, meshOf, revolveDrawings,
+  TOOL_TILES, boardDrawings, body, onBoard, canvas, faceLoft, h, historyFloor, historyTop, isLine, loftPair, makeTool, meshOf, revolveDrawings,
   selectedIds, selectedSketches, sketchOf, stackedPair, state, stored, view, PART_NOT, isPart
 } from './app-state.js?v=20261227b';
 import { workText } from './app-kernel.js?v=20261227b';
@@ -235,7 +235,7 @@ export function updateChrome() {
   const strokes = strokeHistory();
   $('btn-undo').disabled = !state.ready || (strokes && state.poly ? !strokes.undo : !state.ruler && !outlineAway() && state.at <= historyFloor());
   $('btn-undo').classList.toggle('is-lit', Boolean(strokes && state.poly && strokes.undo));
-  $('btn-redo').disabled = !state.ready || (strokes ? !strokes.redo : state.at >= state.history.length - 1);
+  $('btn-redo').disabled = !state.ready || (strokes ? !strokes.redo : state.at >= historyTop());
   $('btn-multi').setAttribute('aria-pressed', String(state.multi));
   // Two objects or more are combined, or two drawings or more.
   // A line has no area to combine.

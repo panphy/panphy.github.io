@@ -4,7 +4,7 @@ import './app-kernel.js?v=20261227b';
 import * as O from './objects.js?v=20261227b';
 import * as G from './geom.js?v=20261227b';
 import {
-  HISTORY_LIMIT, MEASURE_TOOLS, MOST_OBJECTS, NONE, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedSketches, sketchOf, sketchSel,
+  HISTORY_LIMIT, MEASURE_TOOLS, MOST_OBJECTS, NONE, PICK_TOOLS, body, bodyIn, meshOf, modelBox, onBoard, payloads, selectedIds, selectedSketches, sketchOf, sketchSel,
   state, toast, view, noteGroups
 } from './app-state.js?v=20261227b';
 import { shownCorners, shownPlane, updateHandles } from './app-knobs.js?v=20261227b';
@@ -45,7 +45,8 @@ export function leaveBoard() {
   view.setBoard(null);
   const at = state.history.indexOf(board.from);
   if (at >= 0) {
-    state.history.length = at + 1;
+    // With nothing drawn on it, what was undone before it came up can still be redone.
+    if (state.history[at + 1] !== board.later) state.history.length = at + 1;
     state.at = at;
     state.doc = board.from;
   } else state.doc = { ...state.doc, sketches: state.doc.sketches.filter((k) => board.old.has(k.id)) };
@@ -182,6 +183,8 @@ export function refresh() {
   if (MEASURE_TOOLS.includes(state.tool) && !O.shownBodies(state.doc).length) setTool('select', false);
   // The Note tool selects nothing: it is put away once a command selects what it made, and with nothing left to put a note on.
   if (state.tool === 'note' && (state.sel.type !== 'none' || !(O.shownBodies(state.doc).length || shownSketches().length))) setTool('select', false);
+  // Shell, Offset and Dome wait for a face of the one object selected: with it gone (an Undo, a Delete) they are put away.
+  if (PICK_TOOLS.includes(state.tool) && selectedIds().length !== 1) setTool('select', false);
   // Selecting anything else lets a measurement go.
   if (state.sel.type !== 'none' || !savedRuler(state.rulerSel)) state.rulerSel = null;
   showRuler();

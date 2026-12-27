@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as O from '../js/objects.js';
+import { PRIM_DEFAULTS } from '../js/kernel-sizes.js';
 
 const doc = (...bodies) => ({ bodies, sketches: [] });
 const b = (id, marks = {}) => ({ id, name: `Box ${id}`, ...marks });
@@ -152,4 +153,23 @@ test('a note goes on an object or a drawing, and off again when it is blank', ()
   assert.deepEqual(O.cleanMarks({ note: ' A ' }), { note: 'A' });
   assert.deepEqual(O.cleanMarks({ note: 5 }), {});
   assert.deepEqual(O.cleanMarks({ note: ' ' }), {});
+});
+
+test('Align moves a group as one, and lines up the objects of a group with nothing else selected', () => {
+  const start = O.grouped(doc(b(1), b(2), b(3), b(4)), [1, 3]);
+  assert.deepEqual(O.alignUnits(start, [1, 2, 3, 4]), [[1, 3], [2], [4]]);
+  assert.deepEqual(O.alignUnits(start, [3, 2]), [[3], [2]]);
+  assert.deepEqual(O.alignUnits(start, [1, 3]), [[1], [3]]);
+  assert.deepEqual(O.alignUnits(start, [9]), []);
+  // The leaves of a hinge stay together with nothing else selected too.
+  const leaf = (id, side, p = {}) => b(id, { prim: { kind: 'hinge', p: { ...PRIM_DEFAULTS.hinge, ...p, side }, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } });
+  const hinge = O.grouped(doc(leaf(1, 0), leaf(2, 1), b(3)), [1, 2]);
+  assert.deepEqual(O.alignUnits(hinge, [1, 2]), [[1, 2]]);
+  assert.deepEqual(O.alignUnits(hinge, [1, 2, 3]), [[1, 2], [3]]);
+  assert.deepEqual(O.alignUnits(O.grouped(hinge, [1, 2, 3]), [1, 2, 3]), [[1, 2], [3]]);
+});
+
+test('Ctrl+A selects every object that is neither hidden nor locked, groups whole', () => {
+  assert.deepEqual(O.freeIds(doc()), []);
+  assert.deepEqual(O.freeIds(doc(b(1), b(2, { hidden: true }), b(3, { group: 1 }), b(4, { group: 1 }), b(5, { locked: true }), b(6, { mesh: true }))), [1, 3, 4, 6]);
 });
