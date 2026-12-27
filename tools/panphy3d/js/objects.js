@@ -7,6 +7,8 @@
    hidden or locked as a whole, and one left with a single object is no longer a group (tidied).
    Everything here takes a document and returns a new one, or the same one when nothing changes. */
 
+import { isPair } from './hinge.js?v=20261227b';
+
 export const isShown = (b) => !b.hidden;
 // Free to be selected, and so to be changed.
 export const isFree = (b) => !b.hidden && !b.locked;
@@ -45,7 +47,8 @@ export function wholeGroup(doc, ids) {
 }
 
 // The objects as Align moves them, a list of ids each: those of one group together, and any other by
-// itself. With nothing but objects of one group, they are lined up with one another.
+// itself. With nothing but objects of one group, they are lined up with one another, but for the two
+// leaves of a hinge, which would be pushed into each other.
 export function alignUnits(doc, ids) {
   const units = new Map();
   for (const id of ids) {
@@ -54,7 +57,16 @@ export function alignUnits(doc, ids) {
     const unit = b.group ? `group ${b.group}` : id;
     units.set(unit, [...(units.get(unit) || []), id]);
   }
-  return units.size > 1 ? [...units.values()] : [...units.values()].flat().map((id) => [id]);
+  if (units.size > 1) return [...units.values()];
+  const left = [...units.values()].flat();
+  const primOf = (id) => doc.bodies.find((one) => one.id === id).prim;
+  const alone = [];
+  while (left.length) {
+    const id = left.shift();
+    const leaf = left.findIndex((one) => primOf(id)?.kind === 'hinge' && isPair(primOf(id), primOf(one)));
+    alone.push(leaf < 0 ? [id] : [id, ...left.splice(leaf, 1)]);
+  }
+  return alone;
 }
 
 // Groups of one are no groups, and a group is hidden or locked as a whole.

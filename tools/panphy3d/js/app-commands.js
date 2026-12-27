@@ -1941,7 +1941,7 @@ export function mirrorSelection(axis) {
 // sides (1), within the box around them all. A group lines up as one, so that its objects, as the
 // two leaves of a hinge, stay as they are put together.
 function alignBodies(ids, axis, at) {
-  if (ids.length < 2) return undefined;
+  if (O.alignUnits(state.doc, ids).length < 2) return undefined;
   const box = boxOf(ids);
   const i = 'xyz'.indexOf(axis);
   // Centers are true centers (centroids), not the middles of boxes, which are off for a pentagon;
@@ -1950,8 +1950,9 @@ function alignBodies(ids, axis, at) {
   const units = O.alignUnits(state.doc, ids).map((unit) => {
     const bbox = boxOf(unit);
     const list = unit.map(body);
-    const volume = list.reduce((sum, b) => sum + meshOf(b).volume, 0);
-    const middle = list.length === 1 ? middleOf(list[0]) : list.reduce((sum, b) => sum + middleOf(b) * meshOf(b).volume, 0) / volume;
+    // An open mesh has no volume to weigh, or one below zero.
+    const weights = list.map((b) => Math.max(1e-9, meshOf(b).volume || 0));
+    const middle = list.reduce((sum, b, k) => sum + middleOf(b) * weights[k], 0) / weights.reduce((sum, w) => sum + w, 0);
     return { ids: unit, bbox, place: at === 0.5 ? middle : bbox[i] + at * (bbox[i + 3] - bbox[i]) };
   });
   const target = G.alignTarget(units, box, i, at);
