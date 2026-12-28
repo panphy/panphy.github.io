@@ -180,14 +180,6 @@ button, input, select { font: inherit; color: inherit; }
 .toolbar-end { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
 #btn-display[aria-expanded="true"] { background: var(--surface-3); }
 .display-menu { width: 272px; padding: 10px 14px; overflow-y: auto; overscroll-behavior: contain; }
-.arrow-length { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 0 6px 30px; color: var(--ink-2); font-size: 0.82rem; }
-.arrow-length[hidden] { display: none; }
-.arrow-length + .toggle { border-top: 1px solid var(--line); }
-.length-steps { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
-.menu .length-steps button { display: inline-flex; align-items: center; justify-content: center; width: 42px; min-height: 40px; padding: 0; border-radius: 0; color: var(--ink); }
-.menu .length-steps .length-value { width: 56px; border: solid var(--line); border-width: 0 1px; font-family: var(--font-mono); font-size: 0.82rem; }
-.menu .length-steps button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.length-steps button[aria-disabled="true"] .icon { opacity: 0.3; }
 .toggle-name { display: inline-flex; align-items: center; gap: 10px; }
 .toggle-name .icon { color: var(--ink-3); }
 .display-own { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 0.78rem; line-height: 1.3; }
@@ -206,6 +198,24 @@ button, input, select { font: inherit; color: inherit; }
 .workspace { position: relative; flex: 1 1 auto; min-height: 160px; display: flex; flex-direction: column; background: var(--stage); }
 .scene-canvas { display: block; width: 100%; height: 0; flex: 1; min-height: 0; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .scene-canvas:focus-visible:not([data-pointer-focus]) { box-shadow: inset 0 0 0 3px var(--focus); }
+/* Arrow scales: a slider for each kind of arrow shown, in one strip low enough to sit below the
+   floor line. The dot marks the usual length, and the scale is under the track. */
+.arrow-scales { position: absolute; left: 6px; bottom: 6px; z-index: 4; display: flex; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-1); }
+.arrow-scales[hidden], .arrow-scale[hidden] { display: none; }
+.arrow-scale { position: relative; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; --tone: var(--ink-2); }
+.arrow-scale[data-scale="vectors"] { --tone: var(--vector); }
+.arrow-scale:not([hidden]) + .arrow-scale::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; background: var(--line); }
+.arrow-scale[hidden] + .arrow-scale::before { content: none; }
+.arrow-scale-name { width: 10px; text-align: center; font-style: italic; font-weight: 600; font-size: 0.95rem; color: var(--tone); }
+.arrow-scale input { appearance: none; -webkit-appearance: none; width: 124px; height: 44px; margin: 0; cursor: pointer; touch-action: none; border-radius: 8px;
+  background: radial-gradient(circle, var(--ink-3) 2.5px, transparent 3px) center 5px / 22px 22px no-repeat, linear-gradient(var(--line-strong), var(--line-strong)) 0 15px / 100% 2px no-repeat; }
+.arrow-scale input::-webkit-slider-runnable-track { height: 44px; background: transparent; }
+.arrow-scale input::-moz-range-track { height: 44px; background: transparent; }
+.arrow-scale input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: 9px; border: 0; border-radius: 50%; background: var(--tone); }
+.arrow-scale input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--tone); transform: translateY(-6px); }
+.arrow-scale input:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+.arrow-scale output { position: absolute; left: 34px; right: 14px; bottom: 5px; text-align: center; color: var(--ink-2); font-family: var(--font-mono); font-size: 0.68rem; line-height: 1; white-space: nowrap; pointer-events: none; }
+.arrow-scales:not([hidden]) ~ .run-note { bottom: 58px; }
 .run-note {
   position: absolute; left: 12px; bottom: 12px; z-index: 4; max-width: calc(100% - 24px); padding: 5px 10px; border-radius: 999px;
   background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); color: var(--ink-2); font-size: 0.76rem; pointer-events: none;

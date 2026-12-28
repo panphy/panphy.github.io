@@ -785,7 +785,7 @@
       }
     }
 
-    // The Length setting in Display: a multiple of the usual length of velocity or force arrows.
+    // Set by the sliders on the scene: a multiple of the usual length of velocity or force arrows.
     r.arrowLength = (key) => (app.arrowLength && app.arrowLength[key]) || 1;
 
     function drawVectors(vectors, labels) {
@@ -807,9 +807,9 @@
     // a little longer than it looks (60–160 px). Returns arrows in world coordinates at a
     // given camera scale, so Fit can make room for them too. A force over three times that weight
     // is drawn three times as long and marked broken, since it is not to scale (shorter arrows, by the
-    // Length setting, reach larger forces before that).
+    // sliders, reach larger forces before that).
     r.forceArrows = function forceArrows(scale, k = r.arrowLength('forces')) {
-      const { list, ref, unit } = forceScale(scale, k);
+      const { list, ref, unit } = drawnScale = forceScale(scale, k);
       const most = 3 / Math.min(1, k);
       return list.map((f) => {
         const F = Math.hypot(f.fx, f.fy);
@@ -819,6 +819,9 @@
         return { from: { x: f.x, y: f.y }, to: { x: f.x + (f.fx / F) * len, y: f.y + (f.fy / F) * len }, label: f.label, body: f.body, broken };
       }).filter(Boolean);
     };
+
+    // The scale the forces were last drawn at, for the readout.
+    let drawnScale = { ref: 0, unit: 0 };
 
     // The forces shown, and their scale: a force of ref newtons is drawn unit meters long.
     function forceScale(scale, k) {
@@ -842,7 +845,7 @@
     r.arrowScale = function arrowScale(key) {
       const k = r.arrowLength(key);
       if (key === 'vectors') return { value: 1, length: 0.25 * k };
-      const { ref, unit } = forceScale(cam().scale, k);
+      const { ref, unit } = drawnScale;
       if (!(ref > 0)) return null;
       const p = 10 ** Math.floor(Math.log10(ref));
       const value = [5, 2, 1].find((n) => n * p <= ref * (1 + 1e-9)) * p;
