@@ -167,6 +167,10 @@
         </div>
         <div id="workspace" class="workspace">
           <canvas id="scene-canvas" class="scene-canvas" tabindex="0" role="application" aria-label="Scene. Arrow keys move the selected object; Space plays and pauses."></canvas>
+          <div id="arrow-scales" class="arrow-scales" role="group" aria-label="Arrow scales" hidden>
+            <div class="arrow-scale" data-scale="vectors"><span class="arrow-scale-name" aria-hidden="true">v</span><input type="range" min="-2" max="2" step="0.05" value="0" aria-label="Length of velocity arrows"><output></output></div>
+            <div class="arrow-scale" data-scale="forces"><span class="arrow-scale-name" aria-hidden="true">F</span><input type="range" min="-2" max="2" step="0.05" value="0" aria-label="Length of force arrows"><output></output></div>
+          </div>
           <div id="run-note" class="run-note" hidden></div>
           <button type="button" id="btn-drag-notes" class="drag-notes-button" aria-expanded="false" aria-controls="drag-notes-pop" aria-label="Settings notes" hidden>0 notes</button>
           <section id="drag-notes-pop" class="drag-notes-pop" role="region" aria-label="Notes" hidden></section>

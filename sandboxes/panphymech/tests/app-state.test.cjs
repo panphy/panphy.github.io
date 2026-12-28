@@ -9,9 +9,9 @@ require('../js/graph.js');
 const S = PPM.scene;
 
 // Run the application state and edit methods without mounting its browser UI.
-function createApp() {
+function createApp(elementProps) {
   const source = fs.readFileSync(require.resolve('../js/app.js'), 'utf8');
-  const element = { textContent: '', style: {} };
+  const element = { textContent: '', style: {}, ...elementProps };
   const window = { PPM: { ...PPM } };
   vm.runInNewContext(source.slice(0, source.indexOf('  (function graphResizer()')) + 'PPM.app = app; })(window);', {
     window, document: { getElementById: () => element },
@@ -168,4 +168,22 @@ test('a readout shows solver rounding as zero, and real small values as they are
   const start = ui.indexOf('const fmt = ') + 12, end = ui.indexOf('\n  };\n', start) + 4;
   const fmt = vm.runInNewContext(`(${ui.slice(start, end)})`);
   for (const [v, text] of [[1.4e-18, '0.000'], [-3.8e-8, '0.000'], [0, '0.000'], [6.8e-7, '6.80e−7'], [-2e-4, '−2.00e−4'], [-1.5, '−1.500'], [123.456, '123.5'], [NaN, '—']]) assert.equal(fmt(v), text);
+});
+
+test('Fit keeps the whole scene in view and clear of the arrow sliders, however short the scene is', () => {
+  for (const h of [160, 250, 520]) {
+    for (const floor of [true, false]) {
+      const app = createApp({ offsetHeight: 46 });
+      app.renderer = { w: 480, h, forceArrows: () => [], arrowLength: () => 1 };
+      app.scene.world.floor = floor;
+      const low = S.makeBody(app.scene, 'ball', 0, 0.25);
+      const high = S.makeBody(app.scene, 'ball', 0, 6);
+      app.scene.bodies.push(low, high);
+      app.fit();
+      const { cy, scale } = app.scene.camera;
+      const fromBottom = (y) => h / 2 + (y - cy) * scale;
+      assert.ok(fromBottom(low.y - low.r) >= 52, `clear of the sliders at ${h} px`);
+      assert.ok(fromBottom(high.y + high.r) <= h, `in view at ${h} px`);
+    }
+  }
 });

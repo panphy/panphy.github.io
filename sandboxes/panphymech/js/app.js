@@ -20,7 +20,6 @@
 
   const SCENE_KEY = 'panphy-mech-scene-v1';
   const PREFS_KEY = 'panphy-mech-prefs-v1';
-  const ARROW_LENGTHS = [0.25, 0.5, 1, 2, 4];
   // Set in ui.js once someone ticks Don't show again on the start card.
   const START_CARD_KEY = 'panphy-mech-start-card-hidden';
   const UNDO_LIMIT = 100;
@@ -51,8 +50,7 @@
     speed: 1,
     snap: true,
     display: { vectors: false, forces: false, trails: true, labels: false, grid: true },
-    // How long arrows are drawn, as a multiple of their usual length (one of ARROW_LENGTHS).
-    ARROW_LENGTHS,
+    // How long arrows are drawn, as a multiple of their usual length, from 0.25 to 4.
     arrowLength: { vectors: 1, forces: 1 },
     // The graph starts closed on every visit; Graph opens it.
     graphOpen: false,
@@ -70,7 +68,7 @@
     try { p = JSON.parse(store.get(PREFS_KEY) || 'null'); } catch (e) { p = null; }
     if (!p) return;
     if (p.display) Object.keys(app.display).forEach((k) => { if (typeof p.display[k] === 'boolean') app.display[k] = p.display[k]; });
-    if (p.arrowLength) Object.keys(app.arrowLength).forEach((k) => { if (ARROW_LENGTHS.includes(p.arrowLength[k])) app.arrowLength[k] = p.arrowLength[k]; });
+    if (p.arrowLength) Object.keys(app.arrowLength).forEach((k) => { if (p.arrowLength[k] >= 0.25 && p.arrowLength[k] <= 4) app.arrowLength[k] = p.arrowLength[k]; });
     if (typeof p.snap === 'boolean') app.snap = p.snap;
     if (Number.isFinite(p.graphHeight)) app.graphHeight = p.graphHeight;
     if ([0.1, 0.25, 0.5, 1, 2].includes(p.speed)) app.speed = p.speed;
@@ -730,13 +728,26 @@
 
   // Frame the scene (or a given box), with the floor near the bottom of the view.
   let fitted = null; // the view Fit last left, to tell whether it has been moved since
+  const untouched = () => fitted && fitted.scene === app.scene.camera && fitted.at === JSON.stringify(app.scene.camera);
+  // The height the arrow sliders need, in pixels: 0 while they are hidden.
+  const stripRoom = () => { const h = $('arrow-scales').offsetHeight; return h ? h + 12 : 0; };
+  // Raise the fitted scene, if need be, so that the arrow sliders do not cover its lowest part.
+  function clearStrip() {
+    const cam = app.scene.camera;
+    const room = stripRoom();
+    if (room) cam.cy = Math.min(cam.cy, fitted.low + (app.renderer.h / 2 - room) / cam.scale);
+    app.cameraChanged();
+    fitted.at = JSON.stringify(cam);
+  }
   app.fit = function fit(view) {
     const r = app.renderer;
     const found = view ? { box: view, far: [] } : S.fitBox(app.scene, app.poseOf);
     let bb = found.box || { minX: -4, maxX: 4, minY: 0, maxY: 4 };
     const minSpan = 3;
     const margin = 1.25;
-    const scaleFor = (box) => S.clamp(Math.min(r.w / (Math.max(box.maxX - box.minX, minSpan) * margin), r.h / (Math.max(box.maxY - box.minY, minSpan * 0.6) * margin)), 4, 600);
+    // The arrow sliders take a strip at the bottom, part of it from the margin there.
+    const height = r.h - Math.max(0, stripRoom() - 0.1 * r.h);
+    const scaleFor = (box) => S.clamp(Math.min(r.w / (Math.max(box.maxX - box.minX, minSpan) * margin), height / (Math.max(box.maxY - box.minY, minSpan * 0.6) * margin)), 4, 600);
     const cam = app.scene.camera;
     // Force arrows are drawn at a length in pixels, so their size in meters depends on the
     // scale being chosen: widen the box to hold them and their labels, and settle in a few passes.
@@ -759,8 +770,8 @@
     const viewH = r.h / cam.scale;
     // With the floor in view, keep it near the bottom edge rather than mid-screen.
     cam.cy = app.scene.world.floor && bb.minY >= -1e-9 && bb.minY <= 1e-9 ? viewH * 0.4 : (bb.minY + bb.maxY) / 2;
-    app.cameraChanged();
-    fitted = { scene: cam, view, at: JSON.stringify(cam) };
+    fitted = { scene: cam, view, low: bb.minY };
+    clearStrip();
     if (found.far.length) {
       const f = found.far;
       const where = (i) => (Number.isFinite(i.x) ? ` (x = ${app.ui.fmt(i.x, 1)} m, y = ${app.ui.fmt(i.y, 1)} m)` : '');
@@ -782,9 +793,8 @@
     needsDraw = true;
   };
 
-  app.stepArrowLength = function stepArrowLength(key, step) {
-    const i = step ? ARROW_LENGTHS.indexOf(app.arrowLength[key]) + step : ARROW_LENGTHS.indexOf(1);
-    app.arrowLength[key] = ARROW_LENGTHS[S.clamp(i, 0, ARROW_LENGTHS.length - 1)];
+  app.setArrowLength = function setArrowLength(key, k) {
+    app.arrowLength[key] = k;
     savePrefs();
     needsDraw = true;
   };
@@ -798,7 +808,7 @@
     resizeAll();
     // The graph takes its room from the bottom of the scene, where the floor is: fit again if the
     // view is still as Fit left it, or keep the bottom edge in place.
-    if (fitted && fitted.scene === app.scene.camera && fitted.at === JSON.stringify(cam)) app.fit(fitted.view);
+    if (untouched()) app.fit(fitted.view);
     else { cam.cy = bottom + app.renderer.h / 2 / cam.scale; app.cameraChanged(); }
   };
 
@@ -923,7 +933,7 @@
     } else if (!$('run-note').hidden) {
       $('run-note').hidden = true;
     }
-    if (needsDraw) { needsDraw = false; app.renderer.draw(); }
+    if (needsDraw) { needsDraw = false; app.renderer.draw(); if (app.ui.syncArrowScales() && untouched()) clearStrip(); }
     if (needsGraph && app.graphOpen) { needsGraph = false; app.graph.draw(); app.ui.updateLegend(); }
   }
 

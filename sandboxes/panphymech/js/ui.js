@@ -402,29 +402,6 @@
       if (f) f.text().then((text) => app.openText(text, f.name)).catch(() => app.toast('That file could not be read.'));
     });
 
-    // Under each arrow toggle: how long those arrows are drawn. The value itself goes back to ×1.
-    function lengthRow(key, label) {
-      const of = label.toLowerCase();
-      return `<div class="arrow-length" data-length="${key}" role="group" aria-label="Length of ${of}"><span>Length</span><span class="length-steps"><button type="button" data-step="-1" aria-label="Shorter ${of}">${icon('minus')}</button><button type="button" data-step="0" class="length-value" aria-live="polite"></button><button type="button" data-step="1" aria-label="Longer ${of}">${icon('plus')}</button></span></div>`;
-    }
-    function syncLengths() {
-      const tidy = (v) => String(Number(v.toPrecision(3))).replace(/e\+?(-?\d+)$/, ' × 10^$1');
-      $('display-menu').querySelectorAll('[data-length]').forEach((row) => {
-        const key = row.dataset.length;
-        const k = app.arrowLength[key];
-        // An object can show its arrows while the scene's setting is off.
-        row.hidden = !app.display[key] && !app.scene.bodies.some((b) => !b.fixed && S.shows(b, key, app.display));
-        const s = app.renderer && app.renderer.arrowScale(key);
-        row.title = s ? `${tidy(s.value)} ${key === 'forces' ? 'N' : 'm/s'} is drawn ${tidy(s.length)} m long` : '';
-        const [less, value, more] = row.querySelectorAll('button');
-        value.textContent = `×${k}`;
-        value.setAttribute('aria-label', `Length ×${k}${k === 1 ? '' : ', back to ×1'}`);
-        // Not "disabled", which would drop the keyboard focus at the last step.
-        less.setAttribute('aria-disabled', String(k === app.ARROW_LENGTHS[0]));
-        more.setAttribute('aria-disabled', String(k === app.ARROW_LENGTHS[app.ARROW_LENGTHS.length - 1]));
-      });
-    }
-
     function buildDisplayMenu() {
       const opts = [
         ['vectors', 'Velocity arrows', 'showVelocity'],
@@ -435,19 +412,9 @@
       ];
       const own = app.scene.bodies.filter((b) => b.show).length;
       const menu = $('display-menu');
-      menu.innerHTML = '<p class="icard-label">Show in the scene</p>' + opts.map(([k, label, ic]) => `<label class="toggle"><span class="toggle-name">${icon(ic)}<span>${label}</span></span><input type="checkbox" data-display="${k}" ${app.display[k] ? 'checked' : ''}><span class="toggle-track"></span></label>${k in app.arrowLength ? lengthRow(k, label) : ''}`).join('') +
+      menu.innerHTML = '<p class="icard-label">Show in the scene</p>' + opts.map(([k, label, ic]) => `<label class="toggle"><span class="toggle-name">${icon(ic)}<span>${label}</span></span><input type="checkbox" data-display="${k}" ${app.display[k] ? 'checked' : ''}><span class="toggle-track"></span></label>`).join('') +
         (own ? `<div class="display-own"><span class="display-own-text" title="Objects whose Show chips differ from these settings"><span class="own-dot" aria-hidden="true"></span>Own settings: ${own} object${own === 1 ? '' : 's'}</span><button type="button" class="display-own-reset">Reset all</button></div>` : '');
-      menu.querySelectorAll('[data-display]').forEach((inp) => inp.addEventListener('change', () => { app.setDisplay(inp.dataset.display, inp.checked); syncLengths(); }));
-      menu.querySelectorAll('[data-length]').forEach((row) => {
-        row.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-          if (b.getAttribute('aria-disabled') === 'true') return;
-          app.stepArrowLength(row.dataset.length, Number(b.dataset.step)); syncLengths();
-        }));
-        // The force scale follows the zoom and the scene, so it is read when it is about to show.
-        row.addEventListener('pointerenter', syncLengths);
-        row.addEventListener('focusin', syncLengths);
-      });
-      syncLengths();
+      menu.querySelectorAll('[data-display]').forEach((inp) => inp.addEventListener('change', () => app.setDisplay(inp.dataset.display, inp.checked)));
       const reset = menu.querySelector('.display-own-reset');
       if (reset) reset.addEventListener('click', () => {
         app.editParam(() => app.scene.bodies.forEach((b) => { delete b.show; }), null);
@@ -465,6 +432,54 @@
       buildDisplayMenu();
       menu.style.maxHeight = `${Math.max(120, menu.closest('.stage').getBoundingClientRect().bottom - menu.getBoundingClientRect().top - 8)}px`;
     });
+
+    // ---------- Arrow scales ----------
+
+    // A slider on the scene for each kind of arrow that is shown. Its middle is the usual length,
+    // and each unit either side doubles or halves it.
+    const scaleRows = [...document.querySelectorAll('[data-scale]')].map((row) => ({ row, key: row.dataset.scale, input: row.querySelector('input'), out: row.querySelector('output') }));
+    scaleRows.forEach(({ key, input }) => {
+      let dragging = false;
+      input.addEventListener('pointerdown', () => { dragging = true; });
+      ['pointerup', 'pointercancel', 'blur'].forEach((e) => input.addEventListener(e, () => { dragging = false; }));
+      input.addEventListener('input', () => {
+        // Only a drag catches on the middle: the arrow keys could not step out of it.
+        if (dragging && Math.abs(input.value) <= 0.3) input.value = 0;
+        app.setArrowLength(key, 2 ** input.value);
+      });
+      // Two quick taps go back to the usual length. Safari on iPad sends no dblclick here.
+      let last = null;
+      let from = 0;
+      input.addEventListener('pointerdown', (e) => { from = e.clientX; });
+      input.addEventListener('pointerup', (e) => {
+        const tap = Math.abs(e.clientX - from) < 8 ? { t: e.timeStamp, x: e.clientX } : null;
+        if (tap && last && tap.t - last.t < 450 && Math.abs(tap.x - last.x) < 24) {
+          input.value = 0;
+          app.setArrowLength(key, 1);
+          last = null;
+        } else last = tap;
+      });
+    });
+    const tidy = (v) => String(Number(v.toPrecision(3)));
+    // Called after each drawing, since the force scale follows the zoom and the scene. Returns whether
+    // the sliders have just appeared.
+    ui.syncArrowScales = function syncArrowScales() {
+      let any = false;
+      scaleRows.forEach(({ row, key, input, out }) => {
+        const shown = app.scene.bodies.some((b) => !b.fixed && S.shows(b, key, app.display));
+        any = any || shown;
+        if (row.hidden === shown) row.hidden = !shown;
+        if (!shown) return;
+        const v = String(Math.round(Math.log2(app.arrowLength[key]) * 20) / 20);
+        if (input.value !== v) input.value = v;
+        const s = app.renderer.arrowScale(key);
+        const text = s ? `1 m = ${tidy(s.value / s.length)} ${key === 'forces' ? 'N' : 'm/s'}` : '';
+        if (out.textContent !== text) { out.textContent = text; input.setAttribute('aria-valuetext', text); }
+      });
+      const appeared = any && $('arrow-scales').hidden;
+      if ($('arrow-scales').hidden === any) $('arrow-scales').hidden = !any;
+      return appeared;
+    };
 
     // ---------- Dialogs ----------
 
