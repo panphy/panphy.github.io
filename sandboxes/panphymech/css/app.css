@@ -179,7 +179,15 @@ button, input, select { font: inherit; color: inherit; }
 .tool-panel { display: none; }
 .toolbar-end { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
 #btn-display[aria-expanded="true"] { background: var(--surface-3); }
-.display-menu { width: 272px; padding: 10px 14px; }
+.display-menu { width: 272px; padding: 10px 14px; overflow-y: auto; overscroll-behavior: contain; }
+.arrow-length { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 0 6px 30px; color: var(--ink-2); font-size: 0.82rem; }
+.arrow-length[hidden] { display: none; }
+.arrow-length + .toggle { border-top: 1px solid var(--line); }
+.length-steps { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+.menu .length-steps button { display: inline-flex; align-items: center; justify-content: center; width: 42px; min-height: 40px; padding: 0; border-radius: 0; color: var(--ink); }
+.menu .length-steps .length-value { width: 56px; border: solid var(--line); border-width: 0 1px; font-family: var(--font-mono); font-size: 0.82rem; }
+.menu .length-steps button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.length-steps button[aria-disabled="true"] .icon { opacity: 0.3; }
 .toggle-name { display: inline-flex; align-items: center; gap: 10px; }
 .toggle-name .icon { color: var(--ink-3); }
 .display-own { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 0.78rem; line-height: 1.3; }

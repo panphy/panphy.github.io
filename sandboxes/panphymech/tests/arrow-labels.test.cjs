@@ -67,3 +67,22 @@ test('a force over three times the heaviest weight is drawn three weights long a
   assert.ok(Math.abs(len(small) - 2.5 * len(w)) < 1e-9);
   assert.ok(Math.abs(len(big) - 3 * len(w)) < 1e-9);
 });
+
+test('the Length setting scales force arrows, and shorter ones reach larger forces before breaking', () => {
+  const scene = S.createScene();
+  scene.bodies.push(Object.assign(S.makeBody(scene, 'ball', 0, 1), { mass: 1 }));
+  const g = scene.world.gravity;
+  const sim = { forcesOn: () => [1, 5, 50].map((n) => ({ label: 'N', x: 0, y: 0, fx: n * g, fy: 0 })) };
+  const app = { scene: Object.assign(scene, { camera: { cx: 0, cy: 0, scale: 100 } }), sim, display: { forces: true }, selectedBodies: () => [], arrowLength: { vectors: 1, forces: 1 } };
+  const renderer = PPM.render.createRenderer(app, {}, PPM.svg.createContext(100, 100));
+  const at = (k) => { app.arrowLength.forces = k; return renderer.forceArrows(100); };
+  const [one] = at(1);
+  for (const k of [0.25, 0.5, 2, 4]) assert.ok(Math.abs(at(k)[0].to.x - k * one.to.x) < 1e-9);
+  assert.deepEqual(at(4).map((a) => a.broken), [false, true, true]);
+  assert.deepEqual(at(0.5).map((a) => a.broken), [false, false, true]);
+  // The example in the tooltip agrees with the arrows drawn.
+  const s = renderer.arrowScale('forces');
+  assert.ok(Math.abs(s.length / s.value - at(0.5)[0].to.x / g) < 1e-9);
+  app.arrowLength.vectors = 2;
+  assert.deepEqual(renderer.arrowScale('vectors'), { value: 1, length: 0.5 });
+});

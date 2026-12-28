@@ -402,6 +402,29 @@
       if (f) f.text().then((text) => app.openText(text, f.name)).catch(() => app.toast('That file could not be read.'));
     });
 
+    // Under each arrow toggle: how long those arrows are drawn. The value itself goes back to ×1.
+    function lengthRow(key, label) {
+      const of = label.toLowerCase();
+      return `<div class="arrow-length" data-length="${key}" role="group" aria-label="Length of ${of}"><span>Length</span><span class="length-steps"><button type="button" data-step="-1" aria-label="Shorter ${of}">${icon('minus')}</button><button type="button" data-step="0" class="length-value" aria-live="polite"></button><button type="button" data-step="1" aria-label="Longer ${of}">${icon('plus')}</button></span></div>`;
+    }
+    function syncLengths() {
+      const tidy = (v) => String(Number(v.toPrecision(3))).replace(/e\+?(-?\d+)$/, ' × 10^$1');
+      $('display-menu').querySelectorAll('[data-length]').forEach((row) => {
+        const key = row.dataset.length;
+        const k = app.arrowLength[key];
+        // An object can show its arrows while the scene's setting is off.
+        row.hidden = !app.display[key] && !app.scene.bodies.some((b) => !b.fixed && S.shows(b, key, app.display));
+        const s = app.renderer && app.renderer.arrowScale(key);
+        row.title = s ? `${tidy(s.value)} ${key === 'forces' ? 'N' : 'm/s'} is drawn ${tidy(s.length)} m long` : '';
+        const [less, value, more] = row.querySelectorAll('button');
+        value.textContent = `×${k}`;
+        value.setAttribute('aria-label', `Length ×${k}${k === 1 ? '' : ', back to ×1'}`);
+        // Not "disabled", which would drop the keyboard focus at the last step.
+        less.setAttribute('aria-disabled', String(k === app.ARROW_LENGTHS[0]));
+        more.setAttribute('aria-disabled', String(k === app.ARROW_LENGTHS[app.ARROW_LENGTHS.length - 1]));
+      });
+    }
+
     function buildDisplayMenu() {
       const opts = [
         ['vectors', 'Velocity arrows', 'showVelocity'],
@@ -412,9 +435,19 @@
       ];
       const own = app.scene.bodies.filter((b) => b.show).length;
       const menu = $('display-menu');
-      menu.innerHTML = '<p class="icard-label">Show in the scene</p>' + opts.map(([k, label, ic]) => `<label class="toggle"><span class="toggle-name">${icon(ic)}<span>${label}</span></span><input type="checkbox" data-display="${k}" ${app.display[k] ? 'checked' : ''}><span class="toggle-track"></span></label>`).join('') +
+      menu.innerHTML = '<p class="icard-label">Show in the scene</p>' + opts.map(([k, label, ic]) => `<label class="toggle"><span class="toggle-name">${icon(ic)}<span>${label}</span></span><input type="checkbox" data-display="${k}" ${app.display[k] ? 'checked' : ''}><span class="toggle-track"></span></label>${k in app.arrowLength ? lengthRow(k, label) : ''}`).join('') +
         (own ? `<div class="display-own"><span class="display-own-text" title="Objects whose Show chips differ from these settings"><span class="own-dot" aria-hidden="true"></span>Own settings: ${own} object${own === 1 ? '' : 's'}</span><button type="button" class="display-own-reset">Reset all</button></div>` : '');
-      menu.querySelectorAll('[data-display]').forEach((inp) => inp.addEventListener('change', () => app.setDisplay(inp.dataset.display, inp.checked)));
+      menu.querySelectorAll('[data-display]').forEach((inp) => inp.addEventListener('change', () => { app.setDisplay(inp.dataset.display, inp.checked); syncLengths(); }));
+      menu.querySelectorAll('[data-length]').forEach((row) => {
+        row.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+          if (b.getAttribute('aria-disabled') === 'true') return;
+          app.stepArrowLength(row.dataset.length, Number(b.dataset.step)); syncLengths();
+        }));
+        // The force scale follows the zoom and the scene, so it is read when it is about to show.
+        row.addEventListener('pointerenter', syncLengths);
+        row.addEventListener('focusin', syncLengths);
+      });
+      syncLengths();
       const reset = menu.querySelector('.display-own-reset');
       if (reset) reset.addEventListener('click', () => {
         app.editParam(() => app.scene.bodies.forEach((b) => { delete b.show; }), null);
@@ -425,7 +458,13 @@
     buildDisplayMenu();
     ui.buildDisplayMenu = buildDisplayMenu;
     // Objects' own settings can change while it is closed, so it is rebuilt each time it opens.
-    $('btn-display').addEventListener('click', () => { if (!$('display-menu').hidden) buildDisplayMenu(); });
+    // The scene's panel clips it, so on a short screen it scrolls inside the room below the button.
+    $('btn-display').addEventListener('click', () => {
+      const menu = $('display-menu');
+      if (menu.hidden) return;
+      buildDisplayMenu();
+      menu.style.maxHeight = `${Math.max(120, menu.closest('.stage').getBoundingClientRect().bottom - menu.getBoundingClientRect().top - 8)}px`;
+    });
 
     // ---------- Dialogs ----------
 
