@@ -20,6 +20,7 @@
 
   const SCENE_KEY = 'panphy-mech-scene-v1';
   const PREFS_KEY = 'panphy-mech-prefs-v1';
+  const ARROW_LENGTHS = [0.25, 0.5, 1, 2, 4];
   // Set in ui.js once someone ticks Don't show again on the start card.
   const START_CARD_KEY = 'panphy-mech-start-card-hidden';
   const UNDO_LIMIT = 100;
@@ -50,6 +51,9 @@
     speed: 1,
     snap: true,
     display: { vectors: false, forces: false, trails: true, labels: false, grid: true },
+    // How long arrows are drawn, as a multiple of their usual length (one of ARROW_LENGTHS).
+    ARROW_LENGTHS,
+    arrowLength: { vectors: 1, forces: 1 },
     // The graph starts closed on every visit; Graph opens it.
     graphOpen: false,
     graphHeight: null,
@@ -66,12 +70,13 @@
     try { p = JSON.parse(store.get(PREFS_KEY) || 'null'); } catch (e) { p = null; }
     if (!p) return;
     if (p.display) Object.keys(app.display).forEach((k) => { if (typeof p.display[k] === 'boolean') app.display[k] = p.display[k]; });
+    if (p.arrowLength) Object.keys(app.arrowLength).forEach((k) => { if (ARROW_LENGTHS.includes(p.arrowLength[k])) app.arrowLength[k] = p.arrowLength[k]; });
     if (typeof p.snap === 'boolean') app.snap = p.snap;
     if (Number.isFinite(p.graphHeight)) app.graphHeight = p.graphHeight;
     if ([0.1, 0.25, 0.5, 1, 2].includes(p.speed)) app.speed = p.speed;
   })();
   function savePrefs() {
-    store.set(PREFS_KEY, JSON.stringify({ display: app.display, snap: app.snap, graphHeight: app.graphHeight, speed: app.speed }));
+    store.set(PREFS_KEY, JSON.stringify({ display: app.display, arrowLength: app.arrowLength, snap: app.snap, graphHeight: app.graphHeight, speed: app.speed }));
   }
 
   // ---------- Helpers used by the renderer and editor ----------
@@ -739,9 +744,11 @@
       const objects = bb;
       for (let pass = 0; pass < 3; pass++) {
         const scale = scaleFor(bb);
+        // Lengthened arrows are fitted at their usual length: zooming out would only lengthen them
+        // further in meters, and leave the objects tiny.
         const pad = 22 / scale;
         bb = { ...objects };
-        r.forceArrows(scale).forEach((a) => {
+        r.forceArrows(scale, Math.min(1, r.arrowLength('forces'))).forEach((a) => {
           bb.minX = Math.min(bb.minX, a.to.x - pad); bb.maxX = Math.max(bb.maxX, a.to.x + pad);
           bb.minY = Math.min(bb.minY, a.to.y - pad); bb.maxY = Math.max(bb.maxY, a.to.y + pad);
         });
@@ -772,6 +779,13 @@
     app.display[key] = v;
     savePrefs();
     app.ui.refreshFields();
+    needsDraw = true;
+  };
+
+  app.stepArrowLength = function stepArrowLength(key, step) {
+    const i = step ? ARROW_LENGTHS.indexOf(app.arrowLength[key]) + step : ARROW_LENGTHS.indexOf(1);
+    app.arrowLength[key] = ARROW_LENGTHS[S.clamp(i, 0, ARROW_LENGTHS.length - 1)];
+    savePrefs();
     needsDraw = true;
   };
 

@@ -785,14 +785,20 @@
       }
     }
 
+    // The Length setting in Display: a multiple of the usual length of velocity or force arrows.
+    r.arrowLength = (key) => (app.arrowLength && app.arrowLength[key]) || 1;
+
     function drawVectors(vectors, labels) {
       vectors.forEach(({ b, v }) => {
         const speed = Math.hypot(v.vx, v.vy);
         const pose = app.poseOf(b);
-        // 0.25 s of motion, capped so fast objects keep their arrow on screen.
-        const len = Math.min(0.25 * speed * cam().scale, 160);
+        // 0.25 s of motion at ×1 length, capped (and marked broken) so fast objects keep their
+        // arrow on screen. Longer arrows raise the cap; shorter ones keep it, so they reach higher speeds.
+        const k = r.arrowLength('vectors');
+        const full = 0.25 * k * speed * cam().scale;
+        const len = Math.min(full, 160 * Math.max(1, k));
         const from = r.toScreen(pose);
-        arrow(from, { x: from.x + (v.vx / speed) * len, y: from.y - (v.vy / speed) * len }, r.colors.vector, labels.velocity(b));
+        arrow(from, { x: from.x + (v.vx / speed) * len, y: from.y - (v.vy / speed) * len }, r.colors.vector, labels.velocity(b), false, full > len);
       });
     }
 
@@ -800,27 +806,47 @@
     // free-body diagram of just those, each force drawn from where it acts. The heaviest object shown has its weight drawn
     // a little longer than it looks (60–160 px). Returns arrows in world coordinates at a
     // given camera scale, so Fit can make room for them too. A force over three times that weight
-    // is drawn three times as long and marked broken, since it is not to scale.
-    r.forceArrows = function forceArrows(scale) {
-      if (!app.sim || app.simStale || !app.sim.forcesOn) return [];
+    // is drawn three times as long and marked broken, since it is not to scale (shorter arrows, by the
+    // Length setting, reach larger forces before that).
+    r.forceArrows = function forceArrows(scale, k = r.arrowLength('forces')) {
+      const { list, ref, unit } = forceScale(scale, k);
+      const most = 3 / Math.min(1, k);
+      return list.map((f) => {
+        const F = Math.hypot(f.fx, f.fy);
+        if (F < 0.01 * ref) return null;
+        const broken = F > most * ref;
+        const len = unit * (broken ? most : F / ref);
+        return { from: { x: f.x, y: f.y }, to: { x: f.x + (f.fx / F) * len, y: f.y + (f.fy / F) * len }, label: f.label, body: f.body, broken };
+      }).filter(Boolean);
+    };
+
+    // The forces shown, and their scale: a force of ref newtons is drawn unit meters long.
+    function forceScale(scale, k) {
+      const none = { list: [], ref: 0, unit: 0 };
+      if (!app.sim || app.simStale || !app.sim.forcesOn) return none;
       const moving = app.scene.bodies.filter((b) => !b.fixed && S.shows(b, 'forces', app.display));
-      if (!moving.length) return [];
+      if (!moving.length) return none;
       const picked = app.selectedBodies().map((id) => S.bodyById(app.scene, id)).filter((b) => b && moving.includes(b));
       const shown = picked.length ? picked : moving;
       const list = shown.flatMap((b) => app.sim.forcesOn(b.id, { hold: true }).map((f) => ({ ...f, body: b.id })));
       const heaviest = shown.reduce((m, b) => (!m || b.mass > m.mass ? b : m), null);
       let ref = heaviest ? Math.abs(app.scene.world.gravity) * heaviest.mass : 0;
       if (!(ref > 0)) ref = Math.max(0, ...list.map((f) => Math.hypot(f.fx, f.fy)));
-      if (!(ref > 0)) return [];
+      if (!(ref > 0)) return none;
       const e = heaviest ? S.extent(heaviest) : { x: 0.25, y: 0.25 };
-      const unit = Math.min(160, Math.max(60, 2.4 * Math.max(e.x, e.y) * scale)) / scale;
-      return list.map((f) => {
-        const F = Math.hypot(f.fx, f.fy);
-        if (F < 0.01 * ref) return null;
-        const broken = F > 3 * ref;
-        const len = broken ? 3 * unit : (unit * F) / ref;
-        return { from: { x: f.x, y: f.y }, to: { x: f.x + (f.fx / F) * len, y: f.y + (f.fy / F) * len }, label: f.label, body: f.body, broken };
-      }).filter(Boolean);
+      return { list, ref, unit: (k * Math.min(160, Math.max(60, 2.4 * Math.max(e.x, e.y) * scale))) / scale };
+    }
+
+    // The scale of one kind of arrow as an example, { value, length } in SI units: a round force
+    // near the reference, or 1 m/s. Null while no forces are shown.
+    r.arrowScale = function arrowScale(key) {
+      const k = r.arrowLength(key);
+      if (key === 'vectors') return { value: 1, length: 0.25 * k };
+      const { ref, unit } = forceScale(cam().scale, k);
+      if (!(ref > 0)) return null;
+      const p = 10 ** Math.floor(Math.log10(ref));
+      const value = [5, 2, 1].find((n) => n * p <= ref * (1 + 1e-9)) * p;
+      return { value, length: (unit * value) / ref };
     };
 
     // Moving objects with a velocity arrow, and their velocities.
