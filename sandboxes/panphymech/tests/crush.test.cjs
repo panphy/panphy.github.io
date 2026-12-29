@@ -312,3 +312,16 @@ test('whole again, a crumple zone takes the car it is glued to back from the wal
   near(Math.max(...H.worldOutline(zone).flat(2).map((p) => p[0])), 4.5, 1e-9, 'its front meets the wall');
   assert.ok(Math.abs(car.x - 3.4) < 0.01, `car at ${car.x}`);
 });
+
+test('a light crumple zone brings a heavy car to rest without a rebound', () => {
+  for (const F of [1e5, 4e5]) {
+    const scene = build();
+    wall(scene, 5);
+    const zone = add(scene, 'box', 2.8, 0, { w: 1.4, h: 1, mass: 50, vx: 10, ...soft(F) }), car = add(scene, 'box', 0.9, 0, { w: 2.4, h: 1, mass: 1000, vx: 10 });
+    scene.links.push(S.makeLink(scene, 'weld', zone.id, { x: -0.7, y: 0 }, car.id, { x: 1.2, y: 0 }));
+    const sim = P.createSim(scene);
+    run(sim, 1);
+    near(sim.crushOf(zone.id).depth, 0.5 * 1050 * 100 / F, 0.002, 'depth');
+    assert.ok(sim.readBody(car.id).speed < 1e-3, `car at ${sim.readBody(car.id).speed} m/s`);
+  }
+});

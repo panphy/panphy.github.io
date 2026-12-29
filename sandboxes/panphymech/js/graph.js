@@ -277,7 +277,7 @@
       const rec = app.recorder;
       const list = g.series().filter((s) => !g.hidden.has(s.q));
       const pad = { l: 58, r: 14, t: 10, b: 30 };
-      const pw = W - pad.l - pad.r;
+      let pw = W - pad.l - pad.r;
       const ph = H - pad.t - pad.b;
       if (pw < 40 || ph < 30) return;
       const n = rec.t.length;
@@ -286,7 +286,6 @@
       const visible = R.indices(rec.t, { start: tMin, end: tMax });
       const i0 = visible.length ? visible[0] : 0;
       const i1 = visible.length ? visible[visible.length - 1] + 1 : 0;
-      selection.setPlot({ left: pad.l, top: pad.t, width: pw, height: ph, t0: tMin, t1: tMax });
       const data = list.map((s) => ({ s, v: values(rec, s) }));
       let yMin = Infinity; let yMax = -Infinity;
       data.forEach(({ v }) => { if (!v) return; for (let i = i0; i < i1; i++) { const y = v[i]; if (Number.isFinite(y)) { if (y < yMin) yMin = y; if (y > yMax) yMax = y; } } });
@@ -296,21 +295,28 @@
       if (yMax - yMin < 1e-9 * Math.max(1, Math.abs(yMin), Math.abs(yMax))) { const m = Math.abs(yMax) || 1; yMin -= m * 0.5; yMax += m * 0.5; }
       const span = yMax - yMin;
       yMin -= span * 0.06; yMax += span * 0.06;
+      // Long tick numbers push the plot to the right, clear of the axis label.
+      ctx.font = '500 10.5px "IBM Plex Mono", ui-monospace, monospace';
+      const ys = niceStep(yMax - yMin, Math.max(2, Math.floor(ph / 34)));
+      const yTicks = [];
+      for (let y = Math.ceil(yMin / ys) * ys; y <= yMax; y += ys) yTicks.push({ y, text: fmtTick(y, ys) });
+      pad.l = Math.max(pad.l, Math.ceil(Math.max(0, ...yTicks.map((k) => ctx.measureText(k.text).width))) + 26);
+      pw = W - pad.l - pad.r;
+      if (pw < 40) return;
+      selection.setPlot({ left: pad.l, top: pad.t, width: pw, height: ph, t0: tMin, t1: tMax });
       const X = (t) => pad.l + ((t - tMin) / (tMax - tMin)) * pw;
       const Y = (y) => pad.t + (1 - (y - yMin) / (yMax - yMin)) * ph;
 
       // Grid and ticks
-      ctx.font = '500 10.5px "IBM Plex Mono", ui-monospace, monospace';
       ctx.lineWidth = 1;
       ctx.strokeStyle = col('--line');
       ctx.fillStyle = col('--ink-3');
-      const ys = niceStep(yMax - yMin, Math.max(2, Math.floor(ph / 34)));
       ctx.textAlign = 'right';
-      for (let y = Math.ceil(yMin / ys) * ys; y <= yMax; y += ys) {
+      yTicks.forEach(({ y, text }) => {
         const py = Math.round(Y(y)) + 0.5;
         ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(W - pad.r, py); ctx.stroke();
-        ctx.fillText(fmtTick(y, ys), pad.l - 6, py + 3.5);
-      }
+        ctx.fillText(text, pad.l - 6, py + 3.5);
+      });
       const xs = niceStep(tMax - tMin, Math.max(2, Math.floor(pw / 80)));
       ctx.textAlign = 'center';
       for (let t = Math.ceil(tMin / xs) * xs; t <= tMax + 1e-9; t += xs) {

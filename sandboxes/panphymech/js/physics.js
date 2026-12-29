@@ -2254,8 +2254,11 @@
       fastBodies.forEach(({ pb, size }) => { const v = pb.getLinearVelocity(); pb.setBullet(Math.hypot(v.x, v.y) * dt > 0.2 * size); });
       // Solid rods need more solver passes to stay on their pins; solid ropes are held exactly
       // (see Solid ropes) and need them only against contacts. A tall stack that friction only just
-      // holds on a slope needs them too; in a large scene they would cost too much time.
-      world.step(dt, solidRods || (!solids.size && scene.bodies.length <= 30) ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
+      // holds on a slope needs them too; in a large scene they would cost too much time. A light
+      // crumple zone on a heavy car needs far more, or the car backs away from the wall it stops at.
+      let crushing = false;
+      eachPair((pair) => { if (pair.giving && (pair.A.getJointList() || pair.B.getJointList())) crushing = true; });
+      world.step(dt, crushing ? 200 : solidRods || (!solids.size && scene.bodies.length <= 30) ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
       noteCrushing();
       keepLineSpeeds(loneLines);
       keepSwingSpeeds();
