@@ -682,7 +682,7 @@
 </thead>
 <tbody>
 <tr><td data-math-static>\(W\)</td><td>Weight</td><td>The center of mass</td></tr>
-<tr><td data-math-static>\(N\), \(f\)</td><td>Normal reaction and friction</td><td>Each contact</td></tr>
+<tr><td data-math-static>\(N\), \(f\)</td><td>Normal reaction and friction</td><td>Each contact, at the center of pressure</td></tr>
 <tr><td data-math-static>\(T\), \(F_\mathrm{s}\)</td><td>Tension and spring force</td><td>Where the connector meets the object’s surface</td></tr>
 <tr><td data-math-static>\(R\)</td><td>Reaction of a hinge, glue or gear teeth</td><td>The joint, or where the teeth touch</td></tr>
 <tr><td data-math-static>\(D\)</td><td>Drag</td><td>The center of mass</td></tr>
@@ -715,7 +715,7 @@
 <ul>
 <li>Stiff springs shorten the time step, down to 1/5000&nbsp;s. A crushable object shortens it to 1/1000&nbsp;s or less.</li>
 <li>Pendulums on rods and ropes, ideal or solid, hinged objects and masses swinging on a pulley rope keep their energy within about 1%. A solid rope loses some when snatched taut or rubbing on something; gears and running motors slowly lose some.</li>
-<li>An undamped spring’s total energy wobbles by about 1% but does not drift. It wobbles more for a very stiff spring on a very light object, and beyond about 300 oscillations per second the motion dies away.</li>
+<li>An undamped spring keeps its total energy within about 0.1%. For a very stiff spring on a very light object it wobbles by up to 2%, and beyond about 300 oscillations per second the motion dies away.</li>
 <li>Free balls, and balls on ideal rods and ropes, collide one pair at a time, so a row of touching balls behaves as in Examples → Newton’s cradle.</li>
 <li>Other collisions within one step are solved together, so a row of touching blocks, or of balls against a wall, can share momentum wrongly.</li>
 <li>Two driven wheels joined rigidly can push against each other with forces that never die away, so Examples → Motor car drives only its back wheel.</li>
@@ -781,7 +781,6 @@
 <li>There is no rolling resistance: a ball rolling on a level floor keeps rolling.</li>
 <li>The floor, and fixed walls and ramps from Parts, start with restitution 1, so the moving object’s own value sets the bounce.</li>
 <li>Contacts closing slower than 1&nbsp;cm/s do not bounce. Overlaps of about 1&nbsp;mm are normal.</li>
-<li>Small balls roll very slightly slow: about 2% at 2&nbsp;cm radius, under 1% from 5&nbsp;cm.</li>
 </ul>
 </details>
 </div>

@@ -996,6 +996,7 @@
       const inA = ids.has(l.a);
       const inB = ids.has(l.b);
       if (!inA && !inB) return;
+      delete l.start;
       if (inA) l.la = { x: -l.la.x, y: l.la.y };
       if (inB) l.lb = { x: -l.lb.x, y: l.lb.y };
       if (l.kind === 'hinge' || l.kind === 'weld') {
@@ -1357,6 +1358,9 @@
         l.length = clamp(num(src.length, 1), ...LIMITS.length);
         l.solid = !!src.solid;
         l.mass = clamp(num(src.mass, defaultSolidMass(l)), ...LIMITS.mass);
+        // The shape and motion of a solid rope when a run was edited (see ropeStart in physics.js).
+        const s = src.start, numbers = (list, n) => Array.isArray(list) && list.length === n && list.every(Number.isFinite);
+        if (l.kind === 'rope' && s && numbers(s.ends, 7) && Array.isArray(s.segs) && s.segs.length <= 80 && s.segs.every((q) => numbers(q, 6))) l.start = { ends: s.ends, segs: s.segs };
       }
       if (l.kind === 'pulley') {
         l.px = clamp(num(src.px, 0), ...LIMITS.coord); l.py = clamp(num(src.py, 0), ...LIMITS.coord);

@@ -24,6 +24,7 @@
   // that neither gains nor loses energy. Beyond it (a stiff spring on a very light object, at the
   // shortest step) it is solved implicitly, which stays stable but damps the oscillation.
   const EXPLICIT_LIMIT = 0.4;
+  const SETTLE_STEP = 1e-5, SETTLE_STEPS = 200; // see settle
 
   function createSim(scene) {
     const pl = root.planck;
@@ -112,11 +113,14 @@
       const B = fB.getBody();
       const e = fA.getRestitution() * fB.getRestitution();
       contact.setRestitution(e);
+      contact.setTangentSpeed(0);
       const wm = contact.getWorldManifold(null);
       const count = contact.getManifold().pointCount;
       if (!wm || !count) return;
-      if (crushables.has(A) || crushables.has(B)) meetCrushable(contact, wm, count);
       const n = wm.normal;
+      const onBall = ballPoint(contact, n, A.getPosition(), B.getPosition());
+      if (onBall) wm.points[0] = onBall;
+      if (crushables.has(A) || crushables.has(B)) meetCrushable(contact, wm, count);
       let vn = 0, slip = 0;
       for (let i = 0; i < count; i++) {
         const p = wm.points[i];
@@ -132,7 +136,8 @@
       const mud = Math.sqrt(fA.getFriction() * fB.getFriction()), mus = Math.sqrt(staticFriction(fA) * staticFriction(fB));
       const held = Math.abs(slip) < SLIP_SPEED && steps < SLIDE_STEPS;
       slipping.set(contact, { slip, steps, limit: false, extra: slides ? was.extra : 0, share: held && mus > mud ? 1 - mud / mus : 0 });
-      contact.setFriction(held ? mus : mud);
+      const mu = held ? mus : mud;
+      contact.setFriction(mu);
       if (steps === SLIDE_STEPS && was.extra) {
         const p = wm.points[count - 1], x = was.extra * n.y, y = -was.extra * n.x;
         if (A.isDynamic()) A.applyLinearImpulse(pl.Vec2(x, y), p, true);
@@ -146,8 +151,92 @@
       const push = (pb) => (pb.isDynamic() ? (pb.m_force.x * n.x + pb.m_force.y * n.y) * pb.m_invMass : 0);
       const vnAfter = vn + sim.h * ((gb - ga) * (g.x * n.x + g.y * n.y) + push(B) - push(A));
       if (vnAfter >= 0) return;
-      contact.setRestitution(Math.min(2, e * vn / vnAfter));
+      let bounce = e;
+      if (count === 1 && mu > 0 && vn < -pl.Settings.velocityThreshold) {
+        const real = cornerBounce(A, B, wm.points[0], n, vn, slip, e, mu);
+        bounce = real.e;
+        contact.setFriction(real.mu);
+        contact.setTangentSpeed(real.slide);
+      } else if (count === 2 && mu > 0 && vn < -pl.Settings.velocityThreshold) bounce = flatBounce(A, B, wm.points, n, e, mu);
+      contact.setRestitution(Math.min(2, bounce * vn / vnAfter));
     });
+    // The restitution, at most e, with which an impact at two points gives back no more energy than
+    // there was. When a spinning box lands flat, the rebound turns its spin round, and friction
+    // against the new slide could otherwise speed it up. The solver's result for a restitution is
+    // worked out here first, and so is the work done: each impulse times the mean speed of its point.
+    function flatBounce(A, B, points, n, e, mu) {
+      const rows = [0, 1].flatMap((i) => {
+        const p = points[i], sides = armsAt(A, B, p, n), va = A.getLinearVelocityFromWorldPoint(p), vb = B.getLinearVelocityFromWorldPoint(p);
+        const x = vb.x - va.x, y = vb.y - va.y;
+        return [{ i, along: true, r: sides.map((q) => q.rn), u: x * n.x + y * n.y }, { i, along: false, r: sides.map((q) => q.rt), u: x * n.y - y * n.x }];
+      });
+      const m = [A, B].map((pb) => ({ im: invMassOf(pb), ii: invInertiaOf(pb) }));
+      const K = rows.map((a) => rows.map((b) => m.reduce((s, q, k) => s + (a.along === b.along ? q.im : 0) + q.ii * a.r[k] * b.r[k], 0)));
+      const gain = (rest) => {
+        const J = [0, 0, 0, 0], after = (k) => rows[k].u + J.reduce((s, j, l) => s + j * K[k][l], 0);
+        for (let pass = 0; pass < 60; pass++) rows.forEach((row, k) => {
+          const aim = row.along && row.u < -pl.Settings.velocityThreshold ? -rest * row.u : 0;
+          const most = row.along ? Infinity : mu * J[2 * row.i];
+          J[k] = Math.min(most, Math.max(row.along ? 0 : -most, J[k] + (aim - after(k)) / K[k][k]));
+        });
+        return J.reduce((s, j, k) => s + j * (rows[k].u + after(k)) / 2, 0);
+      };
+      if (gain(e) <= 0) return e;
+      let low = 0, high = e;
+      for (let i = 0; i < 20; i++) { const mid = (low + high) / 2; if (gain(mid) > 0) high = mid; else low = mid; }
+      return low;
+    }
+    // Where a ball touches something flat: on its own surface. Planck takes the middle of the
+    // overlap, up to 7 mm inside a fast ball, and friction with that shorter lever arm would turn the
+    // ball too fast. Null for other contacts. a, b: the positions of the bodies of fixtures A and B.
+    function ballPoint(contact, n, a, b) {
+      const fA = contact.getFixtureA(), fB = contact.getFixtureB(), round = fB.getType() === 'circle';
+      if ((fA.getType() === 'circle') === round) return null;
+      const c = round ? b : a, reach = (round ? -1 : 1) * (round ? fB : fA).getShape().getRadius();
+      return { x: c.x + reach * n.x, y: c.y + reach * n.y };
+    }
+    // The two bodies of a contact, for impulses at a point p of it along the normal and the surface.
+    const armsAt = (A, B, p, n) => [A, B].map((pb) => {
+      const c = pb.getWorldCenter(), x = p.x - c.x, y = p.y - c.y;
+      return { im: invMassOf(pb), ii: invInertiaOf(pb), rn: x * n.y - y * n.x, rt: -x * n.x - y * n.y };
+    });
+    // How an impact at one point off the line between the centers really ends. There, friction also
+    // changes the speed along the normal, and a rebound of e times the approach can take more energy
+    // than there was: a bouncy box landing on a corner would jump higher than it fell. So the impact
+    // is followed as it goes on (Routh's method), sliding, sticking or sliding back, and the rebound
+    // also ends once the normal force has given back e² of the work it took to stop the approach
+    // (Stronge's restitution). Returns the restitution, friction and slide that give the solver that end.
+    function cornerBounce(A, B, p, n, vn, slip, e, mu) {
+      const sides = armsAt(A, B, p, n);
+      const sum = (fn) => sides.reduce((s, q) => s + fn(q), 0);
+      const kn = sum((q) => q.im + q.ii * q.rn * q.rn), kt = sum((q) => q.im + q.ii * q.rt * q.rt), kc = sum((q) => q.ii * q.rn * q.rt);
+      if (!(kn > 0) || Math.abs(kc) < 1e-9 * kn) return { e, mu, slide: 0 };
+      let un = vn, ut = slip, Jn = 0, Jt = 0, work = 0, left = Infinity, stuck = Math.abs(slip) < 1e-9, back = false;
+      for (let part = 0; part < 6; part++) {
+        const grip = -kc / kt; // friction per unit of normal impulse that holds the point still
+        const f = !stuck ? -Math.sign(ut) * mu : Math.abs(grip) <= mu ? grip : Math.sign(grip) * mu;
+        if (stuck && Math.abs(grip) > mu) back = true;
+        const a = kn + kc * f, b = kc + kt * f; // how fast un and ut change with the normal impulse
+        const ends = [];
+        if (!stuck && b * ut < 0) ends.push([-ut / b, 'stuck']);
+        if (left === Infinity) { if (a > 0) ends.push([-un / a, 'stopped']); } else if (a > 0) {
+          ends.push([(-e * vn - un) / a, 'done'], [(Math.sqrt(un * un + 2 * a * left) - un) / a, 'done']);
+        }
+        if (!ends.length) break;
+        const [d, why] = ends.reduce((x, y) => (y[0] < x[0] ? y : x));
+        const w = un * d + a * d * d / 2;
+        if (left === Infinity) work += w; else left -= w;
+        un += a * d; ut += b * d; Jn += d; Jt += f * d;
+        if (why === 'done') break;
+        if (why === 'stuck') { stuck = true; ut = 0; }
+        if (why === 'stopped') { un = 0; left = -e * e * work; }
+        if (back) stuck = false;
+      }
+      if (!(Jn > 0)) return { e, mu, slide: 0 };
+      // Sliding back, the friction of both ways partly cancels, which the solver cannot know: it is
+      // told the speed the surfaces slide apart with, and the friction that takes.
+      return { e: Math.max(0, Math.min(e, -un / vn)), mu: back ? Math.abs(Jt) / Jn : mu, slide: back ? ut : 0 };
+    }
     const num = (v, d) => (Number.isFinite(v) ? v : d);
     const { isCrushable } = S;
     const bounceOf = (b) => (isCrushable(b) ? 0 : b.restitution); // crushing gives nothing back
@@ -325,6 +414,25 @@
         return { x: pts[k - 1].x + (pts[k].x - pts[k - 1].x) * f, y: pts[k - 1].y + (pts[k].y - pts[k - 1].y) * f };
       });
     }
+    // A solid rope's stored start (l.start, see ropeStates), if its length, its ends and their
+    // motion are still as they were then. Moving the whole rope with its ends keeps it.
+    function ropeStart(l, n, pa, pb, va, vb) {
+      const s = l.start, now = [l.length, pb.x - pa.x, pb.y - pa.y, va.x, va.y, vb.x, vb.y];
+      return s && s.segs.length === n && now.every((v, i) => Math.abs(v - s.ends[i]) < 1e-6) ? s.segs : null;
+    }
+    function ropeStates() {
+      const out = {};
+      scene.links.forEach((l) => {
+        const solid = l.kind === 'rope' && solids.get(l.id);
+        if (!solid) return;
+        const pa = anchorWorld(l.a, l.la), pb = anchorWorld(l.b, l.lb), va = pointVelocity(l.a, pa), vb = pointVelocity(l.b, pb);
+        out[l.id] = {
+          ends: [l.length, pb.x - pa.x, pb.y - pa.y, va.x, va.y, vb.x, vb.y],
+          segs: solid.segs.map((pb) => { const c = pb.getPosition(), v = pb.getLinearVelocity(); return [c.x - pa.x, c.y - pa.y, pb.getAngle(), v.x, v.y, pb.getAngularVelocity()]; })
+        };
+      });
+      return out;
+    }
     function buildSolid(l, A, B) {
       const pa = anchorWorld(l.a, l.la);
       const pb = anchorWorld(l.b, l.lb);
@@ -339,10 +447,16 @@
       })();
       solidGroup -= 1;
       const segs = [];
+      // It starts moving with the objects at its ends, as one rod turning with them would. A rope
+      // that a run was edited in goes on from the shape and motion it had (see capture).
+      const va = pointVelocity(l.a, pa), vb = pointVelocity(l.b, pb);
+      const known = rope && ropeStart(l, n, pa, pb, va, vb);
       for (let i = 0; i < n; i++) {
         const p = pts[i];
         const q = pts[i + 1];
-        const body = world.createBody({ type: 'dynamic', position: pl.Vec2((p.x + q.x) / 2, (p.y + q.y) / 2), angle: Math.atan2(q.y - p.y, q.x - p.x) });
+        const k = (i + 0.5) / n, dx = q.x - p.x, dy = q.y - p.y;
+        const at = known ? known[i] : [(p.x + q.x) / 2 - pa.x, (p.y + q.y) / 2 - pa.y, Math.atan2(dy, dx), va.x + k * (vb.x - va.x), va.y + k * (vb.y - va.y), (dx * (vb.y - va.y) - dy * (vb.x - va.x)) / (n * (dx * dx + dy * dy))];
+        const body = world.createBody({ type: 'dynamic', position: pl.Vec2(pa.x + at[0], pa.y + at[1]), angle: at[2], linearVelocity: pl.Vec2(at[3], at[4]), angularVelocity: at[5] });
         body.createFixture(new pl.Box(seg / 2, th / 2), { density: mass / n / (seg * th), friction: 0.4, restitution: 1, filterGroupIndex: solidGroup });
         // Share one connector's total drag across its segments, so changing the
         // rope discretization does not change the total resistance.
@@ -623,6 +737,8 @@
         list.forEach((t) => { t.body.c_position.a += t.body.m_invI * t.w * impulse; });
         return true;
       };
+      // It only turns its bodies. Planck works the force out from what its own solver leaves.
+      joint.getReactionForce = () => pl.Vec2(0, 0);
     }
 
     // The torques a gear puts on its wheels (counterclockwise positive) and the force between
@@ -708,29 +824,38 @@
     }
     // The pair's pull now, with damping: c × (rate of stretch) while taut. A rope or pulley
     // pair only pulls; two springs have no damping (a massless join cannot share it exactly).
+    function pairRate(st, g) {
+      const vs = pointVelocity(st.sEnd.id, g.ps), vo = pointVelocity(st.oEnd.id, g.po);
+      return -(g.pullS.x * vs.x + g.pullS.y * vs.y + g.pullO.x * vo.x + g.pullO.y * vo.y);
+    }
     function pairTension(st, g) {
       const s = st.pair.spring, kind = st.pair.other.kind;
       if (kind === 'spring') return g.tension;
       if (!g.taut) return 0;
-      const vs = pointVelocity(st.sEnd.id, g.ps), vo = pointVelocity(st.oEnd.id, g.po);
-      const rate = -(g.pullS.x * vs.x + g.pullS.y * vs.y + g.pullO.x * vo.x + g.pullO.y * vo.y);
-      const T = s.k * g.X + s.damping * rate;
+      const T = s.k * g.X + s.damping * pairRate(st, g);
       return kind === 'rod' ? T : Math.max(0, T);
     }
     // One member's reading: its own length, stretch and share of the energy.
+    // How far back a joined pair's stretch is read (see stretchLag), and its tension there.
+    function pairNowRead(st, g) {
+      const two = st.pair.other.kind === 'spring', lag = stretchLag([[st.sEnd.id, g.ps, g.pullS], [st.oEnd.id, g.po, g.pullO]], g.k, two ? 0 : st.pair.spring.damping, pairRate(st, g));
+      return { lag, tension: g.taut ? pairTension(st, g) - (two ? g.k : st.pair.spring.k) * lag : 0 };
+    }
     function pairReading(id) {
       const st = pairs.get(id);
       const g = pairNow(st);
       const l = S.linkById(scene, id);
-      const T = pairTension(st, g);
       const isSpring = l === st.pair.spring;
+      const { lag, tension: T } = pairNowRead(st, g);
       const node = g.node;
       const outer = isSpring ? g.ps : g.po;
       const length = Math.hypot(node.x - outer.x, node.y - outer.y);
       const ends = (isSpring ? st.pair.se : st.pair.oe) === 'a' ? { pa: node, pb: outer } : { pa: outer, pb: node };
       if (l.kind === 'spring') {
-        const ext = isSpring ? g.extS : g.extO;
-        return { length, extension: ext, tension: T, EPE: 0.5 * l.k * ext * ext, ...ends };
+        // Two springs share the stretch, each in inverse proportion to its k.
+        const own = isSpring ? g.extS : g.extO, part = st.pair.other.kind === 'spring' ? g.k / l.k : 1;
+        const ext = !g.taut ? own : st.pair.other.kind === 'rope' || st.pair.other.kind === 'pulley' ? Math.max(0, own - lag) : own - part * lag;
+        return { length: length + ext - own, extension: ext, tension: T, EPE: 0.5 * l.k * ext * ext, ...ends };
       }
       if (l.kind === 'pulley') {
         const path = sim.pulleyPath(id);
@@ -754,6 +879,26 @@
       return { pa, pb, L, ux, uy, rate, ext, tension: l.k * ext + l.damping * rate };
     }
 
+    // A spring as it is read: its state, with its length, extension and tension half a step back.
+    function springNow(l) {
+      const s = springState(l), u = { x: s.ux, y: s.uy }, lag = stretchLag([[l.a, s.pa, u], [l.b, s.pb, u]], l.k, l.damping, s.rate);
+      return { ...s, L: s.L - lag, ext: s.ext - lag, tension: s.tension - l.k * lag };
+    }
+
+    const isImplicit = (k, damping, inv) => sim.h * damping * inv > 0.5 || sim.h * Math.sqrt(k * inv) > EXPLICIT_LIMIT;
+    // As for gravitational energy (see energyLag), a spring's stretch is read half a step back from
+    // the objects' last positions, or its energy would be out of step with their speeds and the total
+    // would wobble by 2.5%. rate: how fast it stretches. ends: as for applySpring.
+    function stretchLag(ends, k, damping, rate) {
+      if (!(sim.t > 0)) return 0;
+      let inv = 0;
+      ends.forEach(([id, p, u]) => {
+        const pb = bodyFor(id), c = pb.getWorldCenter();
+        inv += invMassOf(pb) + ((p.x - c.x) * u.y - (p.y - c.y) * u.x) ** 2 * invInertiaOf(pb);
+      });
+      return isImplicit(k, damping, inv) ? 0 : 0.5 * sim.lastH * rate;
+    }
+
     // If the minimum step cannot resolve a spring, solve its spring and damping
     // together as a backward-Euler impulse. Sequential impulses also keep multiple
     // heavily damped springs on one object from adding an unstable velocity kick.
@@ -769,7 +914,7 @@
         rate -= u.x * v.x + u.y * v.y;
       });
       const h = sim.h;
-      const implicit = h * damping * inv > 0.5 || h * Math.sqrt(k * inv) > EXPLICIT_LIMIT;
+      const implicit = isImplicit(k, damping, inv);
       if (implicit) {
         tension = (k * ext + (damping + h * k) * rate) / (1 + h * (damping + h * k) * inv);
         if (pullOnly) tension = Math.max(0, tension);
@@ -832,7 +977,7 @@
     // ---------- Forces on each object, for force arrows ----------
 
     // Contact forces of the latest step: normal reaction and friction on body B of each contact
-    // (body A feels the opposite), at the middle of its contact points.
+    // (body A feels the opposite), where it acts: at the center of pressure.
     const contactForces = new Map();
     const quadDrag = new Map(); // planck body → quadratic drag force of the latest step
     // A collision between rigid objects often lasts one step, far shorter than a frame, so its
@@ -945,12 +1090,18 @@
       const count = contact.getManifold().pointCount;
       const wm = contact.getWorldManifold(null);
       if (!count || !wm || !(sim.lastStep > 0)) return;
-      let px = 0, py = 0, jn = 0, jt = 0;
-      for (let i = 0; i < count; i++) {
-        px += wm.points[i].x / count; py += wm.points[i].y / count;
-        jn += impulse.normalImpulses[i]; jt += impulse.tangentImpulses[i];
-      }
       const n = wm.normal; const inv = 1 / sim.lastStep;
+      const onBall = ballPoint(contact, n, contact.getFixtureA().getBody().getPosition(), contact.getFixtureB().getBody().getPosition());
+      if (onBall) wm.points[0] = onBall;
+      // The force acts at the center of pressure: where the two points' forces balance.
+      let px = 0, py = 0, jn = 0, jt = 0;
+      for (let i = 0; i < count; i++) { jn += impulse.normalImpulses[i]; jt += impulse.tangentImpulses[i]; }
+      // Between two objects that cannot turn, how the points share it is anyone's guess: the middle.
+      const turns = [contact.getFixtureA(), contact.getFixtureB()].some((f) => invInertiaOf(f.getBody()) > 0);
+      for (let i = 0; i < count; i++) {
+        const share = turns && jn > 0 ? impulse.normalImpulses[i] / jn : 1 / count;
+        px += share * wm.points[i].x; py += share * wm.points[i].y;
+      }
       const state = slipping.get(contact), limit = contact.getFriction() * jn;
       if (state) {
         state.limit = limit > 0 && Math.abs(jt) > 0.99999 * limit;
@@ -962,6 +1113,10 @@
       // at the center of their forces.
       if (contact.crush) { addPairForce(contact, n, px, py, jn * inv, jt * inv); return; }
       const prev = contactForces.get(contact);
+      if (prev) {
+        const was = Math.hypot(prev.nx, prev.ny), share = was + jn > 0 ? was / (was + jn * inv) : 0;
+        px += share * (prev.x - px); py += share * (prev.y - py);
+      }
       contactForces.set(contact, {
         A: contact.getFixtureA().getBody(), B: contact.getFixtureB().getBody(), x: px, y: py, ux: n.x, uy: n.y,
         nx: n.x * jn * inv + (prev ? prev.nx : 0), ny: n.y * jn * inv + (prev ? prev.ny : 0),
@@ -1006,6 +1161,13 @@
         if (rope && vr <= 10 * (j.getMaxLength() - j.m_length) / sim.h) return;
         if (Math.abs(vt) < 1e-9 || Math.abs(vr) > 0.5 * Math.abs(vt)) return; // not a swing
         const ca = A.getWorldCenter(); const cb = B.getWorldCenter();
+        // The next step's solver takes the outward speed, and its impulse is the centripetal force.
+        // The first step has no turn before it, so its own counts there.
+        if (!(sim.t > 0) && vr > 0) {
+          const na = (pa.x - ca.x) * uy - (pa.y - ca.y) * ux, nb = (pb.x - cb.x) * uy - (pb.y - cb.y) * ux;
+          const kr = invMassOf(A) + invMassOf(B) + invInertiaOf(A) * na * na + invInertiaOf(B) * nb * nb, e = earlierOf(j);
+          if (kr > 0) { e.x -= vr / kr * ux; e.y -= vr / kr * uy; }
+        }
         const ra = (pa.x - ca.x) * ty - (pa.y - ca.y) * tx; const rb = (pb.x - cb.x) * ty - (pb.y - cb.y) * tx;
         const k = invMassOf(A) + invMassOf(B) + invInertiaOf(A) * ra * ra + invInertiaOf(B) * rb * rb;
         if (!(k > 0)) return;
@@ -1757,7 +1919,10 @@
       const pair = crushPair(A, B);
       if (!contact.crush) {
         // The patched solver is shared by every simulation; begin leads back to this one.
-        const c = contact.crush = { pair, points: new Map(), begin(h) { c.dt = h; c.solved = crushStep; c.pairCap = capOf(pair); } };
+        const c = contact.crush = { pair, points: new Map(), begin(h) {
+          if (pair.solving !== crushStep) { pair.solving = crushStep; pair.points = []; }
+          c.dt = h; c.solved = crushStep; c.pairCap = capOf(pair); pair.points.push(...c.list);
+        } };
         // Planck's check for fast objects would stop them at the surface; the overlap is wanted.
         Object.defineProperty(contact, 'm_toiCount', { get: () => Infinity, set() {}, configurable: true });
       }
@@ -1786,6 +1951,16 @@
         pair.weight += q.weight;
         pair.x += q.weight * p.x; pair.y += q.weight * p.y; pair.overlap += q.weight * x;
       }
+    }
+
+    // The most a point can carry now: its own share of the crush force, and what the other points
+    // leave of theirs. So a flat contact gives way evenly, but one resting on a corner needs all the
+    // crush force there.
+    function mostAt(q) {
+      if (q.cap === Infinity) return Infinity;
+      let spare = 0;
+      q.pair.points.forEach((o) => { if (o !== q && o.v) spare += Math.max(0, o.cap - o.v.normalImpulse); });
+      return q.cap + q.part * spare;
     }
 
     // The force a pair can carry this step, and which of the two gives way at it.
@@ -1857,7 +2032,7 @@
           const v = contact.v_points[i], J = v.normalImpulse;
           if (!(J > 0)) return;
           const after = -((vb.x - wb * v.rB.y - va.x + wa * v.rA.y) * n.x + (vb.y + wb * v.rB.x - va.y - wa * v.rA.x) * n.y);
-          q.gave = J > 0.999 * q.cap;
+          q.gave = J > 0.999 * mostAt(q);
           sum.gave = sum.gave || q.gave;
           sum.J += J;
           sum.sunk += J * (after * c.dt + Math.min(0, q.gap));
@@ -1984,6 +2159,14 @@
       const along = (A, B, v, d) => (B.v.x - B.w * v.rB.y - A.v.x + A.w * v.rA.y) * d.x + (B.v.y + B.w * v.rB.x - A.v.y - A.w * v.rA.x) * d.y;
       proto.initVelocityConstraint = function (step) {
         initVelocityConstraint.call(this, step);
+        const bA = this.m_fixtureA.getBody(), bB = this.m_fixtureB.getBody(), p = ballPoint(this, this.v_normal, bA.c_position.c, bB.c_position.c);
+        if (p) {
+          const v = this.v_points[0], n = this.v_normal;
+          v.rA.x = p.x - bA.c_position.c.x; v.rA.y = p.y - bA.c_position.c.y;
+          v.rB.x = p.x - bB.c_position.c.x; v.rB.y = p.y - bB.c_position.c.y;
+          const k = this.v_invMassA + this.v_invMassB + this.v_invIA * (v.rA.x * n.x + v.rA.y * n.y) ** 2 + this.v_invIB * (v.rB.x * n.x + v.rB.y * n.y) ** 2;
+          v.tangentMass = k > 0 ? 1 / k : 0;
+        }
         const c = this.crush;
         if (!c) return;
         const A = this.m_fixtureA.getBody().c_velocity, B = this.m_fixtureB.getBody().c_velocity, h = step.dt;
@@ -1997,6 +2180,7 @@
         c.from = { dx: pb.c.x - pa.c.x, dy: pb.c.y - pa.c.y, a: pa.a, b: pb.a };
         for (let i = 0; i < this.v_pointCount; i++) {
           const v = this.v_points[i], q = c.list[i];
+          q.v = v; q.pair = c.pair; q.part = 1;
           q.cap = c.pairCap === Infinity ? Infinity : c.pairCap * h * q.weight / c.pair.weight;
           q.bias = Math.min(0, q.gap) / h; // may still approach by the gap
           q.before = -along(A, B, v, this.v_normal);
@@ -2005,7 +2189,8 @@
           // force if the impulse is half of F·f²·h (a half step of force starts a leapfrog).
           if (!c.pair.giving && q.cap < Infinity && q.before > q.cap / v.normalMass) {
             const f = Math.max(0.05, 1 + Math.min(0, q.gap) / (h * q.before));
-            q.cap *= f * f / 2;
+            q.part = f * f / 2;
+            q.cap *= q.part;
           }
           v.normalImpulse = turned ? 0 : Math.min(v.normalImpulse, q.cap);
           if (turned) v.tangentImpulse = 0;
@@ -2029,7 +2214,7 @@
         }
         for (let i = 0; i < this.v_pointCount; i++) {
           const v = this.v_points[i], q = c.list[i];
-          const J = Math.max(0, Math.min(q.cap, v.normalImpulse - v.normalMass * (along(A, B, v, n) - q.bias)));
+          const J = Math.max(0, Math.min(mostAt(q), v.normalImpulse - v.normalMass * (along(A, B, v, n) - q.bias)));
           push(v, n, J - v.normalImpulse);
           v.normalImpulse = J;
         }
@@ -2044,7 +2229,7 @@
           const v = this.v_points[i], ta = A.a - was.a, tb = B.a - was.b;
           const apart = (B.c.x - A.c.x - was.dx - tb * v.rB.y + ta * v.rA.y) * n.x + (B.c.y - A.c.y - was.dy + tb * v.rB.x - ta * v.rA.x) * n.y;
           const P = v.normalMass * Math.max(0, Math.min(EASE * (c.list[i].gap - apart), pl.Settings.maxLinearCorrection));
-          if (!(P > 0) || v.normalImpulse >= 0.999 * c.list[i].cap) continue;
+          if (!(P > 0) || v.normalImpulse >= 0.999 * mostAt(c.list[i])) continue;
           A.c.x -= this.v_invMassA * P * n.x; A.c.y -= this.v_invMassA * P * n.y; A.a -= this.v_invIA * P * (v.rA.x * n.y - v.rA.y * n.x);
           B.c.x += this.v_invMassB * P * n.x; B.c.y += this.v_invMassB * P * n.y; B.a += this.v_invIB * P * (v.rB.x * n.y - v.rB.y * n.x);
         }
@@ -2274,7 +2459,10 @@
       earlier.clear();
       sim.lastStep = h;
       noteVy();
-      if (!(sim.t > 0)) world.findNewContacts(); // balls placed touching count from the start
+      if (!(sim.t > 0)) {
+        world.findNewContacts(); // balls placed touching count from the start
+        if (solidRods && h > SETTLE_STEP) loadRods(h);
+      }
       const skip = new Set();
       const tiny = 1e-3 * h; // parts shorter than this are not worth a step
       let left = h, parts = 0;
@@ -2296,6 +2484,34 @@
         const c = crushables.get(pb);
         if (c) { c.Jx += sign * h * (f.nx + f.tx); c.Jy += sign * h * (f.ny + f.ty); }
       }));
+    };
+
+    // The solver starts each step from the joint impulses of the last. Without any at the start, a
+    // light solid rod carrying a heavy object would take many steps to reach its tension, so it
+    // begins with those that settled.
+    sim.swingJoints = swingJoints;
+    function loadRods(h) {
+      const settled = atStart().swingJoints;
+      swingJoints.forEach(({ j }, i) => { const { x, y, z } = settled[i].j.m_impulse, k = h / SETTLE_STEP; j.m_impulse.set(k * x, k * y, k * z); });
+      world.s_step.dt = h; world.s_step.inv_dt = 1 / h;
+    }
+
+    // Run for a moment, in steps so short that nothing moves, until the forces hold steady: a first
+    // step alone gives a tall stack too little time to pass its weight down, and a rod or rope no
+    // turn to follow, so no centripetal force. A contact that must slide needs SLIDE_STEPS to show it.
+    sim.settle = function settle() {
+      sim.h = SETTLE_STEP;
+      let was = [];
+      const steps = Math.max(40, Math.min(SETTLE_STEPS, 9000 / (world.getBodyCount() + 1))); // a large scene would keep an edit waiting
+      for (let i = 0; i < steps; i++) {
+        sim.step();
+        const now = [];
+        contactForces.forEach((f) => now.push(Math.hypot(f.nx, f.ny)));
+        for (let j = world.getJointList(); j; j = j.getNext()) { const f = jointForce(j); now.push(Math.hypot(f.x, f.y)); }
+        const most = Math.max(...now, 0);
+        if (i > SLIDE_STEPS + 2 && now.length === was.length && now.every((f, k) => Math.abs(f - was[k]) <= 1e-4 * most)) break;
+        was = now;
+      }
     };
 
     // Advance by dt seconds of simulated time in whole steps; returns false if it ran out of budget.
@@ -2331,7 +2547,7 @@
     // takes the same share of vy0 as of the object's vertical speed, so that one thrown up and now
     // lying on the floor is read where it lies.
     const startVy = new Map(); // planck body → vertical velocity at the start, less what impacts took
-    bodies.forEach((pb) => { const vy = pb.getLinearVelocity().y; if (vy) startVy.set(pb, vy); });
+    [...bodies.values(), ...[...solids.values()].flatMap((x) => x.segs)].forEach((pb) => { const vy = pb.getLinearVelocity().y; if (vy) startVy.set(pb, vy); });
     const vyBefore = new Map();
     function noteVy() { startVy.forEach((_, pb) => vyBefore.set(pb, pb.getLinearVelocity().y)); }
     function fadeStartVy() {
@@ -2373,6 +2589,13 @@
       };
     };
 
+    // Before time starts no contact or joint has been solved yet, so forces are read from a copy of
+    // the world a moment later: those acting at the start.
+    function atStart() {
+      if (!sim.probe) { sim.probe = createSim(scene); sim.probe.settle(); }
+      return sim.probe;
+    }
+
     // The forces on one moving object in the latest step, each where it acts (world point, N):
     // weight W at the center of mass, normal reaction N and friction f at each contact,
     // spring force F_s, tension T and joint reaction R at attachments, and drag D. With
@@ -2381,12 +2604,7 @@
     sim.forcesOn = function forcesOn(id, opts = {}) {
       const pb = bodies.get(id);
       if (!pb || pb.isStatic()) return [];
-      // Before time starts no contact or joint has been solved yet, so read the forces from a
-      // copy of the world advanced by one step: the forces acting at the start.
-      if (!(sim.t > 0)) {
-        if (!sim.probe) { sim.probe = createSim(scene); sim.probe.step(); }
-        return sim.probe.forcesOn(id, opts);
-      }
+      if (!(sim.t > 0)) return atStart().forcesOn(id, opts);
       const out = [];
       const add = (label, p, fx, fy) => out.push({ label, x: p.x, y: p.y, fx, fy });
       const c = pb.getWorldCenter();
@@ -2469,7 +2687,7 @@
           const isSpring = l === st.pair.spring;
           const p = isSpring ? g.ps : g.po, u = isSpring ? g.pullS : g.pullO;
           const reachLen = Math.max(1, Math.hypot(g.node.x - p.x, g.node.y - p.y));
-          const T = pairTension(st, g);
+          const T = pairNowRead(st, g).tension;
           add(l.kind === 'spring' ? 'F_s' : 'T', surfacePoint(p, { x: p.x + u.x * reachLen, y: p.y + u.y * reachLen }), T * u.x, T * u.y);
           return;
         }
@@ -2484,7 +2702,7 @@
           return;
         }
         if (l.kind === 'spring') {
-          const st = springState(l);
+          const st = springNow(l);
           if (atA) add('F_s', surfacePoint(pa, towardB), st.tension * st.ux, st.tension * st.uy);
           if (atB) add('F_s', surfacePoint(pbw, towardA), -st.tension * st.ux, -st.tension * st.uy);
           return;
@@ -2541,20 +2759,21 @@
       if (!l) return null;
       if (pairs.has(id)) return pairReading(id);
       if (l.kind === 'spring') {
-        const s = springState(l);
+        const s = springNow(l);
         return { length: s.L, extension: s.ext, tension: s.tension, EPE: 0.5 * l.k * s.ext * s.ext, pa: s.pa, pb: s.pb };
       }
       if (l.kind === 'pulley') {
         // One tension all along an ideal rope over a frictionless wheel.
         const ps = pulleys.get(id);
         const path = sim.pulleyPath(id);
-        const force = ps && sim.t > 0 ? pulleyTension(ps) : 0;
+        const force = !ps ? 0 : sim.t > 0 ? pulleyTension(ps) : atStart().readLink(id).force;
         return { length: path.total, slack: Math.max(0, l.length - path.total), sideA: path.segA, sideB: path.segB, force, pa: path.pa, pb: path.pb };
       }
       if (l.kind === 'gear') {
         // Speeds relative to each axle's base, and the torques the gear puts on each wheel.
         const g = gears.get(id);
         const rel = (w, j) => w.getAngularVelocity() - (j.getBodyA() === w ? j.getBodyB() : j.getBodyA()).getAngularVelocity();
+        if (g && !(sim.t > 0)) { const { torqueA, torqueB, force } = atStart().readLink(id); return { active: true, ratio: g.nb / g.na, omegaA: rel(g.wa, g.ja), omegaB: rel(g.wb, g.jb), torqueA, torqueB, force }; }
         const f = gearForces(id);
         return {
           active: !!g, ratio: g ? g.nb / g.na : 0,
@@ -2581,9 +2800,13 @@
         } catch (e) {
           out.force = 0;
         }
+      } else if (j) {
+        const start = atStart().readLink(id);
+        out.force = start.force;
+        if (l.kind === 'hinge') { out.torque = start.torque; out.rate = j.getJointSpeed(); }
       } else if (l.kind === 'hinge') {
         out.torque = 0;
-        out.rate = l.free && j ? j.getJointSpeed() : 0; // a free motor's object starts spinning
+        out.rate = 0;
       }
       return out;
     };
@@ -2648,10 +2871,11 @@
       return EPE;
     };
 
-    // The current state of every object, to become the new starting setup.
+    // The current state of every object, and of every solid rope (by its connector's id), to become
+    // the new starting setup.
     sim.capture = function capture() {
       cutDents(); // with what an object still crushing has not had cut yet
-      const out = {}, giving = new Set();
+      const out = ropeStates(), giving = new Set();
       eachPair((pair) => { if (pair.giving) giving.add(pair.A).add(pair.B); });
       bodies.forEach((pb, id) => {
         const p = pb.getPosition();

@@ -251,6 +251,7 @@
       b.omega = Math.abs(s.omega) < 1e-9 ? 0 : s.omega;
       if (Math.hypot(b.vx, b.vy) > 1e-3 || Math.abs(b.omega) > 1e-3) moving++; // resting jitter does not count
     });
+    app.scene.links.forEach((l) => { if (state[l.id]) l.start = state[l.id]; });
     rebuild();
     const keep = moving === 1 ? ' 1 object keeps moving.' : moving ? ` ${moving} objects keep moving.` : '';
     app.toast(`Edited at ${t.toFixed(2)} s, so this is now the start.${keep}`, { label: 'Undo', run: () => app.undo() });
@@ -263,6 +264,7 @@
     if (opts.fromInspector) app.ui.refreshFields(); else app.ui.renderInspector();
     app.ui.renderGraphControls();
     app.ui.syncToolbar();
+    updateTime();
     needsDraw = true;
     needsGraph = true;
     scheduleSave();

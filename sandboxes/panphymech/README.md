@@ -36,8 +36,9 @@ Classic scripts on the global `PPM`, no build step. SI units, y upward, with the
 - **An example:** save it from the app into `examples/` and add it to `index.json`. The tests then run it too.
 - **Any new file,** examples and manual images included, goes in `ASSETS_TO_CACHE` in `sw.js` and in the app's
   offline requirements in `index.html`. Then bump `BUILD_ID`.
-- **`linearSlop`:** leave it alone. A smaller value would make small balls roll truer (they are about 2% slow at
-  2 cm radius), but perfectly elastic bounces would then lose height.
+- **`linearSlop`:** leave it alone. With a smaller value, perfectly elastic bounces lose height.
+- **Forces before Play:** they come from a copy of the scene run for a moment in tiny steps (`sim.settle`). Read them
+  through `forcesOn` or `readLink`, never from the scene's own contacts and joints, which have not been solved yet.
 - **Energy:** each step leaves joined parts moving slightly against their joint, and Planck deletes that
   speed. `keepLineSpeeds` (ideal rods and ropes), `keepSwingSpeeds` (hinges, glue, solid rods),
   `keepPulleySpeeds` and `keepRopeSpeeds` give it back. Gears and running motors still lose energy slowly.
