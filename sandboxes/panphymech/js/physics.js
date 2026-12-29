@@ -7,6 +7,7 @@
 
   const BASE_STEP = 1 / 480; // the longest step; stiff springs shorten it
   const MIN_STEP = 1 / 5000;
+  const CRUSH_STEP = 1 / 960; // the longest step with a crushable object: dents come out within about 1%
   const VELOCITY_ITERATIONS = 12;
   // Gear wheels share one collision group that never collides with itself: meshing rings
   // overlap on screen, as if each pair of gears turned in its own layer.
@@ -41,9 +42,10 @@
     // touching another stays put instead of jumping.
     const INSET = pl.Settings.polygonRadius - pl.Settings.linearSlop / 4;
     // Move every side of a ring of points by d into the material: into the ring for an
-    // outline, out of it for a hole. Null if that would fold or collapse any side.
-    function insetRing(pts, d, materialInside = true) {
-      const n = pts.length;
+    // outline, out of it for a hole. Null if that would fold or collapse any side, unless
+    // dropFolded: then such a side goes and its neighbors meet instead (a dent leaves short ones).
+    function insetRing(pts, d, materialInside = true, dropFolded = false) {
+      let n = pts.length;
       if (n < 3) return null;
       let area2 = 0;
       for (let i = 0; i < n; i++) { const a = pts[i], c = pts[(i + 1) % n]; area2 += a.x * c.y - c.x * a.y; }
@@ -58,22 +60,28 @@
         return { p: { x: a.x + nx * d, y: a.y + ny * d }, dx: c.x - a.x, dy: c.y - a.y };
       });
       if (lines.some((l) => !l)) return null;
-      const out = [];
-      for (let i = 0; i < n; i++) {
-        const L1 = lines[(i + n - 1) % n], L2 = lines[i];
-        const den = L1.dx * L2.dy - L1.dy * L2.dx;
-        // A straight run through a vertex: the vertex just moves with both sides.
-        if (Math.abs(den) < 1e-12 * Math.hypot(L1.dx, L1.dy) * Math.hypot(L2.dx, L2.dy)) { out.push({ ...L2.p }); continue; }
-        const t = ((L2.p.x - L1.p.x) * L2.dy - (L2.p.y - L1.p.y) * L2.dx) / den;
-        out.push({ x: L1.p.x + L1.dx * t, y: L1.p.y + L1.dy * t });
+      for (;;) {
+        const out = [];
+        let folded = -1;
+        for (let i = 0; i < n; i++) {
+          const L1 = lines[(i + n - 1) % n], L2 = lines[i];
+          const den = L1.dx * L2.dy - L1.dy * L2.dx;
+          // A straight run through a vertex: the vertex just moves with both sides.
+          if (Math.abs(den) < 1e-12 * Math.hypot(L1.dx, L1.dy) * Math.hypot(L2.dx, L2.dy)) { out.push({ ...L2.p }); continue; }
+          const t = ((L2.p.x - L1.p.x) * L2.dy - (L2.p.y - L1.p.y) * L2.dx) / den;
+          out.push({ x: L1.p.x + L1.dx * t, y: L1.p.y + L1.dy * t });
+        }
+        // Each side must keep its direction and a length Box2D can tell apart.
+        for (let i = 0; i < n && folded < 0; i++) {
+          const a = out[i], c = out[(i + 1) % n];
+          const ex = c.x - a.x, ey = c.y - a.y;
+          if (ex * lines[i].dx + ey * lines[i].dy <= 0 || Math.hypot(ex, ey) < pl.Settings.linearSlop) folded = i;
+        }
+        if (folded < 0) return out;
+        if (!dropFolded || n <= 3) return null;
+        lines.splice(folded, 1);
+        n--;
       }
-      // Each side must keep its direction and a length Box2D can tell apart.
-      for (let i = 0; i < n; i++) {
-        const a = out[i], c = out[(i + 1) % n];
-        const ex = c.x - a.x, ey = c.y - a.y;
-        if (ex * lines[i].dx + ey * lines[i].dy <= 0 || Math.hypot(ex, ey) < pl.Settings.linearSlop) return null;
-      }
-      return out;
     }
 
     const world = new pl.World({ gravity: pl.Vec2(0, -scene.world.gravity), allowSleep: false });
@@ -107,6 +115,7 @@
       const wm = contact.getWorldManifold(null);
       const count = contact.getManifold().pointCount;
       if (!wm || !count) return;
+      if (crushables.has(A) || crushables.has(B)) meetCrushable(contact, wm, count);
       const n = wm.normal;
       let vn = 0, slip = 0;
       for (let i = 0; i < count; i++) {
@@ -140,6 +149,8 @@
       contact.setRestitution(Math.min(2, e * vn / vnAfter));
     });
     const num = (v, d) => (Number.isFinite(v) ? v : d);
+    const isCrushable = (b) => !!b.crushable && b.crushForce > 0;
+    const bounceOf = (b) => (isCrushable(b) ? 0 : b.restitution); // crushing gives nothing back
     const staticOf = (b) => num(b.staticFriction, b.friction);
     const floorRestitution = () => num(scene.world.floorRestitution, 1);
     // A surface's static coefficient, never below its dynamic one.
@@ -171,17 +182,20 @@
     // The convex pieces it collides with: its outline inset by INSET (less for very thin
     // shapes), then split. Insetting the whole outline before splitting a merged or cut
     // shape keeps its surface smooth across the seams between pieces.
-    function collisionPieces(b) {
+    function collisionPieces(b, dropFolded = false) {
       for (const d of [INSET, INSET * 0.75, INSET / 2, INSET / 4]) {
         if (b.kind !== 'custom') {
           const ring = insetRing(S.vertices(b), d);
           if (ring) return [ring];
           continue;
         }
-        const rings = b.paths.map((poly) => poly.map((ring, k) => insetRing(ring.map(([x, y]) => ({ x, y })), d, k === 0)));
+        const rings = b.paths.map((poly) => poly.map((ring, k) => insetRing(ring.map(([x, y]) => ({ x, y })), d, k === 0, dropFolded)));
         if (rings.some((poly) => poly.some((ring) => !ring))) continue;
+        const inner = rings.map((poly) => poly.map((ring) => ring.map((p) => [p.x, p.y])));
+        // Dropping sides can lose a whole thin part: every corner must still have some of it near.
+        if (dropFolded && b.paths.some((poly) => poly[0].some(([x, y]) => PPM.shapes.distanceToEdges(inner, x, y) > 4 * d))) continue;
         try {
-          const pieces = PPM.shapes.decompose(rings.map((poly) => poly.map((ring) => ring.map((p) => [p.x, p.y])))).pieces;
+          const pieces = PPM.shapes.decompose(inner).pieces;
           if (pieces.length && pieces.every((piece) => piece.length >= 3)) return pieces.map((piece) => piece.map(([x, y]) => ({ x, y })));
         } catch (err) { /* try a smaller inset */ }
       }
@@ -202,7 +216,7 @@
 
     function fixtureFor(pb, b) {
       const density = b.mass / Math.max(S.area(b), 1e-9);
-      const opts = { density, friction: b.friction, restitution: b.restitution, userData: { mus: staticOf(b) } };
+      const opts = { density, friction: b.friction, restitution: bounceOf(b), userData: { mus: staticOf(b) } };
       if (S.isGearWheel(scene, b)) opts.filterGroupIndex = GEAR_GROUP;
       if (b.kind === 'ball') { const f = pb.createFixture(new pl.Circle(b.r), opts); setTrueMass(pb, b); return f; }
       // A custom shape is one rigid body made of its convex pieces. They collide slightly
@@ -259,6 +273,12 @@
       setViscousDamping(pb, dragRadius(b), b);
       pb.setUserData(b.id);
       bodies.set(b.id, pb);
+    });
+    // Crushable objects (see Crushing): planck body → { b, force, whole, paths, depth, energy }.
+    const crushables = new Map();
+    scene.bodies.filter(isCrushable).forEach((b) => {
+      const whole = PPM.shapes.localOutline(b);
+      crushables.set(bodies.get(b.id), { b, force: b.crushForce, whole, paths: whole, depth: 0, energy: 0 });
     });
 
     const bodyFor = (id) => (id ? bodies.get(id) : ground);
@@ -638,6 +658,7 @@
         h = Math.min(h, 0.05 / omega);
         if (l.damping > 0) h = Math.min(h, 0.5 / (l.damping * inv));
       });
+      if (crushables.size) h = Math.min(h, CRUSH_STEP);
       sim.h = Math.max(MIN_STEP, h);
     }
     function invMass(id) {
@@ -803,7 +824,7 @@
     // arrows would rarely reach the screen. Each contact keeps its strongest force from when it
     // began, and force arrows go on showing a contact that has ended until IMPACT_HOLD after that.
     const IMPACT_HOLD = 0.15; // s of simulated time
-    const recentContacts = new Map(); // planck contact (or impact, see Ball impacts) → { f, start, peak, ended, last, touches, run, recent }
+    const recentContacts = new Map(); // planck contact (or impact or crushing pair, see Ball impacts and Crushing) → { f, start, peak, ended, last, touches, run, recent }
     // An object rolling or sliding along a surface built of many pieces makes a new contact with
     // each piece. Those are one contact to the eye, a run: its arrow moves with the object
     // instead of being left behind on every piece, and shows the mean force over RUN_MEAN,
@@ -922,6 +943,9 @@
       }
       // A fast collision also reports the impulses of Box2D's time-of-impact sub-steps: add
       // them to the step's, so the force is the whole impulse of the step over its length.
+      // The contacts of a crushing pair come and go as its outline changes, so they count as one,
+      // at the center of their forces.
+      if (contact.crush) { addPairForce(contact, n, px, py, jn * inv, jt * inv); return; }
       const prev = contactForces.get(contact);
       contactForces.set(contact, {
         A: contact.getFixtureA().getBody(), B: contact.getFixtureB().getBody(), x: px, y: py, ux: n.x, uy: n.y,
@@ -1677,6 +1701,336 @@
       });
     }
 
+    // ---------- Crushing ----------
+    // A crushable object is rigid until the force on a contact reaches its crush force F. The
+    // force then stays at F while the material gives way, and the dent is permanent. So Planck's
+    // contacts of these objects are solved here instead, as rigid ones whose normal impulse is
+    // capped at F·h; friction follows the capped force. Of two crushable objects the weaker gives
+    // way, and equal ones share the dent. Its mass, center of mass and inertia stay those of the
+    // whole shape, so a dent stops short of the center of mass (CORE): beyond it the object is
+    // rigid, as it is once squashed to CRUSH_LEFT of its thickness there.
+    //
+    // While a contact gives way the two outlines overlap. The dent is cut from the outline, and the
+    // collision shape rebuilt, each time the overlap has grown by a small step and when it ends.
+    const CRUSH_LEFT = 0.2; // share of the thickness that cannot be crushed
+    const CORE = 0.05; // × the smaller side: the least depth left in front of the center of mass
+    const CUT_EVERY = 0.02; // × the smaller side of the object
+    const CUT_MIN = 1e-4; // m: shallower dents are not cut until they grow
+    const EASE = 0.2; // share of an unwanted overlap taken out per position pass, as in Box2D
+    const crushPairs = new Map(); // planck body A → planck body B → pair
+    const eachPair = (fn) => crushPairs.forEach((m) => m.forEach(fn));
+    let crushStep = 0;
+
+    // Planck reuses contact objects, so what is ours on one is taken off when it is recycled.
+    if (!pl.Contact.prototype.crushReady) patchContacts(pl.Contact.prototype);
+
+    function crushPair(A, B) {
+      const known = (crushPairs.get(A) && crushPairs.get(A).get(B)) || (crushPairs.get(B) && crushPairs.get(B).get(A));
+      if (known) return known;
+      // n: unit normal from A to B. dentA, dentB: dents not cut yet. giving: it gave way last step.
+      const st = { A, B, n: { x: 0, y: 1 }, step: 0, weight: 0, x: 0, y: 0, overlap: 0, cap: 0, shareA: 0, shareB: 0, dentA: 0, dentB: 0, giving: false };
+      if (!crushPairs.has(A)) crushPairs.set(A, new Map());
+      crushPairs.get(A).set(B, st);
+      return st;
+    }
+
+    // Before the step is solved: how deep each point of a contact is, and its share of the force,
+    // which is spread evenly along the surfaces that touch.
+    function meetCrushable(contact, wm, count) {
+      const A = contact.getFixtureA().getBody(), B = contact.getFixtureB().getBody();
+      const pair = crushPair(A, B);
+      if (!contact.crush) {
+        // The patched solver is shared by every simulation; begin leads back to this one.
+        const c = contact.crush = { pair, points: new Map(), begin(h) { c.dt = h; c.solved = crushStep; c.pairCap = capOf(pair); } };
+        // Planck's check for fast objects would stop them at the surface; the overlap is wanted.
+        Object.defineProperty(contact, 'm_toiCount', { get: () => Infinity, set() {}, configurable: true });
+      }
+      if (pair.step !== crushStep) Object.assign(pair, { step: crushStep, weight: 0, x: 0, y: 0, overlap: 0, cap: 0 });
+      const n = wm.normal, sign = pair.A === A ? 1 : -1;
+      pair.n = { x: sign * n.x, y: sign * n.y };
+      const c = contact.crush, was = c.points, slop = pl.Settings.linearSlop;
+      // The overlap Planck reports when the drawn outlines just touch (see INSET).
+      const touch = [contact.getFixtureA(), contact.getFixtureB()].filter((f) => f.getType() !== 'circle').length * slop / 4;
+      const length = count > 1 ? Math.hypot(wm.points[1].x - wm.points[0].x, wm.points[1].y - wm.points[0].y) : 0;
+      c.points = new Map();
+      c.list = [];
+      for (let i = 0; i < count; i++) {
+        const p = wm.points[i], x = -wm.separations[i], key = contact.getManifold().points[i].id.key;
+        // rest: the overlap at which this point carries force again.
+        let q = was.get(key);
+        if (!q) q = { rest: pair.giving ? x : Math.max(touch, Math.min(touch + slop, x)), gave: false };
+        else if (q.gave) q.rest = Math.max(q.rest, x);
+        const va = A.getLinearVelocityFromWorldPoint(p), vb = B.getLinearVelocityFromWorldPoint(p);
+        const vn = (vb.x - va.x) * n.x + (vb.y - va.y) * n.y;
+        q.gave = false;
+        q.gap = x - q.rest;
+        q.weight = (length / count + 1e-3) * (q.gap - sim.h * vn > -1e-5 ? 1 : 0.02);
+        c.points.set(key, q);
+        c.list.push(q);
+        pair.weight += q.weight;
+        pair.x += q.weight * p.x; pair.y += q.weight * p.y; pair.overlap += q.weight * x;
+      }
+    }
+
+    // The force a pair can carry this step, and which of the two gives way at it.
+    function capOf(pair) {
+      if (pair.cap) return pair.cap;
+      const at = { x: pair.x / pair.weight, y: pair.y / pair.weight }, overlap = pair.overlap / pair.weight;
+      const force = (pb, dent, dir) => {
+        const c = crushables.get(pb);
+        return c && !squashed(pb, c, at, dir, dent - overlap / 2) ? c.force : Infinity;
+      };
+      const fa = force(pair.A, pair.dentA, -1), fb = force(pair.B, pair.dentB, 1);
+      pair.cap = Math.min(fa, fb);
+      pair.shareA = pair.cap === Infinity ? 0 : fa < fb ? 1 : fa > fb ? 0 : 0.5;
+      pair.shareB = pair.cap === Infinity ? 0 : 1 - pair.shareA;
+      return pair.cap;
+
+      // Whether no more than CRUSH_LEFT of the thickness is left behind the surface, which is
+      // `front` into the object from the contact point.
+      function squashed(pb, c, p, dir, front) {
+        const o = pb.getLocalPoint(pl.Vec2(p.x, p.y)), d = pb.getLocalVector(pl.Vec2(dir * pair.n.x, dir * pair.n.y));
+        // A little toward the middle, so that the line does not run along a side.
+        const m = c.middle || (c.middle = middleOf(c.whole));
+        const off = 0.02 * ((m.x - o.x) * -d.y + (m.y - o.y) * d.x);
+        const from = { x: o.x - off * d.y, y: o.y + off * d.x };
+        const now = chord(c.paths, from, d, front), whole = now && chord(c.whole, from, d, now[1] - 1e-6);
+        if (!now || !whole || now[1] - Math.max(now[0], front) <= CRUSH_LEFT * (whole[1] - whole[0])) return true;
+        const center = pb.getLocalCenter();
+        if (!chordAt(c.whole, center, d)) return false; // a hollow shape has it outside the material
+        const core = chordAt(c.paths, center, d);
+        return !core || -core[0] <= CORE * m.size;
+      }
+    }
+    function middleOf(paths) {
+      const xs = paths.flatMap((poly) => poly[0].map((p) => p[0])), ys = paths.flatMap((poly) => poly[0].map((p) => p[1]));
+      const span = (v) => [Math.min(...v), Math.max(...v)];
+      const [x0, x1] = span(xs), [y0, y1] = span(ys);
+      return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, size: Math.min(x1 - x0, y1 - y0) };
+    }
+    // Where the line from o along d first runs through the material beyond `after`: [in, out].
+    const chord = (paths, o, d, after) => crossings(paths, o, d).find((c) => c[1] > after + 1e-9) || null;
+    const chordAt = (paths, o, d) => crossings(paths, o, d).find((c) => c[0] <= 0 && c[1] >= 0) || null;
+    function crossings(paths, o, d) {
+      const cuts = [];
+      paths.forEach((poly) => poly.forEach((ring) => ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length];
+        const sa = (a[0] - o.x) * -d.y + (a[1] - o.y) * d.x, sb = (b[0] - o.x) * -d.y + (b[1] - o.y) * d.x;
+        if (sa > 0 === sb > 0) return;
+        const t = sa / (sa - sb);
+        cuts.push((a[0] + t * (b[0] - a[0]) - o.x) * d.x + (a[1] + t * (b[1] - a[1]) - o.y) * d.y);
+      })));
+      cuts.sort((a, b) => a - b);
+      const out = [];
+      for (let i = 0; i + 1 < cuts.length; i += 2) out.push([cuts[i], cuts[i + 1]]);
+      return out;
+    }
+
+    // After the step is solved: which points gave way, by how much, and the energy that took.
+    // An impulse J that changes the speed of approach from u to v takes J(u + v)/2.
+    function noteCrushing() {
+      if (!crushables.size) return;
+      const sums = new Map();
+      for (let contact = world.getContactList(); contact; contact = contact.getNext()) {
+        const c = contact.crush;
+        if (!c || c.solved !== crushStep) continue;
+        if (!sums.has(c.pair)) sums.set(c.pair, { gave: false, J: 0, sunk: 0, work: 0 });
+        const sum = sums.get(c.pair), A = contact.getFixtureA().getBody(), B = contact.getFixtureB().getBody(), n = contact.v_normal;
+        const va = A.getLinearVelocity(), vb = B.getLinearVelocity(), wa = A.getAngularVelocity(), wb = B.getAngularVelocity();
+        c.list.forEach((q, i) => {
+          const v = contact.v_points[i], J = v.normalImpulse;
+          if (!(J > 0)) return;
+          const after = -((vb.x - wb * v.rB.y - va.x + wa * v.rA.y) * n.x + (vb.y + wb * v.rB.x - va.y - wa * v.rA.x) * n.y);
+          q.gave = J > 0.999 * q.cap;
+          sum.gave = sum.gave || q.gave;
+          sum.J += J;
+          sum.sunk += J * (after * c.dt + Math.min(0, q.gap));
+          sum.work += J * (q.before + after) / 2;
+        });
+      }
+      let cut = false;
+      eachPair((pair) => {
+        const sum = sums.get(pair), gave = !!sum && sum.gave;
+        if (sum && sum.J > 0 && (gave || pair.giving)) {
+          [[pair.A, 'dentA', pair.shareA], [pair.B, 'dentB', pair.shareB]].forEach(([pb, dent, share]) => {
+            const c = crushables.get(pb);
+            if (!c || !share) return;
+            const sunk = gave ? share * Math.max(0, sum.sunk / sum.J) : 0;
+            pair[dent] += sunk;
+            c.depth += sunk;
+            c.energy += share * Math.max(0, sum.work);
+          });
+        }
+        pair.giving = gave;
+        const dent = Math.max(pair.dentA, pair.dentB);
+        if (dent > CUT_MIN && (!gave || dent > CUT_EVERY * Math.min(sizeOf(pair.A), sizeOf(pair.B)))) cut = true;
+      });
+      if (cut) cutDents();
+    }
+    function sizeOf(pb) {
+      const c = crushables.get(pb);
+      return c ? (c.middle || (c.middle = middleOf(c.whole))).size : Infinity;
+    }
+
+    // An object's outline now, in world coordinates; the floor's as far as anything near it needs.
+    function outlineNow(pb, near) {
+      const c = crushables.get(pb), b = S.bodyById(scene, pb.getUserData());
+      if (floorFixture && pb === floorFixture.getBody()) {
+        const x = near.getPosition().x;
+        return [[[[[x - 100, -20], [x + 100, -20], [x + 100, 0], [x - 100, 0]]]]];
+      }
+      const place = (ring) => ring.map(([x, y]) => { const p = pb.getWorldPoint(pl.Vec2(x, y)); return [p.x, p.y]; });
+      if (c || b) return [(c ? c.paths : PPM.shapes.localOutline(b)).map((poly) => poly.map(place))];
+      const out = []; // a solid rod or rope, or a pulley's wheel
+      for (let f = pb.getFixtureList(); f; f = f.getNext()) {
+        const shape = f.getShape();
+        const ring = f.getType() === 'circle' ? PPM.shapes.circlePoints(shape.getRadius()).map(([x, y]) => [x + shape.getCenter().x, y + shape.getCenter().y]) : shape.m_vertices.map((p) => [p.x, p.y]);
+        out.push([[place(ring)]]);
+      }
+      return out;
+    }
+
+    // Cut every dent made so far from its object, by the shape of what pressed it in.
+    function cutDents() {
+      const cutters = new Map(); // planck body → multipolygons in its coordinates
+      eachPair((pair) => {
+        [[pair.A, pair.B, pair.dentA, pair.dentB, 1], [pair.B, pair.A, pair.dentB, pair.dentA, -1]].forEach(([pb, other, dent, others, dir]) => {
+          if (!(dent > 0)) return;
+          // The other's surface lies behind its own part of the dent.
+          const dx = dir * others * pair.n.x, dy = dir * others * pair.n.y;
+          const local = (ring) => ring.map(([x, y]) => { const p = pb.getLocalPoint(pl.Vec2(x + dx, y + dy)); return [p.x, p.y]; });
+          if (!cutters.has(pb)) cutters.set(pb, []);
+          outlineNow(other, pb).forEach((multi) => cutters.get(pb).push(multi.map((poly) => poly.map(local))));
+        });
+      });
+      const done = new Set();
+      cutters.forEach((list, pb) => { if (reshape(pb, crushables.get(pb), list)) done.add(pb); });
+      eachPair((pair) => {
+        if (done.has(pair.A)) pair.dentA = 0;
+        if (done.has(pair.B)) pair.dentB = 0;
+      });
+    }
+    function reshape(pb, c, cutters) {
+      const paths = PPM.shapes.cutAway(c.paths, cutters);
+      let pieces = [];
+      // Planck cannot build some pieces with nearly straight corners. The dent then waits, as an
+      // overlap, for the next cut.
+      try { if (paths) pieces = collisionPieces({ kind: 'custom', paths }, true).map(planckPolygon).filter(Boolean); } catch (err) { return false; }
+      if (!pieces.length) return false;
+      const v = pb.getLinearVelocity(), was = { x: v.x, y: v.y, w: pb.getAngularVelocity() };
+      const old = [];
+      for (let f = pb.getFixtureList(); f; f = f.getNext()) old.push(f);
+      const f = old[0], opts = { density: f.getDensity(), friction: f.getFriction(), restitution: f.getRestitution(), userData: f.getUserData(), filterGroupIndex: f.getFilterGroupIndex() };
+      old.forEach((x) => pb.destroyFixture(x));
+      pieces.forEach((shape) => pb.createFixture(shape, opts));
+      setTrueMass(pb, c.b);
+      if (pb.isDynamic()) { pb.setLinearVelocity(pl.Vec2(was.x, was.y)); pb.setAngularVelocity(was.w); }
+      c.paths = paths;
+      return true;
+    }
+
+    // The force between a pair, added up over its contacts (body B's share, as for other contacts).
+    function addPairForce(contact, n, x, y, fn, ft) {
+      const { pair } = contact.crush, sign = pair.B === contact.getFixtureB().getBody() ? 1 : -1;
+      const f = contactForces.get(pair) || { A: pair.A, B: pair.B, x, y, ux: 0, uy: 0, nx: 0, ny: 0, tx: 0, ty: 0, sum: 0 };
+      const sum = f.sum + fn, share = sum > 0 ? fn / sum : 0;
+      contactForces.set(pair, {
+        ...f, sum, ux: sign * n.x, uy: sign * n.y, x: f.x + share * (x - f.x), y: f.y + share * (y - f.y),
+        nx: f.nx + sign * n.x * fn, ny: f.ny + sign * n.y * fn, tx: f.tx + sign * n.y * ft, ty: f.ty - sign * n.x * ft
+      });
+    }
+
+    // A crushable object's dents so far: its outline (in its own coordinates, as a custom shape's
+    // paths), or null while it is whole, how far it has been crushed and the energy that took.
+    sim.crushOf = function crushOf(id) {
+      const c = crushables.get(bodies.get(id));
+      return c ? { paths: c.paths === c.whole ? null : c.paths, depth: c.depth, energy: c.energy } : null;
+    };
+
+    // Planck's own solver steps for a contact, replaced where a crushable object touches.
+    function patchContacts(proto) {
+      const { initVelocityConstraint, solveVelocityConstraint, solvePositionConstraint, solvePositionConstraintTOI, recycle } = proto;
+      proto.crushReady = true;
+      proto.recycle = function () {
+        if (this.crush) {
+          this.crush = null;
+          Object.defineProperty(this, 'm_toiCount', { value: 0, writable: true, enumerable: true, configurable: true });
+        }
+        recycle.call(this);
+      };
+      // Relative velocity of B at a point, along a direction, from the solver's velocities.
+      const along = (A, B, v, d) => (B.v.x - B.w * v.rB.y - A.v.x + A.w * v.rA.y) * d.x + (B.v.y + B.w * v.rB.x - A.v.y - A.w * v.rA.x) * d.y;
+      proto.initVelocityConstraint = function (step) {
+        initVelocityConstraint.call(this, step);
+        const c = this.crush;
+        if (!c) return;
+        const A = this.m_fixtureA.getBody().c_velocity, B = this.m_fixtureB.getBody().c_velocity, h = step.dt;
+        c.begin(h);
+        // Planck drops one of two points close together, for a solver that is not used here.
+        this.v_pointCount = c.list.length;
+        // Last step's impulses are a good start only while they point the same way.
+        const n = this.v_normal, turned = !c.n || c.n.x * n.x + c.n.y * n.y < 0.95;
+        c.n = { x: n.x, y: n.y };
+        const pa = this.m_fixtureA.getBody().c_position, pb = this.m_fixtureB.getBody().c_position;
+        c.from = { dx: pb.c.x - pa.c.x, dy: pb.c.y - pa.c.y, a: pa.a, b: pb.a };
+        for (let i = 0; i < this.v_pointCount; i++) {
+          const v = this.v_points[i], q = c.list[i];
+          q.cap = c.pairCap === Infinity ? Infinity : c.pairCap * h * q.weight / c.pair.weight;
+          q.bias = Math.min(0, q.gap) / h; // may still approach by the gap
+          q.before = -along(A, B, v, this.v_normal);
+          // Too fast to stop within this step, it starts to give way: the force acts only for the
+          // part f of the step after the surfaces meet. The positions are then those of a steady
+          // force if the impulse is half of F·f²·h (a half step of force starts a leapfrog).
+          if (!c.pair.giving && q.cap < Infinity && q.before > q.cap / v.normalMass) {
+            const f = Math.max(0.05, 1 + Math.min(0, q.gap) / (h * q.before));
+            q.cap *= f * f / 2;
+          }
+          v.normalImpulse = turned ? 0 : Math.min(v.normalImpulse, q.cap);
+          if (turned) v.tangentImpulse = 0;
+        }
+      };
+      proto.solveVelocityConstraint = function (step) {
+        const c = this.crush;
+        if (!c) { solveVelocityConstraint.call(this, step); return; }
+        const A = this.m_fixtureA.getBody().c_velocity, B = this.m_fixtureB.getBody().c_velocity;
+        const mA = this.v_invMassA, mB = this.v_invMassB, iA = this.v_invIA, iB = this.v_invIB;
+        const n = this.v_normal, t = { x: n.y, y: -n.x };
+        const push = (v, d, J) => {
+          A.v.x -= mA * J * d.x; A.v.y -= mA * J * d.y; A.w -= iA * J * (v.rA.x * d.y - v.rA.y * d.x);
+          B.v.x += mB * J * d.x; B.v.y += mB * J * d.y; B.w += iB * J * (v.rB.x * d.y - v.rB.y * d.x);
+        };
+        for (let i = 0; i < this.v_pointCount; i++) {
+          const v = this.v_points[i], most = this.v_friction * v.normalImpulse;
+          const J = Math.max(-most, Math.min(most, v.tangentImpulse - v.tangentMass * along(A, B, v, t)));
+          push(v, t, J - v.tangentImpulse);
+          v.tangentImpulse = J;
+        }
+        for (let i = 0; i < this.v_pointCount; i++) {
+          const v = this.v_points[i], q = c.list[i];
+          const J = Math.max(0, Math.min(q.cap, v.normalImpulse - v.normalMass * (along(A, B, v, n) - q.bias)));
+          push(v, n, J - v.normalImpulse);
+          v.normalImpulse = J;
+        }
+      };
+      // Dents are overlaps, so only overlap beyond a point's rest position is eased out. That moves
+      // the objects without giving them speed: a wedged one could not part from both its neighbors.
+      proto.solvePositionConstraint = function (step) {
+        const c = this.crush;
+        if (!c) return solvePositionConstraint.call(this, step);
+        const A = this.m_fixtureA.getBody().c_position, B = this.m_fixtureB.getBody().c_position, n = this.v_normal, was = c.from;
+        for (let i = 0; i < this.v_pointCount; i++) {
+          const v = this.v_points[i], ta = A.a - was.a, tb = B.a - was.b;
+          const apart = (B.c.x - A.c.x - was.dx - tb * v.rB.y + ta * v.rA.y) * n.x + (B.c.y - A.c.y - was.dy + tb * v.rB.x - ta * v.rA.x) * n.y;
+          const P = v.normalMass * Math.max(0, Math.min(EASE * (c.list[i].gap - apart), pl.Settings.maxLinearCorrection));
+          if (!(P > 0) || v.normalImpulse >= 0.999 * c.list[i].cap) continue;
+          A.c.x -= this.v_invMassA * P * n.x; A.c.y -= this.v_invMassA * P * n.y; A.a -= this.v_invIA * P * (v.rA.x * n.y - v.rA.y * n.x);
+          B.c.x += this.v_invMassB * P * n.x; B.c.y += this.v_invMassB * P * n.y; B.a += this.v_invIB * P * (v.rB.x * n.y - v.rB.y * n.x);
+        }
+        return 0;
+      };
+      proto.solvePositionConstraintTOI = function (step, a, b) { return this.crush ? 0 : solvePositionConstraintTOI.call(this, step, a, b); };
+    }
+
     // ---------- Ball impacts ----------
     // Planck solves every contact of a step together, so in a row of touching balls the momentum
     // spreads along the row. Rigid balls hit one pair at a time: in a Newton's cradle the ball at
@@ -1869,6 +2223,7 @@
     function stepPart(dt) {
       const whole = sim.h;
       sim.h = dt;
+      crushStep++;
       applyForces();
       noteCenters();
       noteRopes();
@@ -1879,6 +2234,7 @@
       // (see Solid ropes) and need them only against contacts. A tall stack that friction only just
       // holds on a slope needs them too; in a large scene they would cost too much time.
       world.step(dt, solidRods || (!solids.size && scene.bodies.length <= 30) ? 24 : solids.size ? 12 : VELOCITY_ITERATIONS, solids.size ? 8 : POSITION_ITERATIONS);
+      noteCrushing();
       keepLineSpeeds(loneLines);
       keepSwingSpeeds();
       keepPulleySpeeds();
@@ -2294,10 +2650,11 @@
       for (let f = pb.getFixtureList(); f; f = f.getNext()) {
         f.setFriction(b.friction);
         f.setUserData({ mus: staticOf(b) });
-        f.setRestitution(b.restitution);
+        f.setRestitution(bounceOf(b));
         if (!b.fixed) f.setDensity(b.mass / Math.max(S.area(b), 1e-9));
       }
       if (!b.fixed) { pb.resetMassData(); setTrueMass(pb, b); }
+      if (crushables.has(pb) && isCrushable(b)) Object.assign(crushables.get(pb), { b, force: b.crushForce });
       setViscousDamping(pb, dragRadius(b), b);
       refreshContacts();
       chooseStep();

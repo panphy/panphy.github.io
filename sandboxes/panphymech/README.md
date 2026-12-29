@@ -46,6 +46,9 @@ Classic scripts on the global `PPM`, no build step. SI units, y upward, with the
 - **Ball impacts:** Planck solves all contacts of a step together, which spreads momentum along a row of touching
   balls. So `sim.step` splits a step where two balls meet and passes the impact on pair by pair (see "Ball impacts"
   in `js/physics.js`). Read joint forces with `jointForce` and its neighbors, which count every part of a split step.
+- **Crushable objects** (`crushable`, `crushForce` on a body; no controls yet, and files drop them) are rigid until a
+  contact force reaches the crush force, which then stays constant while the dent grows. `js/physics.js` patches
+  Planck's contact solver for them and cuts each dent from the outline during the run (see "Crushing").
 - **Joined connectors** are pairs only. The point where they join is worked out, never simulated, so it has no
   mass and two joined springs have no damping.
 - **A ball** is a disk by default (I = ½mr²), so it rolls at ⅔ g sin θ, not a sphere's 5/7.

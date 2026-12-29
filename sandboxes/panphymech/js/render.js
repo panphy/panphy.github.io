@@ -92,24 +92,28 @@
     }
     const ringAngle = (b, pose, ring) => pose.angle + (gearPhase.get(`${b.id}:${ring}`) || 0);
 
+    // A crushed object's outline, dents and all, while the run lasts; null if it has none.
+    const dented = (b) => (app.sim && !app.simStale && app.sim.crushOf(b.id) || {}).paths || null;
+
     function bodyPath(b, pose) {
       const s = cam().scale;
       const c = r.toScreen(pose);
+      const paths = dented(b) || (b.kind === 'custom' ? b.paths : null);
       ctx.beginPath();
-      if (b.kind === 'ball') {
-        if (gearWheels.has(b.id)) gearRingPath(pose, b.r, S.rimTeeth(b), ringAngle(b, pose, 0));
-        else ctx.arc(c.x, c.y, b.r * s, 0, Math.PI * 2);
-        return;
-      }
-      if (b.kind === 'custom') {
+      if (paths) {
         // Every ring of every polygon; filled with the even–odd rule, holes stay open.
-        b.paths.forEach((poly) => poly.forEach((ring) => {
+        paths.forEach((poly) => poly.forEach((ring) => {
           ring.forEach(([x, y], i) => {
             const q = r.toScreen(S.toWorld(pose, { x, y }));
             if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
           });
           ctx.closePath();
         }));
+        return;
+      }
+      if (b.kind === 'ball') {
+        if (gearWheels.has(b.id)) gearRingPath(pose, b.r, S.rimTeeth(b), ringAngle(b, pose, 0));
+        else ctx.arc(c.x, c.y, b.r * s, 0, Math.PI * 2);
         return;
       }
       S.vertices(b).forEach((p, i) => {
@@ -249,12 +253,15 @@
         // A spoke shows the rotation.
         const R = b.r * s;
         if (R > 5) {
+          ctx.save();
+          if (dented(b)) { bodyPath(b, pose); ctx.clip('evenodd'); } // not across a dent
           ctx.strokeStyle = col.stroke;
           ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.moveTo(c.x, c.y);
           ctx.lineTo(c.x + Math.cos(pose.angle) * R * 0.92, c.y - Math.sin(pose.angle) * R * 0.92);
           ctx.stroke();
+          ctx.restore();
         }
       }
       // Center of mass.

@@ -1,0 +1,189 @@
+// Crushable objects, against F × d = ½mv² and momentum: node --test sandboxes/panphymech/tests/*.test.cjs
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+globalThis.planck = require(path.join(__dirname, '../js/vendor/planck.min.js'));
+require(path.join(__dirname, '../js/scene.js'));
+require(path.join(__dirname, '../js/physics.js'));
+require(path.join(__dirname, 'examples.cjs'));
+const { scene: S, physics: P, shapes: H } = globalThis.PPM;
+
+const SMOOTH = { friction: 0, staticFriction: 0 };
+function build(world = {}) {
+  const scene = S.createScene();
+  Object.assign(scene.world, { dragModel: 'none', floor: false, gravity: 0, floorFriction: 0, floorStaticFriction: 0 }, world);
+  return scene;
+}
+function add(scene, type, x, y, options = {}) {
+  const b = Object.assign(S.makeBody(scene, type, x, y), SMOOTH, options);
+  scene.bodies.push(b);
+  return b;
+}
+const soft = (force) => ({ crushable: true, crushForce: force });
+function run(sim, t, each) { while (sim.t < t) { sim.step(); if (each) each(); } }
+function near(value, ideal, share, what) {
+  assert.ok(Math.abs(value - ideal) <= share * Math.abs(ideal), `${what}: ${value}, expected ${ideal}`);
+}
+// The lowest or rightmost point of an object as drawn.
+function edge(sim, b, axis, pick) {
+  const { paths } = sim.crushOf(b.id) || {};
+  return pick(...H.worldOutline(paths ? { kind: 'custom', paths } : b, sim.pose(b.id)).flat(2).map((p) => p[axis]));
+}
+const wall = (scene, x, options) => add(scene, 'wall', x, 0, { w: 1, h: 4, fixed: true, ...options });
+
+test('a crushable object stops at a wall in d = ½mv²/F and does not bounce', () => {
+  for (const [type, size] of [['box', { w: 0.5, h: 0.5 }], ['ball', { r: 0.25 }], ['polygon', { r: 0.3, sides: 6 }]]) {
+    for (const [v, F] of [[5, 200], [2, 50], [12, 900]]) {
+      const scene = build();
+      wall(scene, 5);
+      const b = add(scene, type, 3, 0, { mass: 1, vx: v, ...size, ...soft(F) }), sim = P.createSim(scene);
+      run(sim, 2);
+      const now = sim.crushOf(b.id);
+      near(now.depth, v * v / 2 / F, 0.015, `${type} at ${v} m/s, depth`);
+      near(now.energy, v * v / 2, 0.01, `${type} at ${v} m/s, energy`);
+      assert.ok(sim.readBody(b.id).speed < 0.01);
+      assert.ok(Math.abs(edge(sim, b, 0, Math.max) - 4.5) < 0.003, `${type} ends flush with the wall`);
+    }
+  }
+});
+
+test('the contact force is F while the object crushes', () => {
+  const scene = build();
+  wall(scene, 5);
+  const b = add(scene, 'box', 3, 0, { mass: 1, vx: 5, w: 0.5, h: 0.5, ...soft(200) }), sim = P.createSim(scene);
+  let impulse = 0, before = 5, most = 0, time = 0;
+  run(sim, 1, () => {
+    const v = sim.readBody(b.id).vx, F = (before - v) / sim.lastH;
+    before = v; impulse += F * sim.lastH; most = Math.max(most, F);
+    if (F > 1) time += sim.lastH;
+  });
+  near(most, 200, 0.001, 'peak force');
+  near(impulse, 5, 0.001, 'impulse');
+  near(time, 0.025, 0.1, 'time to stop');
+});
+
+test('a crumple zone glued to a car sets the force on the car', () => {
+  const scene = build({ floor: true, gravity: 9.81 });
+  add(scene, 'wall', 10, 2, { w: 1, h: 4, fixed: true });
+  const car = add(scene, 'box', 3, 0.5, { w: 3, h: 1, mass: 1000, vx: 10, restitution: 0 });
+  const zone = add(scene, 'box', 4.9, 0.5, { w: 0.8, h: 1, mass: 50, vx: 10, ...soft(2e5) });
+  scene.links.push(S.makeLink(scene, 'weld', car.id, { x: 1.5, y: 0 }, zone.id, { x: -0.4, y: 0 }));
+  const sim = P.createSim(scene);
+  run(sim, 2);
+  near(sim.crushOf(zone.id).depth, 0.5 * 1050 * 100 / 2e5, 0.01, 'depth');
+  assert.ok(Math.abs(sim.readBody(car.id).vx) < 0.15);
+});
+
+test('colliding trolleys keep their momentum, and the weaker one is crushed', () => {
+  for (const [Fa, Fb, da, db] of [[100, 100, 0.02, 0.02], [100, 150, 0.04, 0], [150, 100, 0, 0.04], [100, 0, 0.04, 0]]) {
+    const scene = build(), size = { w: 0.8, h: 0.5, mass: 1, restitution: 0 };
+    const a = add(scene, 'box', -2, 0, { ...size, vx: 4, ...soft(Fa) }), b = add(scene, 'box', 0, 0, { ...size, ...(Fb ? soft(Fb) : {}) });
+    const sim = P.createSim(scene);
+    run(sim, 2);
+    [a, b].forEach((o) => near(sim.readBody(o.id).vx, 2, 1e-6, 'common velocity'));
+    [[a, da], [b, db]].forEach(([o, d]) => assert.ok(Math.abs(((sim.crushOf(o.id) || {}).depth || 0) - d) < 0.0005));
+  }
+});
+
+test('a hard ball leaves a hole in clay', () => {
+  const scene = build(), ball = add(scene, 'ball', -2, 0, { r: 0.1, mass: 1, vx: 6 });
+  const clay = add(scene, 'box', 0, 0, { w: 0.8, h: 0.8, mass: 4, ...soft(100) }), sim = P.createSim(scene);
+  run(sim, 2);
+  near(sim.crushOf(clay.id).depth, 0.144, 0.01, 'depth'); // ½ × (1 × 4 / 5) × 6² = 14.4 J
+  near(sim.readBody(clay.id).vx, 1.2, 0.001, 'common velocity');
+  const { paths } = sim.crushOf(clay.id);
+  assert.ok(!H.inside(paths, -0.39, 0) && H.inside(paths, -0.39, 0.2), 'a hole, not a flat');
+  assert.ok(sim.readBody(ball.id).x > -0.5 + (sim.readBody(clay.id).x - 0), 'the ball sits in it');
+});
+
+test('below the crush force it is an ordinary rigid object', () => {
+  // On the floor, sliding to rest: v²/2μg.
+  const slide = build({ floor: true, gravity: 9.81, floorFriction: 0.4, floorStaticFriction: 0.5 });
+  const rough = { w: 0.5, h: 0.5, mass: 1, friction: 0.4, staticFriction: 0.5, ...soft(200) };
+  const b = add(slide, 'box', 0, 0.25, { ...rough, vx: 3 }), sim = P.createSim(slide);
+  run(sim, 5);
+  near(sim.readBody(b.id).x, 9 / (2 * 0.4 * 9.81), 0.01, 'sliding distance');
+  assert.equal(sim.crushOf(b.id).paths, null);
+  assert.ok(Math.abs(sim.pose(b.id).y - 0.25) < 1e-4, 'it does not sink');
+  // On a slope that static friction just holds.
+  const slope = build({ gravity: 9.81 }), a = 0.42;
+  add(slope, 'box', 0.5 * Math.sin(a), -0.5 * Math.cos(a), { w: 20, h: 1, fixed: true, angle: a, friction: 0.4, staticFriction: 0.5 });
+  const c = add(slope, 'box', -0.25 * Math.sin(a), 0.25 * Math.cos(a), { ...rough, angle: a }), held = P.createSim(slope);
+  run(held, 10);
+  assert.ok(Math.abs(held.pose(c.id).x - c.x) < 1e-3, 'it stays on the slope');
+});
+
+test('a dropped clay ball gets a flat and rests on it', () => {
+  const scene = build({ floor: true, gravity: 9.81 }), F = 200;
+  const b = add(scene, 'ball', 0, 2.25, { mass: 1, r: 0.25, ...soft(F) }), sim = P.createSim(scene);
+  run(sim, 3);
+  near(sim.crushOf(b.id).depth, 9.81 * 2 / (F - 9.81), 0.01, 'depth');
+  assert.ok(Math.abs(edge(sim, b, 1, Math.min)) < 0.003);
+  assert.ok(sim.readBody(b.id).speed < 1e-6);
+});
+
+test('crushing stops short of the center of mass, and the object is then rigid', () => {
+  const scene = build();
+  wall(scene, 5);
+  const b = add(scene, 'box', 3, 0, { mass: 1, vx: 5, w: 0.5, h: 0.5, ...soft(20) }), sim = P.createSim(scene);
+  run(sim, 2);
+  const { depth, energy } = sim.crushOf(b.id);
+  assert.ok(depth > 0.2 && depth < 0.25, `depth ${depth}`);
+  near(energy, 20 * depth, 0.02, 'energy');
+  assert.ok(sim.pose(b.id).x < 4.5 && sim.readBody(b.id).speed < 0.05);
+});
+
+test('a load above the crush force crushes the object under it', () => {
+  for (const [F, crushed] of [[60, false], [20, true]]) {
+    const scene = build({ floor: true, gravity: 9.81 });
+    const b = add(scene, 'box', 0, 0.25, { w: 0.5, h: 0.5, mass: 1, ...soft(F) });
+    add(scene, 'box', 0, 0.75, { w: 0.5, h: 0.5, mass: 3, restitution: 0 });
+    const sim = P.createSim(scene);
+    run(sim, 3);
+    assert.equal(!!sim.crushOf(b.id).paths, crushed, `F = ${F} N`);
+  }
+});
+
+test('energy only falls, and nothing sinks or gains speed, in heaps of crushable objects', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    let r = seed * 7919;
+    const u = (a, b) => { r = (r * 16807) % 2147483647; return a + (b - a) * r / 2147483647; };
+    const scene = build({ floor: true, gravity: 9.81, floorFriction: 0.5, floorStaticFriction: 0.5 });
+    const list = [0, 1, 2, 3].map((i) => {
+      const mass = u(0.2, 5), mu = u(0, 0.8);
+      return add(scene, ['ball', 'box', 'polygon', 'plank'][i], (i - 1.5) * 1.2, u(1, 2), { mass, angle: u(-3, 3), vx: u(-4, 4) - 2 * (i - 1.5), omega: u(-5, 5), friction: mu, staticFriction: mu, ...soft(mass * u(30, 400)) });
+    });
+    const sim = P.createSim(scene);
+    const total = () => sim.totals().E + list.reduce((sum, b) => sum + sim.crushOf(b.id).energy, 0);
+    const start = total();
+    let last = start, gain = 0;
+    run(sim, 2.5, () => { const E = total(); gain = Math.max(gain, E - last); last = E; });
+    assert.ok(gain < 0.002 * start, `seed ${seed}: gained ${gain} J of ${start}`);
+    list.forEach((b) => assert.ok(edge(sim, b, 1, Math.min) > -0.02, `seed ${seed}: ${b.kind} at ${edge(sim, b, 1, Math.min)}`));
+  }
+});
+
+test('a crushing run leaves other simulations as they were', () => {
+  const plain = () => {
+    const scene = build({ floor: true, gravity: 9.81 });
+    [0, 1, 2].forEach((i) => add(scene, 'box', 0.1 * i, 0.4 + 0.7 * i, { w: 0.5, h: 0.5, mass: 1, restitution: 0.3, friction: 0.4, staticFriction: 0.4 }));
+    const sim = P.createSim(scene);
+    run(sim, 2);
+    return scene.bodies.map((b) => sim.pose(b.id));
+  };
+  const before = plain(), scene = build();
+  wall(scene, 5);
+  add(scene, 'ball', 3, 0, { mass: 1, vx: 5, r: 0.25, ...soft(200) });
+  run(P.createSim(scene), 1);
+  assert.deepEqual(plain(), before);
+});
+
+test('cutting copes with sides that differ only by rounding', () => {
+  // This cut made the clipping library fail.
+  const s = 0.12128903873227333, e = 0.12128903873227335;
+  const square = [[[[-s, -e], [e, -s], [e, s], [-s, e]]]];
+  const floor = [[[[-60.708348045572734, -81.98156743793457], [87.73175851692471, 52.054005316891974], [74.32820124144206, 66.89801597314172], [-74.11190532105539, -67.13755678168482]]]];
+  const out = H.cutAway(square, [floor]);
+  assert.ok(out && H.outlineArea(out) < H.outlineArea(square));
+});
