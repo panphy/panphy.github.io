@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-28T13:59:53Z';
+const BUILD_ID = '2026-12-29T16:35:40Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -356,6 +356,7 @@ const ASSETS_TO_CACHE = [
   '/sandboxes/panphymech/examples/gear-train.ppmech',
   '/sandboxes/panphymech/examples/cart-pulley.ppmech',
   '/sandboxes/panphymech/examples/collision.ppmech',
+  '/sandboxes/panphymech/examples/crumple-zone.ppmech',
   '/sandboxes/panphymech/examples/dominoes.ppmech',
   '/sandboxes/panphymech/examples/horizontal-spring.ppmech',
   '/sandboxes/panphymech/examples/newtons-cradle.ppmech',

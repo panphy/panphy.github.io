@@ -233,7 +233,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- Graph ---------- */
 
-.graph-panel { position: relative; flex: 0 0 var(--graph-h); min-height: 150px; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); }
+.graph-panel { position: relative; flex: 0 0 var(--graph-h); min-height: auto; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); }
 .graph-resize { position: absolute; left: 0; right: 0; top: -6px; height: 12px; z-index: 5; cursor: row-resize; touch-action: none; }
 .graph-resize::after { content: ''; position: absolute; left: 50%; top: 4px; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: var(--line-strong); opacity: 0; transition: opacity 0.15s; }
 .graph-resize:hover::after, .graph-resize:focus-visible::after, .graph-resize.is-dragging::after { opacity: 1; background: var(--accent); }
@@ -274,7 +274,8 @@ button, input, select { font: inherit; color: inherit; }
 }
 .graph-export-pill:hover:not(:disabled) { background: var(--surface-3); border-color: var(--accent); }
 .graph-export-pill:disabled { opacity: 0.45; cursor: not-allowed; }
-.graph-canvas { flex: 1; width: 100%; height: 0; min-height: 0; display: block; }
+/* Room for the plot however many rows the legend takes; the panel grows to fit. */
+.graph-canvas { flex: 1 0 auto; width: 100%; height: 0; min-height: 90px; display: block; }
 
 /* ---------- Status bar ---------- */
 
@@ -360,7 +361,8 @@ button, input, select { font: inherit; color: inherit; }
 .mini-tool.danger, .mini-tool.danger .icon { color: var(--danger); }
 .mini-tool.danger:hover { background: var(--danger-soft); }
 .btn-secondary { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 40px; margin-top: 8px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface-2); color: var(--ink); font-weight: 600; font-size: 0.84rem; cursor: pointer; }
-.btn-secondary:hover { border-color: var(--accent); background: var(--surface-3); }
+.btn-secondary:disabled { opacity: 0.45; cursor: default; }
+.btn-secondary:hover:not(:disabled) { border-color: var(--accent); background: var(--surface-3); }
 .insp-hint { flex: none; margin: 0 4px; font-size: 0.8rem; color: var(--ink-3); line-height: 1.45; }
 
 /* ---------- Dialogs and toast ---------- */

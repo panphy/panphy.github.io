@@ -130,7 +130,7 @@
 
   function createUI(app) {
     const $ = (id) => document.getElementById(id);
-    const ui = { fields: [], readings: null };
+    const ui = { fields: [], live: [], readings: null }; // live: refreshed with the readings while time runs
 
     document.querySelectorAll('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
 
@@ -813,7 +813,7 @@
       el.querySelector('.icard-label').classList.add('readings-title');
       const dl = document.createElement('dl');
       dl.className = 'readings';
-      dl.innerHTML = rows.map((r) => (r === '-' ? '<div class="reading-sep" aria-hidden="true"></div>' : `<div class="reading"><dt>${mathText(r.label, r.plain)}</dt><dd class="ds-readout" data-r="${r.key}">—</dd></div>`)).join('');
+      dl.innerHTML = rows.map((r) => (r === '-' ? '<div class="reading-sep" aria-hidden="true"></div>' : `<div class="reading"${r.title ? ` title="${esc(r.title)}"` : ''}><dt>${mathText(r.label, r.plain)}</dt><dd class="ds-readout" data-r="${r.key}">—</dd></div>`)).join('');
       el.appendChild(dl);
       return el;
     }
@@ -855,7 +855,25 @@
       ];
     }
     const RESTITUTION_HELP = '1 is perfectly bouncy, 0 does not bounce. Two surfaces bounce with the product of their restitutions.';
+    const bounce = (b) => (S.isCrushable(b) ? 0 : b.restitution);
+    const dentsNow = (b) => app.poseOf(b).dents;
+    const crushForceField = (b, param) => numField({ label: 'Crush force \\(F_\\mathrm{c}\\)', plain: 'Crush force', unit: 'N', get: () => b().crushForce, set: param((x, v) => { x.crushForce = v; }), min: L.crushForce[0], max: L.crushForce[1], slider: [1, 1e6], log: true, help: 'The object is rigid up to this force. The force then stays constant while the object crushes. Of two crushable objects, the weaker gives way.' });
+    function crushFields(b, param) {
+      const out = [toggleField('Crushable', () => S.isCrushable(b()), (v) => app.edit(() => { const x = b(); x.crushable = v; if (v && !(x.crushForce > 0)) x.crushForce = S.defaultCrushForce(x); }), 'Hard enough impacts dent the object for good.')];
+      if (S.isCrushable(b())) out.push(crushForceField(b, param));
+      if (S.isCrushable(b()) || dentsNow(b())) {
+        const undo = document.createElement('button');
+        undo.type = 'button';
+        undo.className = 'btn-secondary';
+        undo.textContent = 'Remove dents';
+        undo.addEventListener('click', () => app.removeDents(b().id));
+        ui.live.push(() => { undo.disabled = !dentsNow(b()); });
+        out.push(undo);
+      }
+      return out;
+    }
     // A ball stands for a disk, a solid sphere or a hollow sphere: I = k m r².
+    const ABSORBED = { key: 'absorbed', label: 'Energy absorbed', plain: 'Energy absorbed', title: 'The energy taken by crushing' };
     const INERTIA_KINDS = ['disk', 'solid', 'hollow'];
     function inertiaField(b, param) {
       return choiceField('Moment of inertia', [
@@ -876,7 +894,8 @@
       main.appendChild(head(kindLabel, b().name, bodyArt(b()), (v) => app.editParam(() => { b().name = v; }, null, true)));
       main.appendChild(numField({ label: 'Mass \\(m\\)', plain: 'Mass m', unit: 'kg', get: () => b().mass, set: param((x, v) => { x.mass = v; }), min: L.mass[0], max: L.mass[1], slider: [0.01, 100], log: true, disabled: () => b().fixed }));
       frictionFields(b, param).forEach((el) => main.appendChild(el));
-      main.appendChild(numField({ label: 'Restitution \\(e\\)', plain: 'Restitution e', unit: '', get: () => b().restitution, set: param((x, v) => { x.restitution = v; }), min: 0, max: 1, slider: [0, 1], step: 0.01, help: RESTITUTION_HELP }));
+      main.appendChild(numField({ label: 'Restitution \\(e\\)', plain: 'Restitution e', unit: '', get: () => bounce(b()), set: param((x, v) => { x.restitution = v; }), min: 0, max: 1, slider: [0, 1], step: 0.01, disabled: () => S.isCrushable(b()), help: S.isCrushable(b()) ? 'A crushable object does not bounce.' : RESTITUTION_HELP }));
+      crushFields(b, param).forEach((el) => main.appendChild(el));
       if (b().kind === 'ball' && !b().fixed) main.appendChild(inertiaField(b, param));
       main.appendChild(toggleField('Fixed in place', () => b().fixed, (v) => app.edit(() => { b().fixed = v; if (v && b().color !== 'slate') b().color = 'slate'; else if (!v && b().color === 'slate') b().color = S.COLOR_CYCLE[0]; })));
       if (!b().fixed) main.appendChild(toggleField('Lock rotation', () => b().lockRotation, (v) => app.edit(() => { b().lockRotation = v; }), 'The object slides without turning, like a cart.'));
@@ -946,7 +965,7 @@
         ui.fields.push(showInfo);
         geo.appendChild(info);
       }
-      if (k === 'polygon') geo.appendChild(numField({ label: 'Sides', unit: '', get: () => b().sides, set: setup((x, v) => { x.sides = v; }), min: 3, max: 8, slider: [3, 8], step: 1, integer: true }));
+      if (k === 'polygon') geo.appendChild(numField({ label: 'Sides', unit: '', get: () => b().sides, set: sized((x, v) => { x.sides = v; }), min: 3, max: 8, slider: [3, 8], step: 1, integer: true }));
       if (k === 'box' || k === 'plank' || k === 'wedge') {
         geo.appendChild(numField({ label: 'Width \\(w\\)', plain: 'Width w', unit: 'm', get: () => b().w, set: sized((x, v) => { x.w = v; }), min: L.w[0], max: L.w[1], slider: [0.05, 10], step: 0.01 }));
         geo.appendChild(numField({ label: 'Height \\(h\\)', plain: 'Height h', unit: 'm', get: () => b().h, set: sized((x, v) => { x.h = v; }), min: L.h[0], max: L.h[1], slider: [0.05, 10], step: 0.01 }));
@@ -964,6 +983,7 @@
       geo.appendChild(numField({ label: '\\(y\\)', plain: 'y', unit: 'm', get: () => b().y, set: setup((x, v) => moveBodyTo(x, x.x, v)), min: L.coord[0], max: L.coord[1] }));
       geo.appendChild(numField({ label: 'Angle \\(\\theta\\)', plain: 'Angle θ', unit: '°', get: () => b().angle * deg, set: setup((x, v) => rotateBodyTo(x, v / deg)), min: -3600, max: 3600, slider: [-180, 180], step: 1 }));
 
+      const crushRows = S.isCrushable(b()) ? ['-', { key: 'dent', label: 'Dent depth', plain: 'Dent depth', title: 'All its dents added up' }, ABSORBED] : [];
       const cards = gearCard ? [main, gearCard, drag, geo] : [main, drag, geo];
       if (!b().fixed) {
         const vel = card('Velocity at the start');
@@ -979,8 +999,11 @@
           { key: 'vx', label: '\\(v_x\\)', plain: 'vx' }, { key: 'vy', label: '\\(v_y\\)', plain: 'vy' },
           { key: 'speed', label: 'Speed \\(v\\)', plain: 'Speed v' }, { key: 'omega', label: 'Angular velocity \\(\\omega\\)', plain: 'Angular velocity ω' }, '-',
           { key: 'KE', label: 'Kinetic energy \\(E_\\mathrm{k}\\)', plain: 'Kinetic energy' }, { key: 'GPE', label: 'Gravitational energy \\(E_\\mathrm{p}\\)', plain: 'Gravitational energy' },
-          { key: 'p', label: 'Momentum \\(p\\)', plain: 'Momentum p' }
+          { key: 'p', label: 'Momentum \\(p\\)', plain: 'Momentum p' }, ...crushRows
         ]));
+        ui.readings = { type: 'body', id: b().id };
+      } else if (crushRows.length) {
+        cards.push(readingsCard('Now', crushRows.slice(1)));
         ui.readings = { type: 'body', id: b().id };
       } else {
         ui.readings = null;
@@ -1258,7 +1281,8 @@
       floor.appendChild(numField({ label: 'Restitution \\(e\\)', plain: 'Floor restitution e', unit: '', get: () => w().floorRestitution ?? 1, set: (v, key) => app.editParam(() => { w().floorRestitution = v; }, key), min: 0, max: 1, slider: [0, 1], step: 0.01, disabled: () => !w().floor, help: RESTITUTION_HELP }));
       const sys = readingsCard('System energy now', [
         { key: 'KE', label: 'Kinetic \\(E_\\mathrm{k}\\)', plain: 'Kinetic' }, { key: 'GPE', label: 'Gravitational \\(E_\\mathrm{p}\\)', plain: 'Gravitational' },
-        { key: 'EPE', label: 'Elastic \\(E_\\mathrm{e}\\)', plain: 'Elastic' }, '-', { key: 'E', label: 'Total \\(E\\)', plain: 'Total' }
+        { key: 'EPE', label: 'Elastic \\(E_\\mathrm{e}\\)', plain: 'Elastic' }, '-', { key: 'E', label: 'Total \\(E\\)', plain: 'Total' },
+        ...(app.scene.bodies.some(S.isCrushable) ? [ABSORBED] : [])
       ]);
       sys.querySelector('.icard-label').title = 'Moving objects only';
       sys.appendChild(actions([{ icon: 'graph', label: 'Graph system', run: () => app.trackObject({ type: 'system' }, true), pressed: app.track.type === 'system' }]));
@@ -1286,6 +1310,7 @@
       }
       shown = now;
       ui.fields = [];
+      ui.live = [];
       body.innerHTML = '';
       const sel = app.selection;
       let cards;
@@ -1331,7 +1356,8 @@
         const param = (fn) => (v, key) => app.editParam(() => fn(b(), v), key);
         items.push(numField({ label: 'Mass \\(m\\)', plain: 'Mass m', unit: 'kg', get: () => b().mass, set: param((x, v) => { x.mass = v; }), min: L.mass[0], max: L.mass[1], slider: [0.01, 100], log: true, disabled: () => b().fixed }));
         frictionFields(b, param).forEach((el) => items.push(el));
-        items.push(numField({ label: 'Restitution \\(e\\)', plain: 'Restitution e', unit: '', get: () => b().restitution, set: param((x, v) => { x.restitution = v; }), min: 0, max: 1, slider: [0, 1], step: 0.01 }));
+        items.push(numField({ label: 'Restitution \\(e\\)', plain: 'Restitution e', unit: '', get: () => bounce(b()), set: param((x, v) => { x.restitution = v; }), min: 0, max: 1, slider: [0, 1], step: 0.01, disabled: () => S.isCrushable(b()) }));
+        if (S.isCrushable(b())) items.push(crushForceField(b, param));
         items.push(toggleField('Fixed in place', () => b().fixed, (v) => app.edit(() => { b().fixed = v; if (v && b().color !== 'slate') b().color = 'slate'; else if (!v && b().color === 'slate') b().color = S.COLOR_CYCLE[0]; })));
         items.push(showField(b, false));
         return items;
@@ -1427,9 +1453,11 @@
       const set = (key, text) => { const el = body.querySelector(`[data-r="${key}"]`); if (el && el.textContent !== text) el.textContent = text; };
       const t = app.sim ? app.sim.t : 0;
       body.querySelectorAll('.readings-title').forEach((el) => { el.textContent = `Now · t = ${t.toFixed(2)} s`; });
+      ui.live.forEach((f) => f());
       if (!r || !app.sim) return;
       if (r.type === 'body') {
-        const d = app.sim.readBody(r.id);
+        const d = app.sim.readBody(r.id), crush = app.sim.crushOf(r.id);
+        if (crush) { set('dent', fmt(crush.depth) + ' m'); set('absorbed', fmt(crush.energy) + ' J'); }
         if (!d) return;
         set('x', fmt(d.x) + ' m'); set('y', fmt(d.y) + ' m');
         set('vx', fmt(d.vx) + ' m/s'); set('vy', fmt(d.vy) + ' m/s');
@@ -1451,7 +1479,7 @@
         }
       } else {
         const d = app.sim.totals();
-        set('KE', fmt(d.KE) + ' J'); set('GPE', fmt(d.GPE) + ' J'); set('EPE', fmt(d.EPE) + ' J'); set('E', fmt(d.E) + ' J');
+        set('KE', fmt(d.KE) + ' J'); set('GPE', fmt(d.GPE) + ' J'); set('EPE', fmt(d.EPE) + ' J'); set('E', fmt(d.E) + ' J'); set('absorbed', fmt(d.absorbed) + ' J');
       }
     };
 
@@ -1497,7 +1525,7 @@
       const { t, values } = app.graph.legendValues();
       const legend = $('graph-legend');
       const tEl = legend.querySelector('[data-legend-t]');
-      if (tEl) tEl.textContent = t === null ? '' : `t = ${t.toFixed(2)} s`;
+      if (tEl) tEl.textContent = t === null ? '' : `t = ${t.toFixed(app.recorder.interval < 0.01 ? 3 : 2)} s`;
       app.graph.series().forEach((s) => {
         const el = legend.querySelector(`[data-legend="${s.q}"]`);
         if (el) el.textContent = values[s.q] === null || values[s.q] === undefined ? '' : `${fmt(values[s.q])} ${s.unit}`;

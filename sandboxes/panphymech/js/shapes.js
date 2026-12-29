@@ -26,9 +26,10 @@
     return out;
   }
 
-  // The object's outline in local coordinates, as a multipolygon of [x, y] rings.
+  // The object's outline in local coordinates, dents and all, as a multipolygon of [x, y] rings.
   function localOutline(b) {
     const S = PPM.scene;
+    if (b.dents) return b.dents.paths;
     if (b.kind === 'custom') return b.paths;
     if (b.kind === 'ball') return [[circlePoints(b.r)]];
     return [[S.vertices(b).map((p) => [p.x, p.y])]];
@@ -37,7 +38,7 @@
   function worldOutline(b, pose = b) {
     const c = Math.cos(pose.angle);
     const s = Math.sin(pose.angle);
-    return localOutline(b).map((poly) => poly.map((ring) => ring.map(([x, y]) => [pose.x + c * x - s * y, pose.y + s * x + c * y])));
+    return localOutline(pose.dents ? { ...b, dents: pose.dents } : b).map((poly) => poly.map((ring) => ring.map(([x, y]) => [pose.x + c * x - s * y, pose.y + s * x + c * y])));
   }
 
   // ---------- Convex decomposition ----------
@@ -173,6 +174,34 @@
     return clean(clipLib().difference(g(base), g(cutter)));
   }
 
+  // Cut multipolygons from an outline that a dent keeps changing: points that no longer bend it
+  // are dropped, so that it does not gather more with every cut. Null if nothing would be left.
+  function cutAway(paths, cutters) {
+    let multi = null;
+    // The clipping library can fail on sides that differ only by rounding, so points go on a grid
+    // first, and on a coarser one if it still fails.
+    for (const grid of [1e-9, 1e-7, 1e-6, 1e-5]) {
+      const snap = (m) => m.map((poly) => poly.map((ring) => ring.map((p) => p.map((v) => Math.round(v / grid) * grid))));
+      try { multi = clipLib().difference(snap(paths), ...cutters.map(snap)); break; } catch (err) { /* try the next grid */ }
+    }
+    if (!multi) return null;
+    const whole = outlineArea(paths), flat = 2e-3 * Math.sqrt(whole);
+    const area = (poly) => outlineArea([poly]);
+    const out = multi.map((poly) => poly.map((ring) => straighten(ring.slice(0, -1), flat)).filter((ring) => ring.length >= 3 && Math.abs(ringArea(ring)) > 1e-6 * whole))
+      .filter((poly) => poly.length && area(poly) > 1e-3 * whole);
+    return out.length ? out : null;
+  }
+  function straighten(ring, flat) {
+    const out = ring.slice();
+    for (let i = 0; i < out.length && out.length > 3;) {
+      const a = out[(i + out.length - 1) % out.length], b = out[i], c = out[(i + 1) % out.length];
+      const dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy);
+      const off = L > 1e-12 ? Math.abs((b[0] - a[0]) * dy - (b[1] - a[1]) * dx) / L : 0;
+      if (off < flat) out.splice(i, 1); else i++;
+    }
+    return out;
+  }
+
   function outlineArea(multi) {
     return multi.reduce((s, poly) => s + Math.abs(ringArea(poly[0])) - poly.slice(1).reduce((h, r) => h + Math.abs(ringArea(r)), 0), 0);
   }
@@ -209,5 +238,5 @@
     return paths.map((poly) => poly.map((ring) => ring.map(([x, y]) => [x * k, y * k])));
   }
 
-  PPM.shapes = { circlePoints, localOutline, worldOutline, decompose, placeOutline, union, difference, outlineArea, inside, distanceToEdges, scalePaths, ringArea, MAX_PIECE_VERTICES };
+  PPM.shapes = { circlePoints, localOutline, worldOutline, decompose, placeOutline, union, difference, cutAway, outlineArea, inside, distanceToEdges, scalePaths, ringArea, MAX_PIECE_VERTICES };
 })(typeof window !== 'undefined' ? window : globalThis);

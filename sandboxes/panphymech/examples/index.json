@@ -61,6 +61,22 @@
     }
   },
   {
+    "file": "crumple-zone.ppmech",
+    "title": "Crumple zones",
+    "text": "Two 1050 kg cars hit a wall at 10 m/s. The soft front crushes at 100 kN and the stiff one at 400 kN, so the soft one stops its car in four times the time. Compare the dents with \\(\\dfrac{mv^2}{2F_\\mathrm{c}}\\).",
+    "plain": "Two 1050 kg cars hit a wall at 10 m/s. The soft front crushes at 100 kN and the stiff one at 400 kN, so the soft one stops its car in four times the time. Compare the dents with mv² / 2Fc.",
+    "track": {
+      "name": "Soft front",
+      "group": "contact"
+    },
+    "view": {
+      "minX": -6.2,
+      "maxX": 6.2,
+      "minY": 0,
+      "maxY": 2.4
+    }
+  },
+  {
     "file": "newtons-cradle.ppmech",
     "title": "Newton's cradle",
     "text": "Ball 1 swings in and Ball 5 swings out just as far. With elastic collisions and no drag, it never stops.",

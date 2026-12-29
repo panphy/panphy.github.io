@@ -95,21 +95,22 @@
     function bodyPath(b, pose) {
       const s = cam().scale;
       const c = r.toScreen(pose);
+      const dents = pose.dents || b.dents, paths = dents ? dents.paths : b.kind === 'custom' ? b.paths : null;
       ctx.beginPath();
-      if (b.kind === 'ball') {
-        if (gearWheels.has(b.id)) gearRingPath(pose, b.r, S.rimTeeth(b), ringAngle(b, pose, 0));
-        else ctx.arc(c.x, c.y, b.r * s, 0, Math.PI * 2);
-        return;
-      }
-      if (b.kind === 'custom') {
+      if (paths) {
         // Every ring of every polygon; filled with the even–odd rule, holes stay open.
-        b.paths.forEach((poly) => poly.forEach((ring) => {
+        paths.forEach((poly) => poly.forEach((ring) => {
           ring.forEach(([x, y], i) => {
             const q = r.toScreen(S.toWorld(pose, { x, y }));
             if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
           });
           ctx.closePath();
         }));
+        return;
+      }
+      if (b.kind === 'ball') {
+        if (gearWheels.has(b.id)) gearRingPath(pose, b.r, S.rimTeeth(b), ringAngle(b, pose, 0));
+        else ctx.arc(c.x, c.y, b.r * s, 0, Math.PI * 2);
         return;
       }
       S.vertices(b).forEach((p, i) => {
@@ -249,12 +250,15 @@
         // A spoke shows the rotation.
         const R = b.r * s;
         if (R > 5) {
+          ctx.save();
+          if (pose.dents || b.dents) { bodyPath(b, pose); ctx.clip('evenodd'); } // not across a dent
           ctx.strokeStyle = col.stroke;
           ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.moveTo(c.x, c.y);
           ctx.lineTo(c.x + Math.cos(pose.angle) * R * 0.92, c.y - Math.sin(pose.angle) * R * 0.92);
           ctx.stroke();
+          ctx.restore();
         }
       }
       // Center of mass.
@@ -925,7 +929,8 @@
         const text = !named ? tag : tag && tag !== String(b.name).trim() ? `${b.name} (${tag})` : b.name;
         const pose = app.poseOf(b);
         // Just above the object's highest point as it is turned now.
-        const top = b.kind === 'ball' ? pose.y + b.r : Math.max(...S.vertices(b).map((p) => S.toWorld(pose, p).y));
+        const live = S.drawn(b, pose);
+        const top = live.kind === 'ball' ? pose.y + b.r : Math.max(...S.vertices(live).map((p) => S.toWorld(pose, p).y));
         const q = r.toScreen({ x: pose.x, y: top });
         ctx.lineWidth = 3;
         ctx.strokeStyle = r.colors.bg;

@@ -505,6 +505,41 @@
 </details>
 </div>
 </details>
+<details class="reference-item" id="crush">
+<summary>Crushable objects</summary>
+<div class="reference-body">
+<p>For clay, crumple zones and anything that keeps its dents. Try Examples → Crumple zones at 0.1× speed.</p>
+<ul>
+<li>Turn on <strong>Crushable</strong> in an object’s Inspector and set its crush force <span data-math-static>\(F_\mathrm{c}\)</span>. The object is rigid until a contact pushes that hard.</li>
+<li>The force then stays constant while the object gives way. It does not spring back, so it does not bounce either.</li>
+<li>For a crumple zone, glue a light crushable box to the front of a heavier object.</li>
+<li>The Inspector shows the <strong>dent depth</strong> and the <strong>energy absorbed</strong>. In the graph, choose <strong>Contact force</strong> to see the impact; its area is the change in momentum.</li>
+<li><strong>Reset</strong> brings back the shape at the start. If you edit part-way through a run, the dents become part of the new start; <strong>Remove dents</strong> takes them out.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Crushable objects">
+<table>
+<thead>
+<tr><th data-math-static>Mass \(m\) stopped by a wall from speed \(v\)</th><th>What to expect</th></tr>
+</thead>
+<tbody>
+<tr><td>Dent depth</td><td data-math-static>\(d = \dfrac{mv^2}{2F_\mathrm{c}}\)</td></tr>
+<tr><td>Time to stop</td><td data-math-static>\(t = \dfrac{mv}{F_\mathrm{c}}\)</td></tr>
+<tr><td>Energy absorbed</td><td data-math-static>\(E = F_\mathrm{c}d = \tfrac{1}{2}mv^2\)</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>A dent stops just short of the object’s center of mass; from there the object is rigid. A block hit on one side crushes by a little under half its width, so make a crumple zone over twice as long as the crush you want.</li>
+<li>When two crushable objects meet, the weaker one gives way. Equal ones share the dent.</li>
+<li>Mass, center of mass and moment of inertia stay those of the whole shape.</li>
+<li>Dent depth adds up all the object’s dents.</li>
+<li>With a crushable object in the scene, the graph records every 1&nbsp;ms and a large scene may run slower.</li>
+</ul>
+</details>
+</div>
+</details>
 <h3 class="reference-group">Connect</h3>
 <details class="reference-item" id="connect">
 <summary>Springs, rods and ropes</summary>
@@ -615,6 +650,7 @@
 <li>Click a legend entry to hide or show its curve. Drag the bar above the graph to resize it.</li>
 <li>With the graph focused, <kbd>+</kbd> and <kbd>−</kbd> zoom, the arrow keys pan and <kbd>Esc</kbd> shows the full graph again.</li>
 <li><strong>Whole system</strong> shows the energy of all moving objects and solid connectors together.</li>
+<li>A <a href="#crush">crushable object</a> also has a contact force graph.</li>
 </ul>
 <details class="reference-more">
 <summary>Details and limits</summary>
@@ -657,7 +693,7 @@
 <li>An arrow is cut short when its force is more than three times the heaviest object’s weight.</li>
 <li>An orange dot on a Show chip marks the object’s own setting, saved with the scene; it stays when Display changes. Turning the chip back to what Display shows, or ↺, hands it back to Display; Reset all in Display does so for every object.</li>
 <li data-math-static>Subscripts use the object’s name if it has up to three characters, or a letter shown above it. Several forces of one kind are numbered, as in \(N_1\) and \(N_2\).</li>
-<li>Impact arrows stay on screen for 0.15&nbsp;s of simulated time. The size of an impact force depends on the time step, so compare impacts by the change in momentum instead.</li>
+<li>Impact arrows stay on screen for 0.15&nbsp;s of simulated time. The size of an impact force depends on the time step, so compare impacts by the change in momentum instead. Only a <a href="#crush">crushable object</a> has a real impact force.</li>
 <li>On a surface built of many pieces, such as a curve of short planks, one arrow moves with the object and shows the mean force over 1/30&nbsp;s.</li>
 </ul>
 </details>
@@ -667,7 +703,7 @@
 <details class="reference-item" id="physics">
 <summary>Model and accuracy</summary>
 <div class="reference-body">
-<p>Objects are rigid, the scene is two-dimensional and all quantities use SI units.</p>
+<p>Objects are rigid unless you make them <a href="#crush">crushable</a>, the scene is two-dimensional and all quantities use SI units.</p>
 <ul>
 <li>Time advances in steps of 1/480&nbsp;s or less. A very large scene may run slower than real time, and a note says when it does.</li>
 <li>This is an educational model. If a scene becomes unstable, reduce extreme speeds, stiffnesses or mass ratios.</li>
@@ -675,7 +711,7 @@
 <details class="reference-more">
 <summary>Details and limits</summary>
 <ul>
-<li>Stiff springs shorten the time step, down to 1/5000&nbsp;s.</li>
+<li>Stiff springs shorten the time step, down to 1/5000&nbsp;s. A crushable object shortens it to 1/1000&nbsp;s or less.</li>
 <li>Pendulums on rods and ropes, ideal or solid, hinged objects and masses swinging on a pulley rope keep their energy within about 1%. A solid rope loses some when snatched taut or rubbing on something; gears and running motors slowly lose some.</li>
 <li>An undamped spring’s total energy wobbles by about 1% but does not drift. It wobbles more for a very stiff spring on a very light object, and beyond about 300 oscillations per second the motion dies away.</li>
 <li>Free balls, and balls on ideal rods and ropes, collide one pair at a time, so a row of touching balls behaves as in Examples → Newton’s cradle.</li>
@@ -894,6 +930,7 @@
 <ul>
 <li><a href="#build">Add and shape objects</a></li>
 <li><a href="#select">Select, move and copy</a></li>
+<li><a href="#crush">Crushable objects</a></li>
 </ul>
 <h3>Reference: Connect</h3>
 <ul>
