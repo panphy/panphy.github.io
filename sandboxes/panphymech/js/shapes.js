@@ -202,6 +202,83 @@
     return out;
   }
 
+  // ---------- The look of a dent ----------
+
+  // Where and how a dented outline was squashed, for drawing it: the material that a dent pushed in
+  // is packed into the layers behind it. dents: { faces, depth, reach }, the crushed faces as lines
+  // of points, how far they were pushed in on average and how deep the packed layers go. rings: the
+  // outline with points close enough together to wrinkle, each { x, y, nx, ny, d, dent }: its
+  // outward normal and its distance from the nearest dent's face (dent null: out of reach).
+  const looks = new WeakMap();
+  function crumple(whole, paths) {
+    if (looks.has(paths)) return looks.get(paths);
+    const size = Math.sqrt(outlineArea(whole)), near = 5e-3 * size, step = size / 60;
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+    const edges = [...whole, ...paths].flatMap((poly) => poly.flatMap((ring) => ring.map((a, i) => [a, ring[(i + 1) % ring.length]])));
+    // How far from p, going along n, to the next side of the whole or the dented outline.
+    const clear = (p, n) => edges.reduce((best, [a, b]) => {
+      const e = sub(b, a), w = sub(a, p), k = n[0] * e[1] - n[1] * e[0];
+      if (Math.abs(k) < 1e-12) return best;
+      const t = (w[0] * e[1] - w[1] * e[0]) / k, u = (w[0] * n[1] - w[1] * n[0]) / k;
+      return t > near && u >= -1e-9 && u <= 1 + 1e-9 ? Math.min(best, t) : best;
+    }, Infinity);
+    const dents = [];
+    const rings = paths.flatMap((poly) => poly.map((ring, hole) => {
+      const n = ring.length, turn = (ringArea(ring) > 0) === (hole === 0) ? 1 : -1;
+      const sides = ring.map((a, i) => {
+        const b = ring[(i + 1) % n], e = sub(b, a), L = Math.hypot(...e) || 1e-12;
+        const at = (t) => [a[0] + t * e[0], a[1] + t * e[1]];
+        return { a, b, L, at, n: [turn * e[1] / L, -turn * e[0] / L], face: distanceToEdges(whole, ...at(0.5)) > near };
+      });
+      const first = sides.findIndex((s, i) => s.face && !sides[(i + n - 1) % n].face);
+      const from = first < 0 ? 0 : first;
+      let run = null;
+      for (let j = 0; j < n; j++) {
+        const s = sides[(from + j) % n];
+        if (!s.face) { run = null; continue; }
+        if (!run) dents.push(run = { points: [s.a], sum: 0, length: 0 });
+        run.points.push(s.b);
+        for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+          const far = clear(s.at(t), s.n);
+          if (Number.isFinite(far)) { run.sum += far * s.L; run.length += s.L; }
+        }
+      }
+      return sides;
+    })).map((sides) => {
+      const out = [];
+      sides.forEach((s, i) => {
+        const before = sides[(i + sides.length - 1) % sides.length], m = [s.n[0] + before.n[0], s.n[1] + before.n[1]], k = Math.hypot(...m) || 1;
+        out.push({ x: s.a[0], y: s.a[1], nx: m[0] / k, ny: m[1] / k, fixed: s.face || before.face });
+        const count = s.face ? 1 : Math.min(400, Math.ceil(s.L / step));
+        for (let j = 1; j < count; j++) { const p = s.at(j / count); out.push({ x: p[0], y: p[1], nx: s.n[0], ny: s.n[1], fixed: false }); }
+      });
+      return out;
+    });
+    const toFace = (dent, p) => {
+      let best = Infinity;
+      for (let i = 1; i < dent.points.length; i++) {
+        const a = dent.points[i - 1], e = sub(dent.points[i], a), L2 = e[0] * e[0] + e[1] * e[1];
+        const t = L2 > 0 ? Math.max(0, Math.min(1, ((p.x - a[0]) * e[0] + (p.y - a[1]) * e[1]) / L2)) : 0;
+        best = Math.min(best, Math.hypot(p.x - a[0] - t * e[0], p.y - a[1] - t * e[1]));
+      }
+      return best;
+    };
+    const made = dents.filter((d) => d.length > 0).map((d) => {
+      const dent = { points: d.points, depth: d.sum / d.length };
+      const room = Math.max(0, ...rings.flat().map((p) => toFace(dent, p)));
+      dent.reach = Math.min(1.2 * dent.depth + 0.05 * size, 0.85 * room);
+      return dent;
+    }).filter((dent) => dent.reach > 0);
+    rings.forEach((ring) => ring.forEach((p) => {
+      p.dent = null; p.d = Infinity;
+      if (p.fixed) return;
+      made.forEach((dent) => { const d = toFace(dent, p); if (d < dent.reach && (!p.dent || d / dent.reach < p.d / p.dent.reach)) { p.dent = dent; p.d = d; } });
+    }));
+    const look = { size, dents: made, rings };
+    looks.set(paths, look);
+    return look;
+  }
+
   function outlineArea(multi) {
     return multi.reduce((s, poly) => s + Math.abs(ringArea(poly[0])) - poly.slice(1).reduce((h, r) => h + Math.abs(ringArea(r)), 0), 0);
   }
@@ -238,5 +315,5 @@
     return paths.map((poly) => poly.map((ring) => ring.map(([x, y]) => [x * k, y * k])));
   }
 
-  PPM.shapes = { circlePoints, localOutline, worldOutline, decompose, placeOutline, union, difference, cutAway, outlineArea, inside, distanceToEdges, scalePaths, ringArea, MAX_PIECE_VERTICES };
+  PPM.shapes = { circlePoints, localOutline, worldOutline, decompose, placeOutline, union, difference, cutAway, crumple, outlineArea, inside, distanceToEdges, scalePaths, ringArea, MAX_PIECE_VERTICES };
 })(typeof window !== 'undefined' ? window : globalThis);

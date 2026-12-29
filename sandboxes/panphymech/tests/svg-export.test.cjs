@@ -109,3 +109,31 @@ test('a rope wound more than a whole turn leaves its wheel where it should', () 
     assert.ok(Math.min(...ends) < 0.01, `wind ${wind}: the last arc ends ${Math.min(...ends).toFixed(1)} px away`);
   }
 });
+
+test('a crushed object is drawn squashed: layered and bulging, but clear of the floor and the wall', () => {
+  const scene = S.createScene();
+  const wall = Object.assign(S.makeBody(scene, 'wall', 2, 1), { w: 0.4, h: 2 });
+  const b = Object.assign(S.makeBody(scene, 'box', 0, 0.5), { w: 1, h: 1, vx: 8, mass: 1, friction: 0, staticFriction: 0, crushable: true, crushForce: 100 });
+  scene.bodies.push(wall, b);
+  scene.camera = { cx: 0, cy: 0, scale: 100 };
+  const sim = P.createSim(scene);
+  const app = { scene, sim, display: {}, poseOf: (o) => sim.pose(o.id), isSelected: () => false, selection: null, extra: [], editor: {} };
+  const draw = () => {
+    const ctx = PPM.svg.createContext(800, 500), renderer = PPM.render.createRenderer(app, {}, ctx);
+    Object.assign(renderer, { w: 800, h: 500 }); renderer.colors = new Proxy({}, { get: () => '#abcdef' });
+    renderer.draw(true);
+    const svg = ctx.serialize(), fill = S.colorOf(b).fill;
+    const points = [...svg.match(new RegExp(`<path d="([^"]*)" fill="${fill}"`))[1].matchAll(/[ML](\S+) (\S+)/g)].map((m) => ({ x: (m[1] - 400) / 100, y: (250 - m[2]) / 100 }));
+    return { svg, points, clips: svg.split('<clipPath').length - 1 };
+  };
+  assert.equal(draw().points.length, 4);
+  const plain = draw().clips;
+  while (sim.t < 0.6) sim.step();
+  assert.ok(sim.crushOf(b.id).depth > 0.3);
+  const { svg, points, clips } = draw();
+  assert.doesNotMatch(svg, /NaN|undefined|Infinity/);
+  assert.equal(clips, plain + 1);
+  assert.ok(Math.max(...points.map((p) => p.y)) > 1.02, 'bulges upward');
+  assert.ok(Math.min(...points.map((p) => p.y)) > -0.002, 'not into the floor');
+  assert.ok(Math.max(...points.map((p) => p.x)) < 1.802, 'not into the wall');
+});

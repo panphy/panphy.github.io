@@ -325,3 +325,18 @@ test('a light crumple zone brings a heavy car to rest without a rebound', () => 
     assert.ok(sim.readBody(car.id).speed < 1e-3, `car at ${sim.readBody(car.id).speed} m/s`);
   }
 });
+
+test('the look of a dent knows its face, how far it was pushed in and the layers behind it', () => {
+  const whole = [[[[-1, -0.5], [1, -0.5], [1, 0.5], [-1, 0.5]]]], paths = [[[[-1, -0.5], [0.4, -0.5], [0.4, 0.5], [-1, 0.5]]]];
+  const look = H.crumple(whole, paths);
+  assert.equal(look.dents.length, 1);
+  near(look.dents[0].depth, 0.6, 1e-9, 'depth');
+  assert.ok(look.dents[0].points.every(([x]) => x === 0.4));
+  assert.ok(look.dents[0].reach > 0.6 && look.dents[0].reach < 1.4);
+  const reached = look.rings.flat().filter((p) => p.dent);
+  assert.ok(reached.length > 40);
+  // Only the free sides next to the dent wrinkle, outward, and never its face.
+  assert.ok(reached.every((p) => Math.abs(p.y) === 0.5 && p.ny === Math.sign(p.y) && p.d > 0));
+  assert.equal(H.crumple(whole, paths), look, 'worked out once per outline');
+  assert.equal(H.crumple(whole, whole).dents.length, 0);
+});
