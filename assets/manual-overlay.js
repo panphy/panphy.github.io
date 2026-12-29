@@ -13,10 +13,6 @@
       const guide = frame.contentDocument;
       if (!guide) return;
       guide.documentElement.classList.add('manual-embedded');
-      const styles = guide.createElement('link');
-      styles.rel = 'stylesheet';
-      styles.href = '/assets/manual-overlay.css';
-      guide.head.append(styles);
 
       // Escape belongs to the guide's own dialogs first, then the outer overlay.
       guide.addEventListener('keydown', event => {

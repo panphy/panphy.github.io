@@ -1,3 +1,17 @@
+/* Dark colors for what opens over an app: the manual and its shell, and the example menus.
+   Against the dimmed app the page's own surfaces look alike, so these start lighter and lie
+   further apart. Light mode needs no such set. */
+[data-theme="dark"].raised, [data-theme="dark"] .raised, [data-theme="dark"] dialog.manual-overlay {
+  --bg: #0F1219;
+  --surface: #1A1F2A;
+  --surface-2: #252C3A;
+  --surface-3: #30384A;
+  --ink-2: #BEC4D3;
+  --ink-3: #969EB2;
+  --line: #404960;
+  --line-strong: #56617B;
+}
+
 /* Shared manual shell; the guide keeps its standalone layout inside the frame. */
 html.manual-overlay-open { overflow: hidden; }
 dialog.manual-overlay {
