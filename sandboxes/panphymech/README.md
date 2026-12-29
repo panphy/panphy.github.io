@@ -29,7 +29,7 @@ Classic scripts on the global `PPM`, no build step. SI units, y upward, with the
 | `js/graph.js` | The sample recorder, the time graph, CSV and PanPhyPlot export |
 | `js/ui.js`, `js/app.js` | Panels and menus; state, run loop, undo, autosave, files, shortcuts |
 | `js/vendor/` | Libraries, with their licenses |
-| `examples/` | Example scenes as `.ppmech` files; `index.json` lists them in menu order with their text (`plain` is the version without math), what to graph (`track`) and the view |
+| `examples/` | Example scenes as `.ppmech` files; `index.json` lists them in menu order with their text (`plain` is the version without math), what to graph (`track`), the view and, for one too quick to follow, the `speed` it opens at |
 
 ## When you change something
 

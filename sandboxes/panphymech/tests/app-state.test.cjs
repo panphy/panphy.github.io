@@ -13,13 +13,15 @@ function createApp(elementProps) {
   const source = fs.readFileSync(require.resolve('../js/app.js'), 'utf8');
   const element = { textContent: '', style: {}, ...elementProps };
   const window = { PPM: { ...PPM } };
+  let fetch = null;
   vm.runInNewContext(source.slice(0, source.indexOf('  (function graphResizer()')) + 'PPM.app = app; })(window);', {
     window, document: { getElementById: () => element },
     localStorage: { getItem: () => null, setItem() {} },
-    performance: { now: () => 0 }, setTimeout: () => 0, clearTimeout() {}
+    performance: { now: () => 0 }, setTimeout: () => 0, clearTimeout() {}, fetch: (url) => fetch(url)
   });
   const app = window.PPM.app;
   app.ui = new Proxy({}, { get: () => () => {} });
+  app.testFetch = (f) => { fetch = f; };
   app.scene.world.floor = false;
   app.scene.world.gravity = 0;
   return app;
@@ -213,4 +215,46 @@ test('an edit during a run keeps dents, undo and Reset bring back the shape befo
   assert.ok(Math.abs(now().x - 0.25) < 1e-6, 'and out of the wall');
   app.undo();
   assert.equal(now().dents.depth, depth);
+});
+
+test('an example with its own speed gives the usual one back with the next scene', async () => {
+  const app = createApp();
+  app.fit = () => {};
+  app.cameraChanged = () => {};
+  app.graph = { hidden: new Set() };
+  const files = { 'quick.ppmech': S.serialize(S.createScene()), 'plain.ppmech': S.serialize(S.createScene()) };
+  app.examples = [{ file: 'quick.ppmech', speed: 0.1 }, { file: 'plain.ppmech' }];
+  app.testFetch(async (url) => ({ ok: true, text: async () => files[url.split('/').pop()] }));
+  app.setSpeed(0.5);
+  await app.openExample(0);
+  assert.equal(app.speed, 0.1);
+  app.setSpeed(0.25); // changed for this scene only
+  await app.openExample(1);
+  assert.equal(app.speed, 0.5);
+  app.undo();
+  assert.equal(app.speed, 0.25);
+  app.undo();
+  assert.equal(app.speed, 0.5);
+  app.redo(); app.redo();
+  assert.equal(app.speed, 0.5);
+  app.setSpeed(2);
+  await app.openExample(1);
+  assert.equal(app.speed, 2);
+});
+
+test('the crumple zone example runs slowly enough to watch both fronts give way', () => {
+  const list = JSON.parse(fs.readFileSync(require.resolve('../examples/index.json'), 'utf8'));
+  const ex = list.find((e) => e.file === 'crumple-zone.ppmech');
+  const { scene } = S.parse(fs.readFileSync(require.resolve('../examples/crumple-zone.ppmech'), 'utf8'));
+  const sim = PPM.physics.createSim(scene), seen = {};
+  for (let frame = 0; frame < 300; frame++) {
+    sim.advance(ex.speed / 60, () => {});
+    scene.bodies.filter((b) => b.crushable).forEach((b) => {
+      const { depth = 0 } = sim.crushOf(b.id) || {}, s = seen[b.name] || (seen[b.name] = { depth: 0, frames: 0 });
+      if (depth > s.depth + 1e-6) s.frames++;
+      s.depth = depth;
+    });
+  }
+  assert.ok(seen['Soft front'].frames > 55, `soft: ${seen['Soft front'].frames} frames`);
+  assert.ok(seen['Stiff front'].frames > 13, `stiff: ${seen['Stiff front'].frames} frames`);
 });

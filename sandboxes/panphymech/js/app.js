@@ -63,6 +63,9 @@
 
   // ---------- Preferences ----------
 
+  const SPEEDS = [0.1, 0.25, 0.5, 1, 2];
+  // The speed to go back to, while a scene that sets its own (see useSceneSpeed) is open.
+  let usualSpeed = null;
   (function loadPrefs() {
     let p = null;
     try { p = JSON.parse(store.get(PREFS_KEY) || 'null'); } catch (e) { p = null; }
@@ -71,10 +74,11 @@
     if (p.arrowLength) Object.keys(app.arrowLength).forEach((k) => { if (p.arrowLength[k] >= 0.25 && p.arrowLength[k] <= 4) app.arrowLength[k] = p.arrowLength[k]; });
     if (typeof p.snap === 'boolean') app.snap = p.snap;
     if (Number.isFinite(p.graphHeight)) app.graphHeight = p.graphHeight;
-    if ([0.1, 0.25, 0.5, 1, 2].includes(p.speed)) app.speed = p.speed;
+    if (SPEEDS.includes(p.speed)) app.speed = p.speed;
+    if (SPEEDS.includes(p.usualSpeed)) usualSpeed = p.usualSpeed;
   })();
   function savePrefs() {
-    store.set(PREFS_KEY, JSON.stringify({ display: app.display, arrowLength: app.arrowLength, snap: app.snap, graphHeight: app.graphHeight, speed: app.speed }));
+    store.set(PREFS_KEY, JSON.stringify({ display: app.display, arrowLength: app.arrowLength, snap: app.snap, graphHeight: app.graphHeight, speed: app.speed, usualSpeed }));
   }
 
   // ---------- Helpers used by the renderer and editor ----------
@@ -151,12 +155,14 @@
   let lastUndoTime = 0;
   const snapshot = () => JSON.stringify({ world: app.scene.world, bodies: app.scene.bodies, links: app.scene.links, nextId: app.scene.nextId });
 
-  // Entries are { text, view }: view is the camera, kept only where the whole scene was
-  // replaced (an example, a file, Clear), so that Undo shows the old scene where it was.
+  // Entries are { text, view, speed }: view is the camera, kept only where the whole scene
+  // was replaced (an example, a file, Clear), so that Undo shows the old scene where it was,
+  // and speed is the scene's own, if it had one.
+  const undoEntry = (view) => ({ text: snapshot(), view: view ? { ...app.scene.camera } : null, speed: view && usualSpeed ? app.speed : null });
   function pushUndo(key, view) {
     const now = Date.now();
     if (key && key === lastUndoKey && now - lastUndoTime < 1500) { lastUndoTime = now; return; }
-    undoStack.push({ text: snapshot(), view: view ? { ...app.scene.camera } : null });
+    undoStack.push(undoEntry(view));
     if (undoStack.length > UNDO_LIMIT) undoStack.shift();
     redoStack.length = 0;
     lastUndoKey = key || null;
@@ -203,13 +209,14 @@
       app.running = false;
       rebuild();
     }
+    if (entry.view) useSceneSpeed(entry.speed);
     afterChange();
     if (entry.view) { Object.assign(app.scene.camera, entry.view); app.cameraChanged(); }
   }
   // Move one entry from one stack to the other, and go to it.
   function step(from, to) {
     const entry = from.pop();
-    to.push({ text: snapshot(), view: entry.view ? { ...app.scene.camera } : null });
+    to.push(undoEntry(entry.view));
     restore(entry);
     lastUndoKey = null;
   }
@@ -625,13 +632,14 @@
       app.selection = null;
     }, { fresh: true, newScene: true });
     app.running = false;
+    useSceneSpeed();
     // A blank canvas starts from the default view, as on a first visit.
     app.fit();
     app.ui.syncToolbar();
     app.toast('Scene cleared.', { label: 'Undo', run: () => app.undo() });
   };
 
-  function replaceScene(next, track, view) {
+  function replaceScene(next, track, view, speed) {
     app.running = false;
     app.edit(() => {
       app.scene.world = next.world;
@@ -641,6 +649,7 @@
       app.selection = null;
       if (track) app.track = track;
     }, { fresh: true, newScene: true });
+    useSceneSpeed(speed);
     app.fit(view);
     app.ui.syncToolbar();
   }
@@ -675,7 +684,7 @@
     let track = { type: 'system' };
     const body = ex.track && ex.track.name ? next.bodies.find((b) => b.name === ex.track.name) : null;
     if (body) track = { type: 'body', id: body.id };
-    replaceScene(next, track, ex.view);
+    replaceScene(next, track, ex.view, ex.speed);
     if (ex.track && ex.track.group) app.setGraphGroup(ex.track.group);
     // Choosing the group shows every series; an example may hide some to keep its graph clear.
     ((ex.track && ex.track.hide) || []).forEach((q) => app.graph.hidden.add(q));
@@ -724,6 +733,13 @@
     app.speed = v;
     savePrefs();
   };
+  // An example too quick to follow opens in slow motion. The usual speed comes back with
+  // the next scene that does not set one.
+  function useSceneSpeed(v) {
+    if (v) { usualSpeed = usualSpeed || app.speed; app.speed = v; }
+    else if (usualSpeed) { app.speed = usualSpeed; usualSpeed = null; }
+    savePrefs();
+  }
 
   // ---------- View ----------
 
