@@ -155,10 +155,11 @@
       const center = rr().toScreen(pose);
       const box = screenBox(b);
       // Resize from the lower-right corner of the shape's own box (a ramp's real corner).
+      const live = S.drawn(b, pose);
       let corner;
-      if (b.kind === 'ball') corner = { x: b.r * Math.SQRT1_2, y: -b.r * Math.SQRT1_2 };
+      if (live.kind === 'ball') corner = { x: b.r * Math.SQRT1_2, y: -b.r * Math.SQRT1_2 };
       else {
-        const v = S.vertices(b);
+        const v = S.vertices(live);
         corner = { x: Math.max(...v.map((p) => p.x)), y: Math.min(...v.map((p) => p.y)) };
       }
       return {
@@ -720,8 +721,7 @@
     function positionBody(b, scene) {
       function liftFromFloor() {
         if (!scene.world.floor) return;
-        const bottom = b.kind === 'ball' ? b.y - b.r : Math.min(...S.vertices(b).map((p) => S.toWorld(b, p).y));
-        b.y += Math.max(0, -bottom);
+        b.y += Math.max(0, -S.bodyBottom(b));
       }
       // Objects rest exactly on the floor as drawn (physics.js insets their collision shapes).
       liftFromFloor();

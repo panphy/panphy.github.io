@@ -7,7 +7,7 @@
 
   const BASE_STEP = 1 / 480; // the longest step; stiff springs shorten it
   const MIN_STEP = 1 / 5000;
-  const CRUSH_STEP = 1 / 960; // the longest step with a crushable object: dents come out within about 1%
+  const CRUSH_STEP = 1 / 1000; // the longest step with a crushable object: dents come out within about 1%
   const VELOCITY_ITERATIONS = 12;
   // Gear wheels share one collision group that never collides with itself: meshing rings
   // overlap on screen, as if each pair of gears turned in its own layer.
@@ -149,7 +149,7 @@
       contact.setRestitution(Math.min(2, e * vn / vnAfter));
     });
     const num = (v, d) => (Number.isFinite(v) ? v : d);
-    const isCrushable = (b) => !!b.crushable && b.crushForce > 0;
+    const { isCrushable } = S;
     const bounceOf = (b) => (isCrushable(b) ? 0 : b.restitution); // crushing gives nothing back
     const staticOf = (b) => num(b.staticFriction, b.friction);
     const floorRestitution = () => num(scene.world.floorRestitution, 1);
@@ -293,7 +293,7 @@
     const crushables = new Map();
     scene.bodies.filter(isCrushable).forEach((b) => {
       const whole = PPM.shapes.localOutline({ ...b, dents: null });
-      crushables.set(bodies.get(b.id), { b, force: b.crushForce, whole, ...(b.dents || { paths: whole, depth: 0, energy: 0 }) });
+      crushables.set(bodies.get(b.id), { b, force: b.crushForce, whole, ...(b.dents || { paths: whole, depth: 0, energy: 0 }), Jx: 0, Jy: 0 });
     });
 
     const bodyFor = (id) => (id ? bodies.get(id) : ground);
@@ -1958,6 +1958,11 @@
       const c = crushables.get(bodies.get(id));
       return c ? { paths: c.paths === c.whole ? null : c.paths, depth: c.depth, energy: c.energy } : null;
     };
+    // The impulse of every contact on a crushable object since the start (N s).
+    sim.contactImpulse = function contactImpulse(id) {
+      const c = crushables.get(bodies.get(id));
+      return c ? { x: c.Jx, y: c.Jy } : null;
+    };
     // An object's dents now, as a scene stores them (see drawn in scene.js), or undefined.
     function dentsOf(id) {
       const c = sim.crushOf(id), b = S.bodyById(scene, id);
@@ -2284,6 +2289,10 @@
       sim.t += h;
       fadeStartVy();
       noteContacts();
+      if (crushables.size) contactForces.forEach((f) => [[f.A, -1], [f.B, 1]].forEach(([pb, sign]) => {
+        const c = crushables.get(pb);
+        if (c) { c.Jx += sign * h * (f.nx + f.tx); c.Jy += sign * h * (f.ny + f.ty); }
+      }));
     };
 
     // Advance by dt seconds of simulated time in whole steps; returns false if it ran out of budget.
@@ -2622,7 +2631,9 @@
         const r = sim.readLink(l.id);
         if (r) EPE += r.EPE;
       });
-      return { KE, GPE, EPE, E: KE + GPE + EPE };
+      let absorbed = 0; // by crushing
+      crushables.forEach((c) => { absorbed += c.energy; });
+      return { KE, GPE, EPE, E: KE + GPE + EPE, absorbed };
     };
 
     // Elastic energy stored in the springs attached to one object.

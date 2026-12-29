@@ -283,3 +283,32 @@ test('a file with a bad crush force or bad dents still opens', () => {
   assert.equal(open({ dents: 7 }).dents, undefined);
   assert.equal(open({ dents: { ...b.dents, depth: null, energy: -1 } }).dents.energy, 0);
 });
+
+test('snapping, lifting and removing dents go by the shape as it is', () => {
+  const scene = build({ floor: true, gravity: 9.81 });
+  const b = add(scene, 'ball', 0, 2.4, { r: 0.4, mass: 2, ...soft(120) }), sim = P.createSim(scene);
+  run(sim, 2);
+  commit(scene, sim);
+  assert.ok(b.y < 0.1 && Math.abs(S.bodyBottom(b)) < 0.003);
+  b.y += 0.03;
+  const d = S.contactSnap(scene, new Set([b.id]), 0.05);
+  assert.ok(d && Math.abs(S.bodyBottom(b) + d.y) < 1e-6, 'its flat side snaps to the floor');
+  delete b.dents;
+  S.clearOverlaps(scene, b.id);
+  near(b.y, 0.4, 1e-9, 'whole again, it stands on the floor');
+});
+
+test('whole again, a crumple zone takes the car it is glued to back from the wall', () => {
+  const scene = build();
+  wall(scene, 5);
+  const car = add(scene, 'box', 2, 0, { w: 1, h: 0.5, mass: 5, vx: 5 }), zone = add(scene, 'box', 2.8, 0, { w: 0.6, h: 0.5, mass: 0.5, vx: 5, ...soft(400) });
+  scene.links.push(S.makeLink(scene, 'weld', car.id, { x: 0.5, y: 0 }, zone.id, { x: -0.3, y: 0 }));
+  const sim = P.createSim(scene);
+  run(sim, 1.5);
+  commit(scene, sim);
+  assert.ok(zone.dents.depth > 0.1);
+  delete zone.dents;
+  S.clearOverlaps(scene, zone.id);
+  near(Math.max(...H.worldOutline(zone).flat(2).map((p) => p[0])), 4.5, 1e-9, 'its front meets the wall');
+  assert.ok(Math.abs(car.x - 3.4) < 0.01, `car at ${car.x}`);
+});

@@ -208,4 +208,9 @@ test('an edit during a run keeps dents, undo and Reset bring back the shape befo
   assert.equal(app.poseOf(now()).dents, undefined);
   app.redo();
   assert.equal(now().dents.depth, depth);
+  app.removeDents(clay.id);
+  assert.equal(now().dents, undefined);
+  assert.ok(Math.abs(now().x - 0.25) < 1e-6, 'and out of the wall');
+  app.undo();
+  assert.equal(now().dents.depth, depth);
 });

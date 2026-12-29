@@ -585,6 +585,13 @@
     }, { coalesce: `rotate ${sel.id}` });
   };
 
+  app.removeDents = function removeDents(id) {
+    app.edit(() => {
+      delete S.bodyById(app.scene, id).dents;
+      S.clearOverlaps(app.scene, id); // whole again, it may reach into what flattened it
+    });
+  };
+
   // Mirror the selected object left to right about its own center, with anything
   // hinged or glued to it, as rotation carries the same group.
   app.mirrorSelection = function mirrorSelection() {

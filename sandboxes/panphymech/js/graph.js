@@ -7,6 +7,7 @@
   const R = root.PanPhyGraphRange;
 
   const BASE_INTERVAL = 0.01; // s
+  const CRUSH_INTERVAL = 0.001; // s: with a crushable object, whose impacts last some hundredths of a second
   // Past this many samples every other one is dropped and the interval doubles. A scene with many
   // objects keeps fewer of each, so a long run cannot fill the browser's memory.
   const MAX_SAMPLES = 24000, MAX_VALUES = 4e6;
@@ -20,17 +21,20 @@
     rec.reset = function reset(scene, sim) {
       rec.t = [];
       rec.cols = new Map();
-      rec.interval = BASE_INTERVAL;
+      const crushes = scene.bodies.some(S.isCrushable);
+      rec.interval = crushes ? CRUSH_INTERVAL : BASE_INTERVAL;
       rec.next = 0;
       rec.keys = [];
       scene.bodies.forEach((b) => {
         if (b.fixed) return;
         ['x', 'y', 'vx', 'vy', 'KE', 'GPE', 'EPE'].forEach((q) => rec.keys.push(`${b.id}:${q}`));
+        if (S.isCrushable(b)) ['Jx', 'Jy', 'abs'].forEach((q) => rec.keys.push(`${b.id}:${q}`));
       });
       scene.links.forEach((l) => {
         if (l.kind === 'spring') ['ext', 'F', 'EPE'].forEach((q) => rec.keys.push(`${l.id}:${q}`));
       });
       ['KE', 'GPE', 'EPE'].forEach((q) => rec.keys.push(`sys:${q}`));
+      if (crushes) rec.keys.push('sys:abs');
       rec.keys.forEach((k) => rec.cols.set(k, []));
       if (sim) rec.sample(sim, true);
     };
@@ -42,7 +46,7 @@
       rec.t.push(sim.t);
       // Solid rods and ropes carry energy of their own.
       const extra = sim.connectorEnergy ? sim.connectorEnergy() : { KE: 0, GPE: 0 };
-      let KE = extra.KE; let GPE = extra.GPE; let EPE = 0;
+      let KE = extra.KE; let GPE = extra.GPE; let EPE = 0; let absorbed = 0;
       const springEPE = new Map();
       scene.links.forEach((l) => {
         if (l.kind !== 'spring') return;
@@ -52,7 +56,10 @@
         EPE += r.EPE;
       });
       scene.bodies.forEach((b) => {
+        const crush = rec.cols.has('sys:abs') ? sim.crushOf(b.id) : null;
+        if (crush) absorbed += crush.energy;
         if (b.fixed) return;
+        if (crush) { const J = sim.contactImpulse(b.id); put(`${b.id}:Jx`, J.x); put(`${b.id}:Jy`, J.y); put(`${b.id}:abs`, crush.energy); }
         const r = sim.readBody(b.id);
         if (!r) return;
         let attached = 0;
@@ -61,7 +68,7 @@
         put(`${b.id}:KE`, r.KE); put(`${b.id}:GPE`, r.GPE); put(`${b.id}:EPE`, attached);
         KE += r.KE; GPE += r.GPE;
       });
-      put('sys:KE', KE); put('sys:GPE', GPE); put('sys:EPE', EPE);
+      put('sys:KE', KE); put('sys:GPE', GPE); put('sys:EPE', EPE); put('sys:abs', absorbed);
       rec.next = rec.t.length === 1 ? rec.interval : rec.next + rec.interval;
       if (rec.t.length > Math.max(4000, Math.min(MAX_SAMPLES, MAX_VALUES / rec.keys.length))) decimate();
     };
@@ -80,15 +87,15 @@
   // ---------- What can be graphed ----------
 
   const SERIES_COLORS = {
-    x: '#2F6FE0', y: '#E8590C', vx: '#2F6FE0', vy: '#E8590C',
-    KE: '#E8590C', GPE: '#2F6FE0', EPE: '#2F9E44', E: '#7A8294', ext: '#7048E8', F: '#C2255C'
+    x: '#2F6FE0', y: '#E8590C', vx: '#2F6FE0', vy: '#E8590C', Fx: '#2F6FE0', Fy: '#E8590C',
+    KE: '#E8590C', GPE: '#2F6FE0', EPE: '#2F9E44', abs: '#7048E8', E: '#7A8294', ext: '#7048E8', F: '#C2255C'
   };
   const SERIES_COLORS_DARK = {
-    x: '#6AA3FF', y: '#FF9A55', vx: '#6AA3FF', vy: '#FF9A55',
-    KE: '#FF9A55', GPE: '#6AA3FF', EPE: '#5BD68A', E: '#C3C9D6', ext: '#A98BFF', F: '#FF7AA8'
+    x: '#6AA3FF', y: '#FF9A55', vx: '#6AA3FF', vy: '#FF9A55', Fx: '#6AA3FF', Fy: '#FF9A55',
+    KE: '#FF9A55', GPE: '#6AA3FF', EPE: '#5BD68A', abs: '#A98BFF', E: '#C3C9D6', ext: '#A98BFF', F: '#FF7AA8'
   };
 
-  const GROUP_LABELS = { position: 'Position', velocity: 'Velocity', energy: 'Energy', extension: 'Extension', force: 'Force' };
+  const GROUP_LABELS = { position: 'Position', velocity: 'Velocity', energy: 'Energy', extension: 'Extension', force: 'Force', contact: 'Contact force' };
 
   // The quantities for a tracked object, spring or the whole system, by group.
   function groupsFor(scene, track) {
@@ -104,10 +111,14 @@
       ];
       if (hasSpring) energy.push(s(`${id}:EPE`, 'EPE', 'EPE', '\\(E_\\mathrm{e}\\)', 'J'));
       energy.push(s('', 'E', 'Total', '\\(E_\\mathrm{total}\\)', 'J', { sum: energy.map((x) => x.key) }));
+      const crushes = S.isCrushable(b);
+      if (crushes) energy.push(s(`${id}:abs`, 'abs', 'Absorbed', '\\(E_\\mathrm{absorbed}\\)', 'J'));
       return {
         position: [s(`${id}:x`, 'x', 'x', '\\(x\\)', 'm'), s(`${id}:y`, 'y', 'y', '\\(y\\)', 'm')],
         velocity: [s(`${id}:vx`, 'vx', 'vx', '\\(v_x\\)', 'm/s'), s(`${id}:vy`, 'vy', 'vy', '\\(v_y\\)', 'm/s')],
-        energy
+        energy,
+        // The rate of the contacts' impulse: its area is the change of momentum they make.
+        ...(crushes && { contact: [s('', 'Fx', 'Fx', '\\(F_x\\)', 'N', { rate: `${id}:Jx` }), s('', 'Fy', 'Fy', '\\(F_y\\)', 'N', { rate: `${id}:Jy` })] })
       };
     }
     if (track.type === 'link') {
@@ -123,6 +134,7 @@
     const energy = [s('sys:KE', 'KE', 'KE', '\\(E_\\mathrm{k}\\)', 'J'), s('sys:GPE', 'GPE', 'GPE', '\\(E_\\mathrm{p}\\)', 'J')];
     if (hasSpring) energy.push(s('sys:EPE', 'EPE', 'EPE', '\\(E_\\mathrm{e}\\)', 'J'));
     energy.push(s('', 'E', 'Total', '\\(E_\\mathrm{total}\\)', 'J', { sum: energy.map((x) => x.key) }));
+    if (scene.bodies.some(S.isCrushable)) energy.push(s('sys:abs', 'abs', 'Absorbed', '\\(E_\\mathrm{absorbed}\\)', 'J'));
     return { energy };
   }
 
@@ -131,6 +143,12 @@
       const cols = series.sum.map((k) => rec.cols.get(k)).filter(Boolean);
       if (!cols.length) return null;
       return rec.t.map((_, i) => cols.reduce((acc, c) => acc + (c[i] ?? 0), 0));
+    }
+    if (series.rate) {
+      // The mean over the time since the sample before; the first sample has the second's.
+      const J = rec.cols.get(series.rate), { t } = rec;
+      if (!J) return null;
+      return J.length < 2 ? J.map(() => null) : J.map((_, i) => { const k = i || 1; return (J[k] - J[k - 1]) / (t[k] - t[k - 1]); });
     }
     return rec.cols.get(series.key) || null;
   }
@@ -151,7 +169,7 @@
     const list = [];
     const seen = new Set();
     Object.keys(groups).forEach((g) => groups[g].forEach((s) => {
-      const id = s.key || s.sum.join('+');
+      const id = s.key || s.rate || s.sum.join('+');
       if (seen.has(id)) return;
       seen.add(id);
       list.push({ ...s, group: g });
@@ -273,7 +291,7 @@
       let yMin = Infinity; let yMax = -Infinity;
       data.forEach(({ v }) => { if (!v) return; for (let i = i0; i < i1; i++) { const y = v[i]; if (Number.isFinite(y)) { if (y < yMin) yMin = y; if (y > yMax) yMax = y; } } });
       if (!Number.isFinite(yMin)) { yMin = 0; yMax = 1; }
-      if (app.graphGroup === 'energy') { yMin = Math.min(0, yMin); yMax = Math.max(0, yMax); }
+      if (app.graphGroup === 'energy' || app.graphGroup === 'contact') { yMin = Math.min(0, yMin); yMax = Math.max(0, yMax); }
       // Steady apart from rounding: a scale that fine could not step from one tick to the next.
       if (yMax - yMin < 1e-9 * Math.max(1, Math.abs(yMin), Math.abs(yMax))) { const m = Math.abs(yMax) || 1; yMin -= m * 0.5; yMax += m * 0.5; }
       const span = yMax - yMin;
@@ -313,7 +331,8 @@
       ctx.rotate(-Math.PI / 2);
       ctx.textAlign = 'center';
       ctx.fillStyle = col('--ink-3');
-      ctx.fillText(unit ? `${GROUP_LABELS[app.graphGroup] || ''} / ${unit}` : '', 0, 0);
+      // Short enough for a low graph.
+      ctx.fillText(unit ? `${app.graphGroup === 'contact' ? 'Force' : GROUP_LABELS[app.graphGroup] || ''} / ${unit}` : '', 0, 0);
       ctx.restore();
 
       // Series

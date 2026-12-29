@@ -244,6 +244,10 @@
     return { x: c * dx + s * dy, y: -s * dx + c * dy };
   }
 
+  const isCrushable = (b) => !!b.crushable && b.crushForce > 0;
+  // Holds the object up easily, and gives way in a fall of a few meters: about 20 times its weight.
+  const defaultCrushForce = (b) => clamp(Number((200 * b.mass).toPrecision(2)), ...LIMITS.crushForce);
+
   function containsPoint(b, p, pad = 0) {
     if (b.dents) b = drawn(b);
     const q = toLocal(b, p);
@@ -405,6 +409,7 @@
   }
 
   function bodyBottom(b) {
+    if (b.dents) b = drawn(b);
     return b.kind === 'ball' ? b.y - b.r : Math.min(...vertices(b).map((p) => toWorld(b, p).y));
   }
 
@@ -452,6 +457,22 @@
       if (valid) return d;
     }
     return null;
+  }
+
+  // Move an object, with what is hinged or glued to it, out of the floor and of anything else it
+  // overlaps, each time by the shortest way out of the deepest overlap.
+  function clearOverlaps(scene, id) {
+    const b = bodyById(scene, id), group = rigidGroup(scene, id);
+    if (b.fixed) return;
+    const others = scene.bodies.filter((o) => !group.has(o.id)).flatMap(contactParts);
+    for (let i = 0; i < 20; i++) {
+      let deepest = 1e-9, push = null;
+      const note = (depth, x, y) => { if (depth > deepest) { deepest = depth; push = { x: depth * x, y: depth * y }; } };
+      if (scene.world.floor) note(-bodyBottom(b), 0, 1);
+      contactParts(b).forEach((part) => others.forEach((o) => { const s = contactSeparation(part, o); note(-s.distance, s.x, s.y); }));
+      if (!push) return;
+      transformBodies(scene, group, (p, angle) => ({ x: p.x + push.x, y: p.y + push.y, angle }));
+    }
   }
 
   // Bring a moving object's center onto the nearest edge of another object (any outline,
@@ -1367,7 +1388,7 @@
     SHOW_KEYS, shows, setShow,
     FORMAT, VERSION, COLORS, COLOR_CYCLE, colorOf, BODY_KINDS, LINK_KINDS, LIMITS,
     createScene, makeBody, makeLink, newId, nextName, BALL_INERTIA,
-    vertices, area, extent, drawn, toWorld, toLocal, containsPoint, contactSnap, centerSnap, closestSurface, copyFragment, pasteFragment,
+    vertices, area, extent, drawn, bodyBottom, clearOverlaps, isCrushable, defaultCrushForce, toWorld, toLocal, containsPoint, contactSnap, centerSnap, closestSurface, copyFragment, pasteFragment,
     pulleyWinding, pulleyGeometry, pulleyPath, pulleyProblem, PULLEY_CLEARANCE, PULLEY_RADIUS,
     GEAR_PITCH, MAX_RINGS, RING_GAP, gearRadius, rimTeeth, gearRings, ringTeeth, gearsOf, isGearWheel, gearAxles, gearMesh, gearProblem,
     gearPhases, freeRing, gearPairProblem, meshGear, ensureAxle, setFreeMotorSpin, tidyGears,
