@@ -187,3 +187,25 @@ test('Fit keeps the whole scene in view and clear of the arrow sliders, however 
     }
   }
 });
+
+test('an edit during a run keeps dents, undo and Reset bring back the shape before it', () => {
+  const app = createApp(), scene = app.scene;
+  scene.bodies.push(Object.assign(S.makeBody(scene, 'box', 1, 0), { w: 1, h: 4, fixed: true }));
+  const clay = Object.assign(S.makeBody(scene, 'box', -1, 0), { w: 0.5, h: 0.5, mass: 1, vx: 5, crushable: true, crushForce: 200 });
+  scene.bodies.push(clay);
+  const now = () => S.bodyById(app.scene, clay.id);
+  app.sim = PPM.physics.createSim(scene); app.simStale = false;
+  app.sim.advance(1);
+  const depth = app.sim.crushOf(clay.id).depth;
+  assert.ok(depth > 0.06);
+  app.edit(() => { now().lockRotation = true; });
+  assert.equal(now().dents.depth, depth);
+  assert.equal(app.poseOf(now()).dents.depth, depth);
+  app.reset();
+  assert.equal(now().dents.depth, depth); // the edit made this the start
+  app.undo();
+  assert.equal(now().dents, undefined);
+  assert.equal(app.poseOf(now()).dents, undefined);
+  app.redo();
+  assert.equal(now().dents.depth, depth);
+});

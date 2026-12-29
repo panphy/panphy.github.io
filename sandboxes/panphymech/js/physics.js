@@ -214,10 +214,25 @@
       return Math.abs(md.mass - Math.abs(area)) <= 0.01 * Math.abs(area) + 1e-9 ? shape : null;
     }
 
+    // The pieces a crushed outline collides with, or null if Planck cannot build any: it fails on
+    // some with nearly straight corners.
+    function dentedPieces(paths) {
+      try {
+        const pieces = collisionPieces({ kind: 'custom', paths }, true).map(planckPolygon).filter(Boolean);
+        return pieces.length ? pieces : null;
+      } catch (err) { return null; }
+    }
+
     function fixtureFor(pb, b) {
       const density = b.mass / Math.max(S.area(b), 1e-9);
       const opts = { density, friction: b.friction, restitution: bounceOf(b), userData: { mus: staticOf(b) } };
       if (S.isGearWheel(scene, b)) opts.filterGroupIndex = GEAR_GROUP;
+      const dented = b.dents ? dentedPieces(b.dents.paths) : null;
+      if (dented) {
+        dented.forEach((shape) => pb.createFixture(shape, opts));
+        setTrueMass(pb, b);
+        return pb.getFixtureList();
+      }
       if (b.kind === 'ball') { const f = pb.createFixture(new pl.Circle(b.r), opts); setTrueMass(pb, b); return f; }
       // A custom shape is one rigid body made of its convex pieces. They collide slightly
       // inset, so that with Box2D's skin the object rests exactly on its drawn outline.
@@ -277,8 +292,8 @@
     // Crushable objects (see Crushing): planck body → { b, force, whole, paths, depth, energy }.
     const crushables = new Map();
     scene.bodies.filter(isCrushable).forEach((b) => {
-      const whole = PPM.shapes.localOutline(b);
-      crushables.set(bodies.get(b.id), { b, force: b.crushForce, whole, paths: whole, depth: 0, energy: 0 });
+      const whole = PPM.shapes.localOutline({ ...b, dents: null });
+      crushables.set(bodies.get(b.id), { b, force: b.crushForce, whole, ...(b.dents || { paths: whole, depth: 0, energy: 0 }) });
     });
 
     const bodyFor = (id) => (id ? bodies.get(id) : ground);
@@ -1729,6 +1744,7 @@
       if (known) return known;
       // n: unit normal from A to B. dentA, dentB: dents not cut yet. giving: it gave way last step.
       const st = { A, B, n: { x: 0, y: 1 }, step: 0, weight: 0, x: 0, y: 0, overlap: 0, cap: 0, shareA: 0, shareB: 0, dentA: 0, dentB: 0, giving: false };
+      if (crushStep === 1) st.giving = [A, B].some((pb) => (crushables.get(pb) || {}).giving); // begun before an edit
       if (!crushPairs.has(A)) crushPairs.set(A, new Map());
       crushPairs.get(A).set(B, st);
       return st;
@@ -1911,12 +1927,8 @@
       });
     }
     function reshape(pb, c, cutters) {
-      const paths = PPM.shapes.cutAway(c.paths, cutters);
-      let pieces = [];
-      // Planck cannot build some pieces with nearly straight corners. The dent then waits, as an
-      // overlap, for the next cut.
-      try { if (paths) pieces = collisionPieces({ kind: 'custom', paths }, true).map(planckPolygon).filter(Boolean); } catch (err) { return false; }
-      if (!pieces.length) return false;
+      const paths = PPM.shapes.cutAway(c.paths, cutters), pieces = paths && dentedPieces(paths);
+      if (!pieces) return false; // the dent waits, as an overlap, for the next cut
       const v = pb.getLinearVelocity(), was = { x: v.x, y: v.y, w: pb.getAngularVelocity() };
       const old = [];
       for (let f = pb.getFixtureList(); f; f = f.getNext()) old.push(f);
@@ -1940,12 +1952,17 @@
       });
     }
 
-    // A crushable object's dents so far: its outline (in its own coordinates, as a custom shape's
-    // paths), or null while it is whole, how far it has been crushed and the energy that took.
+    // A crushable object so far: its outline (null while it is whole), how far it has been
+    // crushed and the energy that took.
     sim.crushOf = function crushOf(id) {
       const c = crushables.get(bodies.get(id));
       return c ? { paths: c.paths === c.whole ? null : c.paths, depth: c.depth, energy: c.energy } : null;
     };
+    // An object's dents now, as a scene stores them (see drawn in scene.js), or undefined.
+    function dentsOf(id) {
+      const c = sim.crushOf(id), b = S.bodyById(scene, id);
+      return !c ? b && b.dents : c.paths ? c : undefined;
+    }
 
     // Planck's own solver steps for a contact, replaced where a crushable object touches.
     function patchContacts(proto) {
@@ -2289,7 +2306,9 @@
       const pb = bodies.get(id);
       if (!pb) return null;
       const p = pb.getPosition();
-      return { x: p.x, y: p.y, angle: pb.getAngle() };
+      const pose = { x: p.x, y: p.y, angle: pb.getAngle() }, dents = dentsOf(id);
+      if (dents) pose.dents = dents;
+      return pose;
     };
 
     // Box2D updates each velocity before the position (semi-implicit Euler), so in free fall an
@@ -2617,11 +2636,14 @@
 
     // The current state of every object, to become the new starting setup.
     sim.capture = function capture() {
-      const out = {};
+      cutDents(); // with what an object still crushing has not had cut yet
+      const out = {}, giving = new Set();
+      eachPair((pair) => { if (pair.giving) giving.add(pair.A).add(pair.B); });
       bodies.forEach((pb, id) => {
         const p = pb.getPosition();
         const v = pb.getLinearVelocity();
-        out[id] = { x: p.x, y: p.y, angle: pb.getAngle(), vx: v.x, vy: v.y, omega: pb.getAngularVelocity() };
+        const dents = dentsOf(id);
+        out[id] = { x: p.x, y: p.y, angle: pb.getAngle(), vx: v.x, vy: v.y, omega: pb.getAngularVelocity(), dents: dents && crushables.has(pb) ? { ...dents, giving: giving.has(pb) } : dents };
       });
       return out;
     };

@@ -55,7 +55,7 @@
       for (let i = app.scene.bodies.length - 1; i >= 0; i--) {
         const b = app.scene.bodies[i];
         const pose = app.poseOf(b);
-        if (S.containsPoint({ ...b, x: pose.x, y: pose.y, angle: pose.angle }, w, pad)) out.push(b);
+        if (S.containsPoint(S.drawn(b, pose), w, pad)) out.push(b);
       }
       return out;
     }
@@ -172,13 +172,13 @@
 
     // Screen box of an object as drawn now.
     function screenBox(b) {
-      const pose = app.poseOf(b);
-      if (b.kind === 'ball') {
+      const pose = app.poseOf(b), live = S.drawn(b, pose);
+      if (live.kind === 'ball') {
         const c = rr().toScreen(pose);
         const R = b.r * app.scene.camera.scale;
         return { minX: c.x - R, minY: c.y - R, maxX: c.x + R, maxY: c.y + R };
       }
-      const pts = S.vertices(b).map((v) => rr().toScreen(S.toWorld(pose, v)));
+      const pts = S.vertices(live).map((v) => rr().toScreen(S.toWorld(pose, v)));
       return {
         minX: Math.min(...pts.map((p) => p.x)), maxX: Math.max(...pts.map((p) => p.x)),
         minY: Math.min(...pts.map((p) => p.y)), maxY: Math.max(...pts.map((p) => p.y))
@@ -254,8 +254,9 @@
       const center = rr().toScreen(pose);
       // Outline corners and the middles of its sides, on screen.
       let pts = null;
-      if (b.kind !== 'ball') {
-        const rings = b.kind === 'custom' ? b.paths.map((poly) => poly[0].map(([x, y]) => ({ x, y }))) : [S.vertices(b)];
+      const live = S.drawn(b, pose);
+      if (live.kind !== 'ball') {
+        const rings = live.kind === 'custom' ? live.paths.map((poly) => poly[0].map(([x, y]) => ({ x, y }))) : [S.vertices(b)];
         pts = rings.flatMap((ring) => ring.flatMap((v, i) => {
           const n = ring[(i + 1) % ring.length];
           return [v, { x: (v.x + n.x) / 2, y: (v.y + n.y) / 2 }];

@@ -60,7 +60,7 @@
     r: [0.02, 5], w: [0.02, 20], h: [0.02, 20], sides: [3, 8],
     mass: [0.001, 10000], friction: [0, 2], restitution: [0, 1], drag: [0, 50], linearDrag: [0, 1000],
     k: [0.1, 100000], rest: [0, 3000], damping: [0, 1000], length: [0.01, 3000],
-    speed: [-100, 100], torque: [0, 100000], wheel: [0.02, 1], teeth: [6, 120],
+    crushForce: [0.01, 1e8], speed: [-100, 100], torque: [0, 100000], wheel: [0.02, 1], teeth: [6, 120],
     gravity: [0, 100], viscosity: [0, 1], coord: [-1000, 1000], angle: [-1e4, 1e4], velocity: [-500, 500], omega: [-200, 200]
   };
   // An edit during a run makes the moment it was made the new start, and a run goes further and
@@ -164,6 +164,18 @@
 
   // ---------- Geometry (local coordinates about the centroid) ----------
 
+  // A crushed object keeps the shape it was made with, which its size, mass and inertia go by.
+  // Its dents are { paths, depth, energy, giving }: the outline left (as a custom shape's paths, in
+  // the same coordinates), how far it has been crushed, the energy that took, and whether it was
+  // still giving way. drawn(b) is the object as it looks: a custom shape where it has dents. A live
+  // pose brings the dents of that moment.
+  function drawn(b, pose = b) {
+    const at = { ...b, x: pose.x, y: pose.y, angle: pose.angle }, dents = pose.dents || b.dents;
+    if (!dents) return at;
+    delete at.dents;
+    return Object.assign(at, { kind: 'custom', paths: dents.paths });
+  }
+
   function vertices(b) {
     // A custom shape's outer outlines (holes aside), for boxes, fitting and placing.
     if (b.kind === 'custom') return b.paths.flatMap((poly) => poly[0].map(([x, y]) => ({ x, y })));
@@ -233,6 +245,7 @@
   }
 
   function containsPoint(b, p, pad = 0) {
+    if (b.dents) b = drawn(b);
     const q = toLocal(b, p);
     if (b.kind === 'ball') return Math.hypot(q.x, q.y) <= b.r + pad;
     if (b.kind === 'custom') return PPM.shapes.inside(b.paths, q.x, q.y) || (pad > 0 && PPM.shapes.distanceToEdges(b.paths, q.x, q.y) <= pad);
@@ -350,6 +363,7 @@
 
   // Convex pieces keep contact snapping accurate for rotated and cut shapes too.
   function contactParts(b) {
+    if (b.dents) b = drawn(b);
     if (b.kind === 'ball') return [{ center: { x: b.x, y: b.y }, radius: b.r }];
     const pieces = b.kind === 'custom'
       ? PPM.shapes.decompose(b.paths).pieces.map((ring) => ring.map(([x, y]) => ({ x, y })))
@@ -458,6 +472,7 @@
   }
 
   function closestSurface(b, p) {
+    if (b.dents) b = drawn(b);
     if (b.kind === 'ball') {
       const dx = p.x - b.x, dy = p.y - b.y, len = Math.hypot(dx, dy) || 1;
       return { x: b.x + b.r * dx / len, y: b.y + b.r * dy / len };
@@ -933,6 +948,14 @@
     return { bodies, ends, wheels };
   }
 
+  // Scale an outline; reversing each ring keeps its winding if that also mirrors it.
+  function stretch(paths, kx, ky) {
+    return paths.map((poly) => poly.map((ring) => {
+      const out = ring.map(([x, y]) => [x * kx, y * ky]);
+      return kx * ky < 0 ? out.reverse() : out;
+    }));
+  }
+
   // Mirror a set of bodies left to right about the vertical line x = cx: positions,
   // angles, shapes, attachment points, starting velocities and motor directions.
   // Connectors to bodies outside the set keep their outside end.
@@ -945,8 +968,8 @@
       b.vx = -b.vx;
       b.omega = -b.omega;
       if (b.kind === 'wedge') b.flip = !b.flip;
-      // Reversing each ring keeps its winding after the x flip.
-      if (b.kind === 'custom') b.paths = b.paths.map((poly) => poly.map((ring) => ring.map(([x, y]) => [-x, y]).reverse()));
+      if (b.kind === 'custom') b.paths = stretch(b.paths, -1, 1);
+      if (b.dents) b.dents = { ...b.dents, paths: stretch(b.dents.paths, -1, 1) };
     });
     scene.links.forEach((l) => {
       const inA = ids.has(l.a);
@@ -964,7 +987,8 @@
   }
 
   // Change an object's size (or turn a ramp round) with fn(b). What is attached to it keeps its
-  // place on the object: its end stays on the edge it was tied to, and rods and ropes refit. Pins
+  // place on the object: its end stays on the edge it was tied to, and rods and ropes refit. Dents
+  // stretch with it, unless it becomes another shape (more or fewer sides), which is whole. Pins
   // and glue between two objects stay put, because the other object does not move.
   function resizeBody(scene, id, fn) {
     const b = bodyById(scene, id);
@@ -974,9 +998,13 @@
       const xs = vertices(b).map((v) => v.x), w = Math.max(...xs) - Math.min(...xs);
       return [w, w]; // custom shapes scale evenly
     };
-    const before = spans(scene), [w, h] = size();
+    const before = spans(scene), [w, h] = size(), { sides } = b;
     fn(b);
     const kx = size()[0] / w, ky = size()[1] / h;
+    if (b.dents) {
+      if (b.sides !== sides) delete b.dents;
+      else if (kx !== 1 || ky !== 1) b.dents = { ...b.dents, paths: stretch(b.dents.paths, kx, ky) };
+    }
     scene.links.forEach((l) => {
       const joint = l.kind === 'hinge' || l.kind === 'weld';
       if (l.kind === 'gear' || (joint && l.b)) return;
@@ -1058,7 +1086,8 @@
   function bounds(scene) {
     let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
     const add = (x, y) => { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); };
-    scene.bodies.forEach((b) => {
+    scene.bodies.forEach((whole) => {
+      const b = drawn(whole);
       if (b.kind === 'ball') { add(b.x - b.r, b.y - b.r); add(b.x + b.r, b.y + b.r); return; }
       vertices(b).forEach((p) => { const q = toWorld(b, p); add(q.x, q.y); });
     });
@@ -1079,10 +1108,10 @@
     scene.bodies.forEach((b) => {
       const p = poseOf(b);
       if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) { items.push({ name: b.name, bad: true }); return; }
-      const live = { ...b, x: p.x, y: p.y, angle: p.angle };
-      const pts = b.kind === 'ball'
+      const live = drawn(b, p);
+      const pts = live.kind === 'ball'
         ? [{ x: p.x - b.r, y: p.y - b.r }, { x: p.x + b.r, y: p.y + b.r }]
-        : vertices(b).map((v) => toWorld(live, v));
+        : vertices(live).map((v) => toWorld(live, v));
       items.push({ name: b.name, x: p.x, y: p.y, pts });
     });
     scene.links.forEach((l) => {
@@ -1191,7 +1220,7 @@
   }
   function overlapsCircle(b, poseOf, c, r) {
     const pose = poseOf ? poseOf(b) : b;
-    const live = { ...b, x: pose.x, y: pose.y, angle: pose.angle };
+    const live = drawn(b, pose);
     if (containsPoint(live, c)) return true;
     const q = closestSurface(live, c);
     return Math.hypot(q.x - c.x, q.y - c.y) < r - 1e-6;
@@ -1277,6 +1306,12 @@
       else if (b.kind === 'polygon') { b.r = clamp(num(src.r, 0.3), ...LIMITS.r); b.sides = Math.round(clamp(num(src.sides, 6), ...LIMITS.sides)); }
       else if (b.kind === 'custom') b.paths = paths;
       else { b.w = clamp(num(src.w, 0.5), ...LIMITS.w); b.h = clamp(num(src.h, 0.5), ...LIMITS.h); }
+      if (Number.isFinite(src.crushForce)) {
+        b.crushForce = clamp(src.crushForce, ...LIMITS.crushForce);
+        if (src.crushable === true) b.crushable = true;
+      }
+      const dents = src.dents && typeof src.dents === 'object' ? parsePaths(src.dents.paths) : null;
+      if (dents) b.dents = { paths: dents, depth: Math.max(0, num(src.dents.depth, 0)), energy: Math.max(0, num(src.dents.energy, 0)), giving: src.dents.giving === true };
       if (src.show && typeof src.show === 'object') {
         const own = {};
         SHOW_KEYS.forEach((k) => { if (typeof src.show[k] === 'boolean') own[k] = src.show[k]; });
@@ -1332,7 +1367,7 @@
     SHOW_KEYS, shows, setShow,
     FORMAT, VERSION, COLORS, COLOR_CYCLE, colorOf, BODY_KINDS, LINK_KINDS, LIMITS,
     createScene, makeBody, makeLink, newId, nextName, BALL_INERTIA,
-    vertices, area, extent, toWorld, toLocal, containsPoint, contactSnap, centerSnap, closestSurface, copyFragment, pasteFragment,
+    vertices, area, extent, drawn, toWorld, toLocal, containsPoint, contactSnap, centerSnap, closestSurface, copyFragment, pasteFragment,
     pulleyWinding, pulleyGeometry, pulleyPath, pulleyProblem, PULLEY_CLEARANCE, PULLEY_RADIUS,
     GEAR_PITCH, MAX_RINGS, RING_GAP, gearRadius, rimTeeth, gearRings, ringTeeth, gearsOf, isGearWheel, gearAxles, gearMesh, gearProblem,
     gearPhases, freeRing, gearPairProblem, meshGear, ensureAxle, setFreeMotorSpin, tidyGears,

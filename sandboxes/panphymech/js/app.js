@@ -166,7 +166,7 @@
   app.canRedo = () => redoStack.length > 0;
 
   // Fields that can change while time runs, without starting again from t = 0.
-  const PARAM_KEYS = { body: ['mass', 'friction', 'staticFriction', 'restitution', 'inertia', 'drag', 'dragModel', 'linearDragSource', 'linearDrag', 'viscosity', 'color', 'name', 'show'], link: ['k', 'rest', 'damping', 'speed', 'dir', 'torque', 'motor', 'name', 'length'], world: ['gravity', 'floorFriction', 'floorStaticFriction', 'floorRestitution', 'gpeZero', 'viscosity', 'dragModel', 'linearDragSource', 'linearDrag', 'drag'] };
+  const PARAM_KEYS = { body: ['mass', 'friction', 'staticFriction', 'restitution', 'crushForce', 'inertia', 'drag', 'dragModel', 'linearDragSource', 'linearDrag', 'viscosity', 'color', 'name', 'show'], link: ['k', 'rest', 'damping', 'speed', 'dir', 'torque', 'motor', 'name', 'length'], world: ['gravity', 'floorFriction', 'floorStaticFriction', 'floorRestitution', 'gpeZero', 'viscosity', 'dragModel', 'linearDragSource', 'linearDrag', 'drag'] };
   function setupSignature(data) {
     const strip = (o, keys) => { const c = { ...o }; keys.forEach((k) => delete c[k]); return c; };
     // A solid rod or rope is rebuilt from bodies, so its length and mass belong to the setup.
@@ -235,7 +235,9 @@
     let moving = 0;
     app.scene.bodies.forEach((b) => {
       const s = state[b.id];
-      if (!s || b.fixed) return;
+      if (!s) return;
+      if (s.dents) b.dents = s.dents;
+      if (b.fixed) return;
       b.x = s.x; b.y = s.y; b.angle = s.angle;
       b.vx = Math.abs(s.vx) < 1e-9 ? 0 : s.vx;
       b.vy = Math.abs(s.vy) < 1e-9 ? 0 : s.vy;
@@ -433,11 +435,13 @@
     app.scene.links = keep;
   }
 
-  const SHAPE_FIELDS = ['w', 'h', 'r', 'sides', 'flip', 'paths', 'inertia'];
+  const SHAPE_FIELDS = ['w', 'h', 'r', 'sides', 'flip', 'paths', 'inertia', 'dents'];
   function asCustom(b, placed) {
     SHAPE_FIELDS.forEach((k) => delete b[k]);
     return Object.assign(b, { kind: 'custom', x: placed.x, y: placed.y, angle: 0, paths: placed.paths });
   }
+
+  const drawnArea = (b, pose) => PPM.shapes.outlineArea(PPM.shapes.worldOutline(b, pose));
 
   app.canCombine = () => app.selectedBodies().length >= 2 && !app.running;
 
@@ -480,7 +484,7 @@
     const cutterNow = S.bodyById(app.scene, cutterId);
     const touches = baseIds.some((id) => {
       const b = S.bodyById(app.scene, id);
-      return Math.abs(PPM.shapes.outlineArea(PPM.shapes.difference(b, cutterNow, app.poseOf)) - S.area(b)) > 1e-6 * Math.max(1, S.area(b));
+      return Math.abs(PPM.shapes.outlineArea(PPM.shapes.difference(b, cutterNow, app.poseOf)) - drawnArea(b, app.poseOf(b))) > 1e-6 * Math.max(1, S.area(b));
     });
     if (!touches) { app.toast(`${cutterNow.name} (selected last) does not overlap the other objects, so there is nothing to cut.`); return; }
     const cutName = cutterNow.name;
@@ -490,7 +494,7 @@
       const cutter = S.bodyById(app.scene, cutterId);
       baseIds.forEach((id) => {
         const base = S.bodyById(app.scene, id);
-        const before = S.area(base);
+        const before = drawnArea(base);
         const multi = PPM.shapes.difference(base, cutter);
         const after = PPM.shapes.outlineArea(multi);
         if (Math.abs(after - before) <= 1e-6 * Math.max(1, before)) return;

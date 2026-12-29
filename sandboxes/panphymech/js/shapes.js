@@ -26,9 +26,10 @@
     return out;
   }
 
-  // The object's outline in local coordinates, as a multipolygon of [x, y] rings.
+  // The object's outline in local coordinates, dents and all, as a multipolygon of [x, y] rings.
   function localOutline(b) {
     const S = PPM.scene;
+    if (b.dents) return b.dents.paths;
     if (b.kind === 'custom') return b.paths;
     if (b.kind === 'ball') return [[circlePoints(b.r)]];
     return [[S.vertices(b).map((p) => [p.x, p.y])]];
@@ -37,7 +38,7 @@
   function worldOutline(b, pose = b) {
     const c = Math.cos(pose.angle);
     const s = Math.sin(pose.angle);
-    return localOutline(b).map((poly) => poly.map((ring) => ring.map(([x, y]) => [pose.x + c * x - s * y, pose.y + s * x + c * y])));
+    return localOutline(pose.dents ? { ...b, dents: pose.dents } : b).map((poly) => poly.map((ring) => ring.map(([x, y]) => [pose.x + c * x - s * y, pose.y + s * x + c * y])));
   }
 
   // ---------- Convex decomposition ----------

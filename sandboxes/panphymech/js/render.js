@@ -92,13 +92,10 @@
     }
     const ringAngle = (b, pose, ring) => pose.angle + (gearPhase.get(`${b.id}:${ring}`) || 0);
 
-    // A crushed object's outline, dents and all, while the run lasts; null if it has none.
-    const dented = (b) => (app.sim && !app.simStale && app.sim.crushOf(b.id) || {}).paths || null;
-
     function bodyPath(b, pose) {
       const s = cam().scale;
       const c = r.toScreen(pose);
-      const paths = dented(b) || (b.kind === 'custom' ? b.paths : null);
+      const dents = pose.dents || b.dents, paths = dents ? dents.paths : b.kind === 'custom' ? b.paths : null;
       ctx.beginPath();
       if (paths) {
         // Every ring of every polygon; filled with the even–odd rule, holes stay open.
@@ -254,7 +251,7 @@
         const R = b.r * s;
         if (R > 5) {
           ctx.save();
-          if (dented(b)) { bodyPath(b, pose); ctx.clip('evenodd'); } // not across a dent
+          if (pose.dents || b.dents) { bodyPath(b, pose); ctx.clip('evenodd'); } // not across a dent
           ctx.strokeStyle = col.stroke;
           ctx.lineWidth = 1.6;
           ctx.beginPath();
@@ -932,7 +929,8 @@
         const text = !named ? tag : tag && tag !== String(b.name).trim() ? `${b.name} (${tag})` : b.name;
         const pose = app.poseOf(b);
         // Just above the object's highest point as it is turned now.
-        const top = b.kind === 'ball' ? pose.y + b.r : Math.max(...S.vertices(b).map((p) => S.toWorld(pose, p).y));
+        const live = S.drawn(b, pose);
+        const top = live.kind === 'ball' ? pose.y + b.r : Math.max(...S.vertices(live).map((p) => S.toWorld(pose, p).y));
         const q = r.toScreen({ x: pose.x, y: top });
         ctx.lineWidth = 3;
         ctx.strokeStyle = r.colors.bg;

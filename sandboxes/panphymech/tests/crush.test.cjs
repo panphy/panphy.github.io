@@ -187,3 +187,99 @@ test('cutting copes with sides that differ only by rounding', () => {
   const out = H.cutAway(square, [floor]);
   assert.ok(out && H.outlineArea(out) < H.outlineArea(square));
 });
+
+// ---------- Dents kept in the scene ----------
+
+// A 1 kg clay box on its way into a wall at 5 m/s, F = 200 N: it stops after 0.0625 m.
+function clayAtWall(t) {
+  const scene = build();
+  wall(scene, 5);
+  const b = add(scene, 'box', 3, 0, { mass: 1, vx: 5, w: 0.5, h: 0.5, ...soft(200) }), sim = P.createSim(scene);
+  run(sim, t);
+  return { scene, b, sim };
+}
+// What an edit during a run does: the moment becomes the new start.
+function commit(scene, sim) {
+  const now = sim.capture();
+  scene.bodies.forEach((b) => {
+    const { dents, ...motion } = now[b.id];
+    if (dents) b.dents = dents;
+    if (!b.fixed) Object.assign(b, motion);
+  });
+}
+const reopen = (scene) => S.parse(S.serialize(scene)).scene;
+
+test('an edit in the middle of a crush, saved and opened again, changes nothing', () => {
+  for (const t of [0.255, 0.26, 0.268, 1]) {
+    let { scene, b, sim } = clayAtWall(t);
+    commit(scene, sim);
+    scene = reopen(scene);
+    const c = S.bodyById(scene, b.id);
+    assert.ok(c.dents.depth > 0 && c.crushable && c.crushForce === 200, `dented at ${t} s`);
+    assert.deepEqual([c.w, c.h, c.mass], [0.5, 0.5, 1]);
+    sim = P.createSim(scene);
+    near(sim.crushOf(c.id).energy, c.dents.energy, 1e-12, 'energy carried over');
+    run(sim, 1);
+    near(sim.crushOf(c.id).depth, 0.0625, 0.002, `depth, edited at ${t} s`);
+    near(sim.crushOf(c.id).energy, 12.5, 0.002, `energy, edited at ${t} s`);
+    assert.ok(Math.abs(edge(sim, c, 0, Math.max) - 4.5) < 0.003);
+  }
+});
+
+test('a dented object keeps its dents and their collision shape when no longer crushable', () => {
+  const { scene, b, sim } = clayAtWall(1);
+  commit(scene, sim);
+  b.crushable = false; b.vx = 3;
+  const x = b.x, again = P.createSim(scene);
+  run(again, 0.5);
+  assert.equal(again.pose(b.id).dents, b.dents);
+  assert.ok(again.pose(b.id).x < x + 0.003, 'the flat side still meets the wall');
+});
+
+test('dents follow a mirror and a change of size, and leave with a change of sides', () => {
+  const { scene, b, sim } = clayAtWall(1);
+  commit(scene, sim);
+  const width = (x) => { const e = H.localOutline(x).flat(2).map((p) => p[0]); return [Math.min(...e), Math.max(...e)]; };
+  const [lo, hi] = width(b), area = H.outlineArea(b.dents.paths);
+  assert.ok(hi < 0.2 && lo < -0.249);
+  S.mirrorBodies(scene, new Set([b.id]), b.x);
+  assert.deepEqual(width(b), [-hi, -lo]);
+  assert.ok(H.ringArea(b.dents.paths[0][0]) > 0, 'still counterclockwise');
+  S.resizeBody(scene, b.id, (x) => { x.w *= 2; });
+  near(H.outlineArea(b.dents.paths), 2 * area, 1e-9, 'area');
+  const hex = add(scene, 'polygon', 0, 0, { r: 0.3, sides: 6, dents: { paths: b.dents.paths, depth: 0.1, energy: 1 } });
+  S.resizeBody(scene, hex.id, (x) => { x.sides = 5; });
+  assert.equal(hex.dents, undefined);
+});
+
+test('pointing, snapping, fitting and copying go by the dented outline', () => {
+  const { scene, b, sim } = clayAtWall(1), pose = sim.pose(b.id);
+  const live = S.drawn(b, pose), gone = S.toWorld(pose, { x: 0.24, y: 0 });
+  assert.equal(S.containsPoint(live, gone), false);
+  assert.equal(S.containsPoint({ ...b, ...pose }, gone), false);
+  assert.equal(S.containsPoint(live, { x: pose.x, y: pose.y }), true);
+  assert.ok(Math.abs(S.closestSurface({ ...b, ...pose }, { x: 9, y: 0 }).x - 4.5) < 0.003);
+  const copy = S.copyFragment(scene, { type: 'body', id: b.id }, [], (x) => sim.pose(x.id));
+  assert.deepEqual(copy.bodies[0].dents.paths, pose.dents.paths);
+  commit(scene, sim);
+  scene.bodies = scene.bodies.filter((x) => x === b);
+  assert.ok(Math.abs(S.bounds(scene).maxX - 4.5) < 0.003);
+});
+
+test('a file with a bad crush force or bad dents still opens', () => {
+  const { scene, b, sim } = clayAtWall(1);
+  commit(scene, sim);
+  const open = (change) => {
+    const data = JSON.parse(S.serialize(scene));
+    Object.assign(data.bodies.find((x) => x.id === b.id), change);
+    const { scene: out, skipped } = S.parse(data);
+    assert.equal(skipped, 0);
+    assert.doesNotThrow(() => run(P.createSim(out), 0.1));
+    return S.bodyById(out, b.id);
+  };
+  assert.equal(open({ crushForce: 'much' }).crushable, undefined);
+  assert.equal(open({ crushForce: -5 }).crushForce, S.LIMITS.crushForce[0]);
+  assert.equal(open({ dents: { paths: [[[0, 0]]] } }).dents, undefined);
+  assert.equal(open({ dents: 7 }).dents, undefined);
+  assert.equal(open({ dents: { ...b.dents, depth: null, energy: -1 } }).dents.energy, 0);
+});
