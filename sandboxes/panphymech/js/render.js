@@ -59,6 +59,7 @@
     let gearWheels = new Set();
     let gearPhase = new Map();
     function refreshGears() {
+      crumpled = new Map();
       gearWheels = new Set(app.scene.bodies.filter((b) => S.isGearWheel(app.scene, b)).map((b) => b.id));
       gearPhase = gearWheels.size ? S.gearPhases(app.scene) : new Map();
     }
@@ -92,11 +93,85 @@
     }
     const ringAngle = (b, pose, ring) => pose.angle + (gearPhase.get(`${b.id}:${ring}`) || 0);
 
+    // A dented object is drawn squashed, not cut: the layers of material a dent pushed in are packed
+    // behind it, closer together toward its face, and its sides wrinkle and bulge with them. This is
+    // only a look: the bulge stays clear of the floor and of other objects.
+    let crumpled = new Map(); // body id → { rings (on screen), look, pitch }, for this frame
+    // How deep a layer lay before the dent, from how far behind the face it is now; and back.
+    const layerDepth = (dent, d) => d + dent.depth * (1 - (1 - Math.min(1, d / dent.reach)) ** 2);
+    const layerNow = (dent, m) => {
+      const { depth: D, reach: L } = dent, B = L + 2 * D;
+      return m >= L + D ? m - D : (L * (B - Math.sqrt(Math.max(0, B * B - 4 * D * m)))) / (2 * D);
+    };
+    function crumpleOf(b, pose, paths) {
+      const known = crumpled.get(b.id);
+      if (known && known.paths === paths) return known;
+      const look = PPM.shapes.crumple(PPM.shapes.localOutline({ ...b, dents: null }), paths);
+      // Layers as thick as the object's size suggests, but wide enough to see at this zoom.
+      let pitch = look.size * 0.12;
+      while (pitch * cam().scale < 7) pitch *= 2;
+      const reach = Math.max(...S.vertices(S.drawn(b, pose)).map((p) => Math.hypot(p.x, p.y))) * 1.2;
+      const others = app.scene.bodies.filter((o) => o.id !== b.id).map((o) => { const p = app.poseOf(o); return { o: S.drawn(o, p), p }; })
+        .filter(({ o, p }) => Math.hypot(p.x - pose.x, p.y - pose.y) < reach + Math.hypot(S.extent(o).x, S.extent(o).y));
+      const blocked = (q) => (app.scene.world.floor && q.y < 0) || others.some(({ o }) => S.containsPoint(o, q, 0));
+      const rings = look.rings.map((ring) => ring.map((p) => {
+        let out = 0;
+        if (p.dent) {
+          const { dent } = p, t = p.d / dent.reach, fade = (1 - t) ** 2 * (1 + 2 * t) * Math.min(1, t / 0.08);
+          const most = Math.min(0.2 * dent.depth, 0.075 * look.size) * fade;
+          out = most * (0.45 - 0.8 * Math.sin((2 * Math.PI * layerDepth(dent, p.d)) / pitch));
+          const at = (k) => S.toWorld(pose, { x: p.x + k * p.nx, y: p.y + k * p.ny });
+          for (let i = 0; i < 4 && out > 0 && blocked(at(out)); i++) out = i < 3 ? out / 2 : 0;
+        }
+        return r.toScreen(S.toWorld(pose, { x: p.x + out * p.nx, y: p.y + out * p.ny }));
+      }));
+      const made = { paths, rings, look, pitch };
+      crumpled.set(b.id, made);
+      return made;
+    }
+
+    const mix = (a, b, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+    // The packed layers of a dented object, each a band along the dent's face, darker where the
+    // material is packed tighter. Bands are painted from the farthest layer to the nearest.
+    function drawLayers(b, pose, col) {
+      const dents = pose.dents || b.dents;
+      if (!dents) return;
+      const { look, pitch } = crumpleOf(b, pose, dents.paths), s = cam().scale, bands = [];
+      look.dents.forEach((dent) => {
+        for (let half = 1; ; half++) {
+          const d = Math.min(dent.reach, layerNow(dent, (half * pitch) / 2)), t = d / dent.reach;
+          bands.push({ dent, d, t, color: mix(col.fill, col.stroke, (1 - t) * 0.35 + (half % 2 ? 0.5 * Math.sqrt(1 - t) : 0)) });
+          if (d >= dent.reach) break;
+        }
+      });
+      if (!bands.length) return;
+      ctx.save();
+      bodyPath(b, pose);
+      ctx.clip('evenodd');
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      bands.sort((p, q) => q.t - p.t).forEach(({ dent, d, color }) => {
+        ctx.beginPath();
+        dent.points.forEach(([x, y], i) => { const q = r.toScreen(S.toWorld(pose, { x, y })); if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y); });
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2 * d * s;
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
     function bodyPath(b, pose) {
       const s = cam().scale;
       const c = r.toScreen(pose);
       const dents = pose.dents || b.dents, paths = dents ? dents.paths : b.kind === 'custom' ? b.paths : null;
       ctx.beginPath();
+      if (dents) {
+        crumpleOf(b, pose, paths).rings.forEach((ring) => {
+          ring.forEach((q, i) => { if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y); });
+          ctx.closePath();
+        });
+        return;
+      }
       if (paths) {
         // Every ring of every polygon; filled with the even–odd rule, holes stay open.
         paths.forEach((poly) => poly.forEach((ring) => {
@@ -239,6 +314,7 @@
       bodyPath(b, pose);
       ctx.fillStyle = col.fill;
       ctx.fill('evenodd');
+      drawLayers(b, pose, col);
       if (b.fixed) hatch(b, pose, col.stroke);
       bodyPath(b, pose);
       ctx.lineJoin = 'round';
