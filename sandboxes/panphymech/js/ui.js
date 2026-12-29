@@ -858,8 +858,9 @@
     const bounce = (b) => (S.isCrushable(b) ? 0 : b.restitution);
     const dentsNow = (b) => app.poseOf(b).dents;
     const crushForceField = (b, param) => numField({ label: 'Crush force \\(F_\\mathrm{c}\\)', plain: 'Crush force', unit: 'N', get: () => b().crushForce, set: param((x, v) => { x.crushForce = v; }), min: L.crushForce[0], max: L.crushForce[1], slider: [1, 1e6], log: true, help: 'The object is rigid up to this force. The force then stays constant while the object crushes. Of two crushable objects, the weaker gives way.' });
+    const crushToggle = (b) => toggleField('Crushable', () => S.isCrushable(b()), (v) => app.edit(() => { const x = b(); x.crushable = v; if (v && !(x.crushForce > 0)) x.crushForce = S.defaultCrushForce(x); }), 'Hard enough impacts dent the object for good.');
     function crushFields(b, param) {
-      const out = [toggleField('Crushable', () => S.isCrushable(b()), (v) => app.edit(() => { const x = b(); x.crushable = v; if (v && !(x.crushForce > 0)) x.crushForce = S.defaultCrushForce(x); }), 'Hard enough impacts dent the object for good.')];
+      const out = [crushToggle(b)];
       if (S.isCrushable(b())) out.push(crushForceField(b, param));
       if (S.isCrushable(b()) || dentsNow(b())) {
         const undo = document.createElement('button');
@@ -1347,6 +1348,16 @@
       if (returnFocus) app.canvas.focus({ preventScroll: true });
     };
 
+    // The same settings again, in the same place, with the focus left where it was.
+    function redrawQuick(sel) {
+      if (!quickAt) return;
+      const focused = document.activeElement, toggle = focused && quick.contains(focused) && focused.closest('.toggle');
+      ui.showQuick(sel, quickAt.x, quickAt.y);
+      const same = toggle && [...quick.querySelectorAll('.toggle')].find((el) => el.textContent === toggle.textContent);
+      if (same) same.querySelector('input').focus({ preventScroll: true });
+      else if (focused && !quick.contains(focused) && focused.isConnected) focused.focus({ preventScroll: true });
+    }
+
     // The main settings of an object or connector, as compact fields.
     function quickItems(sel) {
       const items = [];
@@ -1357,7 +1368,11 @@
         items.push(numField({ label: 'Mass \\(m\\)', plain: 'Mass m', unit: 'kg', get: () => b().mass, set: param((x, v) => { x.mass = v; }), min: L.mass[0], max: L.mass[1], slider: [0.01, 100], log: true, disabled: () => b().fixed }));
         frictionFields(b, param).forEach((el) => items.push(el));
         items.push(numField({ label: 'Restitution \\(e\\)', plain: 'Restitution e', unit: '', get: () => bounce(b()), set: param((x, v) => { x.restitution = v; }), min: 0, max: 1, slider: [0, 1], step: 0.01, disabled: () => S.isCrushable(b()) }));
-        if (S.isCrushable(b())) items.push(crushForceField(b, param));
+        const crushable = S.isCrushable(b());
+        items.push(crushToggle(b));
+        if (crushable) items.push(crushForceField(b, param));
+        // Switched here, in the Inspector or by Undo, the crush force comes or goes.
+        ui.fields.push(() => { if (b() && S.isCrushable(b()) !== crushable) redrawQuick(sel); });
         items.push(toggleField('Fixed in place', () => b().fixed, (v) => app.edit(() => { b().fixed = v; if (v && b().color !== 'slate') b().color = 'slate'; else if (!v && b().color === 'slate') b().color = S.COLOR_CYCLE[0]; })));
         items.push(showField(b, false));
         return items;
