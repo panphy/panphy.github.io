@@ -52,6 +52,21 @@
     }
   },
   {
+    "file": "overstretched-springs.ppmech",
+    "title": "Overstretched springs",
+    "text": "Three identical springs have an elastic limit of 12 N and snap at 25 N. The 0.5 kg mass leaves its spring as it was, the 1 kg mass stretches its spring for good and the 2 kg mass snaps it.",
+    "track": {
+      "name": "Spring 2",
+      "group": "extension"
+    },
+    "view": {
+      "minX": -1.9,
+      "maxX": 1.9,
+      "minY": 0,
+      "maxY": 3.8
+    }
+  },
+  {
     "file": "collision.ppmech",
     "title": "Elastic collision",
     "text": "Carts of 1 kg and 2 kg collide elastically. Momentum and kinetic energy are both conserved.",

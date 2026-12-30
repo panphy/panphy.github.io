@@ -60,7 +60,7 @@
     r: [0.02, 5], w: [0.02, 20], h: [0.02, 20], sides: [3, 8],
     mass: [0.001, 10000], friction: [0, 2], restitution: [0, 1], drag: [0, 50], linearDrag: [0, 1000],
     k: [0.1, 100000], rest: [0, 3000], damping: [0, 1000], length: [0.01, 3000],
-    crushForce: [0.01, 1e8], speed: [-100, 100], torque: [0, 100000], wheel: [0.02, 1], teeth: [6, 120],
+    crushForce: [0.01, 1e8], springForce: [0.01, 1e8], speed: [-100, 100], torque: [0, 100000], wheel: [0.02, 1], teeth: [6, 120],
     gravity: [0, 100], viscosity: [0, 1], coord: [-1000, 1000], angle: [-1e4, 1e4], velocity: [-500, 500], omega: [-200, 200]
   };
   // An edit during a run makes the moment it was made the new start, and a run goes further and
@@ -248,6 +248,67 @@
   // Holds the object up easily, and gives way in a fall of a few meters: about 20 times its weight.
   const defaultCrushForce = (b) => clamp(Number((200 * b.mass).toPrecision(2)), ...LIMITS.crushForce);
 
+  // ---------- Overstretched springs ----------
+
+  // A spring that can overstretch obeys Hooke's law up to its elastic limit (N). Beyond it, it
+  // gives way: the force still rises, at a fifth of the spring constant, and four fifths of the
+  // extra stretch stay for good. It snaps at its breaking force (N), which may be below the limit.
+  const canOverstretch = (l) => l.kind === 'spring' && !!l.overstretch && l.elasticLimit > 0 && l.breakForce > 0;
+  // How much the limit rises for each meter of permanent stretch: k/4 makes the slope k/5.
+  const hardening = (l) => l.k / 4;
+  // Reached at a stretch of half the natural length, and twice that force to snap.
+  function defaultSpringLimits(l) {
+    const limit = clamp(Number((0.5 * l.k * Math.max(l.rest, 0.1)).toPrecision(2)), ...LIMITS.springForce);
+    return { elasticLimit: limit, breakForce: clamp(2 * limit, ...LIMITS.springForce) };
+  }
+  // What that has done to a spring is its worn: { set, energy, snapped, a, b }, the permanent
+  // stretch, the energy taken so far, and once it has snapped the direction each end's piece
+  // points in, from the object it is on (for a joined end, the other connector's object). A live
+  // pose (poseOf.spring) brings the worn of that moment.
+  const wornOf = (l, poseOf) => (poseOf && poseOf.spring ? poseOf.spring(l) : l.worn) || null;
+  const naturalLength = (l, poseOf) => l.rest + (wornOf(l, poseOf) || { set: 0 }).set;
+
+  // A snapped spring's two pieces, each half its length, as [from, to] points from end a and end
+  // b. Joined to another connector, that one's own line comes too: a rope hangs from its object.
+  function snappedPieces(scene, l, poseOf) {
+    const worn = l.kind === 'spring' && wornOf(l, poseOf);
+    if (!worn || !worn.snapped) return null;
+    const half = naturalLength(l, poseOf) / 2, other = joinedTo(scene, l);
+    const along = (p, angle, length) => ({ x: p.x + Math.cos(angle) * length, y: p.y + Math.sin(angle) * length });
+    const out = {};
+    ['a', 'b'].forEach((end) => {
+      const joined = !!other && l[end] === other.id;
+      const [on, local] = joined ? outerEnd(other, l) : [l[end], l['l' + end]];
+      const b = on && bodyById(scene, on);
+      let p = plainEnd(scene, on, local, poseOf), angle = worn[end] + (b ? (poseOf ? poseOf(b) : b).angle : 0);
+      if (joined) {
+        const start = p, limp = other.kind === 'rope' || other.kind === 'pulley';
+        let length = other.kind === 'spring' ? naturalLength(other, poseOf) : other.length;
+        if (limp) {
+          angle = -Math.PI / 2;
+          if (scene.world.floor && p.y > 0) length = Math.min(length, p.y); // the rest lies on the floor
+        }
+        p = along(start, angle, length);
+        out.other = [start, p];
+        if (limp && scene.world.floor && p.y < half) angle = 0;
+      }
+      out[end] = [p, along(p, angle, half)];
+    });
+    return out;
+  }
+  // The connector l is joined to, and the outer end of a connector joined to l.
+  const joinedTo = (scene, l) => { const pair = joinPair(scene, l); return pair && (pair.spring === l ? pair.other : pair.spring); };
+  const outerEnd = (other, l) => (other.a === l.id ? [other.b, other.lb] : [other.a, other.la]);
+  // The snapped spring of a pair, if it has one.
+  function snappedIn(pair, poseOf) {
+    return [pair.spring, pair.other].find((l) => l.kind === 'spring' && (wornOf(l, poseOf) || {}).snapped) || null;
+  }
+  // The straight line of a connector whose joined spring has snapped, or null.
+  function looseLine(scene, l, poseOf) {
+    const pair = joinPair(scene, l), gone = pair && snappedIn(pair, poseOf);
+    return gone && gone !== l ? snappedPieces(scene, gone, poseOf).other : null;
+  }
+
   function containsPoint(b, p, pad = 0) {
     if (b.dents) b = drawn(b);
     const q = toLocal(b, p);
@@ -331,6 +392,7 @@
       }
     }
     const anchors = {};
+    links = links.map((l) => (l.kind === 'spring' ? { ...l, worn: wornOf(l, poseOf) || undefined } : l));
     links.forEach((l) => { anchors[l.id] = { a: endPoint(scene, l.a, l.la, poseOf), b: endPoint(scene, l.b, l.lb, poseOf) }; });
     return JSON.parse(JSON.stringify({ bodies, links, anchors }));
   }
@@ -754,9 +816,16 @@
   // −(pullS·vs + pullO·vo). tension is the static pull (no damping). For a pulley the rope path
   // runs from po over the wheel straight on to ps, with the join on that last straight part;
   // the join stops at the wheel if the rope is too short to keep it off. A running simulation
-  // passes its pulley's winding and turn.
+  // passes its pulley's winding and turn. Overstretched springs count with their longer natural
+  // length; extS and extO are elastic stretches. Once a spring of the pair has snapped, nothing
+  // pulls (broken), and the join hangs with the other connector.
   function pairGeometry(scene, pair, poseOf, wind, prevTurn) {
-    const { spring: s, se, other: o, oe } = pair;
+    const g = pairShape(scene, pair, poseOf, wind, prevTurn), gone = snappedIn(pair, poseOf);
+    if (!gone) return g;
+    return { ...g, broken: true, taut: false, tension: 0, extS: 0, extO: 0, onWheel: false, node: snappedPieces(scene, gone, poseOf).other[1] };
+  }
+  function pairShape(scene, pair, poseOf, wind, prevTurn) {
+    const { spring: s, se, other: o, oe } = pair, restS = naturalLength(s, poseOf);
     const sf = farEnd(se), of = farEnd(oe);
     const ps = plainEnd(scene, s[sf], s['l' + sf], poseOf);
     const po = plainEnd(scene, o[of], o['l' + of], poseOf);
@@ -768,15 +837,15 @@
       const pa = oe === 'a' ? ps : po, pb = oe === 'a' ? po : ps;
       const c = { x: o.px, y: o.py };
       const g = pulleyGeometry(c, o.r, pa, pb, Number.isFinite(wind) ? wind : pulleyWinding(c, pa, pb), prevTurn);
-      const X = g.total - o.length - s.rest;
+      const X = g.total - o.length - restS;
       const seg = oe === 'a' ? g.segA : g.segB;
       const uN = oe === 'a' ? g.ua : g.ub; // from the wheel out to the spring's end
       const uO = oe === 'a' ? g.ub : g.ua;
-      const springLen = Math.min(X > 0 ? s.rest + X : s.rest, seg);
+      const springLen = Math.min(X > 0 ? restS + X : restS, seg);
       return {
         ps, po, X, taut: X > 0, springLen, node: { x: ps.x - uN.x * springLen, y: ps.y - uN.y * springLen },
         pullS: { x: -uN.x, y: -uN.y }, pullO: { x: -uO.x, y: -uO.y }, k: s.k, tension: X > 0 ? s.k * X : 0,
-        extS: Math.max(0, X), g, wind: g.wind, turn: g.turn, onWheel: X > 0 && s.rest + X > seg
+        extS: Math.max(0, X), g, wind: g.wind, turn: g.turn, onWheel: X > 0 && restS + X > seg
       };
     }
     const dx = po.x - ps.x, dy = po.y - ps.y;
@@ -786,15 +855,15 @@
     const base = { ps, po, d, pullS: u, pullO: { x: -u.x, y: -u.y } };
     if (o.kind === 'spring') {
       // Springs in series: k = k₁k₂/(k₁ + k₂); each stretches in inverse proportion to its k.
-      const X = d - s.rest - o.rest;
+      const X = d - restS - naturalLength(o, poseOf);
       const K = s.k + o.k;
       const extS = (X * o.k) / K;
       const k = (s.k * o.k) / K;
-      return { ...base, X, taut: true, springLen: s.rest + extS, node: at(s.rest + extS), k, tension: k * X, extS, extO: X - extS };
+      return { ...base, X, taut: true, springLen: restS + extS, node: at(restS + extS), k, tension: k * X, extS, extO: X - extS };
     }
-    const X = d - s.rest - o.length;
+    const X = d - restS - o.length;
     if (o.kind === 'rod') return { ...base, X, taut: true, springLen: d - o.length, node: at(d - o.length), k: s.k, tension: s.k * X, extS: X };
-    const springLen = X > 0 ? d - o.length : s.rest;
+    const springLen = X > 0 ? d - o.length : restS;
     return { ...base, X, taut: X > 0, springLen, node: at(springLen), k: s.k, tension: X > 0 ? s.k * X : 0, extS: Math.max(0, X) };
   }
 
@@ -997,6 +1066,11 @@
       const inB = ids.has(l.b);
       if (!inA && !inB) return;
       delete l.start;
+      if (l.worn && l.worn.snapped) {
+        // A snapped spring's pieces turn with the objects they are on.
+        const other = joinedTo(scene, l), on = (end) => (other && l[end] === other.id ? outerEnd(other, l)[0] : l[end]);
+        ['a', 'b'].forEach((end) => { if (ids.has(on(end))) l.worn = { ...l.worn, [end]: Math.PI - l.worn[end] }; });
+      }
       if (inA) l.la = { x: -l.la.x, y: l.la.y };
       if (inB) l.lb = { x: -l.lb.x, y: l.lb.y };
       if (l.kind === 'hinge' || l.kind === 'weld') {
@@ -1048,6 +1122,7 @@
   function refitLink(scene, l) {
     if (l.kind !== 'rod' && l.kind !== 'rope' && l.kind !== 'pulley') return;
     const pair = joinPair(scene, l);
+    if (pair && snappedIn(pair)) return; // nothing to be taut against
     if (pair && pair.other === l) l.length = clamp(l.length + pairGeometry(scene, pair, null).X, ...LIMITS.length);
     else if (!pair) l.length = Math.max(LIMITS.length[0], linkLength(scene, l));
   }
@@ -1353,7 +1428,15 @@
       const b = endRef(src.b);
       if ((src.a && !a) || (src.b && !b) || (!a && !b)) { skipped++; return; }
       const l = { id: src.id, kind: src.kind, name: String(src.name || 'Link').slice(0, 40), a, la: point(src.la), b, lb: point(src.lb) };
-      if (l.kind === 'spring') { l.k = clamp(num(src.k, 50), ...LIMITS.k); l.rest = clamp(num(src.rest, 1), ...LIMITS.rest); l.damping = clamp(num(src.damping, 0), ...LIMITS.damping); }
+      if (l.kind === 'spring') {
+        l.k = clamp(num(src.k, 50), ...LIMITS.k); l.rest = clamp(num(src.rest, 1), ...LIMITS.rest); l.damping = clamp(num(src.damping, 0), ...LIMITS.damping);
+        if (Number.isFinite(src.elasticLimit) && Number.isFinite(src.breakForce)) {
+          l.elasticLimit = clamp(src.elasticLimit, ...LIMITS.springForce); l.breakForce = clamp(src.breakForce, ...LIMITS.springForce);
+          l.overstretch = src.overstretch === true;
+        }
+        const w = src.worn;
+        if (w && typeof w === 'object') l.worn = { set: clamp(num(w.set, 0), 0, LIMITS.rest[1]), energy: Math.max(0, num(w.energy, 0)), snapped: w.snapped === true, a: num(w.a, 0), b: num(w.b, 0) };
+      }
       if (l.kind === 'rod' || l.kind === 'rope') {
         l.length = clamp(num(src.length, 1), ...LIMITS.length);
         l.solid = !!src.solid;
@@ -1392,7 +1475,7 @@
     SHOW_KEYS, shows, setShow,
     FORMAT, VERSION, COLORS, COLOR_CYCLE, colorOf, BODY_KINDS, LINK_KINDS, LIMITS,
     createScene, makeBody, makeLink, newId, nextName, BALL_INERTIA,
-    vertices, area, extent, drawn, bodyBottom, clearOverlaps, isCrushable, defaultCrushForce, toWorld, toLocal, containsPoint, contactSnap, centerSnap, closestSurface, copyFragment, pasteFragment,
+    vertices, area, extent, drawn, bodyBottom, clearOverlaps, isCrushable, defaultCrushForce, canOverstretch, hardening, defaultSpringLimits, wornOf, naturalLength, snappedPieces, snappedIn, looseLine, toWorld, toLocal, containsPoint, contactSnap, centerSnap, closestSurface, copyFragment, pasteFragment,
     pulleyWinding, pulleyGeometry, pulleyPath, pulleyProblem, PULLEY_CLEARANCE, PULLEY_RADIUS,
     GEAR_PITCH, MAX_RINGS, RING_GAP, gearRadius, rimTeeth, gearRings, ringTeeth, gearsOf, isGearWheel, gearAxles, gearMesh, gearProblem,
     gearPhases, freeRing, gearPairProblem, meshGear, ensureAxle, setFreeMotorSpin, tidyGears,

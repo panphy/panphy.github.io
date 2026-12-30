@@ -13,6 +13,9 @@
   const MAX_SAMPLES = 24000, MAX_VALUES = 4e6;
   const PLOT_ROWS = 2500; // rows sent to PanPhyPlot
 
+  // Whether a scene has anything that takes energy in: crushable objects or overstretchable springs.
+  const absorbs = (scene) => scene.bodies.some(S.isCrushable) || scene.links.some((l) => S.canOverstretch(l) || l.worn);
+
   // ---------- Recorder ----------
 
   function createRecorder() {
@@ -31,10 +34,10 @@
         if (S.isCrushable(b)) ['Jx', 'Jy', 'abs'].forEach((q) => rec.keys.push(`${b.id}:${q}`));
       });
       scene.links.forEach((l) => {
-        if (l.kind === 'spring') ['ext', 'F', 'EPE'].forEach((q) => rec.keys.push(`${l.id}:${q}`));
+        if (l.kind === 'spring') ['ext', 'F', 'EPE', ...(S.canOverstretch(l) || l.worn ? ['abs'] : [])].forEach((q) => rec.keys.push(`${l.id}:${q}`));
       });
       ['KE', 'GPE', 'EPE'].forEach((q) => rec.keys.push(`sys:${q}`));
-      if (crushes) rec.keys.push('sys:abs');
+      if (absorbs(scene)) rec.keys.push('sys:abs');
       rec.keys.forEach((k) => rec.cols.set(k, []));
       if (sim) rec.sample(sim, true);
     };
@@ -51,7 +54,8 @@
       scene.links.forEach((l) => {
         if (l.kind !== 'spring') return;
         const r = sim.readLink(l.id);
-        put(`${l.id}:ext`, r.extension); put(`${l.id}:F`, r.tension); put(`${l.id}:EPE`, r.EPE);
+        put(`${l.id}:ext`, r.extension); put(`${l.id}:F`, r.tension); put(`${l.id}:EPE`, r.EPE); put(`${l.id}:abs`, r.absorbed);
+        absorbed += r.absorbed;
         springEPE.set(l.id, r.EPE);
         EPE += r.EPE;
       });
@@ -127,14 +131,14 @@
       return {
         extension: [s(`${l.id}:ext`, 'ext', 'Extension', '\\(\\Delta L\\)', 'm')],
         force: [s(`${l.id}:F`, 'F', 'Tension', '\\(F\\)', 'N')],
-        energy: [s(`${l.id}:EPE`, 'EPE', 'EPE', '\\(E_\\mathrm{e}\\)', 'J')]
+        energy: [s(`${l.id}:EPE`, 'EPE', 'EPE', '\\(E_\\mathrm{e}\\)', 'J'), ...(S.canOverstretch(l) || l.worn ? [s(`${l.id}:abs`, 'abs', 'Absorbed', '\\(E_\\mathrm{absorbed}\\)', 'J')] : [])]
       };
     }
     const hasSpring = scene.links.some((l) => l.kind === 'spring');
     const energy = [s('sys:KE', 'KE', 'KE', '\\(E_\\mathrm{k}\\)', 'J'), s('sys:GPE', 'GPE', 'GPE', '\\(E_\\mathrm{p}\\)', 'J')];
     if (hasSpring) energy.push(s('sys:EPE', 'EPE', 'EPE', '\\(E_\\mathrm{e}\\)', 'J'));
     energy.push(s('', 'E', 'Total', '\\(E_\\mathrm{total}\\)', 'J', { sum: energy.map((x) => x.key) }));
-    if (scene.bodies.some(S.isCrushable)) energy.push(s('sys:abs', 'abs', 'Absorbed', '\\(E_\\mathrm{absorbed}\\)', 'J'));
+    if (absorbs(scene)) energy.push(s('sys:abs', 'abs', 'Absorbed', '\\(E_\\mathrm{absorbed}\\)', 'J'));
     return { energy };
   }
 
@@ -428,5 +432,5 @@
     return g;
   }
 
-  PPM.graph = { createRecorder, createGraph, groupsFor, values, sampleIndices, toCSV, panPhyPlotUrl, downloadText, trackName, GROUP_LABELS, formatCell };
+  PPM.graph = { createRecorder, createGraph, groupsFor, values, sampleIndices, toCSV, panPhyPlotUrl, downloadText, trackName, GROUP_LABELS, formatCell, absorbs };
 })(typeof window !== 'undefined' ? window : globalThis);

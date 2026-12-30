@@ -74,10 +74,16 @@
       scene.links.forEach((l) => {
         const pa = rr().toScreen(S.endPoint(scene, l.a, l.la, app.poseOf));
         const pb = rr().toScreen(S.endPoint(scene, l.b, l.lb, app.poseOf));
+        const pieces = S.snappedPieces(scene, l, app.poseOf), loose = l.kind === 'pulley' && S.looseLine(scene, l, app.poseOf);
         let d;
         if (l.kind === 'hinge' || l.kind === 'weld') d = Math.hypot(sp.x - pa.x, sp.y - pa.y) - 3;
         else if (l.kind === 'gear') { const m = gearPoint(l); d = Math.hypot(sp.x - m.x, sp.y - m.y) - 4; }
-        else if (l.kind === 'pulley') d = pulleyDistance(l, sp);
+        else if (pieces || loose) {
+          // A snapped spring is picked on its two pieces, and a rope off its wheel where it hangs.
+          d = Math.min(...(pieces ? [pieces.a, pieces.b] : [loose]).map(([p, q]) => segDist(sp, rr().toScreen(p), rr().toScreen(q))));
+          if (loose) { const c = rr().toScreen({ x: l.px, y: l.py }); d = Math.min(d, Math.max(0, Math.hypot(sp.x - c.x, sp.y - c.y) - l.r * scene.camera.scale - 3)); }
+          if ((l.a && Math.hypot(sp.x - pa.x, sp.y - pa.y) < 14) || (l.b && Math.hypot(sp.x - pb.x, sp.y - pb.y) < 14)) d = Infinity;
+        } else if (l.kind === 'pulley') d = pulleyDistance(l, sp);
         else {
           // Near an end on an object, a click picks the object rather than the connector.
           const len = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
