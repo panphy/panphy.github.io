@@ -1,7 +1,8 @@
 # Grit Crawler
 
 The game behind `games/grit_crawler.html`: a small RC truck crawls a trail of twelve obstacles, dealt fresh for
-every run, and wins a trophy for each hard side. It runs on WebGPU, or WebGL 2 where that is missing, with Three.js
+every run, and wins a trophy for each hard side. In a Grit Run only the hard side is open, a reset or a rollover costs
+one of three trucks, and it gets tougher until they are gone. It runs on WebGPU, or WebGL 2 where that is missing, with Three.js
 from jsDelivr (the version is in the page's import map).
 
 | File | Holds |
@@ -11,6 +12,8 @@ from jsDelivr (the version is in the page's import map).
 | `src/physics.js`, `src/rig.js` | The truck's physics, and its 3D model following them |
 | `src/trail.js` | The trail and its obstacles, each with an easy and a hard side |
 | `src/pool.js` | The trails a run can deal, all checked to be drivable on both sides |
+| `src/grit.js` | The trails of a Grit Run in three stages, each tougher than the last, checked on the hard side |
+| `src/foil.js` | The moving hologram foil of the Pure Grit trophy, won by clearing 20 obstacles in one Grit Run |
 | `src/world.js`, `src/maps.js` | The ground, and the Free Drive maps |
 | `src/scene.js`, `src/scene2.js`, `src/scene3.js`, `src/props.js`, `src/see.js` | The scenery and what is drawn |
 | `src/sound.js`, `src/badges.js`, `src/credits.js` | Sound and music, trophies, credits |
@@ -24,8 +27,8 @@ from jsDelivr (the version is in the page's import map).
 - **Any script:** change the `?v=` version everywhere at once, in `games/grit_crawler.html` and in the `import` lines.
 - **The raft:** it rests on a bank when an end dips far enough, and its floats are solid, so the truck cannot get under
   the deck.
-- **An obstacle:** a trail in `pool.js` was tested with the obstacles as they are now. Drive both sides again with
-  `tools/drive.mjs` before keeping a change.
+- **An obstacle:** a trail in `pool.js` or `grit.js` was tested with the obstacles as they are now. Drive both sides again with
+  `tools/drive.mjs`, and the Grit Run trails with `--grit`, before keeping a change.
 - **Progress** (settings and trophies) is kept only in the browser, under the localStorage key `gritCrawler`. The save
   code in the trophy case carries trophies to another device.
 - **New music, pictures or models:** add them to `credits.js`. The music is played on

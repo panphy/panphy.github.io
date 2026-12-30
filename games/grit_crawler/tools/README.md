@@ -21,6 +21,8 @@ about an hour, so use `--only` with the obstacles you changed, and `--part` to s
 - `--rate` compares an obstacle on its best line with a blind drive. A good one is reliable on the line and poor blind.
 - `--mix` checks that every trail has at least two high obstacles, at most four low ones, and an easier start. The
   ratings are `HIGH` and `LOW` in `drive.mjs`; change them there when an obstacle changes.
+- `--grit` drives the Grit Run trails, hard sides only, with the easy side boarded off. Each side there should be won
+  within a few tries.
 - `--round` shows whether the hard side can be won from the edge of the lane.
 
 ## Making the files again
@@ -34,9 +36,10 @@ Work in a folder of its own, outside this repository, and run the scripts from t
 - **Scenery:** `scenery/prep_rocks.py`, `prep_plants.py` and `prep_maps.py`, then the three `.mjs` files. Then build the
   shapes for the physics: `cc -O3 -fopenmp -o sdf sdf.c -lm` and `shapes.py` (10 minutes or more).
 - **Pictures:** `node pictures/dec.mjs`, then `python3 pictures/all.py ledge,dome 1000` for obstacles, `parts.py` for
-  the loading screen and `hero.py` for the menu. `sty.py` draws the ink look, and `pack.py` and `pk.py` lay out the
-  sheets. They also need PNG copies of the game's `tex/*.webp` in the working folder. `truck.json.gz` is the truck as
-  it was posed in the game, so a new truck needs a new one.
+  the loading screen and `hero.py` for the menu. After `all.py grit`, `foil.py` makes the Pure Grit trophy and its
+  foil. `sty.py` draws the ink look, and `pack.py` and `pk.py` lay out the sheets. They also need PNG copies of the
+  game's `tex/*.webp` in the working folder. `truck.json.gz` is the truck as it was posed in the game, so a new truck
+  needs a new one.
 
 The Python scripts use Blender as a module (`pip install bpy numpy scipy pillow trimesh fast-simplification`). The
 `.mjs` files need `npm install @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer

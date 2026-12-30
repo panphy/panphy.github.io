@@ -153,8 +153,15 @@ def go(k):
                 for s in(-1,1):box((.030,.030,.15),Matrix.Translation((x,s*.23,.05)),wood,.003)
             truck(T@Matrix.Translation((0,0,.023+.0875))@Matrix.Rotation(math.pi/2,4,'Z'))
         V='front34'
+    elif k=='grit': # the special one: the truck on top of a spire of rock
+        def h(x,y):
+            r=math.hypot(x,y*1.02)+.040*fn(x,y,3,7)+.018*fn(x,y,8,2);return .40*(.22*sm(.43,.36,r)+.78*sm(.37,.215,r)**.8)+.016*fn(x,y,7,3)*(1 if r>.2 else .3)+.16*x*sm(.30,.20,r)
+        ground(h,'c');random.seed(11)
+        for a,d,s,z in((-1.9,.300,.30,-.05),(-1.15,.315,.27,-.04),(-.45,.330,.28,-.05),(-2.6,.330,.26,-.05),(-1.5,.390,.17,-.03),(-.8,.400,.15,-.03),(-2.25,.395,.15,-.03),(-1.62,.245,.20,-.05),(-.75,.255,.19,-.05),(-2.45,.250,.17,-.04),(.2,.33,.26,-.05),(3.1,.33,.25,-.05)):x,y=d*math.cos(a),d*math.sin(a);rock(random.choice(['n1','n2']),(x,y,h(x,y)+z),s,(random.random()*.5,random.random()*.5,random.random()*6))
+        rock('n2',(.24,-.02,.36),.17,(0,0,.4));top=lambda x,y:.40+.16*x+.006*fn(x,y,5,1);sit(top,.0,yaw=-.22)
     elif k in('seesaw','pipe'):return False
-    if k=='broken':cam((-.50,-1.95,.62),(0,0,.045),29)
+    if k=='grit':cam((-.95,-2.05,.80),(0,0,.30),30)
+    elif k=='broken':cam((-.50,-1.95,.62),(0,0,.045),29)
     elif V=='side':cam((-.50,-1.95,.62),(0,0,.10),28)
     elif V=='head':cam((1.95,-.42,.62),(.02,0,.10),28)
     elif V=='front':cam((1.85,-.72,.58),(.02,0,.10),28)

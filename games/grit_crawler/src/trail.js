@@ -2,9 +2,9 @@
 // A center line runs from the wood, through a canyon and over a lava field, to the snow: straight through every obstacle, with a bend, a climb or a hairpin between them. s is the way along it, u the way across.
 // It is a single trip, and at every obstacle the side is the player's choice; the hard one wins its trophy.
 // Across the trail is u, along it is v. Every kind is described with the easy line on the left (u < 0) and may be mirrored.
-import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261230h';
-import { Body } from './physics.js?v=20261230h';
-import SHAPES_A from './shapes.js?v=20261230h'; import SHAPES_B from './shapes2.js?v=20261230h';
+import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261230i';
+import { Body } from './physics.js?v=20261230i';
+import SHAPES_A from './shapes.js?v=20261230i'; import SHAPES_B from './shapes2.js?v=20261230i';
 const { ceil, abs, hypot, max, min, sin, cos, floor, PI, round, exp, sign, tan, sqrt } = Math, mix = (a, b, k) => a + (b - a) * k;
 export const LEN = 4.2, GAP = 1.6, COUNT = 12, FIRST = -1.7, W = 1.32, HU = 2.2, GZ = -7, CELL = .02, PITCH = LEN + GAP, DONE = 1.35, NU = round(2 * HU / CELL) + 1;
 const WOOD = 0, ROCK = 1, SNOW = 2, LAVA = 3, ORDER = [WOOD, ROCK, LAVA, SNOW], box = (v, a, b, e = .2) => sm(a - e, a, v) * sm(b + e, b, v), bump = (d, r) => sm(r, 0, abs(d));
@@ -74,8 +74,8 @@ export function deal(seed, order) {
 }
 
 /** Every trophy there is. Save codes count on this order, so new ones only ever go on the end. */
-export const TROPHIES = ['logs', 'garden', 'roller', 'seesaw', 'ditch', 'ledge', 'sidehill', 'spine', 'scree', 'dome', 'bog0', 'bog1', 'bog2', 'slabs', 'sleepers', 'twister', 'planks', 'squeeze', 'pipe', 'tippy', 'drop', 'tires', 'boulder', 'broken', 'shelf', 'swing', 'spin', 'turn', 'keys', 'twosaw', 'drum', 'ford', 'raft'];
-export const trophyOf = p => p.k9 === 'bog' ? 'bog' + (p.b === LAVA ? 1 : p.b) : p.k9, trophyName = t => { const n = KINDS[t.replace(/\d$/, '')].name; return Array.isArray(n) ? n[+t.slice(-1)] : n; };
+export const TROPHIES = ['logs', 'garden', 'roller', 'seesaw', 'ditch', 'ledge', 'sidehill', 'spine', 'scree', 'dome', 'bog0', 'bog1', 'bog2', 'slabs', 'sleepers', 'twister', 'planks', 'squeeze', 'pipe', 'tippy', 'drop', 'tires', 'boulder', 'broken', 'shelf', 'swing', 'spin', 'turn', 'keys', 'twosaw', 'drum', 'ford', 'raft', 'grit'];
+export const trophyOf = p => p.k9 === 'bog' ? 'bog' + (p.b === LAVA ? 1 : p.b) : p.k9, trophyName = t => { if (t === 'grit') return 'Pure Grit'; const n = KINDS[t.replace(/\d$/, '')].name; return Array.isArray(n) ? n[+t.slice(-1)] : n; };
 
 /* ---------- things that move */
 const vec = () => [0, 0, 0], Q8 = [0, 0, 1, 0, 1, 0, 0, null], VA = vec(), VB = vec(), PP = vec();
@@ -157,7 +157,7 @@ export class Trail extends World {
     const L = this.L = deal(seed, o.order); if (o.soft) for (const i in o.soft) L[i].k = o.soft[i]; if (o.swap) for (const i of o.swap) L[i].out = 1 - L[i].out; if (o.set) L.forEach((p, i) => { Object.assign(p, o.set(p, i) || {}); p.g = p.b === SNOW ? .80 : 1; p.name = Array.isArray(p.K.name) ? p.K.name[p.b] : p.K.name; }); this.zone = o.zone; this.pipes = []; this.tyres = []; this.sd = seed % 997; this.nu = NU; const n = this.lay(o.straight);
     this.H = new Float32Array(NU * n); this.K = new Uint8Array(NU * n); for (let j = 0, k = 0; j < n; j++) { const z = GZ + j * CELL; this.row(z); for (let i = 0; i < NU; i++, k++) { const u = i * CELL - HU; this.H[k] = this.rowH(u, z, this.PX[j] + u * this.TZ[j], this.PZ[j] - u * this.TX[j]); } }
     for (let j = 0, k = 0; j < n; j++) { const z = GZ + j * CELL; this.row(z); for (let i = 0; i < NU; i++, k++) { const s = i && i < NU - 1 && j && j < n - 1 ? hypot(this.H[k + 1] - this.H[k - 1], this.H[k + NU] - this.H[k - NU]) / (2 * CELL) : 0; this.K[k] = this.kindAt(i * CELL - HU, z, s); } }
-    this.grid = new Map(); this.sgrid = new Map(); reseed(seed + 77); this.start(); this.arch.y = this.height(this.arch.x, this.arch.z) + .455; for (const p of L) { reseed(seed * 31 + p.i * 7919 + 13); if (p.K.easy) EASY[p.ez].put?.(this, p); p.K.put?.(this, p); if (p.K.side) this.shut(p, p.K.side); } this.banks(); this.boards.forEach(b => { if (!b.far) b.far = 0; });
+    this.grid = new Map(); this.sgrid = new Map(); reseed(seed + 77); this.start(); this.arch.y = this.height(this.arch.x, this.arch.z) + .455; for (const p of L) { reseed(seed * 31 + p.i * 7919 + 13); if (p.K.easy) EASY[p.ez].put?.(this, p); p.K.put?.(this, p); if (p.K.side) this.shut(p, p.K.side); if (o.closed) this.board(p); } this.banks(); this.boards.forEach(b => { if (!b.far) b.far = 0; });
     this.index(); for (const m of this.mov) if (m instanceof Loose) this.drop(m); for (const m of this.mov) { m.keep(); m.reset(); }
     this.off = (x, z, r = 0) => abs(this.loc(x, z).u) > W + .15 + r && hypot(x, z + 3.6) > .8;
   }
@@ -257,6 +257,8 @@ export class Trail extends World {
   top(p, u, v, s, up, set, name, yaw) { const it = this.put(p, name || this.pick(p, set), u, v, s, 0, yaw ?? rand() * 6.28, name ? 0 : (rand() - .5) * .14, name ? 0 : (rand() - .5) * .14), M = this.measure(it.t); it.y = 0; let t = -9; const o = [0, 0, 0, 0, 0, 0, 0]; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = it.x + i * s * .09, z = it.z + j * s * .09; for (let y = s * .9; y > max(0, t); y -= .004) { o[0] = 0; if (this.stoneAt(it, x, y, z, o)) { t = y; break; } } } void M; it.y = this.height(it.x, it.z) + up - t; return it; }
   /** stones along the edges of the lane, their faces at a and b, so the only way on is over the obstacle */
   shut(p, [a, b]) { const c = v => p.k9 === 'ditch' ? DV(p, v) : p.k9 === 'spine' ? SV(p, v) : 0; for (const [e, g] of [[a, -1], [b, 1]]) if (e !== null) for (let v = 1.02; v < 3.2; v += .25 + rand() * .05) { const s = .33 + rand() * .09; this.stone(p, e + g * s * .40 + c(v), v, s, .16, 'big', 1); } }
+  /** two planks on posts across the easy side, for a Grit Run */
+  board(p) { const v = .84, yaw = this.yaw(p, v) + PI / 2, bar = (u, l, y, t, w, turn = 0) => { const [x, z] = this.xz(p, u, v), h = this.height(x, z) + y; this.boards.push({ x, y: h, z, w, t, l, yaw: yaw + turn, tilt: 0 }); this.box(x, h, z, w, t, l, yaw + turn, 0, { kind: 3 }); }; for (const u of [-1.14, -.62, -.12]) bar(u, .036, .10, .28, .036); bar(-.63, 1.22, .085, .060, .020); bar(-.63, 1.22, .185, .060, .020); }
   /** is the truck still on the hard side of this one? */
   hard(p, v, u, y) { return v < 1.5 || v > 2.7 || !p.K.on || p.K.on(p, u, y); }
   field(p, u0, u1, v0, v1, s0, s1, up0, up1, rise) { const g = []; for (let i = 0; i < 1400 && g.length < 46; i++) { const u = u0 + rand() * (u1 - u0), v = v0 + rand() * (v1 - v0), s = s0 + rand() * (s1 - s0); if (g.some(q => hypot(q[0] - u, q[1] - v) < (q[2] + s) * .40)) continue; g.push([u, v, s]); const up = rise ? rise(u, v) : up0 + rand() * (up1 - up0); if (up >= 0) this.top(p, u, v, s, up, 'small'); } }
