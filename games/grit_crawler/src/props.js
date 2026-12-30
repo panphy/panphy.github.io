@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, float, mix, smoothstep, positionWorld, positionGeometry, normalWorldGeometry, normalWorld, attribute, uniform, clamp, max, abs, dot, mx_noise_float, luminance, fract, normalize, cameraPosition, sin, time, pow } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bake, OWN } from './scene.js?v=20261230i'; import { rand, reseed } from './world.js?v=20261230i';
+import { bake, OWN } from './scene.js?v=20261230j'; import { rand, reseed } from './world.js?v=20261230j';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); OWN.push(t); t.anisotropy = 8; return t; };
 
@@ -33,7 +33,37 @@ export class Props {
       // from the foot up: a profile drawn from the top down turns the cone inside out
       const L = [[.120, .024], [.119, .031], [.108, .036], [.104, .044], [.034, .36], [.0245, .408], [.022, .416], [.017, .42], [.0, .42]].map(([r, y]) => new THREE.Vector2(r, y)), g = new THREE.LatheGeometry(L, 48), b = new THREE.BoxGeometry(.28, .026, .28, 1, 1, 1); b.translate(0, .013, 0); const gg = mergeGeometries([g.toNonIndexed(), b.toNonIndexed()]), m = new THREE.MeshStandardNodeMaterial(), y = positionGeometry.y, band = smoothstep(.198, .201, y).mul(smoothstep(.312, .309, y)), base = smoothstep(.026, .031, y).oneMinus(), gr = clamp(fine.mul(.6).add(big.mul(.3)).add(.32), 0, 1); let c = mix(vec3(.80, .115, .015), vec3(.74, .74, .70), band); c = mix(c, vec3(.022, .021, .020), base); m.colorNode = mix(c, soilC, clamp(gr.mul(gr).mul(.45).add(smoothstep(.0, .09, y).oneMinus().mul(.22)), 0, .6)); m.roughnessNode = mix(float(.46), float(.9), gr); const im = new THREE.InstancedMesh(gg, m, world.cones.length); const q = new THREE.Matrix4(); world.cones.forEach((k, i) => im.setMatrixAt(i, q.makeTranslation(k.x, k.y - .004, k.z).multiply(new THREE.Matrix4().makeRotationY(k.yaw)))); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
     }
-    this.flags = [];
+    this.flags = []; this.canes = [];
+    { // a gate is two canes with a numbered flag, and a tape on the ground for the one that is next
+      const a = new THREE.CylinderGeometry(.0036, .0044, .27, 8).translate(0, .135, 0), b = new THREE.CylinderGeometry(.007, .018, .010, 20).translate(0, .006, 0), L = [a, b].map((g, i) => { g = g.toNonIndexed(); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(i ? .03 : .85), 3)); return g; }); this.caneG = mergeGeometries(L); this.caneM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 });
+      const f = new THREE.PlaneGeometry(.118, .078), h = f.clone().rotateY(Math.PI); f.translate(.062, .228, .0004); h.translate(.062, .228, -.0004); this.flagG = mergeGeometries([f, h]);
+      const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, transparent: true }); m.colorNode = vec3(1, .22, .02); m.emissiveNode = vec3(.75, .16, .01).mul(sin(time.mul(3)).mul(.15).add(.45)); m.opacityNode = float(.92); m.roughnessNode = float(.6); this.tape = new THREE.Mesh(new THREE.BufferGeometry(), m); this.tape.frustumCulled = false; this.tape.receiveShadow = true; this.tape.visible = false;
+    }
+  }
+  /** the top of whatever is there, looking down from a little above the ground */
+  top(x, z, up = .7) { const o = [0, 0, 1, 0, 1, 0], g = this.w.height(x, z); for (let y = g + up; y > g; y -= .008) { this.w.query(x, y, z, o); if (o[0] > 0) return y; } return g; }
+  /** Put out the flags of a timed run, or clear them away. */
+  race(run) {
+    for (const c of this.canes) { this.scene.remove(c.o); c.m.dispose(); } for (const t of this.numbers || []) t.dispose(); this.canes = []; this.numbers = []; this.tape.visible = false; this.scene.remove(this.tape); this.pose(null); if (!run) return; this.scene.add(this.tape);
+    const cloth = (n, back, ink) => { const t = canvas(236, 156, (x, w, h) => { x.fillStyle = back; x.fillRect(0, 0, w, h); x.fillStyle = ink; x.font = '400 104px Bowlby,"Arial Black",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, w / 2, h / 2 + 6); }); t.colorSpace = THREE.SRGBColorSpace; this.numbers.push(t); return t; }; let T = null, was = 0;
+    for (const f of run.flags) { if (f.i !== was) { was = f.i; T = [cloth(f.i, '#fdf8ea', '#22303a'), cloth(f.i, '#f0560f', '#ffffff'), cloth(f.i, '#6f8f52', '#ffffff')]; } f.y = this.top(f.x, f.z); const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ map: T[0], roughness: .8 }), a = new THREE.Mesh(this.caneG, this.caneM), b = new THREE.Mesh(this.flagG, m); for (const q of [a, b]) { q.castShadow = q.receiveShadow = true; g.add(q); } g.position.set(f.x, f.y - .003, f.z); this.scene.add(g); this.canes.push({ o: g, b, m, T, f, fall: 0, s: -1 }); }
+    this.mark(run);
+  }
+  /** color the flags for where the run has got to, and lay the tape */
+  mark(run) {
+    for (const c of this.canes) { c.o.visible = run.out(c.f.i); const s = c.f.i < run.next ? 2 : c.f.i === run.next ? 1 : 0; if (c.s === s) continue; c.s = s; c.m.map = c.m.emissiveMap = c.T[s]; c.m.emissive.set(0xffffff); c.m.emissiveIntensity = s === 1 ? .55 : .05; c.m.needsUpdate = true; }
+    const g = run.c.gates[run.next]; this.tape.visible = !!g; if (!g) return; const [x, z, h, w] = g, c = Math.cos(h / 57.2958), s = Math.sin(h / 57.2958), n = 26, v = [], ix = [], q = this.w.pipe, inside = q && Math.abs(x - q.x) < .6 && Math.abs(z - q.z) < .3; for (let i = 0; i <= n; i++) { const k = (i / n - .5) * (w - .03); for (const e of [-1, 1]) { const a = x + c * k + s * e * .010, b = z - s * k + c * e * .010; v.push(a, this.top(a, b, inside ? .1 : .4) + .004, b); } if (i < n) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } }
+    const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); b.setIndex(ix); b.computeVertexNormals(); this.tape.geometry.dispose(); this.tape.geometry = b;
+  }
+  /** The pale truck of the best run: where it was at this moment, and how near the real one is, so it can thin out up close. */
+  pose(g, near) {
+    if (!g) { if (this.ghost) this.ghost.visible = false; return; }
+    if (!this.ghost) {
+      this.gK = uniform(1); const m = new THREE.MeshBasicNodeMaterial({ transparent: true, fog: false }), f = pow(float(1).sub(abs(dot(normalize(cameraPosition.sub(positionWorld)), normalWorld))), 1.6); m.colorNode = vec3(.55, .80, 1.0).mul(f.mul(1.5).add(.35)); m.opacityNode = f.mul(.55).add(.13).mul(this.gK);
+      const part = n => { const o = new THREE.Group(); for (const q of this.T.truckG[n]) { const e = new THREE.Mesh(bake(q), m); e.frustumCulled = false; e.renderOrder = 7; o.add(e); } return o; };
+      this.ghost = new THREE.Group(); this.gb = part('body'); this.ga = [0, 1].map(() => { const o = new THREE.Group(); for (const s of [-1, 1]) { const t = part('tire'); t.position.set(s * .103, -.013, 0); if (s < 0) t.scale.x = -1; o.add(t); } return o; }); this.ghost.add(this.gb, ...this.ga); this.scene.add(this.ghost);
+    }
+    this.ghost.visible = near > .16; this.gK.value = Math.min(1, Math.max(0, (near - .16) / .4)); const put = (o, k) => { o.position.set(g[k], g[k + 1], g[k + 2]); o.quaternion.set(g[k + 3], g[k + 4], g[k + 5], g[k + 6]).normalize(); }; put(this.gb, 0); put(this.ga[0], 7); put(this.ga[1], 14);
   }
   /** the arch thins out when the camera is about to pass through it */
   fade(m) { m.transparent = true; m.opacityNode = this.archK; }
@@ -52,5 +82,7 @@ export class Props {
   }
   near(x, z) { for (const f of this.flags) f.o.visible = Math.hypot(f.x - x, f.z - z) < 12; }
   all() { for (const f of this.flags) f.o.visible = true; }
-  update(dt, cam) { if (cam) { const a = this.w.arch, d = Math.hypot(Math.max(0, Math.abs(cam.x) - .40), Math.max(0, cam.y - a.y - .08), cam.z - a.z), k = Math.min(1, Math.max(0, (d - .30) / .30)); this.archK.value += (Math.max(.10, k) - this.archK.value) * (1 - Math.exp(-dt * 14)); } }
+  update(dt, cam) { if (cam) { const a = this.w.arch, d = Math.hypot(Math.max(0, Math.abs(cam.x) - .40), Math.max(0, cam.y - a.y - .08), cam.z - a.z), k = Math.min(1, Math.max(0, (d - .30) / .30)); this.archK.value += (Math.max(.10, k) - this.archK.value) * (1 - Math.exp(-dt * 14)); }
+    for (const c of this.canes) { if (c.f.dir && c.fall < 1) { c.fall = Math.min(1, c.fall + dt * 4.5); c.o.quaternion.setFromAxisAngle(V(c.f.dir[1], 0, -c.f.dir[0]).normalize(), c.fall * c.fall * 1.42); } c.b.rotation.y = c.f.h + (c.f.side > 0 ? 0 : Math.PI) + Math.sin(performance.now() * .003 + c.f.i * 2 + c.f.side) * .12; }
+  }
 }

@@ -6,6 +6,7 @@ anything from here. Everything was written for this game with Claude.
 | Folder or file | Makes or does |
 | --- | --- |
 | `drive.mjs` | Drives the trails with the game's own code, to check that every side can be beaten |
+| `course.mjs` | Drives the Time Trials courses the same way |
 | `small-pictures.py` | The smaller copies in `tex/small/` for iPads |
 | `music/` | The five songs in `snd/` |
 | `truck/` | `truck.glb` |
@@ -24,6 +25,9 @@ about an hour, so use `--only` with the obstacles you changed, and `--part` to s
 - `--grit` drives the Grit Run trails, hard sides only, with the easy side boarded off. Each side there should be won
   within a few tries.
 - `--round` shows whether the hard side can be won from the edge of the lane.
+
+`node course.mjs --map wood --log` drives one Time Trials course and says where it got stuck. It drives gently in low
+gear, so a person can be much faster.
 
 ## Making the files again
 
