@@ -93,8 +93,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .foot { position: absolute; left: 0; right: 0; bottom: calc(10px + var(--pb)); display: flex; flex-wrap: wrap; gap: 2px 14px; justify-content: center; font-size: 12.5px; color: var(--line); padding: 0 12px; } .foot a { color: inherit; }
 
 /* Sheets */
-.sheet { position: fixed; inset: 0; z-index: 5; display: flex; background: #0d1f1e66; padding: calc(10px + var(--pt)) calc(12px + var(--pr)) calc(10px + var(--pb)) calc(12px + var(--pl)); }
-.app .sheet { position: absolute; }
+.sheet { position: absolute; inset: 0; z-index: 5; display: flex; background: #0d1f1e66; padding: calc(10px + var(--pt)) calc(12px + var(--pr)) calc(10px + var(--pb)) calc(12px + var(--pl)); }
 .sheet-box { margin: auto; width: 100%; max-width: 620px; max-height: 100%; overflow: auto; overscroll-behavior: contain; padding: 16px 18px; background: var(--paper); border: 2px solid var(--line); border-radius: 18px; box-shadow: 0 4px 0 var(--line); font-size: 15px; }
 .sheet-box.wide { max-width: calc(760px * var(--sheet-u, 1)); font-size: calc(15px * var(--sheet-u, 1)); } .sheet-box.narrow { max-width: 280px; }
 .sheet h2 { font-size: 1.3em; margin-bottom: 10px; }
