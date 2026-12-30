@@ -54,6 +54,11 @@ Classic scripts on the global `PPM`, no build step. SI units, y upward, with the
   the shape as it looks uses `S.drawn(b, app.poseOf(b))`. With one in the scene, steps are 1 ms or shorter and every
   1 ms is recorded. The contact force graph is the rate of the recorded impulse, so its area stays right when a long
   run drops samples.
+- **Overstretchable springs** (`overstretch`, `elasticLimit`, `breakForce` on a spring) give way before each step, in
+  `overstretch` in `js/physics.js`: past the limit the slope is k/5 and four fifths of the extra stretch are permanent. The limits go
+  by the elastic pull, without damping. The simulation keeps what has happened to each spring (`sim.wornOf`); an edit
+  during a run stores it as the spring's `worn`. Code that needs a spring's length uses `S.naturalLength(l, app.poseOf)`,
+  not `rest`.
 - **Joined connectors** are pairs only. The point where they join is worked out, never simulated, so it has no
   mass and two joined springs have no damping.
 - **A ball** is a disk by default (I = ½mr²), so it rolls at ⅔ g sin θ, not a sphere's 5/7.

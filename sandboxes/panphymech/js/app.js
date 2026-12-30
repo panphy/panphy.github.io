@@ -92,6 +92,8 @@
   };
   // A joined pulley's winding while time runs, so drawings follow the simulated rope.
   app.poseOf.pulley = (id) => (app.sim && !app.simStale && app.sim.pulleyState ? app.sim.pulleyState(id) : null);
+  // An overstretched spring as it is at this moment (see wornOf in scene.js).
+  app.poseOf.spring = (l) => (app.sim && !app.simStale ? app.sim.wornOf(l.id) : l.worn);
   app.velocityOf = (b) => {
     if (!app.sim || app.simStale) return { vx: b.vx, vy: b.vy };
     const r = app.sim.readBody(b.id);
@@ -172,7 +174,7 @@
   app.canRedo = () => redoStack.length > 0;
 
   // Fields that can change while time runs, without starting again from t = 0.
-  const PARAM_KEYS = { body: ['mass', 'friction', 'staticFriction', 'restitution', 'crushForce', 'inertia', 'drag', 'dragModel', 'linearDragSource', 'linearDrag', 'viscosity', 'color', 'name', 'show'], link: ['k', 'rest', 'damping', 'speed', 'dir', 'torque', 'motor', 'name', 'length'], world: ['gravity', 'floorFriction', 'floorStaticFriction', 'floorRestitution', 'gpeZero', 'viscosity', 'dragModel', 'linearDragSource', 'linearDrag', 'drag'] };
+  const PARAM_KEYS = { body: ['mass', 'friction', 'staticFriction', 'restitution', 'crushForce', 'inertia', 'drag', 'dragModel', 'linearDragSource', 'linearDrag', 'viscosity', 'color', 'name', 'show'], link: ['k', 'rest', 'damping', 'speed', 'dir', 'torque', 'motor', 'name', 'length', 'elasticLimit', 'breakForce'], world: ['gravity', 'floorFriction', 'floorStaticFriction', 'floorRestitution', 'gpeZero', 'viscosity', 'dragModel', 'linearDragSource', 'linearDrag', 'drag'] };
   function setupSignature(data) {
     const strip = (o, keys) => { const c = { ...o }; keys.forEach((k) => delete c[k]); return c; };
     // A solid rod or rope is rebuilt from bodies, so its length and mass belong to the setup.
@@ -251,7 +253,10 @@
       b.omega = Math.abs(s.omega) < 1e-9 ? 0 : s.omega;
       if (Math.hypot(b.vx, b.vy) > 1e-3 || Math.abs(b.omega) > 1e-3) moving++; // resting jitter does not count
     });
-    app.scene.links.forEach((l) => { if (state[l.id]) l.start = state[l.id]; });
+    app.scene.links.forEach((l) => {
+      if (!state[l.id]) return;
+      if (l.kind === 'spring') l.worn = state[l.id].worn; else l.start = state[l.id];
+    });
     rebuild();
     const keep = moving === 1 ? ' 1 object keeps moving.' : moving ? ` ${moving} objects keep moving.` : '';
     app.toast(`Edited at ${t.toFixed(2)} s, so this is now the start.${keep}`, { label: 'Undo', run: () => app.undo() });
@@ -542,7 +547,7 @@
     const pose = app.poseOf(b);
     const now = !b.fixed && app.sim && !app.simStale && app.sim.t > 0 ? app.sim.readBody(b.id) : null;
     return now ? { ...pose, vx: now.vx, vy: now.vy, omega: now.omega } : pose;
-  }, { pulley: app.poseOf.pulley });
+  }, { pulley: app.poseOf.pulley, spring: app.poseOf.spring });
 
   let clipboard = null;
   let pasteCount = 0;
@@ -600,6 +605,8 @@
       S.clearOverlaps(app.scene, id); // whole again, it may reach into what flattened it
     });
   };
+
+  app.restoreSpring = (id) => app.edit(() => { delete S.linkById(app.scene, id).worn; });
 
   // Mirror the selected object left to right about its own center, with anything
   // hinged or glued to it, as rotation carries the same group.
@@ -684,8 +691,10 @@
       return;
     }
     let track = { type: 'system' };
-    const body = ex.track && ex.track.name ? next.bodies.find((b) => b.name === ex.track.name) : null;
+    const named = (list) => (ex.track && ex.track.name ? list.find((x) => x.name === ex.track.name) : null);
+    const body = named(next.bodies), link = named(next.links);
     if (body) track = { type: 'body', id: body.id };
+    else if (link) track = { type: 'link', id: link.id };
     replaceScene(next, track, ex.view, ex.speed);
     if (ex.track && ex.track.group) app.setGraphGroup(ex.track.group);
     // Choosing the group shows every series; an example may hide some to keep its graph clear.

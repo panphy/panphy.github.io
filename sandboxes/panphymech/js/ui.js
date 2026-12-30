@@ -874,7 +874,7 @@
       return out;
     }
     // A ball stands for a disk, a solid sphere or a hollow sphere: I = k m r².
-    const ABSORBED = { key: 'absorbed', label: 'Energy absorbed', plain: 'Energy absorbed', title: 'The energy taken by crushing' };
+    const ABSORBED = { key: 'absorbed', label: 'Energy absorbed', plain: 'Energy absorbed', title: 'The energy taken by crushing or overstretching' };
     const INERTIA_KINDS = ['disk', 'solid', 'hollow'];
     function inertiaField(b, param) {
       return choiceField('Moment of inertia', [
@@ -1108,6 +1108,22 @@
       return c2;
     }
 
+    // Permanent stretch and snapping: the switch, and the two forces while it is on.
+    const wornNow = (l) => S.wornOf(l, app.poseOf);
+    function overstretchFields(l, param) {
+      const out = [toggleField('Can overstretch', () => S.canOverstretch(l()), (v) => app.edit(() => {
+        const x = l();
+        if (v && !(x.elasticLimit > 0 && x.breakForce > 0)) Object.assign(x, S.defaultSpringLimits(x));
+        x.overstretch = v;
+      }), 'Pulled too hard, the spring stays longer for good or snaps.')];
+      if (S.canOverstretch(l())) {
+        const force = (label, key, help) => numField({ label, unit: 'N', get: () => l()[key], set: param((x, v) => { x[key] = v; }), min: L.springForce[0], max: L.springForce[1], slider: [0.1, 1000], log: true, help });
+        out.push(force('Elastic limit', 'elasticLimit', 'Up to this pull the spring obeys Hooke’s law. Beyond it, it stretches five times as easily, and most of the extra stretch stays.'));
+        out.push(force('Breaking force', 'breakForce', 'The pull that snaps it. At or below the elastic limit, it snaps with no permanent stretch.'));
+      }
+      return out;
+    }
+
     function linkInspector(link) {
       const l = () => S.linkById(app.scene, link.id) || link;
       const param = (fn) => (v, key) => app.editParam(() => fn(l(), v), key);
@@ -1137,17 +1153,30 @@
         main.appendChild(numField({ label: 'Spring constant \\(k\\)', plain: 'Spring constant k', unit: 'N/m', get: () => l().k, set: param((x, v) => { x.k = v; }), min: L.k[0], max: L.k[1], slider: [1, 5000], log: true }));
         main.appendChild(numField({ label: 'Natural length \\(L_0\\)', plain: 'Natural length L0', unit: 'm', get: () => l().rest, set: param((x, v) => { x.rest = v; }), min: L.rest[0], max: L.rest[1], slider: [0, 5], step: 0.01 }));
         main.appendChild(numField({ label: 'Damping \\(c\\)', plain: 'Damping c', unit: 'N s/m', get: () => l().damping, set: param((x, v) => { x.damping = v; }), min: L.damping[0], max: L.damping[1], slider: [0, 20], step: 0.05, disabled: () => seriesSprings(l()), help: seriesSprings(l()) ? SERIES_HELP : DAMPING_HELP }));
+        overstretchFields(l, param).forEach((el) => main.appendChild(el));
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn-secondary';
         btn.textContent = 'Set natural length to the current length';
         btn.addEventListener('click', () => {
           const r = app.sim && app.sim.readLink(l().id);
-          const len = r ? r.length : S.linkLength(app.scene, l());
-          app.editParam(() => { l().rest = Math.round(len * 1000) / 1000; }, null);
+          // Any permanent stretch is on top of the natural length it was made with.
+          const len = (r ? r.length : S.linkLength(app.scene, l())) - (wornNow(l()) || { set: 0 }).set;
+          app.editParam(() => { l().rest = S.clamp(Math.round(len * 1000) / 1000, ...L.rest); }, null);
         });
         main.appendChild(btn);
+        const wears = S.canOverstretch(l()) || wornNow(l());
+        if (wears) {
+          const undo = document.createElement('button');
+          undo.type = 'button';
+          undo.className = 'btn-secondary';
+          undo.textContent = 'Make it like new';
+          undo.addEventListener('click', () => app.restoreSpring(l().id));
+          ui.live.push(() => { undo.disabled = !wornNow(l()); });
+          main.appendChild(undo);
+        }
         rows.push({ key: 'length', label: 'Length \\(L\\)', plain: 'Length L' }, { key: 'extension', label: 'Extension \\(\\Delta L\\)', plain: 'Extension' }, { key: 'tension', label: 'Tension \\(F\\)', plain: 'Tension F' }, { key: 'EPE', label: 'Elastic energy \\(E_\\mathrm{e}\\)', plain: 'Elastic energy' });
+        if (wears) rows.push('-', { key: 'set', label: 'Permanent stretch', plain: 'Permanent stretch' }, ABSORBED);
       } else if (l().kind === 'rod' || l().kind === 'rope') {
         connectorFields(l, null).forEach((el) => main.appendChild(el));
         rows.push({ key: 'length', label: 'Distance between ends', plain: 'Distance' }, { key: 'force', label: 'Tension \\(T\\)', plain: 'Tension T' });
@@ -1283,7 +1312,7 @@
       const sys = readingsCard('System energy now', [
         { key: 'KE', label: 'Kinetic \\(E_\\mathrm{k}\\)', plain: 'Kinetic' }, { key: 'GPE', label: 'Gravitational \\(E_\\mathrm{p}\\)', plain: 'Gravitational' },
         { key: 'EPE', label: 'Elastic \\(E_\\mathrm{e}\\)', plain: 'Elastic' }, '-', { key: 'E', label: 'Total \\(E\\)', plain: 'Total' },
-        ...(app.scene.bodies.some(S.isCrushable) ? [ABSORBED] : [])
+        ...(G.absorbs(app.scene) ? [ABSORBED] : [])
       ]);
       sys.querySelector('.icard-label').title = 'Moving objects only';
       sys.appendChild(actions([{ icon: 'graph', label: 'Graph system', run: () => app.trackObject({ type: 'system' }, true), pressed: app.track.type === 'system' }]));
@@ -1384,6 +1413,10 @@
         items.push(numField({ label: 'Spring constant \\(k\\)', plain: 'Spring constant k', unit: 'N/m', get: () => l().k, set: param((x, v) => { x.k = v; }), min: L.k[0], max: L.k[1], slider: [1, 5000], log: true }));
         items.push(numField({ label: 'Natural length \\(L_0\\)', plain: 'Natural length L0', unit: 'm', get: () => l().rest, set: param((x, v) => { x.rest = v; }), min: L.rest[0], max: L.rest[1], slider: [0, 5], step: 0.01 }));
         items.push(numField({ label: 'Damping \\(c\\)', plain: 'Damping c', unit: 'N s/m', get: () => l().damping, set: param((x, v) => { x.damping = v; }), min: L.damping[0], max: L.damping[1], slider: [0, 20], step: 0.05, disabled: () => seriesSprings(l()) }));
+        const wears = S.canOverstretch(l());
+        overstretchFields(l, param).forEach((el) => items.push(el));
+        // Switched here, in the Inspector or by Undo, its two forces come or go.
+        ui.fields.push(() => { if (l() && S.canOverstretch(l()) !== wears) redrawQuick(sel); });
       } else if (l().kind === 'rod' || l().kind === 'rope') {
         connectorFields(l, () => { if (quickAt) ui.showQuick(sel, quickAt.x, quickAt.y); }).forEach((el) => items.push(el));
       } else if (l().kind === 'pulley') {
@@ -1483,7 +1516,7 @@
         const d = app.sim.readLink(r.id);
         if (!d) return;
         set('length', fmt(d.length) + ' m');
-        if (r.kind === 'spring') { set('extension', fmt(d.extension) + ' m'); set('tension', fmt(d.tension) + ' N'); set('EPE', fmt(d.EPE) + ' J'); }
+        if (r.kind === 'spring') { set('extension', fmt(d.extension) + ' m'); set('tension', fmt(d.tension) + ' N'); set('EPE', fmt(d.EPE) + ' J'); set('set', fmt(d.set) + ' m'); set('absorbed', fmt(d.absorbed) + ' J'); }
         else { set('force', fmt(d.force) + ' N'); }
         if (r.kind === 'pulley') { set('sideA', fmt(d.sideA) + ' m'); set('sideB', fmt(d.sideB) + ' m'); set('slack', fmt(d.slack) + ' m'); }
         if (d.torque !== undefined) set('torque', fmt(d.torque) + ' N m');

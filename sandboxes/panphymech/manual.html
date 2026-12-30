@@ -565,6 +565,43 @@
 </details>
 </div>
 </details>
+<details class="reference-item" id="overstretch">
+<summary>Overstretched springs</summary>
+<div class="reference-body">
+<p>For a spring that is pulled too hard: it stays longer, or it snaps. Try Examples → Overstretched springs.</p>
+<ul>
+<li>Turn on <strong>Can overstretch</strong> in a spring’s Inspector or quick settings, then set its <strong>elastic limit</strong> and <strong>breaking force</strong>.</li>
+<li>Beyond the elastic limit the spring stretches five times as easily, and most of the extra stretch is permanent. Let go, it returns along a line as steep as the first one.</li>
+<li>At the breaking force it snaps, and its two pieces stay on what they were tied to. For a spring that snaps without stretching first, set the breaking force no higher than the elastic limit.</li>
+<li>The Inspector shows the <strong>permanent stretch</strong> and the <strong>energy absorbed</strong>.</li>
+<li>For a force–extension graph, choose the spring in <strong>Graph of</strong>, press <strong>Export to PanPhyPlot</strong> and set the Extension column to X there.</li>
+<li><strong>Reset</strong> brings back the spring at the start. If you edit part-way through a run, the damage becomes part of the new start; <strong>Make it like new</strong> takes it out.</li>
+</ul>
+<div class="reference-table" tabindex="0" role="region" aria-label="Overstretched springs">
+<table>
+<thead>
+<tr><th data-math-static>Spring of constant \(k\) and elastic limit \(F_\mathrm{L}\), pulled with force \(F\)</th><th>What to expect</th></tr>
+</thead>
+<tbody>
+<tr><td data-math-static>Extension, up to \(F_\mathrm{L}\)</td><td data-math-static>\(\Delta L = \dfrac{F}{k}\)</td></tr>
+<tr><td data-math-static>Extension, beyond \(F_\mathrm{L}\)</td><td data-math-static>\(\Delta L = \dfrac{F_\mathrm{L}}{k} + \dfrac{5(F - F_\mathrm{L})}{k}\)</td></tr>
+<tr><td>Permanent stretch</td><td data-math-static>\(\dfrac{4(F - F_\mathrm{L})}{k}\)</td></tr>
+</tbody>
+</table>
+</div>
+<details class="reference-more">
+<summary>Details and limits</summary>
+<ul>
+<li>Pulled again, a stretched spring gives way only beyond the greatest force it has already held.</li>
+<li>Only stretching counts; squashing a spring never damages it.</li>
+<li>Both forces go by the spring’s stretch. Damping adds to the tension shown but does not damage the spring.</li>
+<li>A snapping spring releases its elastic energy. Its pieces have no mass to carry it, so it counts as absorbed.</li>
+<li>The pieces are only drawn: they do not swing, and objects pass through them.</li>
+<li>Of two springs joined end to end, the weaker gives way first. Ropes, rods and pulleys never break.</li>
+</ul>
+</details>
+</div>
+</details>
 <details class="reference-item" id="pulley">
 <summary>Pulleys</summary>
 <div class="reference-body">
@@ -705,7 +742,7 @@
 <details class="reference-item" id="physics">
 <summary>Model and accuracy</summary>
 <div class="reference-body">
-<p>Objects are rigid unless you make them <a href="#crush">crushable</a>, the scene is two-dimensional and all quantities use SI units.</p>
+<p>Objects are rigid unless you make them <a href="#crush">crushable</a>, springs obey Hooke’s law unless they can <a href="#overstretch">overstretch</a>, the scene is two-dimensional and all quantities use SI units.</p>
 <ul>
 <li>Time advances in steps of 1/480&nbsp;s or less. A very large scene may run slower than real time, and a note says when it does.</li>
 <li>This is an educational model. If a scene becomes unstable, reduce extreme speeds, stiffnesses or mass ratios.</li>
@@ -936,6 +973,7 @@
 <h3>Reference: Connect</h3>
 <ul>
 <li><a href="#connect">Springs, rods and ropes</a></li>
+<li><a href="#overstretch">Overstretched springs</a></li>
 <li><a href="#pulley">Pulleys</a></li>
 <li><a href="#hinge">Hinges, motors and glue</a></li>
 <li><a href="#gear">Gears</a></li>

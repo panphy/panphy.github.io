@@ -420,7 +420,7 @@
       return [pa, pb];
     }
 
-    function drawSpring(pa, pb, color, width = 1.6, dashed = false) {
+    function drawSpring(pa, pb, color, width = 1.6, dashed = false, coils = 9) {
       const A = r.toScreen(pa);
       const B = r.toScreen(pb);
       const dx = B.x - A.x;
@@ -431,7 +431,6 @@
       const nx = -uy; const ny = ux;
       const amp = Math.max(5, Math.min(10, 0.09 * cam().scale));
       const lead = Math.min(10, L * 0.12);
-      const coils = 9;
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
       ctx.lineJoin = 'round';
@@ -610,9 +609,11 @@
       const color = sel ? r.colors.accent : hov ? r.colors.ink : r.colors.ink2;
       // The wheel first, so the rope lies on its rim.
       drawWheel(path.c, l.r, color);
-      drawPulleyRope(path, l.length, sel ? r.colors.accent : r.colors.rope);
-      if (!l.a) anchorMount(path.pa, color);
-      if (!l.b) anchorMount(path.pb, color);
+      const loose = S.looseLine(app.scene, l, app.poseOf); // off the wheel, once the spring joined to it has snapped
+      if (loose) drawRope(...loose, 0, sel ? r.colors.accent : r.colors.rope);
+      else drawPulleyRope(path, l.length, sel ? r.colors.accent : r.colors.rope);
+      if (!l.a) anchorMount(loose ? loose[0] : path.pa, color);
+      if (!l.b) anchorMount(loose ? loose[0] : path.pb, color);
       const knot = knotOf(l);
       if (knot) drawKnot(knot, color);
     }
@@ -737,10 +738,12 @@
       if (l.kind === 'hinge' || l.kind === 'weld') { drawHinge(l, pa, sel || hov); return; }
       if (l.kind === 'gear') { drawGear(l, sel, hov); return; }
       if (l.kind === 'pulley') { drawPulley(l, sel, hov); return; }
-      if (l.kind === 'spring') drawSpring(pa, pb, color, sel ? 2.2 : 1.7);
+      const pieces = S.snappedPieces(app.scene, l, app.poseOf);
+      if (pieces) [pieces.a, pieces.b].forEach(([p, q]) => drawSpring(p, q, color, sel ? 2.2 : 1.7, false, 4));
+      else if (l.kind === 'spring') drawSpring(pa, pb, color, sel ? 2.2 : 1.7);
       else if (l.solid && drawSolid(l, sel ? r.colors.accent : l.kind === 'rope' ? r.colors.rope : color)) { /* drawn from its bodies */ }
       else if (l.kind === 'rod') drawRod(pa, pb, color);
-      else if (l.kind === 'rope') drawRope(pa, pb, l.length, sel ? r.colors.accent : r.colors.rope);
+      else if (l.kind === 'rope') drawRope(pa, pb, S.looseLine(app.scene, l, app.poseOf) ? 0 : l.length, sel ? r.colors.accent : r.colors.rope);
       if (!l.a) anchorMount(pa, color);
       if (!l.b) anchorMount(pb, color);
       const knot = knotOf(l);

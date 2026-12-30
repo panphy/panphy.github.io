@@ -634,6 +634,10 @@
     // force before each step like a spring's, read from the scene each step so live changes
     // apply. A pulley pair keeps its winding and follows its wrap angle from step to step.
     const pairs = new Map(); // link id of either part → pair state
+    // What overstretching has done to each spring so far (see wornOf in scene.js).
+    const worn = new Map();
+    scene.links.forEach((l) => { if (l.kind === 'spring' && l.worn) worn.set(l.id, { ...l.worn }); });
+    const snapped = (l) => !!(worn.get(l.id) || {}).snapped;
     scene.links.forEach((l) => {
       if (pairs.has(l.id)) return;
       const pair = S.joinPair(scene, l);
@@ -798,6 +802,7 @@
       return pb && !pb.isStatic() && pb.getMass() > 0 ? 1 / pb.getMass() : 0;
     }
     sim.chooseStep = chooseStep;
+    sim.wornOf = (id) => worn.get(id);
     chooseStep();
 
     function anchorWorld(id, local) {
@@ -818,6 +823,7 @@
       const p = pb.getPosition();
       return { x: p.x, y: p.y, angle: pb.getAngle() };
     }
+    livePose.spring = (l) => worn.get(l.id);
     livePose.pulley = (id) => { const st = pairs.get(id); return st && st.pair.other.id === id ? { wind: st.wind, turn: st.turn } : null; };
     function pairNow(st) {
       return S.pairGeometry(scene, st.pair, livePose, st.wind, st.turn);
@@ -835,18 +841,83 @@
       const T = s.k * g.X + s.damping * pairRate(st, g);
       return kind === 'rod' ? T : Math.max(0, T);
     }
+
+    // ---------- Overstretched springs ----------
+    // Springs that carry one pull (a spring, or both of a joined pair) and are together of
+    // stiffness k would now pull with T, damping aside. Those pulled beyond their limits give way
+    // until the pull and every limit agree: the pull that leaves, and each one's added permanent
+    // stretch. The limit rises with the permanent stretch, so a spring let go and pulled again
+    // holds up to the force it last reached, and it never rises past the first breaking force.
+    const limitOf = (l) => l.elasticLimit + S.hardening(l) * (worn.get(l.id) || { set: 0 }).set;
+    const strengthOf = (springs) => Math.min(...springs.filter(S.canOverstretch).map((l) => l.breakForce));
+    function giveWay(springs, k, T) {
+      const most = strengthOf(springs), gave = new Map();
+      if (!(T > Math.min(most, ...springs.filter(S.canOverstretch).map(limitOf)))) return { T, gave, snaps: false };
+      let sum = T, share = 1, pull = T;
+      springs.filter(S.canOverstretch).map((l) => ({ l, H: S.hardening(l), Y: limitOf(l) })).sort((p, q) => p.Y - q.Y).forEach((q) => {
+        if (pull <= q.Y) return;
+        gave.set(q.l, q);
+        sum += (k * q.Y) / q.H; share += k / q.H; pull = sum / share;
+      });
+      const snaps = pull >= most;
+      pull = Math.min(pull, most);
+      gave.forEach((q, l) => { const set = Math.max(0, pull - q.Y) / q.H; gave.set(l, { set, energy: (set * (q.Y + Math.max(q.Y, pull))) / 2 }); });
+      return { T: pull, gave, snaps };
+    }
+    // The same for the pull of a spring too stiff for its step (see applySpring): the limit it
+    // meets first, and the stiffness beyond it.
+    function limitFor(springs, k) {
+      const first = springs.filter(S.canOverstretch).sort((p, q) => limitOf(p) - limitOf(q))[0];
+      return first ? { Y: limitOf(first), k: 1 / (1 / k + 1 / S.hardening(first)) } : null;
+    }
+    const pairSprings = (st) => (st.pair.other.kind === 'spring' ? [st.pair.spring, st.pair.other] : [st.pair.spring]);
+    function overstretch() {
+      const wear = (l) => { if (!worn.has(l.id)) worn.set(l.id, { set: 0, energy: 0, snapped: false, a: 0, b: 0 }); return worn.get(l.id); };
+      // ends: the direction of the pull on each spring's end a and end b, with the object it is on.
+      const apply = (springs, k, T, endsOf) => {
+        const { T: pull, gave, snaps } = giveWay(springs, k, T);
+        gave.forEach(({ set, energy }, l) => { if (set > 0) { const w = wear(l); w.set += set; w.energy += energy; } });
+        if (!snaps) return;
+        const l = springs.filter(S.canOverstretch).sort((p, q) => p.breakForce - q.breakForce)[0], w = wear(l);
+        // It lets go of all the elastic energy, which no object gets.
+        w.snapped = true;
+        w.energy += (pull * pull) / (2 * k);
+        endsOf(l).forEach(([end, id, u]) => { const pb = bodyFor(id); w[end] = Math.atan2(u.y, u.x) - (pb ? pb.getAngle() : 0); });
+      };
+      new Set(pairs.values()).forEach((st) => {
+        const springs = pairSprings(st);
+        if (!springs.some(S.canOverstretch)) return;
+        const g = pairNow(st);
+        if (g.broken || !g.taut) return;
+        apply(springs, g.k, g.k * g.X, (l) => {
+          const first = l === st.pair.spring, joined = first ? st.pair.se : st.pair.oe;
+          const own = [first ? st.sEnd.id : st.oEnd.id, first ? g.pullS : g.pullO], other = [first ? st.oEnd.id : st.sEnd.id, first ? g.pullO : g.pullS];
+          return ['a', 'b'].map((end) => [end, ...(end === joined ? other : own)]);
+        });
+      });
+      scene.links.forEach((l) => {
+        if (pairs.has(l.id) || !S.canOverstretch(l) || snapped(l)) return;
+        const s = springState(l);
+        apply([l], l.k, l.k * s.stretch, () => [['a', l.a, { x: s.ux, y: s.uy }], ['b', l.b, { x: -s.ux, y: -s.uy }]]);
+      });
+    }
+
     // One member's reading: its own length, stretch and share of the energy.
     // How far back a joined pair's stretch is read (see stretchLag), and its tension there.
     function pairNowRead(st, g) {
       const two = st.pair.other.kind === 'spring', lag = stretchLag([[st.sEnd.id, g.ps, g.pullS], [st.oEnd.id, g.po, g.pullO]], g.k, two ? 0 : st.pair.spring.damping, pairRate(st, g));
-      return { lag, tension: g.taut ? pairTension(st, g) - (two ? g.k : st.pair.spring.k) * lag : 0 };
+      const T = g.taut ? pairTension(st, g) - (two ? g.k : st.pair.spring.k) * lag : 0;
+      if (!g.taut) return { lag, tension: 0, gave: new Map() };
+      // A pair still giving way has the permanent stretch of the moment it is read at.
+      const elastic = g.k * (g.X - lag), now = giveWay(pairSprings(st), g.k, elastic);
+      return { lag, tension: T + now.T - elastic, pull: now.T, gave: now.gave };
     }
     function pairReading(id) {
       const st = pairs.get(id);
       const g = pairNow(st);
       const l = S.linkById(scene, id);
       const isSpring = l === st.pair.spring;
-      const { lag, tension: T } = pairNowRead(st, g);
+      const { lag, tension: T, pull, gave } = pairNowRead(st, g);
       const node = g.node;
       const outer = isSpring ? g.ps : g.po;
       const length = Math.hypot(node.x - outer.x, node.y - outer.y);
@@ -855,10 +926,14 @@
         // Two springs share the stretch, each in inverse proportion to its k.
         const own = isSpring ? g.extS : g.extO, part = st.pair.other.kind === 'spring' ? g.k / l.k : 1;
         const ext = !g.taut ? own : st.pair.other.kind === 'rope' || st.pair.other.kind === 'pulley' ? Math.max(0, own - lag) : own - part * lag;
-        return { length: length + ext - own, extension: ext, tension: T, EPE: 0.5 * l.k * ext * ext, ...ends };
+        const w = worn.get(id) || { set: 0, energy: 0 };
+        if (g.broken) return { length: l.rest + w.set, extension: w.set, tension: 0, EPE: 0, set: w.set, absorbed: w.energy, snapped: snapped(l), ...ends };
+        const more = gave.get(l) || { set: 0, energy: 0 }, stretched = gave.size ? pull / l.k : ext;
+        return { length: length + ext - own, extension: ext + w.set, tension: T, EPE: 0.5 * l.k * stretched * stretched, set: w.set + more.set, absorbed: w.energy + more.energy, snapped: false, ...ends };
       }
       if (l.kind === 'pulley') {
         const path = sim.pulleyPath(id);
+        if (g.broken) return { length: path.total, slack: l.length, sideA: 0, sideB: 0, force: 0, pa: path.pa, pb: path.pb };
         return { length: path.total, slack: Math.max(0, -g.X), sideA: path.segA, sideB: path.segB, force: T, pa: path.pa, pb: path.pb };
       }
       return { length, force: T, ...ends };
@@ -875,14 +950,19 @@
       const va = pointVelocity(l.a, pa);
       const vb = pointVelocity(l.b, pb);
       const rate = (vb.x - va.x) * ux + (vb.y - va.y) * uy;
-      const ext = L - l.rest;
-      return { pa, pb, L, ux, uy, rate, ext, tension: l.k * ext + l.damping * rate };
+      const ext = L - l.rest, stretch = ext - (worn.get(l.id) || { set: 0 }).set; // stretch: the elastic part
+      return { pa, pb, L, ux, uy, rate, ext, stretch, tension: l.k * stretch + l.damping * rate };
     }
 
     // A spring as it is read: its state, with its length, extension and tension half a step back.
     function springNow(l) {
-      const s = springState(l), u = { x: s.ux, y: s.uy }, lag = stretchLag([[l.a, s.pa, u], [l.b, s.pb, u]], l.k, l.damping, s.rate);
-      return { ...s, L: s.L - lag, ext: s.ext - lag, tension: s.tension - l.k * lag };
+      const s = springState(l), w = worn.get(l.id) || { set: 0, energy: 0 };
+      // Snapped, its two pieces lie at their natural length.
+      if (w.snapped) return { ...s, L: l.rest + w.set, ext: w.set, tension: 0, EPE: 0, set: w.set, absorbed: w.energy, snapped: true };
+      const u = { x: s.ux, y: s.uy }, lag = stretchLag([[l.a, s.pa, u], [l.b, s.pb, u]], l.k, l.damping, s.rate);
+      // One still giving way has the permanent stretch of the moment it is read at.
+      const elastic = l.k * (s.stretch - lag), { T, gave } = giveWay([l], l.k, elastic), more = gave.get(l) || { set: 0, energy: 0 };
+      return { ...s, L: s.L - lag, ext: s.ext - lag, tension: s.tension - l.k * lag + T - elastic, EPE: (T * T) / (2 * l.k), set: w.set + more.set, absorbed: w.energy + more.energy, snapped: false };
     }
 
     const isImplicit = (k, damping, inv) => sim.h * damping * inv > 0.5 || sim.h * Math.sqrt(k * inv) > EXPLICIT_LIMIT;
@@ -902,7 +982,8 @@
     // If the minimum step cannot resolve a spring, solve its spring and damping
     // together as a backward-Euler impulse. Sequential impulses also keep multiple
     // heavily damped springs on one object from adding an unstable velocity kick.
-    function applySpring(ends, k, ext, damping, tension, pullOnly = false) {
+    // limit: where it can overstretch, the elastic pull at which it gives way and its stiffness then.
+    function applySpring(ends, k, ext, damping, tension, limit, pullOnly = false) {
       let inv = 0, rate = 0;
       ends.forEach(([id, p, u]) => {
         const pb = bodyFor(id);
@@ -917,6 +998,10 @@
       const implicit = isImplicit(k, damping, inv);
       if (implicit) {
         tension = (k * ext + (damping + h * k) * rate) / (1 + h * (damping + h * k) * inv);
+        if (limit && k * (ext + h * (rate - h * tension * inv)) > limit.Y) {
+          const soft = limit.k;
+          tension = (limit.Y + soft * (ext - limit.Y / k) + (damping + h * soft) * rate) / (1 + h * (damping + h * soft) * inv);
+        }
         if (pullOnly) tension = Math.max(0, tension);
       }
       ends.forEach(([id, p, u]) => {
@@ -929,21 +1014,23 @@
     }
 
     function applyForces() {
+      overstretch();
       new Set(pairs.values()).forEach((st) => {
         const g = pairNow(st);
+        if (g.broken) { st.tension = 0; return; }
         if (st.pair.other.kind === 'pulley') { st.wind = g.wind; st.turn = g.turn; }
         const T = pairTension(st, g);
         st.tension = T;
         const kind = st.pair.other.kind;
         const damping = kind === 'spring' ? 0 : st.pair.spring.damping;
         if (kind === 'rod' || kind === 'spring' || g.taut) {
-          applySpring([[st.sEnd.id, g.ps, g.pullS], [st.oEnd.id, g.po, g.pullO]], g.k, g.X, damping, T, kind === 'rope' || kind === 'pulley');
+          applySpring([[st.sEnd.id, g.ps, g.pullS], [st.oEnd.id, g.po, g.pullO]], g.k, g.X, damping, T, limitFor(pairSprings(st), g.k), kind === 'rope' || kind === 'pulley');
         }
       });
       scene.links.forEach((l) => {
-        if (l.kind !== 'spring' || pairs.has(l.id)) return;
+        if (l.kind !== 'spring' || pairs.has(l.id) || snapped(l)) return;
         const s = springState(l);
-        applySpring([[l.a, s.pa, { x: s.ux, y: s.uy }], [l.b, s.pb, { x: -s.ux, y: -s.uy }]], l.k, s.ext, l.damping, s.tension);
+        applySpring([[l.a, s.pa, { x: s.ux, y: s.uy }], [l.b, s.pb, { x: -s.ux, y: -s.uy }]], l.k, s.stretch, l.damping, s.tension, limitFor([l], l.k));
       });
       scene.bodies.forEach((b) => {
         if (b.fixed) return;
@@ -2760,7 +2847,7 @@
       if (pairs.has(id)) return pairReading(id);
       if (l.kind === 'spring') {
         const s = springNow(l);
-        return { length: s.L, extension: s.ext, tension: s.tension, EPE: 0.5 * l.k * s.ext * s.ext, pa: s.pa, pb: s.pb };
+        return { length: s.L, extension: s.ext, tension: s.tension, EPE: s.EPE, set: s.set, absorbed: s.absorbed, snapped: s.snapped, pa: s.pa, pb: s.pb };
       }
       if (l.kind === 'pulley') {
         // One tension all along an ideal rope over a frictionless wheel.
@@ -2847,6 +2934,7 @@
     sim.totals = function totals() {
       const extra = sim.connectorEnergy();
       let KE = extra.KE; let GPE = extra.GPE; let EPE = 0;
+      let absorbed = 0; // by crushing and by overstretched springs
       scene.bodies.forEach((b) => {
         if (b.fixed) return;
         const r = sim.readBody(b.id);
@@ -2855,9 +2943,8 @@
       scene.links.forEach((l) => {
         if (l.kind !== 'spring') return;
         const r = sim.readLink(l.id);
-        if (r) EPE += r.EPE;
+        if (r) { EPE += r.EPE; absorbed += r.absorbed; }
       });
-      let absorbed = 0; // by crushing
       crushables.forEach((c) => { absorbed += c.energy; });
       return { KE, GPE, EPE, E: KE + GPE + EPE, absorbed };
     };
@@ -2871,11 +2958,12 @@
       return EPE;
     };
 
-    // The current state of every object, and of every solid rope (by its connector's id), to become
-    // the new starting setup.
+    // The current state of every object, every solid rope and every overstretched spring (by its
+    // connector's id), to become the new starting setup.
     sim.capture = function capture() {
       cutDents(); // with what an object still crushing has not had cut yet
       const out = ropeStates(), giving = new Set();
+      worn.forEach((w, id) => { out[id] = { worn: { ...w } }; });
       eachPair((pair) => { if (pair.giving) giving.add(pair.A).add(pair.B); });
       bodies.forEach((pb, id) => {
         const p = pb.getPosition();
