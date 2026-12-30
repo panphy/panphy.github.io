@@ -27,6 +27,10 @@ from jsDelivr (the version is in the page's import map).
   the axles open and locked, before keeping a change.
 - **Progress** (settings and trophies) is kept only in the browser, under the localStorage key `gritCrawler`. The save
   code in the trophy case carries trophies to another device.
-- **New music, pictures or models:** add them to `credits.js`. The music is CC BY 4.0, so its credit must stay.
+- **New music, pictures or models:** add them to `credits.js`. The music is played on
+  Fluid R3 recordings (CC BY 3.0), so that credit must stay.
+- **Large pictures:** iPads and the lighter graphics use the copies in `tex/small/` (1024 px, backgrounds 2048). When a
+  picture there changes, make its small copy again; the list is `SMALL` in `src/scene.js`.
+- **A new song:** put it in `snd/` and name it in `SONGS` (`src/sound.js`), which plays them all in a shuffled order.
 - **Testing:** `?seed=2` deals one fixed trail, `?map=wood`, `canyon` or `shop` opens a Free Drive map, `?q=low` uses
   the lighter graphics, and `?webgl=1` forces WebGL 2.
