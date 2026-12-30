@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, float, mix, smoothstep, positionWorld, positionGeometry, normalWorldGeometry, normalWorld, attribute, uniform, clamp, max, abs, dot, mx_noise_float, luminance, fract, normalize, cameraPosition, sin, time, pow } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bake, OWN } from './scene.js?v=20261230j'; import { rand, reseed } from './world.js?v=20261230j';
+import { bake, OWN } from './scene.js?v=20261230k'; import { rand, reseed } from './world.js?v=20261230k';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); OWN.push(t); t.anisotropy = 8; return t; };
 
@@ -67,7 +67,7 @@ export class Props {
   }
   /** the arch thins out when the camera is about to pass through it */
   fade(m) { m.transparent = true; m.opacityNode = this.archK; }
-  /** Where the hard side starts: two twigs with tape tied round them. */
+  /** Where an obstacle starts: a twig on each side with tape tied round it. */
   gates(night) {
     const w = this.w, T = this.T, group = (x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); this.scene.add(g); this.flags.push({ o: g, x, z }); return g; }, put = (g, geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; g.add(o); return o; };
     const bark = new THREE.MeshStandardNodeMaterial(); { const c = texture(T.bark, uv()).rgb; bark.colorNode = mix(c.mul(vec3(1.25, 1.10, .95)), vec3(.22, .17, .12), .25); bark.normalNode = this.nrm(T.bark_n, uv(), 1.1); bark.roughnessNode = float(.9); }
@@ -78,7 +78,7 @@ export class Props {
     const ph = uniform(0).onObjectUpdate(({ object }) => object.userData.ph || 0), tape = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), P = positionGeometry, k = clamp(P.y.negate().div(.15), 0, 1); tape.colorNode = vec3(.95, .035, .20); tape.emissiveNode = vec3(.95, .05, .22).mul(night ? .16 : .10); tape.roughnessNode = float(.38); tape.positionNode = P.add(vec3(sin(time.mul(2.1).add(ph).add(k.mul(4.2))).mul(.020).mul(k), abs(sin(time.mul(.7).add(ph))).mul(.016).mul(k).mul(k), sin(time.mul(2.9).add(ph.mul(1.7)).add(k.mul(5.5))).mul(.016).mul(k)));
     const tail = new THREE.PlaneGeometry(.021, .15, 2, 14).translate(0, -.075, 0); { const q = tail.attributes.position; for (let i = 0; i < q.count; i++) { const y = -q.getY(i) / .15, x = q.getX(i); q.setZ(i, .008 + .012 * y + Math.sin(y * 7) * .004); if (y > .97) q.setY(i, q.getY(i) + Math.abs(x) * .6); } tail.computeVertexNormals(); } const knot = new THREE.CylinderGeometry(.0085, .0078, .020, 14, 1, true).translate(0, -.004, 0);
     const post = (s, u, i) => { const a = w.dir(s), [x, z] = w.at(s, u), g = group(x, w.height(x, z), z), t = twigs[i % 4]; g.rotation.y = a + (i % 2 ? .5 : -.4); put(g, t.g, bark); put(g, knot, tape).position.copy(t.tie); for (const e of [0, 1]) { const o = put(g, tail, tape); o.position.copy(t.tie); o.rotation.y = Math.PI + (e ? .9 : -.6) - g.rotation.y * .5; o.scale.y = e ? .78 : 1; o.userData.ph = i * 1.9 + e * 2.3; } };
-    let n = 0; for (const p of w.L) for (const u of [.20, 1.17]) post(p.z0 + .40, u * p.m, n++); for (const u of [-.52, .52]) post(w.end + .62, u, n++);
+    let n = 0; for (const p of w.L) for (const u of [-.50, .50]) post(p.z0 + .34, u, n++); for (const u of [-.52, .52]) post(w.end + .62, u, n++);
   }
   near(x, z) { for (const f of this.flags) f.o.visible = Math.hypot(f.x - x, f.z - z) < 12; }
   all() { for (const f of this.flags) f.o.visible = true; }

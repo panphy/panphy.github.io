@@ -1,11 +1,11 @@
-// The trophies: stickers on one sheet, drawn from models of the real obstacles, a special one in foil, and the code that carries them between devices.
-import { TROPHIES, trophyName } from './trail.js?v=20261230j'; import { foil } from './foil.js?v=20261230j';
+// The trophies: stickers on one sheet, drawn from models of the real obstacles, and the code that carries them between devices.
+import { TROPHIES, WINS, trophyName } from './trail.js?v=20261230k';
 /** level 0 is not earned yet, 1 a trophy */
-export const badge = (t, level) => { const i = TROPHIES.indexOf(t); return level && t === 'grit' ? foil() : level ? `<i class="badge" style="background-image:url(./grit_crawler/img/t1.webp);background-position:${i % 5 * 25}% ${(i / 5 | 0) * 100 / 6}%"></i>` : '<svg class="badge no" viewBox="-3 -3 70 70" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".38" stroke-width="2" stroke-dasharray="5 5.800"/><path d="M25.500 26a6.500 6.500 0 1 1 9.800 5.600c-2.300 1.400-3.300 2.400-3.300 5M32 43v.1" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="4" stroke-linecap="round"/></svg>'; };
+export const badge = (t, level) => { const i = TROPHIES.indexOf(t); return level ? `<i class="badge" style="background-image:url(./grit_crawler/img/t1.webp);background-position:${i % 5 * 25}% ${(i / 5 | 0) * 100 / 6}%"></i>` : '<svg class="badge no" viewBox="-3 -3 70 70" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".38" stroke-width="2" stroke-dasharray="5 5.800"/><path d="M25.500 26a6.500 6.500 0 1 1 9.800 5.600c-2.300 1.400-3.300 2.400-3.300 5M32 43v.1" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="4" stroke-linecap="round"/></svg>'; };
 
 /* ---------- a save code: two bits for each trophy, then a check so a slip of the finger is caught */
 const ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', sum = L => L.reduce((h, v) => (h * 33 + v + 7) % 1021, 5);
 export function toCode(tro) { const b = TROPHIES.map(t => tro[t] || 0); while (b.length % 5) b.push(0); const d = []; for (let i = 0; i < b.length; i += 5) { const n = b.slice(i, i + 5).reduce((a, v) => a * 4 + v, 0); d.push(n >> 5, n & 31); } const s = sum(d); d.push(s >> 5, s & 31); return d.map(v => ABC[v]).join('').replace(/.{4}(?=.)/g, '$&-'); }
 /** the trophies in a code, or null when it is not one */
 export function fromCode(s) { const d = [...s.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')].map(c => ABC.indexOf(c)); if (d.length < 12 || d.length % 2 || d.includes(-1)) return null; const e = d.splice(-2); if (sum(d) !== e[0] * 32 + e[1]) return null; const o = {}; for (let i = 0; i < d.length; i += 2) { let n = d[i] * 32 + d[i + 1]; for (let j = 4; j >= 0; j--) { const t = TROPHIES[i / 2 * 5 + j], v = n & 3; if (t && v) o[t] = 1; n >>= 2; } } return o; }
-export { TROPHIES, trophyName };
+export { WINS, trophyName };

@@ -13,7 +13,7 @@ export function motorLoop(kind, rate) {
 export const revs = (spin, gear) => Math.abs(spin) / (Math.PI * 2) * (gear === 'low' ? 88 : 33);
 /** how loud the motor, gears and steering servo are beside everything else */
 const MOTOR = .30;
-const SONGS = ['low_range', 'creekside', 'red_rock', 'hairpin', 'headlamps'];
+const SONGS = { hunt: ['low_range', 'creekside', 'red_rock', 'hairpin', 'headlamps', 'dig_in'], time: ['full_send', 'last_gate', 'flat_out'] };
 export class Sound {
   constructor() { this.off = false; this.want = {}; this.amb = { birds: 1, wind: .035, water: 1 }; this.level = -.088; this.next = 2; this.imp = 0; }
   /** settings: what the player wants to hear */
@@ -27,8 +27,10 @@ export class Sound {
     if (!this.song.src || this.song.ended || this.song.error) this.deal();
     this.song.play().catch(e => { if (e.name !== 'AbortError' && e.name !== 'NotAllowedError') console.warn('music', e); });
   }
-  deal() { if (!this.bag?.length) { const b = [...SONGS]; for (let i = b.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [b[i], b[j]] = [b[j], b[i]]; } if (b.at(-1) === this.now) b.reverse(); this.bag = b; } this.now = this.bag.pop(); this.song.src = `${window.ASSETS || './'}snd/${this.now}.mp3`; }
+  deal() { if (!this.bag?.length) { const b = [...SONGS[this.set9 || 'hunt']]; for (let i = b.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [b[i], b[j]] = [b[j], b[i]]; } if (b.at(-1) === this.now) b.reverse(); this.bag = b; } this.now = this.bag.pop(); this.song.src = `${window.ASSETS || './'}snd/${this.now}.mp3`; }
   pause9(ms) { clearTimeout(this.rest); this.rest = setTimeout(() => { this.rest = 0; this.band(); }, ms); }
+  /** each game mode has its own songs */
+  mode(m) { if (m === (this.set9 || 'hunt')) return; this.set9 = m; this.bag = null; this.skip(); }
   /** the next song, now */
   skip() { if (!this.song || !this.want.music) return; clearTimeout(this.rest); this.rest = 0; this.song.pause(); this.deal(); this.band(); }
   wake(only) { if (this.ac) { if (this.ac.state !== 'running') this.ac.resume().catch(() => { }); this.band(); return; } if (only) return; let ac; try { ac = this.ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } const out = this.out = ac.createGain(); out.gain.value = .7; const cp = ac.createDynamicsCompressor(); out.connect(cp); cp.connect(ac.destination); this.cp = cp; const mb = this.mb = ac.createGain(); mb.gain.value = 0; mb.connect(cp); const n = this.nb = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { d[i] = Math.random() * 2 - 1; }

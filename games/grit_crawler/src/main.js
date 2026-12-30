@@ -3,10 +3,10 @@ import { pass, mrt, screenUV, normalView, vec3, vec4, float, uniform, packNormal
 import { ssao } from 'three/addons/tsl/display/SSAONode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { load, forget, build, OWN } from './scene.js?v=20261230j'; import * as MORE from './scene2.js?v=20261230j'; import { trail } from './scene3.js?v=20261230j'; import { Trail, LEN, COUNT, DONE, deal, trophyOf } from './trail.js?v=20261230j'; import { badge, toCode, fromCode, TROPHIES, trophyName } from './badges.js?v=20261230j'; import POOL from './pool.js?v=20261230j'; import GRIT from './grit.js?v=20261230j'; import { foils } from './foil.js?v=20261230j'; import { CREDITS } from './credits.js?v=20261230j'; import { Trial, TOUCH as FLAG, pack, unpack, poseAt } from './trial.js?v=20261230j'; import { World, streamD } from './world.js?v=20261230j'; import { MAPS, START, COURSES } from './maps.js?v=20261230j'; import { Truck, STEP } from './physics.js?v=20261230j'; import { Rig } from './rig.js?v=20261230j'; import { Sound } from './sound.js?v=20261230j';
-import { truckAt, truckUp, solidK, thinK, openUp } from './see.js?v=20261230j'; import { Props } from './props.js?v=20261230j';
+import { load, forget, build, OWN } from './scene.js?v=20261230k'; import * as MORE from './scene2.js?v=20261230k'; import { trail } from './scene3.js?v=20261230k'; import { Trail, LEN, COUNT, DONE, deal, trophyOf } from './trail.js?v=20261230k'; import { badge, toCode, fromCode, WINS, trophyName } from './badges.js?v=20261230k'; import POOL from './pool.js?v=20261230k'; import { CREDITS } from './credits.js?v=20261230k'; import { Trial, TOUCH as FLAG, pack, unpack, poseAt } from './trial.js?v=20261230k'; import { World, streamD } from './world.js?v=20261230k'; import { MAPS, START, COURSES } from './maps.js?v=20261230k'; import { Truck, STEP } from './physics.js?v=20261230k'; import { Rig } from './rig.js?v=20261230k'; import { Sound } from './sound.js?v=20261230k';
+import { truckAt, truckUp, solidK, thinK, openUp } from './see.js?v=20261230k'; import { Props } from './props.js?v=20261230k';
 const $ = i => document.getElementById(i), Qs = new URLSearchParams(location.search), coarse = matchMedia('(pointer:coarse)').matches, phone = coarse && Math.min(innerWidth, innerHeight) < 600, clamp1 = (x, a = -1, b = 1) => Math.min(b, Math.max(a, x));
-const save = { esc: 'trail', light: 'mix', music: 'on', sound: 'on', thumb: 'spring', stick: 'one', hand: 'left', clock: 'on', ghost: 'on', tro: {} }; try { Object.assign(save, JSON.parse(localStorage.getItem('gritCrawler') || '{}')); } catch (e) { } for (const k of ['best', 'met', 'map', 'bestTrail', 'seen9', 'bestTrip']) delete save[k]; for (const k in save.tro) save.tro[k] = 1; /* there used to be a gold kind */ const keep = () => { try { localStorage.setItem('gritCrawler', JSON.stringify(save)); } catch (e) { } };
+const save = { esc: 'trail', light: 'mix', music: 'on', sound: 'on', thumb: 'spring', stick: 'one', hand: 'left', ghost: 'on', tro: {} }; try { Object.assign(save, JSON.parse(localStorage.getItem('gritCrawler') || '{}')); } catch (e) { } for (const k of ['best', 'met', 'map', 'bestTrail', 'seen9', 'bestTrip', 'clock', 'grit']) delete save[k]; for (const k in save.tro) save.tro[k] = 1; /* there used to be a gold kind */ delete save.tro.grit; const keep = () => { try { localStorage.setItem('gritCrawler', JSON.stringify(save)); } catch (e) { } };
 const TIER = { high: { shadow: 4096, ground: .028, ferns: 95, small: 170, grass: 5200, leaves: 5200, pebbles: 3200, moss: 15000, canopy: 5200, leafShadow: true, ratio: 1.6, msaa: 4, dof: 1, ao: 1 }, low: { shadow: 2048, ground: .05, ferns: 55, small: 70, grass: 1800, leaves: 1800, pebbles: 1100, moss: 4000, canopy: 3200, leafShadow: false, ratio: 1.1, msaa: 4, dof: 0, ao: 0, tex: 1024 } };
 save.q ||= phone ? 'low' : 'high'; const Q = {};
 /** What to draw with. A tablet's Full keeps the scenery and drops the costly camera effects. */
@@ -23,13 +23,13 @@ async function init() {
 }
 const hzC = uniform(new THREE.Color()), hzK = uniform(.3), soft = [], wait = ms => new Promise(r => setTimeout(r, ms));
 /** Leave one map and set up another. */
-const saved = () => save.trail?.v === 6 && POOL.some(p => p[0] === save.trail.seed) ? save.trail : null; // a half-driven trail from an older version no longer exists
+const saved = () => save.trail?.v === 7 && POOL.some(p => p[0] === save.trail.seed) ? save.trail : null; // a half-driven trail from an older version no longer exists
 let kinds; /** Deal a trail not driven lately, leaning toward the trophies still missing. */
-const deck = () => { kinds ||= POOL.map(p => deal(p[0]).map(trophyOf)); const was = [saved()?.seed, ...(save.dealt || [])]; let best = null, bs = -1; POOL.forEach((p, i) => { if (POOL.length > 1 && was.includes(p[0])) return; const v = kinds[i].reduce((a, t) => a + (save.tro[t] ? 0 : 1), 0) + Math.random() * 3; if (v > bs) { bs = v; best = p; } }); best ||= POOL[0]; save.dealt = [best[0], ...(save.dealt || [])].slice(0, POOL.length >> 1); return best; };
+const deck = () => { kinds ||= POOL.map(p => deal(p[0], p[2]).map(trophyOf)); const was = [saved()?.seed, ...(save.dealt || [])]; let best = null, bs = -1; POOL.forEach((p, i) => { if (POOL.length > 1 && was.includes(p[0])) return; const v = kinds[i].reduce((a, t) => a + (save.tro[t] ? 0 : 1), 0) + Math.random() * 3; if (v > bs) { bs = v; best = p; } }); best ||= POOL[0]; save.dealt = [best[0], ...(save.dealt || [])].slice(0, POOL.length >> 1); return best; };
 async function go(id, card) {
   busy = true; $('load').className = 'busy'; LD.start(); const T = await load(window.ASSETS || './', f => LD.to(f * .38), Q.tex, id); LD.to(.40); await wait(30);
   if (scene) { scene.traverse(o => { o.geometry?.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); if (o.isLight) o.shadow?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); soft.forEach(n => n.dispose?.()); soft.length = 0; pipe.dispose?.(); }
-  OWN.splice(0).forEach(t => t.dispose()); scene = new THREE.Scene(); if (id === 'trail') { const q = +Qs.get('seed'); card ||= POOL.find(p => p[0] === (q || saved()?.seed)) || (q ? [q, {}, []] : deck()); await wait(30); world = new Trail([T.shapes, T.more[2]], card[0], { soft: card[1], swap: card[2], order: card[3], closed: !!card[3] }); world.card = card; world.night = nightFor(save.light, card[0]); LD.to(.47); await wait(30); kit = trail(scene, T, world, Q, world.night); } else { world = new World(T.shapes, id); kit = id === 'wood' ? build(scene, T, world, Q) : MORE[id](scene, T, world, Q); } truck = new Truck(world, { grip: 1.25 }); truck.locked = LOCK; rig = new Rig(scene, T, truck); props = new Props(scene, T, world, kit, rig); truck.esc = save.esc; rig.mudC.value.setRGB(...kit.mud); rig.mud.value = id === 'shop' ? .10 : .25; hzC.value.setRGB(...kit.haze); hzK.value = kit.hazeK; renderer.toneMappingExposure = kit.exposure; snd.amb = kit.amb; snd.level = world.water; fx(); openUp(scene, [rig.root, bits]); post(); lamps = !!kit.lamps; if (world.night) rig.spot.forEach(l => { l.distance = 8; l.decay = 1.15; }); rig.lamps.value = lamps ? 1 : 0; rig.spot.forEach(l => l.intensity = lamps ? 3.2 : 0); trek = null; spawn(); size();
+  OWN.splice(0).forEach(t => t.dispose()); scene = new THREE.Scene(); if (id === 'trail') { const q = +Qs.get('seed'); card ||= POOL.find(p => p[0] === (q || saved()?.seed)) || (q ? [q, {}] : deck()); await wait(30); world = new Trail([T.shapes, T.more[2]], card[0], { soft: card[1], order: card[2] }); world.card = card; world.night = nightFor(save.light, card[0]); LD.to(.47); await wait(30); kit = trail(scene, T, world, Q, world.night); } else { world = new World(T.shapes, id); kit = id === 'wood' ? build(scene, T, world, Q) : MORE[id](scene, T, world, Q); } truck = new Truck(world, { grip: 1.25 }); truck.locked = LOCK; rig = new Rig(scene, T, truck); props = new Props(scene, T, world, kit, rig); truck.esc = save.esc; rig.mudC.value.setRGB(...kit.mud); rig.mud.value = id === 'shop' ? .10 : .25; hzC.value.setRGB(...kit.haze); hzK.value = kit.hazeK; renderer.toneMappingExposure = kit.exposure; snd.amb = kit.amb; snd.level = world.water; fx(); openUp(scene, [rig.root, bits]); post(); lamps = !!kit.lamps; if (world.night) rig.spot.forEach(l => { l.distance = 8; l.decay = 1.15; }); rig.lamps.value = lamps ? 1 : 0; rig.spot.forEach(l => l.intensity = lamps ? 3.2 : 0); trek = null; spawn(); size();
   C.p.set(1.2, .6, -4.6); C.snap = 1; started = false; camera(1, true); rig.update(); LD.to(.54); await wait(30); if (kit.all) { props.gates(world.night); kit.all(); props.all(); solidK.value = 1; } await ready(T); if (kit.all) { kit.follow(truck.ch.p); props.near(0, -3.7); solidK.value = 0; } pipe.render(); await LD.end(); busy = false; setTimeout(() => LD.clear(), 900); menu();
 }
 /** Draw everything once before anyone drives, one material at a time, with a breath between: a single great gulp would freeze the whole page. */
@@ -70,7 +70,7 @@ function input(dt) {
   if (pad) { // on glass: eased, so a twitchy thumb does not become a twitchy truck
     th = curve(P.t.v); st = -curve(P.s.v); IN.th = near1(IN.th, th, 1 - Math.exp(-dt * (Math.abs(th) < Math.abs(IN.th) ? 16 : 8))); if (!th && Math.abs(IN.th) < .02) IN.th = 0; IN.st = near1(IN.st, st, 1 - Math.exp(-dt * 13));
   } else if (direct) { IN.th = th; IN.st += clamp1(st - IN.st, -dt * 9, dt * 9); }
-  else { const top = fast ? 1 : .52; IN.th += clamp1(th * top - IN.th, -dt * (th ? 1.5 : 6), dt * (th ? 1.5 : 6)); IN.st += clamp1(st - IN.st, -dt * (st ? 3.6 : 6), dt * (st ? 3.6 : 6)); } // a held key squeezes the trigger the way a finger does
+  else { const top = fast ? 1 : .52; $('turbo').classList.toggle('on', !!fast); IN.th += clamp1(th * top - IN.th, -dt * (th ? 1.5 : 6), dt * (th ? 1.5 : 6)); IN.st += clamp1(st - IN.st, -dt * (st ? 3.6 : 6), dt * (st ? 3.6 : 6)); } // a held key squeezes the trigger the way a finger does
   if (cruise && !th) IN.th = cruise; truck.in.throttle = Math.abs(IN.th) < .015 ? 0 : IN.th; truck.in.steer = IN.st;
 }
 let noteT = 0; const note = (s, long) => { $('note').textContent = s; $('note').className = 'on'; clearTimeout(noteT); noteT = setTimeout(() => $('note').className = '', long ? 3600 : 1900); };
@@ -122,31 +122,30 @@ addEventListener('click', e => { const b = e.target.closest?.('button'); if (b &
 /* ---------- the menu */
 const esc9 = s => s.replace(/&/g, '&amp;');
 function menu() {
-  started = paused = false; trek = null; letGo(); snd.quiet(); sheet(null); if (truck.time > 0) spawn(); C.snap = 1; props.race(null); document.body.classList.remove('play', 'trek', 'grit', 'time'); $('load').className = 'ready'; if (world.L) world.tidy(); const s = saved();
-  $('go').querySelector('b').textContent = s ? 'Carry On' : 'Trophy Hunt'; $('go').querySelector('small').textContent = s ? `${s.j} of ${COUNT} done` : 'Twelve obstacles, new every time'; $('go').onclick = () => { if (!busy) drive(s ? 'on' : 'new'); };
-  $('grit').querySelector('small').textContent = save.grit?.best ? `Best run: ${save.grit.best} cleared` : 'Three trucks, hard sides only'; $('new').style.display = s ? '' : 'none'; $('new').onclick = () => { if (!busy) drive('new'); }; const n = have(); $('tro').innerHTML = `${TROPHIES.filter(t => save.tro[t]).slice(-3).map(t => badge(t, save.tro[t])).join('')}<b>${n ? `${n} of ${TROPHIES.length}` : 'Trophies'}</b>`; setTimeout(() => $('go').focus({ preventScroll: true }), 30);
+  started = paused = false; trek = null; letGo(); snd.quiet(); sheet(null); if (truck.time > 0) spawn(); C.snap = 1; props.race(null); document.body.classList.remove('play', 'trek', 'time'); $('load').className = 'ready'; if (world.L) world.tidy(); const s = saved();
+  $('go').querySelector('b').textContent = s ? 'Carry On' : 'Trophy Hunt'; $('go').querySelector('small').textContent = s ? `${s.j} of ${COUNT} done` : 'Ten obstacles, new every time'; $('go').onclick = () => { if (!busy) drive(s ? 'on' : 'new'); };
+  $('new').style.display = s ? '' : 'none'; $('new').onclick = () => { if (!busy) drive('new'); }; const n = have(); $('tro').innerHTML = `${WINS.filter(t => save.tro[t]).slice(-3).map(t => badge(t, save.tro[t])).join('')}<b>${n ? `${n} of ${WINS.length}` : 'Trophies'}</b>`; setTimeout(() => $('go').focus({ preventScroll: true }), 30);
 }
 const PLACES = [['wood', 'The Wood', 'A hollow with a stream'], ['canyon', 'Slickrock', 'Bare sandstone, all grip'], ['shop', 'Night Shift', 'A workshop after dark']];
 function where() {
-  const timed = save.clock === 'on', row = (k, n, O) => `<div class="row"><span>${n}</span><div>${O.map(([v, t]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${save[k] === v}">${t}</button>`).join('')}</div></div>`;
-  sheet('free', 'Time Trials', `<div id="where">${PLACES.map(([k, n, d]) => `<button class="card" data-map="${k}"><img src="./grit_crawler/img/${k}.webp" alt=""><b>${n}</b><small>${timed && bestOf(k) ? `Best ${clock(bestOf(k).total)}` : d}</small></button>`).join('')}</div>${row('clock', 'Clock', [['on', 'On'], ['off', 'No clock']])}${timed ? row('ghost', 'Ghost of your best run', [['on', 'On'], ['off', 'Off']]) : ''}<div class="acts one"><button id="wB"><svg viewBox="0 0 24 24"><path d="M14.500 5l-7 7 7 7"/></svg>Back</button></div>`); on('wB', menu);
+  sheet('free', 'Time Trials', `<div id="where">${PLACES.map(([k, n, d]) => `<button class="card" data-map="${k}"><img src="./grit_crawler/img/${k}.webp" alt=""><b>${n}</b><small>${bestOf(k) ? `Best ${clock(bestOf(k).total)}` : d}</small></button>`).join('')}</div><div class="row"><span>Ghost of your best run</span><div>${[['on', 'On'], ['off', 'Off']].map(([v, t]) => `<button data-k="ghost" data-v="${v}" aria-pressed="${save.ghost === v}">${t}</button>`).join('')}</div></div><div class="acts one"><button id="wB"><svg viewBox="0 0 24 24"><path d="M14.500 5l-7 7 7 7"/></svg>Back</button></div>`); on('wB', menu);
   $('sheet').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { save[b.dataset.k] = b.dataset.v; keep(); where(); });
-  $('sheet').querySelectorAll('[data-map]').forEach(b => b.onclick = async () => { if (busy) return; sheet(null); try { if (world.id !== b.dataset.map) await go(b.dataset.map); save.clock === 'on' ? setOff({ time: 1 }) : begin(); } catch (e) { err(e); } });
+  $('sheet').querySelectorAll('[data-map]').forEach(b => b.onclick = async () => { if (busy) return; sheet(null); try { if (world.id !== b.dataset.map) await go(b.dataset.map); setOff({ time: 1 }); } catch (e) { err(e); } });
 }
 document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { act(b.dataset.a); b.blur(); }); 
 // Full screen for the whole page: the landing page's, when it plays the game in its own frame. iPhones cannot do it, so the buttons stay hidden there.
 const PAGE = window.frameElement?.id === 'game' ? parent.document : document, fullNow = () => PAGE.fullscreenElement || PAGE.webkitFullscreenElement, canFull = PAGE.fullscreenEnabled || PAGE.webkitFullscreenEnabled;
 function fullScreen() { if (!canFull) return; const d = PAGE, r = d.documentElement; try { const p = fullNow() ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : (r.requestFullscreen || r.webkitRequestFullscreen).call(r); p?.catch?.(() => { }); } catch (e) { } }
 if (canFull) { addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat && !e.metaKey && !e.ctrlKey && e.target.tagName !== 'INPUT') fullScreen(); }); for (const b of document.querySelectorAll('.full')) { b.hidden = false; b.onclick = () => { fullScreen(); b.blur(); }; } const look = () => { const on = !!fullNow(); document.body.classList.toggle('isfull', on); for (const b of document.querySelectorAll('.full')) b.ariaLabel = b.title = on ? 'Leave full screen' : 'Full screen'; }; for (const k of ['fullscreenchange', 'webkitfullscreenchange']) PAGE.addEventListener(k, look); look(); }
-$('bSet').onclick = () => settings(menu); $('bCred').onclick = () => credits(); $('tro').onclick = () => cabinet(menu); $('roam').onclick = () => { if (!busy) where(); }; $('grit').onclick = () => { if (!busy) leg({ grit: 1 }); };
+$('bSet').onclick = () => settings(menu); $('bCred').onclick = () => credits(); $('tro').onclick = () => cabinet(menu); $('roam').onclick = () => { if (!busy) where(); };
 async function drive(how) { try { const s = how === 'on' ? saved() : null; if (s ? world.seed !== s.seed : !world.L || world.used) await go('trail', s ? POOL.find(p => p[0] === s.seed) : deck()); setOff(s); } catch (e) { err(e); } }
 
 /* ---------- one panel for everything that stops the game */
 function sheet(k, title, html) { const s = $('sheet'); s.className = k ? 'on' : ''; s.dataset.k = k || ''; $('veil').className = k ? 'on' : ''; if (!k) return; s.innerHTML = `<h2>${title}</h2>${html}`; s.scrollTop = 0; setTimeout(() => s.querySelector('button')?.focus({ preventScroll: true }), 30); }
 const on = (id, f) => { const b = $(id); if (b) b.onclick = f; }, KEYS = [['W S', 'Throttle and reverse'], ['A D', 'Steer'], ['Shift', 'Full throttle'], ['Space', 'View from behind'], ['C', 'Change view'], ['Q', 'Gear'], ['1 2', 'Lock front, rear axle'], ['L', 'Lights'], ['R', 'Reset'], ['Delete', 'Restart a Time Trial'], ['F', 'Full screen'], ['N', 'Next song'], ['Mouse', 'Drag to look, scroll to zoom']], TOUCH = [['Driving', 'Rest a thumb on the driving side and push the way you want to go'], ['Looking', 'Drag on the other side, or pinch to zoom'], ['Buttons', 'Reset, change view, straight behind, lights, gear, front and rear axle lock']];
 function pause() {
-  paused = true; letGo(); snd.quiet(); const o = trek?.run ? null : trek?.now; sheet('pause', 'Paused', `<div class="two"><div class="acts"><button id="pR" class="main">Keep driving</button>${trek?.run ? `<button id="pB">Back to the last gate</button><button id="pX">Start again</button><button id="pH">Ghost truck: ${save.ghost}</button>` : trek?.tip ? '<button id="pG">Reset (costs a truck)</button><button id="pE">End this run</button><button id="pT">Trophies</button>' : trek ? `${o ? '<button id="pB">Try this one again</button>' : ''}${trek.j ? '<button id="pL">Back to the last one</button>' : ''}${o ? '<button id="pS">Skip this one</button>' : ''}<button id="pX">Start this trail again</button><button id="pT">Trophies</button>` : '<button id="pX">Back to the start</button>'}<button id="pO">Settings</button>${trek?.tip ? '' : '<button id="pM">Leave</button>'}</div><dl>${(document.body.classList.contains('touch') ? TOUCH : KEYS).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>`);
-  on('pR', resume); on('pG', () => { resume(); trek.lose('Truck reset'); }); on('pE', () => trek.over()); on('pH', () => { save.ghost = save.ghost === 'on' ? 'off' : 'on'; keep(); $('pH').textContent = `Ghost truck: ${save.ghost}`; }); on('pB', () => { resume(); trek.back(); }); on('pS', () => { resume(); trek.skip(); }); on('pL', () => { resume(); trek.last(); }); on('pT', () => cabinet(pause)); on('pX', () => { resume(); if (trek?.run) setOff({ time: 1 }); else if (trek) setOff(); else { spawn(); C.snap = 1; } }); on('pO', () => settings(pause)); on('pM', menu);
+  paused = true; letGo(); snd.quiet(); const o = trek?.run ? null : trek?.now; sheet('pause', 'Paused', `<div class="two"><div class="acts"><button id="pR" class="main">Keep driving</button>${trek?.run ? `<button id="pB">Back to the last gate</button><button id="pX">Start again</button><button id="pH">Ghost truck: ${save.ghost}</button>` : trek ? `${o ? '<button id="pB">Try this one again</button>' : ''}${trek.j ? '<button id="pL">Back to the last one</button>' : ''}${o ? '<button id="pS">Skip this one</button>' : ''}<button id="pX">Start this trail again</button><button id="pT">Trophies</button>` : '<button id="pX">Back to the start</button>'}<button id="pO">Settings</button><button id="pM">Leave</button></div><dl>${(document.body.classList.contains('touch') ? TOUCH : KEYS).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>`);
+  on('pR', resume); on('pH', () => { save.ghost = save.ghost === 'on' ? 'off' : 'on'; keep(); $('pH').textContent = `Ghost truck: ${save.ghost}`; }); on('pB', () => { resume(); trek.back(); }); on('pS', () => { resume(); trek.skip(); }); on('pL', () => { resume(); trek.last(); }); on('pT', () => cabinet(pause)); on('pX', () => { resume(); if (trek?.run) setOff({ time: 1 }); else if (trek) setOff(); else { spawn(); C.snap = 1; } }); on('pO', () => settings(pause)); on('pM', menu);
 }
 function resume() { paused = false; acc = 0; sheet(null); document.activeElement?.blur(); }
 const SET = [['light', 'Light on the trail', [['mix', 'Surprise'], ['day', 'Day'], ['night', 'Night']]], ['music', 'Music', [['on', 'On'], ['off', 'Off']]], ['sound', 'Sound effects', [['on', 'On'], ['off', 'Off']]], ['q', 'Graphics', [['low', 'Fast'], ['high', 'Full']]], ['esc', 'When you let go', [['trail', 'Coast'], ['crawl', 'Hold']]], ['stick', 'Touch controls', [['one', 'One joypad'], ['two', 'Two sticks']], () => 1], ['hand', 'Joypad side', [['left', 'Left'], ['right', 'Right']], () => save.stick === 'one'], ['thumb', 'Left stick', [['spring', 'Springs back'], ['stay', 'Stays put']], () => save.stick === 'two']];
@@ -157,84 +156,50 @@ function settings(back) {
 }
 const credits = () => { sheet('cred', 'Credits', `<div class="cred">${CREDITS.map(([n, u, t]) => `<p><b>${u ? `<a href="${u}" target="_blank" rel="noopener">${esc9(n)}</a>` : esc9(n)}</b><br>${esc9(t)}</p>`).join('')}</div><div class="acts one"><button id="cD" class="main">Done</button></div>`); on('cD', menu); };
 
-/* ---------- trophies: one for the hard side of every obstacle */
-const have = () => TROPHIES.filter(t => save.tro[t]).length;
+/* ---------- trophies: one for every obstacle */
+const have = () => WINS.filter(t => save.tro[t]).length;
 function cabinet(back, said = '') {
-  const n = have(); sheet('tro', 'Trophies', `<p>${n ? `${n} of ${TROPHIES.length}. ` : ''}Drive the hard side of an obstacle, between the ribbons, to win its trophy.</p><div class="case">${TROPHIES.map(t => `<div>${badge(t, save.tro[t] || 0)}<span>${save.tro[t] ? trophyName(t) : t === 'grit' ? `Clear ${PURE} in one Grit Run` : ''}</span></div>`).join('')}</div><div class="carry"><h3>Take them to another device</h3><p>Everything is kept in this browser. To carry your trophies over, type this code on the other device.</p><div class="code"><output id="cO">${toCode(save.tro)}</output><button id="cC">Copy</button></div><div class="code"><input id="cI" placeholder="Code from another device" aria-label="Code from another device" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24"><button id="cA">Add</button></div><p id="cS" role="status">${said}</p></div>`); $('sheet').insertAdjacentHTML('afterbegin', '<button id="cD" class="ib shut" aria-label="Close"><svg viewBox="0 0 28 28"><path d="M8 8l12 12M20 8 8 20"/></svg></button>'); on('cD', back); on('cC', async () => { try { await navigator.clipboard.writeText($('cO').textContent); $('cS').textContent = 'Copied'; } catch (e) { getSelection().selectAllChildren($('cO')); $('cS').textContent = 'Selected. Copy it from here'; } });
+  const n = have(); sheet('tro', 'Trophies', `<p>${n ? `${n} of ${WINS.length}. ` : ''}Clear an obstacle to win its trophy.</p><div class="case">${WINS.map(t => `<div>${badge(t, save.tro[t] || 0)}<span>${save.tro[t] ? trophyName(t) : ''}</span></div>`).join('')}</div><div class="carry"><h3>Take them to another device</h3><p>Everything is kept in this browser. To carry your trophies over, type this code on the other device.</p><div class="code"><output id="cO">${toCode(save.tro)}</output><button id="cC">Copy</button></div><div class="code"><input id="cI" placeholder="Code from another device" aria-label="Code from another device" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24"><button id="cA">Add</button></div><p id="cS" role="status">${said}</p></div>`); $('sheet').insertAdjacentHTML('afterbegin', '<button id="cD" class="ib shut" aria-label="Close"><svg viewBox="0 0 28 28"><path d="M8 8l12 12M20 8 8 20"/></svg></button>'); on('cD', back); on('cC', async () => { try { await navigator.clipboard.writeText($('cO').textContent); $('cS').textContent = 'Copied'; } catch (e) { getSelection().selectAllChildren($('cO')); $('cS').textContent = 'Selected. Copy it from here'; } });
   on('cA', () => { const o = fromCode($('cI').value); if (!o) { $('cS').textContent = 'That code has a slip in it. Check it and try again.'; return; } let up = 0; for (const t in o) if (o[t] > (save.tro[t] || 0)) { save.tro[t] = o[t]; up++; } keep(); const y = $('sheet').scrollTop; cabinet(back, up ? `${up} added` : 'You already have all of those'); $('sheet').scrollTop = y; }); $('cI').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') $('cA').click(); };
 }
-let winT = 0; const won = t => { $('win').innerHTML = `${badge(t, 1)}<span><b>${trophyName(t)}</b><small>${t === 'grit' ? `${PURE} cleared in one run` : 'Trophy won'}</small></span>`; $('win').className = 'on'; clearTimeout(winT); winT = setTimeout(() => $('win').className = '', t === 'grit' ? 8000 : 4200); };
+let winT = 0; const won = t => { $('win').innerHTML = `${badge(t, 1)}<span><b>${trophyName(t)}</b><small>Trophy won</small></span>`; $('win').className = 'on'; clearTimeout(winT); winT = setTimeout(() => $('win').className = '', 4200); };
 
-/* ---------- the trail: twelve obstacles, and the side is up to you */
-let trek = null; const MARKS = [1.2, 2.1, 3.0];
+/* ---------- the trail: ten obstacles, one after another */
+let trek = null; const HELP = 3; // after this many goes at one obstacle, a Skip button appears
 class Trek {
-  /** got: 0 skipped, 1 easy side, 2 hard side */
+  /** got: 0 skipped, 1 cleared */
   constructor(s) { s = s || {}; this.j = s.j || 0; this.got = s.got || []; this.won = s.won || []; this.tries = s.tries || 0; this.shown = ''; this.done = false; this.fresh(); }
   get now() { return world.L[this.j]; }
-  fresh() { this.at = [null, null, null]; this.lv = -9; this.fell = false; }
-  save() { return { v: 6, seed: world.seed, j: this.j, got: this.got, won: this.won, tries: this.tries }; }
+  fresh() { this.lv = -9; this.off = false; }
+  save() { return { v: 7, seed: world.seed, j: this.j, got: this.got, won: this.won, tries: this.tries }; }
   store() { save.trail = this.done || !this.j ? null : this.save(); keep(); }
   /** set the truck down just before the obstacle, with everything loose back in its place */
   place() { const o = this.now, s = o ? o.z0 - .55 : world.end - .45, [x, z] = world.at(s, 0); if (o) world.tidy(o); put(x, world.height(x, z) + .3, z, world.dir(s)); IN.th = IN.st = 0; C.snap = 1; this.fresh(); }
-  back() { const o = this.now; if (o) this.tries++; this.place(); note(o ? 'Another go at ' + o.name : 'Back on the trail'); }
+  back() { const o = this.now; if (o) this.tries++; this.place(); note(!o ? 'Back on the trail' : this.tries === HELP ? 'You can skip this one with the button at the top' : 'Another go at ' + o.name, this.tries === HELP); }
   /** what the reset button does, and what happens to a truck that leaves the trail */
   reset() { this.back(); }
   gone() { this.back(); }
   last() { if (!this.j) return; this.j--; this.got.length = this.j; this.tries = 0; this.store(); this.place(); note('Back to ' + this.now.name); }
-  skip() { const o = this.now; if (!o) return; this.got[this.j] = 0; note(o.name + ' skipped'); this.on(); this.place(); }
+  skip() { const o = this.now; if (!o) return; this.got[this.j] = 0; this.on(); this.place(); note(o.name + ' skipped'); }
   on() { this.j++; this.tries = 0; this.fresh(); this.store(); }
   step() {
     const at = world.loc(truck.ch.p[0], truck.ch.p[2]), S = at.s, o = this.now; if (o) {
-      const v = S - o.z0, u = at.u * o.m; MARKS.forEach((m, i) => { if (this.lv < m && v >= m) this.at[i] = u > .1 ? 1 : 0; }); this.lv = v;
-      // fallen off a bridge or slipped below the shelf: no trophy, unless the driver backs up and has another go
-      if (v < 1.1) this.fell = false; else if (!this.fell && this.at[0] === 1 && !world.hard(o, v, u, truck.ch.p[1])) { this.fell = true; note('Off the hard line. Back up to try again'); }
-      if (v > LEN - .1) this.past(o, !this.fell && this.at.every(q => q === 1), v);
+      const v = S - o.z0; this.lv = v;
+      // off a bridge, below the shelf or round the side: it does not count until the driver backs up and has another go
+      if (v < 1.1) this.off = false; else if (!this.off && v < 3.2 && !world.doing(o, v, world.across(o, at.u), truck.ch.p[1])) { this.off = true; note('That way does not count. Back up and try again', 1); }
+      if (v > LEN - .1 && !this.off) this.past(o);
     } else if (!this.done && S > world.end + DONE) this.finish();
-    const q = this.now, s = [this.j, this.done].join(); if (s !== this.shown) { this.shown = s; const k = q && trophyOf(q); $('plate').className = q ? '' : 'u'; $('mini').innerHTML = q ? badge(k, save.tro[k] || 0) : ''; $('what').textContent = q ? q.name : 'On to the flag'; $('count').textContent = q ? this.tally() : 'Last stretch'; }
+    const q = this.now, s = [this.j, this.done, this.tries >= HELP].join(); if (s !== this.shown) { this.shown = s; const k = q && trophyOf(q); $('plate').className = q ? '' : 'u'; $('mini').innerHTML = q ? badge(k, save.tro[k] || 0) : ''; $('what').textContent = q ? q.name : 'On to the flag'; $('count').textContent = q ? `${this.j + 1} of ${COUNT}` : 'Last stretch'; $('skip').hidden = !q || this.tries < HELP; }
   }
-  tally() { return `${this.j + 1} of ${COUNT}`; }
-  /** the hard side is behind the truck: a trophy, the first time */
-  prize(o) { const k = trophyOf(o); this.got[this.j] = 2; if (save.tro[k]) { snd.good(this.j + 1); return false; } save.tro[k] = 1; this.won.push(k); won(k); snd.trophy(); return true; }
-  past(o, hard) { if (hard) { if (!this.prize(o)) note(o.name + ' done, the hard side'); } else { this.got[this.j] = 1; snd.good(0); note(o.name + ' done, the easy side'); } this.on(); }
+  /** the obstacle is behind the truck: a trophy, the first time */
+  past(o) { const k = trophyOf(o); this.got[this.j] = 1; if (save.tro[k]) { snd.good(); note(o.name + ' cleared'); } else { save.tro[k] = 1; this.won.push(k); won(k); snd.trophy(); } this.on(); }
   finish() {
-    this.done = true; const n = k => this.got.filter(k).length, new9 = [...new Set(this.won)], left = TROPHIES.length - have(); this.store(); paused = true; letGo(); snd.quiet(); snd.home();
-    sheet('done', 'Trail done', `<p class="big"><b>${n(x => x > 1)}</b> on the hard side, <b>${n(x => x === 1)}</b> on the easy side${n(x => !x) ? `, <b>${n(x => !x)}</b> skipped` : ''}</p>${new9.length ? `<div class="case won${new9.length > 6 ? ' many' : ''}">${new9.map(t => `<div>${badge(t, save.tro[t])}<span>${trophyName(t)}</span></div>`).join('')}</div>` : ''}<p>${left ? `${left} ${left > 1 ? 'trophies' : 'trophy'} still out there.` : 'Every trophy is yours.'}</p><div class="acts"><button id="dN" class="main">New trail</button><button id="dA">This one again</button><button id="dT">Trophies</button><button id="dM">Menu</button></div>`); const back = () => { this.done = false; this.finish(); }; on('dN', () => { sheet(null); drive('new'); }); on('dA', () => setOff()); on('dT', () => cabinet(back)); on('dM', menu);
+    this.done = true; const n = this.got.filter(Boolean).length, new9 = [...new Set(this.won)], left = WINS.length - have(); this.store(); paused = true; letGo(); snd.quiet(); snd.home();
+    sheet('done', 'Trail done', `<p class="big"><b>${n === COUNT ? 'All ' + n : n}</b> cleared${n < COUNT ? `, <b>${COUNT - n}</b> skipped` : ''}</p>${new9.length ? `<div class="case won${new9.length > 6 ? ' many' : ''}">${new9.map(t => `<div>${badge(t, save.tro[t])}<span>${trophyName(t)}</span></div>`).join('')}</div>` : ''}<p>${left ? `${left} ${left > 1 ? 'trophies' : 'trophy'} still out there.` : 'Every trophy is yours.'}</p><div class="acts"><button id="dN" class="main">New trail</button><button id="dA">This one again</button><button id="dT">Trophies</button><button id="dM">Menu</button></div>`); const back = () => { this.done = false; this.finish(); }; on('dN', () => { sheet(null); drive('new'); }); on('dA', () => setOff()); on('dT', () => cabinet(back)); on('dM', menu);
   }
 }
+$('skip').onclick = () => { if (trek && !trek.run) trek.skip(); $('skip').blur(); };
 
-/* ---------- a Grit Run: three trucks, hard sides only, and every trail tougher than the last */
-const RIG = '<svg viewBox="0 0 66 42" aria-hidden="true"><path class="r1" d="M3 27V15l3.500-1.500L12 4h25l8 9.500L60 16c2 .4 3 1.500 3 3.500V27z"/><path class="r2" d="M14 7.500h7.500v6.500H10zM25 7.500h10.500l5.500 6.500H25z"/><path class="r3" d="M10 1h27v2H10zM60 21h5v5h-5z"/><circle class="r3" cx="16" cy="30" r="10.500"/><circle class="r3" cx="50" cy="30" r="10.500"/><circle class="r4" cx="16" cy="30" r="4.200"/><circle class="r4" cx="50" cy="30" r="4.200"/></svg>', TRUCKS = 3, PURE = 20, some = n => `${n} truck${n === 1 ? '' : 's'}`;
-class Run extends Trek {
-  constructor(s) { super(s); this.lives = s.lives ?? TRUCKS; this.leg = s.leg || 0; this.n = s.n || 0; this.asked = 0; this.was = s.was ?? (save.grit?.best || 0); this.draw(); }
-  save() { return { grit: 1, j: this.j, got: this.got, won: this.won, lives: this.lives, leg: this.leg, n: this.n, was: this.was }; }
-  /** the best is kept as the run goes, so closing the page cannot lose it */
-  store() { const g = save.grit ||= { best: 0, runs: 0 }; g.best = Math.max(g.best, this.n); keep(); }
-  draw(hit) { $('lives').innerHTML = Array.from({ length: TRUCKS }, (_, i) => `<i class="${i < this.lives ? '' : 'out'}${hit && i === this.lives ? ' hit' : ''}">${RIG}</i>`).join(''); $('lives').setAttribute('aria-label', some(this.lives) + ' left'); }
-  tally() { return `${this.n} cleared`; }
-  /** a slip of the finger should not cost a truck, so the button has to be meant */
-  reset() { const t = performance.now(); if (t - this.asked < 3000) this.lose('Truck reset'); else { this.asked = t; note(document.body.classList.contains('touch') ? 'Tap Reset again to give up a truck' : 'Press R again to give up a truck'); } }
-  gone() { this.lose('Off the trail'); }
-  tip() { this.lose('Rolled over'); }
-  back() { this.place(); }
-  lose(why) { if (this.done) return; this.asked = 0; this.lives--; this.draw(true); if (!this.lives) { this.over(); return; } snd.good(0); this.place(); note(`${why}. ${some(this.lives)} left`, 1); }
-  past(o, hard, v) {
-    if (!hard) { if (!this.wrong) { this.wrong = true; note('That was not the hard side. Back up and try again', 1); } return; }
-    this.n++; const new9 = this.prize(o); if (!new9) note(o.name + ' cleared'); this.on();
-    if (this.n >= PURE && !save.tro.grit) { save.tro.grit = 1; this.won.push('grit'); keep(); setTimeout(() => { won('grit'); snd.trophy(); }, new9 ? 4300 : 900); }
-  }
-  fresh() { super.fresh(); this.wrong = false; }
-  step() { super.step(); if (this.wrong && this.lv < 1) this.wrong = false; }
-  finish() {
-    this.done = true; paused = true; letGo(); snd.quiet(); snd.home(); this.store();
-    sheet('done', 'Trail cleared', `<p class="big"><b>${this.n}</b> cleared so far, with <b>${some(this.lives)}</b> left</p><p>The next trail is ${this.leg < GRIT.length - 1 ? 'tougher' : 'as tough as they come'}.</p><div class="acts"><button id="dN" class="main">Next trail</button><button id="dE">End this run</button></div>`);
-    on('dN', () => leg({ ...this.save(), j: 0, got: [], leg: this.leg + 1 })); on('dE', () => this.over());
-  }
-  over() {
-    this.done = true; paused = true; letGo(); snd.quiet(); this.n > this.was ? snd.trophy() : snd.home(); this.store(); save.grit.runs++; keep(); const new9 = [...new Set(this.won)], best = this.n > this.was;
-    sheet('done', best ? 'New best!' : 'Run over', `<p class="big"><b>${this.n}</b> cleared${best ? this.was ? `, up from <b>${this.was}</b>` : '' : `. Your best is <b>${this.was}</b>`}</p>${new9.length ? `<div class="case won${new9.length > 6 ? ' many' : ''}">${new9.map(t => `<div>${badge(t, 1)}<span>${trophyName(t)}</span></div>`).join('')}</div>` : ''}<div class="acts"><button id="dN" class="main">New run</button><button id="dM">Menu</button></div>`);
-    on('dN', () => leg({ grit: 1 })); on('dM', menu);
-  }
-}
 /* ---------- a Time Trial: one long course a map, two seconds for every flag touched, and the best run as a ghost */
 const clock = t => { t = Math.round(t * 10) / 10; return `${t / 60 | 0}:${(t % 60).toFixed(1).padStart(4, '0')}`; }, gap = d => `${d < 0 ? '-' : '+'}${Math.abs(d).toFixed(1)} s`;
 /** a time counts only for the course it was driven on, so moving a gate starts that map afresh */
@@ -260,14 +225,17 @@ class Race {
   finish() {
     const r = this.run, id = world.id, old = this.best, t = r.total, best = !old || t < old.total, n = r.hit.size; paused = true; letGo(); snd.quiet(); best ? snd.trophy() : snd.home(); props.pose(null);
     if (best) { (save.times ||= {})[id] = { key: mapKey(id), total: +t.toFixed(2), splits: r.splits.map(v => +v.toFixed(2)) }; keep(); try { localStorage.setItem('gritGhost.' + id, pack(r.rec)); } catch (e) { } }
-    sheet('done', best && old ? 'New best!' : 'Finished', `<p class="big"><b>${clock(t)}</b></p><p>${n ? `${clock(r.t)} on the clock, and ${n * FLAG} s for ${n} flag${n > 1 ? 's' : ''} touched. ` : 'No flags touched. '}${old ? best ? `That is ${(old.total - t).toFixed(1)} s off your old best.` : `Your best is ${clock(old.total)}, ${(t - old.total).toFixed(1)} s faster.` : 'That is the time to beat, and its ghost will be waiting.'}</p><div class="acts"><button id="dN" class="main">Go again</button><button id="dW">Another map</button><button id="dF">Drive without the clock</button><button id="dM">Menu</button></div>`);
-    on('dN', () => setOff({ time: 1 })); on('dW', () => { menu(); where(); }); on('dF', begin); on('dM', menu);
+    sheet('done', best && old ? 'New best!' : 'Finished', `<p class="big"><b>${clock(t)}</b></p><p>${n ? `${clock(r.t)} on the clock, and ${n * FLAG} s for ${n} flag${n > 1 ? 's' : ''} touched. ` : 'No flags touched. '}${old ? best ? `That is ${(old.total - t).toFixed(1)} s off your old best.` : `Your best is ${clock(old.total)}, ${(t - old.total).toFixed(1)} s faster.` : 'That is the time to beat, and its ghost will be waiting.'}</p><div class="acts"><button id="dN" class="main">Go again</button><button id="dW">Another map</button><button id="dM">Menu</button></div>`);
+    on('dN', () => setOff({ time: 1 })); on('dW', () => { menu(); where(); }); on('dM', menu);
   }
 }
-/** lay out the next trail of a run and set off on it */
-async function leg(s) { const L = GRIT[Math.min(s.leg || 0, GRIT.length - 1)], was = save.grit?.dealt || [], free = L.filter(c => !was.includes(c[0])), card = (free.length ? free : L)[Math.random() * (free.length || L.length) | 0]; (save.grit ||= { best: 0, runs: 0 }).dealt = [card[0], ...was].slice(0, 9); keep(); sheet(null); try { await go('trail', card); setOff(s); } catch (e) { err(e); } }
-function setOff(s) { begin(); if (s?.time) { trek = new Race(); document.body.classList.add('trek', 'time'); trek.step(0); note('The clock starts when you do', 1); return; } world.used = 1; trek = s?.grit ? new Run(s) : new Trek(s); document.body.classList.add('trek'); document.body.classList.toggle('grit', !!s?.grit); if (s?.grit) { world.tidy(); if (s.j) trek.place(); note(s.leg ? 'A new trail, a little tougher' : 'Three trucks. A reset or a rollover costs one', 1); return; } world.tidy(); if (s) trek.place(); note(s ? 'Where you left off' : 'The ribbons mark the hard side', 1); }
-function begin() { $('load').className = 'gone'; sheet(null); started = true; paused = false; trek = null; props.race(null); document.body.classList.remove('trek', 'grit', 'time'); snd.amb = kit.amb; snd.level = world.water; C.yaw = C.behind ? 0 : .42; C.pit = C.behind ? .34 : .40; C.zoom = clamp1(+save.zoom || 1, .3, 2.2); C.idle = 9; C.snap = 1; document.body.classList.add('play'); document.activeElement?.blur(); spawn(); letGo(); over = 0; hud(true); }
+function setOff(s) {
+  begin(); if (s?.time) { trek = new Race(); snd.mode('time'); $('skip').hidden = true; document.body.classList.add('trek', 'time'); trek.step(0); note('The clock starts when you do', 1); return; }
+  world.used = 1; trek = new Trek(s); snd.mode('hunt'); document.body.classList.add('trek'); world.tidy(); if (s) trek.place(); note(s ? 'Where you left off' : 'Clear each obstacle to win its trophy', 1);
+}
+/** make the full throttle label jump, so it gets noticed */
+const nudge = () => { const e = $('turbo'); e.classList.remove('hey'); void e.offsetWidth; e.classList.add('hey'); };
+function begin() { $('load').className = 'gone'; sheet(null); started = true; paused = false; trek = null; props.race(null); document.body.classList.remove('trek', 'time'); snd.amb = kit.amb; snd.level = world.water; C.yaw = C.behind ? 0 : .42; C.pit = C.behind ? .34 : .40; C.zoom = clamp1(+save.zoom || 1, .3, 2.2); C.idle = 9; C.snap = 1; document.body.classList.add('play'); document.activeElement?.blur(); spawn(); letGo(); over = 0; hud(true); nudge(); }
 
 /* ---------- cameras */
 const SPOTS = [[0, .05, 0], [.07, .03, .17], [-.07, .03, .17], [.07, .03, -.17], [-.07, .03, -.17], [0, .13, 0]], SP3 = [0, 0, 0], O9 = [0, 0, 1, 0, 1, 0, 0];
@@ -299,8 +267,8 @@ const stuck = { p: null, t: 0, wait: 0 }, mudWant = new THREE.Color();
 function tick(dt) {
   if (started) {
     input(dt); sim(dt); const p = truck.ch.p, tap = document.body.classList.contains('touch') ? 'Tap Reset' : 'Press R';
-    if (Math.abs(truck.in.throttle) > .3 && !(truck.locked[0] && truck.locked[1])) { if (!stuck.p || Math.hypot(p[0] - stuck.p[0], p[2] - stuck.p[2]) > .06) { stuck.p = [...p]; stuck.t = 0; } else if ((stuck.t += dt) > 2.4 && stuck.wait <= 0) { stuck.t = 0; stuck.wait = 45; note(document.body.classList.contains('touch') ? 'Stuck? Lock the axles with the two lowest buttons' : 'Stuck? Lock the axles with 1 and 2', 1); } } else stuck.p = null; stuck.wait -= dt;
-    if (truck.ch.R[4] < .1 && Math.hypot(...truck.ch.v) < .05) { if ((over += dt) > 1.2) { over = -6; if (trek?.tip) { over = 0; trek.tip(); } else note(trek?.run ? tap + ' to go back to the last gate' : trek ? tap + ' to try this one again' : tap + ' to put it back on its wheels'); } } else if (over > 0) over = 0;
+    if (Math.abs(truck.in.throttle) > .3 && !(truck.locked[0] && truck.locked[1])) { if (!stuck.p || Math.hypot(p[0] - stuck.p[0], p[2] - stuck.p[2]) > .06) { stuck.p = [...p]; stuck.t = 0; } else if ((stuck.t += dt) > 2.4 && stuck.wait <= 0) { stuck.t = 0; const glass = document.body.classList.contains('touch'), slow = !glass && Math.abs(IN.th) < .6 && !stuck.told; stuck.wait = slow ? 6 : 45; stuck.told = slow; note(glass ? 'Stuck? Lock the axles with the two lowest buttons' : slow ? 'Stuck? Hold Shift for full throttle' : 'Stuck? Lock the axles with 1 and 2', 1); if (slow) nudge(); } } else stuck.p = null; stuck.wait -= dt;
+    if (truck.ch.R[4] < .1 && Math.hypot(...truck.ch.v) < .05) { if ((over += dt) > 1.2) { over = -6; note(trek?.run ? tap + ' to go back to the last gate' : trek ? tap + ' to try this one again' : tap + ' to put it back on its wheels'); } } else if (over > 0) over = 0;
     if (lost(p)) { if (trek) trek.gone(); else { spawn(); note('Back to the start'); } C.snap = 1; }
     if (Math.min(...truck.wheels.map(w => w.c[1])) - .058 < world.water) rig.mud.value = Math.max(.02, rig.mud.value - dt * .004 * Math.abs(truck.spin)); else rig.mud.value = Math.min(1, rig.mud.value + dt * .0016 * Math.abs(truck.spin));
     if (kit.mudBy) { let n = 0, a = 0, b = 0, c = 0; for (const w of truck.wheels) { const sn = w.kind === 8 || w.kind === 14, m = w.load > .3 && !sn && w.kind !== 9 && kit.mudBy[w.kind]; if (w.load > .3) rig.frost.value = clamp1(rig.frost.value + (sn ? .0022 : -.004) * dt * Math.abs(truck.spin), 0, .8); if (m) { n++; a += m[0]; b += m[1]; c += m[2]; } } if (n) rig.mudC.value.lerp(mudWant.setRGB(a / n, b / n, c / n), 1 - Math.exp(-dt * .055 * Math.abs(truck.spin))); } // tires pick up what they roll in, a turn at a time
@@ -309,7 +277,6 @@ function tick(dt) {
   props.update(dt, started ? C.p : null); if (!started) props.archK.value = 1; camera(dt); bitsStep(dt); if (started && !paused) { hud(); snd.level = world.water; snd.update(truck, dt, world.id === 'wood' ? streamD(cam.position.x, cam.position.z) : kit.stream ? kit.stream(cam.position.x, cam.position.z) : 9, world.around, world.night && scene.environmentIntensity < .3); }
 }
 function loop(t) {
-  foils(t);
   if (busy) { last = t; return; } const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; if (paused) { pipe.render(); return; } tick(dt); pipe.render(); fn++; ft += dt; if (fn < 50) return; stat.ms = ft / fn * 1000; fn = 0; ft = 0; $('fps').innerText = `${Math.round(1000 / stat.ms)} frames a second, ${renderer.domElement.width} x ${renderer.domElement.height}, ${renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'}\nLoading: ${stat.load}\nErrors: ${stat.err || 'none'}`;
   if (started && !document.hidden) { if (stat.ms > (coarse ? 21 : 24) && (size.k || 1) > .55) { if (++slowN > 1) { size.k = (size.k || 1) * .84; size(); slowN = 0; } } else slowN = 0; } // keep it smooth before keeping it sharp
 }

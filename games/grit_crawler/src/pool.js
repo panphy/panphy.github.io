@@ -1,3 +1,40 @@
-// The trails a run can deal: a seed, and any obstacle softened or swapped so that every side can be driven.
-// Each has at least two high obstacles, at most four low ones, and never starts with a high one: tools/drive.mjs --mix checks.
-export default [[11,{},[]],[13,{},[]],[16,{},[]],[21,{},[]],[23,{},[]],[27,{},[]],[32,{},[]],[34,{},[]],[36,{},[]],[40,{},[]],[42,{},[]],[49,{},[]],[128,{},[]],[152,{},[]],[172,{},[]],[176,{},[]],[195,{},[]],[202,{},[]],[243,{},[]],[248,{},[]],[263,{},[]],[313,{},[]],[362,{},[]],[394,{},[]],[463,{},[]],[530,{},[]],[534,{},[]],[574,{},[]],[578,{},[]],[583,{},[]],[666,{},[]],[679,{},[]],[698,{},[]],[751,{},[]],[755,{},[]],[781,{},[]],[807,{},[]],[884,{},[]]];
+// The trails a run can deal: a seed, how hard an obstacle is where that was changed (0 to 1), and the running order.
+// Each has three high obstacles, at most three low ones, and never starts with a high one: tools/drive.mjs --mix checks.
+export default [
+  [101,{},["drum","ledge","twister","turn","slabs","ford","sidehill","roller","shelf","tires"]],
+  [102,{"7":0.3},["bog","raft","ledge","sleepers","tires","spine","drum","shelf","turn","keys"]],
+  [103,{"8":0.3},["tippy","keys","spine","sleepers","ford","boulder","scree","drum","bog","drop"]],
+  [104,{},["sidehill","swing","roller","ledge","scree","raft","shelf","pipe","slabs","ditch"]],
+  [105,{},["slabs","ditch","bog","squeeze","drop","ford","drum","tippy","scree","ledge"]],
+  [138,{},["keys","ditch","raft","pipe","sleepers","boulder","spine","scree","spin","bog"]],
+  [107,{},["turn","spin","slabs","ford","sleepers","squeeze","shelf","seesaw","logs","ledge"]],
+  [108,{},["roller","raft","pipe","ditch","dome","ledge","slabs","tippy","twister","bog"]],
+  [109,{},["keys","ford","scree","tires","dome","shelf","swing","spin","spine","twister"]],
+  [110,{},["seesaw","keys","spine","drop","raft","ditch","planks","shelf","boulder","drum"]],
+  [111,{},["swing","bog","logs","ford","keys","drum","spine","spin","dome","ditch"]],
+  [112,{},["squeeze","planks","roller","ditch","dome","raft","ledge","drum","shelf","slabs"]],
+  [113,{},["logs","tippy","ditch","planks","roller","ford","scree","garden","shelf","spin"]],
+  [114,{},["spin","shelf","raft","drop","scree","ditch","broken","spine","boulder","keys"]],
+  [115,{},["garden","squeeze","ford","sidehill","drum","ledge","swing","ditch","turn","seesaw"]],
+  [116,{"9":0.3},["drum","shelf","dome","raft","spin","ditch","turn","sidehill","planks","bog"]],
+  [117,{},["boulder","ford","garden","seesaw","drum","tippy","spine","sleepers","ditch","spin"]],
+  [118,{},["roller","shelf","slabs","raft","ditch","scree","squeeze","spine","turn","seesaw"]],
+  [119,{"8":0.3},["roller","pipe","spine","seesaw","dome","ford","spin","tippy","bog","logs"]],
+  [137,{},["sidehill","logs","raft","ledge","swing","shelf","roller","seesaw","bog","twister"]],
+  [121,{},["twister","ledge","turn","boulder","ford","roller","broken","spine","spin","keys"]],
+  [122,{"6":0.3},["slabs","raft","garden","ledge","tippy","spine","spin","broken","logs","shelf"]],
+  [123,{"4":0.3},["garden","ditch","drop","tires","slabs","ford","spin","keys","bog","scree"]],
+  [124,{},["scree","spin","raft","shelf","planks","boulder","spine","swing","twister","bog"]],
+  [125,{},["dome","broken","shelf","roller","ford","scree","tippy","turn","drum","ledge"]],
+  [126,{},["spin","sidehill","raft","ditch","boulder","ledge","swing","spine","planks","scree"]],
+  [127,{},["drum","sidehill","ford","slabs","swing","garden","ledge","tippy","bog","logs"]],
+  [128,{},["keys","raft","slabs","ditch","squeeze","tires","ledge","planks","bog","swing"]],
+  [129,{},["slabs","seesaw","garden","ford","turn","ditch","planks","shelf","roller","twister"]],
+  [130,{},["planks","dome","raft","spine","pipe","spin","shelf","seesaw","roller","bog"]],
+  [131,{},["keys","spine","swing","drum","logs","ford","garden","dome","scree","ledge"]],
+  [132,{},["swing","roller","raft","ledge","sidehill","ditch","sleepers","shelf","broken","keys"]],
+  [133,{},["tippy","drum","ford","roller","scree","spine","logs","shelf","squeeze","sleepers"]],
+  [134,{},["broken","ledge","raft","slabs","ditch","swing","dome","spine","keys","garden"]],
+  [135,{},["keys","squeeze","ford","drop","spine","drum","turn","spin","tires","bog"]],
+  [136,{},["dome","ledge","raft","pipe","turn","ditch","roller","sleepers","slabs","bog"]],
+];
