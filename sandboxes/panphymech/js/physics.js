@@ -394,25 +394,45 @@
     const solidRopes = []; // each solid rope's pins, solved together (see Solid ropes)
     let solidRods = 0;
     let solidGroup = 0;
+    // n + 1 points along a rope of length L, L/n apart: straight when it cannot sag, else hanging.
     function pathPoints(pa, pb, L, n) {
-      // n + 1 points along the connector: straight when taut, else a sagging parabola.
-      const d = Math.hypot(pb.x - pa.x, pb.y - pa.y);
-      const sag = d >= L * 0.999 ? 0 : Math.min(L / 2, Math.sqrt((3 * Math.max(d, 1e-6) * (L - d)) / 8) * (d < 0.2 * L ? 2 : 1));
-      const dir = d >= L * 0.999 && d > 1e-9 ? { x: (pb.x - pa.x) / d, y: (pb.y - pa.y) / d } : null;
-      if (dir) return Array.from({ length: n + 1 }, (_, i) => ({ x: pa.x + dir.x * (L * i) / n, y: pa.y + dir.y * (L * i) / n }));
-      const curve = (t) => ({ x: pa.x + (pb.x - pa.x) * t, y: pa.y + (pb.y - pa.y) * t - 4 * sag * t * (1 - t) });
-      const M = 400;
-      const pts = [curve(0)];
-      const acc = [0];
-      for (let i = 1; i <= M; i++) { const q = curve(i / M); acc.push(acc[i - 1] + Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y)); pts.push(q); }
-      const total = acc[M];
+      const dx = pb.x - pa.x, dy = pb.y - pa.y, d = Math.hypot(dx, dy);
+      if (d >= L) return Array.from({ length: n + 1 }, (_, i) => ({ x: pa.x + (dx / d) * (L * i) / n, y: pa.y + (dy / d) * (L * i) / n }));
+      if (d > 0.99 * L) return arcPoints(pa, pb, L, n);
+      // A parabola as long as the rope. Between ends nearly above each other its two sides would
+      // lie on one line, where no link could turn to fit, so there it opens into a narrow loop.
+      const open = Math.max(0, 1 - Math.abs(dx) / (3 * L / n)) * (dx < 0 ? 1 : -1), M = 400;
+      const along = (sag) => {
+        const w = open * Math.min(sag / 2, L / n), pts = [{ x: pa.x, y: pa.y }], acc = [0];
+        for (let i = 1; i <= M; i++) {
+          const t = i / M, q = { x: pa.x + dx * t + w * Math.sin(2 * Math.PI * t), y: pa.y + dy * t - 4 * sag * t * (1 - t) };
+          acc.push(acc[i - 1] + Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y)); pts.push(q);
+        }
+        return { pts, acc };
+      };
+      let lo = 0, hi = L;
+      for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (along(mid).acc[M] < L) lo = mid; else hi = mid; }
+      const { pts, acc } = along(hi);
       return Array.from({ length: n + 1 }, (_, i) => {
-        const target = (total * i) / n;
+        const target = (acc[M] * i) / n;
         let k = 1;
         while (k < M && acc[k] < target) k++;
         const f = (target - acc[k - 1]) / (acc[k] - acc[k - 1] || 1);
         return { x: pts[k - 1].x + (pts[k].x - pts[k - 1].x) * f, y: pts[k - 1].y + (pts[k].y - pts[k - 1].y) * f };
       });
+    }
+    // The same along a circular arc bowed downward, whose links fit exactly: each turns by the
+    // same angle from the last, and n of them reach sin(n·turn/2) / sin(turn/2) links far.
+    function arcPoints(pa, pb, L, n) {
+      const dx = pb.x - pa.x, dy = pb.y - pa.y, reach = Math.hypot(dx, dy) * n / L;
+      let lo = 0, hi = 2 * Math.PI / n;
+      for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (Math.sin(n * mid / 2) / Math.sin(mid / 2) > reach) lo = mid; else hi = mid; }
+      const turn = dx < 0 ? -lo : lo, pts = [{ x: pa.x, y: pa.y }];
+      for (let i = 0; i < n; i++) {
+        const angle = Math.atan2(dy, dx) + turn * (i - (n - 1) / 2), p = pts[i];
+        pts.push({ x: p.x + (L / n) * Math.cos(angle), y: p.y + (L / n) * Math.sin(angle) });
+      }
+      return pts;
     }
     // A solid rope's stored start (l.start, see ropeStates), if its length, its ends and their
     // motion are still as they were then. Moving the whole rope with its ends keeps it.
@@ -484,7 +504,7 @@
           specs.push({ X: A, a: l.la, Y: segs[i], b: { x: -seg / 2, y: 0 }, max: i * seg, side: 'a' });
           specs.push({ X: B, a: l.lb, Y: segs[i - 1], b: { x: seg / 2, y: 0 }, max: (n - i) * seg, side: 'b' });
         }
-        solidRopes.push({ pins, specs, limits: [], pressedAt: -Infinity, A, B, length: l.length, segs, endJoints, endJointsB });
+        solidRopes.push({ slack: !known && Math.hypot(pb.x - pa.x, pb.y - pa.y) < l.length ? () => arcPoints(pa, pb, l.length, n) : null, pins, specs, limits: [], pressedAt: -Infinity, A, B, length: l.length, segs, endJoints, endJointsB });
         // The segments pass through the objects at the rope's ends, which would otherwise catch
         // on the links next to the one they are tied to.
         const own = new Set(segs);
@@ -882,6 +902,7 @@
         // It lets go of all the elastic energy, which no object gets.
         w.snapped = true;
         w.energy += (pull * pull) / (2 * k);
+        w.pull = pull; w.since = 0; // its pieces spring back (see recoil in scene.js)
         endsOf(l).forEach(([end, id, u]) => { const pb = bodyFor(id); w[end] = Math.atan2(u.y, u.x) - (pb ? pb.getAngle() : 0); });
       };
       new Set(pairs.values()).forEach((st) => {
@@ -1746,12 +1767,18 @@
       }
       return false;
     }
-    // A slack rope starts along a curve whose length only approximates the rope's, which leaves
-    // small gaps at its pins. Close them before time starts, or the first step would snap the
-    // rope together and change its energy. A rope too short to reach is left as it was.
+    // A slack rope's links cut the corners of the curve it starts along, which leaves small gaps at
+    // its pins. Close them before time starts, or the first step would snap the rope together and
+    // change its energy. Where they will not close, a slack rope starts along an arc, which has
+    // none. A rope too short to reach is left as it was.
     ropeGroups.forEach((g) => {
       const segs = [...g.segs], was = segs.map((pb) => [pb.getPosition().clone(), pb.getAngle()]);
-      if (!closeGaps(g, g.pinRows, 20)) segs.forEach((pb, i) => pb.setTransform(was[i][0], was[i][1]));
+      if (closeGaps(g, g.pinRows, 20)) return;
+      segs.forEach((pb, i) => pb.setTransform(was[i][0], was[i][1]));
+      g.ropes.forEach((rope) => {
+        const pts = rope.slack && rope.slack();
+        if (pts) rope.segs.forEach((pb, i) => { const p = pts[i], q = pts[i + 1]; pb.setTransform(pl.Vec2((p.x + q.x) / 2, (p.y + q.y) / 2), Math.atan2(q.y - p.y, q.x - p.x)); });
+      });
     });
 
     // A chain of light segments under a strong pull can flick from side to side faster than the
@@ -2565,6 +2592,7 @@
       if (left > 0) go(left);
       sim.lastH = h;
       sim.t += h;
+      worn.forEach((w) => { if (w.pull > 0 && (w.since += h) >= S.RECOIL) { delete w.pull; delete w.since; } });
       fadeStartVy();
       noteContacts();
       if (crushables.size) contactForces.forEach((f) => [[f.A, -1], [f.B, 1]].forEach(([pb, sign]) => {

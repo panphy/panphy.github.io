@@ -263,17 +263,28 @@
   }
   // What that has done to a spring is its worn: { set, energy, snapped, a, b }, the permanent
   // stretch, the energy taken so far, and once it has snapped the direction each end's piece
-  // points in, from the object it is on (for a joined end, the other connector's object). A live
-  // pose (poseOf.spring) brings the worn of that moment.
+  // points in, from the object it is on (for a joined end, the other connector's object). For
+  // RECOIL seconds after it snaps, also { pull, since }: the force it snapped at and the time since.
+  // A live pose (poseOf.spring) brings the worn of that moment.
   const wornOf = (l, poseOf) => (poseOf && poseOf.spring ? poseOf.spring(l) : l.worn) || null;
   const naturalLength = (l, poseOf) => l.rest + (wornOf(l, poseOf) || { set: 0 }).set;
+
+  // How far a piece of a snapped spring still is from its natural length, let go from a given
+  // stretch: it springs back, overshoots by at most half its length (coils touch) and settles.
+  // Only drawn: the pieces have no mass, so no force or energy comes of it.
+  const RECOIL = 0.7;
+  function recoil(worn, length, stretch) {
+    if (!(worn.pull > 0) || !(worn.since < RECOIL)) return 0;
+    const swing = Math.exp(-worn.since / 0.14) * Math.cos(2 * Math.PI * 7 * worn.since);
+    return swing * (swing < 0 ? Math.min(stretch, length / 2) : stretch);
+  }
 
   // A snapped spring's two pieces, each half its length, as [from, to] points from end a and end
   // b. Joined to another connector, that one's own line comes too: a rope hangs from its object.
   function snappedPieces(scene, l, poseOf) {
     const worn = l.kind === 'spring' && wornOf(l, poseOf);
     if (!worn || !worn.snapped) return null;
-    const half = naturalLength(l, poseOf) / 2, other = joinedTo(scene, l);
+    const rest = naturalLength(l, poseOf) / 2, half = rest + recoil(worn, rest, worn.pull / l.k / 2), other = joinedTo(scene, l);
     const along = (p, angle, length) => ({ x: p.x + Math.cos(angle) * length, y: p.y + Math.sin(angle) * length });
     const out = {};
     ['a', 'b'].forEach((end) => {
@@ -284,13 +295,14 @@
       if (joined) {
         const start = p, limp = other.kind === 'rope' || other.kind === 'pulley';
         let length = other.kind === 'spring' ? naturalLength(other, poseOf) : other.length;
+        if (other.kind === 'spring') length += recoil(worn, length, worn.pull / other.k);
         if (limp) {
           angle = -Math.PI / 2;
           if (scene.world.floor && p.y > 0) length = Math.min(length, p.y); // the rest lies on the floor
         }
         p = along(start, angle, length);
         out.other = [start, p];
-        if (limp && scene.world.floor && p.y < half) angle = 0;
+        if (limp && scene.world.floor && p.y < rest) angle = 0;
       }
       out[end] = [p, along(p, angle, half)];
     });
@@ -1436,6 +1448,7 @@
         }
         const w = src.worn;
         if (w && typeof w === 'object') l.worn = { set: clamp(num(w.set, 0), 0, LIMITS.rest[1]), energy: Math.max(0, num(w.energy, 0)), snapped: w.snapped === true, a: num(w.a, 0), b: num(w.b, 0) };
+        if (l.worn && l.worn.snapped && w.pull > 0 && w.since >= 0 && w.since < RECOIL) Object.assign(l.worn, { pull: Math.min(w.pull, LIMITS.springForce[1]), since: w.since });
       }
       if (l.kind === 'rod' || l.kind === 'rope') {
         l.length = clamp(num(src.length, 1), ...LIMITS.length);
@@ -1475,7 +1488,7 @@
     SHOW_KEYS, shows, setShow,
     FORMAT, VERSION, COLORS, COLOR_CYCLE, colorOf, BODY_KINDS, LINK_KINDS, LIMITS,
     createScene, makeBody, makeLink, newId, nextName, BALL_INERTIA,
-    vertices, area, extent, drawn, bodyBottom, clearOverlaps, isCrushable, defaultCrushForce, canOverstretch, hardening, defaultSpringLimits, wornOf, naturalLength, snappedPieces, snappedIn, looseLine, toWorld, toLocal, containsPoint, contactSnap, centerSnap, closestSurface, copyFragment, pasteFragment,
+    vertices, area, extent, drawn, bodyBottom, clearOverlaps, isCrushable, defaultCrushForce, canOverstretch, hardening, defaultSpringLimits, wornOf, RECOIL, naturalLength, snappedPieces, snappedIn, looseLine, toWorld, toLocal, containsPoint, contactSnap, centerSnap, closestSurface, copyFragment, pasteFragment,
     pulleyWinding, pulleyGeometry, pulleyPath, pulleyProblem, PULLEY_CLEARANCE, PULLEY_RADIUS,
     GEAR_PITCH, MAX_RINGS, RING_GAP, gearRadius, rimTeeth, gearRings, ringTeeth, gearsOf, isGearWheel, gearAxles, gearMesh, gearProblem,
     gearPhases, freeRing, gearPairProblem, meshGear, ensureAxle, setFreeMotorSpin, tidyGears,

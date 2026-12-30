@@ -268,3 +268,38 @@ test('two springs in a row, or a spring joined to a rope, keep their total energ
     assert.ok(high - low < 0.005 * Math.max(most, 1), `${kind}: ${low} to ${high} J, springs up to ${most} J`);
   }
 });
+
+test('an object on a slack solid rope falls freely until the rope is taut, straight below its support too', () => {
+  for (const dx of [0, 0.002, 0.1]) for (const swap of [false, true]) {
+    const scene = build(), ball = add(scene, 'ball', dx, 3, { r: 0.1, mass: 1 });
+    const top = [null, [0, 3.8]], end = [ball, [0, 0]];
+    const rope = join(scene, 'rope', ...(swap ? end : top), ...(swap ? top : end), { length: 1, solid: true, mass: 0.1 });
+    const sim = P.createSim(scene), start = sim.totals().E;
+    run(sim, 0.15);
+    // The rope's own weight pulls on it a little.
+    near(sim.readBody(ball.id).y, 3 - g * sim.t ** 2 / 2, 0.012, `height, ${dx} m to the side`);
+    const pulls = [];
+    run(sim, 4, () => {
+      assert.ok(sim.totals().E <= start + 0.02, `energy ${sim.totals().E} of ${start}`);
+      if (sim.t > 1) pulls.push(sim.readLink(rope.id).force);
+    });
+    const { x, y } = sim.readBody(ball.id);
+    near(Math.hypot(x, y - 3.8), 1, 0.02, 'hangs at the rope’s length');
+    // Nothing damps the rope, so its pull at its first end wavers about the weight below that end.
+    near(pulls.reduce((sum, f) => sum + f, 0) / pulls.length, swap ? g : 1.1 * g, 0.3, 'mean pull');
+  }
+});
+
+test('a slack solid rope starts at its own length with its links joined, whichever way it runs', () => {
+  for (const length of [0.3, 1, 8]) for (const share of [0, 0.02, 0.5, 0.9, 0.97, 0.995, 0.9995]) for (const degrees of [0, 0.1, 5, 60, 90, 150, 180, -30]) {
+    const a = degrees * Math.PI / 180, scene = build();
+    const ball = add(scene, 'ball', share * length * Math.sin(a), 50 - share * length * Math.cos(a), { r: 0.05, mass: 1 });
+    const rope = join(scene, 'rope', null, [0, 50], ball, [0, 0], { length, solid: true, mass: 0.1 * length });
+    const sim = P.createSim(scene), what = `${length} m, ends ${share} of it apart at ${degrees}°`;
+    const pts = sim.solidPoints(rope.id);
+    near(pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0), length, 1e-6 * length, `length, ${what}`);
+    sim.step();
+    const p = sim.pose(ball.id);
+    near(Math.hypot(p.x - ball.x, p.y - ball.y), 0, 0.001, `first step, ${what}`);
+  }
+});
