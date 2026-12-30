@@ -1,6 +1,6 @@
 # 打返圈 (Hong Kong Mahjong)
 
-The rules, scoring and computer player of a Hong Kong mahjong game. There is no page to play on yet. Points only, never money.
+A Hong Kong mahjong game against three computer players, in Traditional Chinese or English, for phones, tablets and computers. The page is `../mahjong.html`. Points only, never money.
 
 | File | What it does |
 | --- | --- |
@@ -8,8 +8,18 @@ The rules, scoring and computer player of a Hong Kong mahjong game. There is no 
 | `js/score.js` | Winning hands, faan, points |
 | `js/game.js` | One table: dealing, calls, payment, the deal passing on. Its header lists the functions |
 | `js/bot.js` | The computer player. It is given only what a person in its seat could see |
+| `js/help.js` | The 叫糊 hint |
+| `js/main.js` | The page: runs a game, buttons, results, menus, saving |
+| `js/layout.js` | Where every tile goes |
+| `js/table3d.js` | Draws the table with Three.js |
+| `js/moods.js` | The six color moods, and which round has which |
+| `js/text.js` | All wording, in both languages |
+| `js/ui.js`, `js/sound.js`, `style.css` | Sheets and tile pictures, sounds, styles |
+| `art/` | The drawings behind `img/`; `node beta/mahjong/art/make.mjs` makes the images again |
 
-These are plain modules with no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.
+The page shows only what `view` and `eventsFor` give seat 0. The screen is composed at 844 × 390 (`--u` is one of those pixels); an upright phone gets the table on its side. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
+
+`tiles.js`, `score.js`, `game.js`, `bot.js` and `help.js` have no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.
 
     node --test beta/mahjong/tests/*.test.mjs
     node beta/mahjong/tests/simulate.mjs 100 1 '{"minFaan":1}'

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#9ccfb8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="robots" content="noindex">
+  <title>打返圈 Hong Kong Mahjong (beta), PanPhy Labs</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="stylesheet" href="mahjong/style.css?v=20261230">
+  <link rel="preload" as="image" href="mahjong/img/tiles.webp" crossorigin>
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
+  <script type="module" src="mahjong/js/main.js?v=20261230" onerror="document.getElementById('homeButtons').textContent='開不到枱，請檢查網絡再試。 The table did not load. Check your connection and try again.'"></script>
+</head>
+
+<body data-mood="morning">
+  <div id="app" class="app">
+    <canvas id="table" class="table" aria-hidden="true"></canvas>
+    <main id="play" class="play" hidden>
+      <div id="round" class="round"></div>
+      <div id="seats"></div>
+      <div id="calls" class="calls"></div>
+      <div id="hint" class="hint" hidden></div>
+      <div id="hand" class="hand" role="group"></div>
+      <button type="button" id="menu" class="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <div id="shout" class="shout" hidden></div>
+      <div id="toast" class="toast" hidden></div>
+      <div id="say" class="unseen" role="status"></div>
+    </main>
+  </div>
+  <section id="home" class="home">
+    <div class="home-box">
+      <h1 class="logo"><span class="unseen">打返圈 Hong Kong Mahjong</span><span class="brush" data-word="title" aria-hidden="true"></span></h1>
+      <p class="latin">Hong Kong Mahjong</p>
+      <div id="homeButtons" class="home-buttons">擺枱中…</div>
+    </div>
+    <footer class="foot"><a href="/">PanPhy Labs</a><span>&copy; PanPhy Labs. All rights reserved.</span></footer>
+  </section>
+</body>
+
+</html>

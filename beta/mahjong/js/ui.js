@@ -1,0 +1,73 @@
+// Small pieces of the page: tiles as pictures, brush lettering, and sheets that open over the table.
+import { tileName } from './text.js';
+import { kindOf } from './tiles.js';
+
+// h('button.big', { onclick }, 'text', child…)
+export function h(name, ...rest) {
+  const [tag, ...classes] = name.split('.');
+  const el = document.createElement(tag || 'div');
+  if (classes.length) el.className = classes.join(' ');
+  if (tag === 'button') el.type = 'button';
+  for (const part of rest.flat(Infinity)) {
+    if (part === null || part === undefined || part === false) continue;
+    if (typeof part === 'object' && !(part instanceof Node)) {
+      for (const [k, v] of Object.entries(part)) {
+        if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+        else if (k === 'data') Object.assign(el.dataset, v);
+        else if (v === true) el.setAttribute(k, ''); else if (v !== false && v !== null) el.setAttribute(k, v);
+      }
+    } else el.append(part);
+  }
+  return el;
+}
+
+export const brush = (word) => h('span.brush', { 'aria-hidden': 'true', data: { word } });
+export function tilePicture(kind, name = '.tile') {
+  const el = h(`span${name}`, { role: 'img', 'aria-label': kind < 0 ? '' : tileName(kind) });
+  if (kind < 0) el.classList.add('back');
+  else { el.style.setProperty('--col', kind % 9); el.style.setProperty('--row', Math.floor(kind / 9)); }
+  return el;
+}
+export const pictureOf = (tile, name) => tilePicture(tile === null ? -1 : kindOf(tile), name);
+
+let open = null;
+/* Opens a sheet over `parent` and keeps the keyboard inside it. close() ends it; onclose runs then.
+   A sheet with `stay` cannot be waved away with Escape. */
+export function sheet(parent, content, { label, name = '', stay = false, onclose = () => {} } = {}) {
+  open?.close(true);
+  const box = h(`div.sheet-box${name}`, content);
+  const back = h('div.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': label }, box);
+  const before = document.activeElement;
+  const others = [...parent.children].filter((c) => !c.inert);
+  for (const c of others) c.inert = true;
+  parent.append(back);
+  const self = {
+    box,
+    close(replaced = false) {
+      if (open !== self) return;
+      open = null; back.remove();
+      for (const c of others) c.inert = false;
+      if (!replaced && before?.isConnected) before.focus({ preventScroll: true });
+      onclose(replaced);
+    }
+  };
+  open = self;
+  if (!stay) {
+    back.addEventListener('pointerdown', (e) => { if (e.target === back) self.close(); });
+    back.addEventListener('keydown', (e) => { if (e.key === 'Escape') self.close(); });
+  }
+  (box.querySelector('[data-first]') ?? box.querySelector('button, input'))?.focus({ preventScroll: true });
+  return self;
+}
+export const closeSheet = () => open?.close(true);
+
+// One choice out of a few: [{ value, label, note }]. The note of the chosen one is shown under the row.
+export function choice(label, options, value, onchange) {
+  const id = `c${Math.random().toString(36).slice(2, 8)}`;
+  const note = h('p.note');
+  const show = (v) => { note.textContent = options.find((o) => o.value === v)?.note ?? ''; };
+  show(value);
+  const row = h('div.choices', { role: 'radiogroup', 'aria-labelledby': id }, options.map((o) => h('label',
+    h('input', { type: 'radio', name: id, checked: o.value === value, onchange: () => { show(o.value); onchange(o.value); } }), h('span', o.label))));
+  return h('div.setting', h('span.setting-name', { id }, label), h('div.setting-side', row, options.some((o) => o.note) ? note : null));
+}

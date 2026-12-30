@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<title>打返圈 art</title>
+<!-- Draws the tile faces (?t=tiles) and the brush lettering (?t=words). make.mjs turns them into ../img/*.webp. -->
+<style>*{margin:0}body{overflow:hidden}svg{display:block}</style>
+</head>
+<body>
+<script>
+const R=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
+const W='#f6eeda',B='#16336b',G='#0f6a3f',D='#b3161b';
+const KF="font-family:'Kaiti TC';font-weight:900",WB="font-family:'Weibei TC'",SF="font-family:'Songti TC';font-weight:900";
+const T=(x,y,s,s2,f,st=KF,o='')=>`<text x="${x}" y="${y}" font-size="${s}" text-anchor="middle" fill="${f}" style="${st}" ${o}>${s2}</text>`;
+// rosette
+const pin=(x,y,r,a,b)=>`<g transform="translate(${x} ${y})"><circle r="${r}" fill="${a}"/><circle r="${r*.84}" fill="${W}"/><circle r="${r*.74}" fill="${a}"/>${R(8,i=>`<ellipse cx="0" cy="${-r*.47}" rx="${r*.13}" ry="${r*.2}" fill="${W}" transform="rotate(${i*45})"/>`)}<circle r="${r*.25}" fill="${W}"/><circle r="${r*.16}" fill="${b||a}"/></g>`;
+const st=(x,y,h,a,rot=0,w=6.4)=>{const k=h/2;return `<g transform="translate(${x} ${y}) rotate(${rot})"><path d="M${-w*.62} ${-k}Q0 ${-k-3} ${w*.62} ${-k}L${w} ${-k+4}Q${w*.55} ${-k*.5} ${w*.9} -3L${w*1.05} 0L${w*.9} 3Q${w*.55} ${k*.5} ${w} ${k-4}L${w*.62} ${k}Q0 ${k+3} ${-w*.62} ${k}L${-w} ${k-4}Q${-w*.55} ${k*.5} ${-w*.9} 3L${-w*1.05} 0L${-w*.9} -3Q${-w*.55} ${-k*.5} ${-w} ${-k+4}Z" fill="${a}"/><path d="M0 ${-k+5}V-5M0 5V${k-5}" stroke="${W}" stroke-width="2" stroke-linecap="round"/><path d="M${-w*.8} 0H${w*.8}" stroke="${W}" stroke-width="1.3"/></g>`};
+const P={2:[[50,35,G],[50,96,B]],3:[[24,28,B],[50,65.500,D],[76,103,G]],4:[[28,34,B],[72,34,G],[28,97,G],[72,97,B]],5:[[25,29,B],[75,29,G],[50,65.500,D],[25,102,G],[75,102,B]],6:[[30,24,G],[70,24,G],[30,67,D],[70,67,D],[30,106,D],[70,106,D]],7:[[21,19,G],[50,31,G],[79,43,G],[32,74,D],[68,74,D],[32,109,D],[68,109,D]],8:[0,1,2,3].flatMap(r=>[[31,20+r*30.300,B],[69,20+r*30.300,B]]),9:[0,1,2].flatMap(r=>[20,50,80].map(x=>[x,25+r*40.500,[G,D,B][r]]))},PR={2:22,3:18.500,4:20,5:17.500,6:16.500,7:14,8:13.800,9:13.500};
+const L=[25,50,75],S={2:[[50,36,46,G],[50,95,46,B]],3:[[50,36,46,G],[27,95,46,B],[73,95,46,B]],4:[[28,36,46,G],[72,36,46,B],[28,95,46,B],[72,95,46,G]],5:[[22,36,46,G],[78,36,46,B],[50,65.500,50,D],[22,95,46,B],[78,95,46,G]],6:L.flatMap(x=>[[x,36,46,G],[x,95,46,B]]),7:[[50,22,30,D],...L.flatMap(x=>[[x,65,32,x==50?B:G],[x,106,32,x==50?B:G]])],9:L.flatMap((x,i)=>[23,65.500,108].map(y=>[x,y,34,[G,D,B][i]]))};
+const bird=()=>`<g stroke-linecap="round" fill="none">${[[-34,G],[-17,B],[0,G],[17,B],[33,G]].map(([a,k],i)=>`<g transform="rotate(${a} 52 74)"><path d="M52 74Q46 96 ${50} 116" stroke="${k}" stroke-width="4.600"/><path d="M50 116m-7 -8q7 -12 14 0q0 11 -7 15q-8 -4 -7 -15z" fill="${k}"/><circle cx="50" cy="110" r="3.600" fill="${W}"/><circle cx="50" cy="110" r="1.900" fill="${D}"/>${R(5,j=>`<path d="M${49.500-j*.3} ${84+j*5}l-6 5M${50-j*.3} ${84+j*5}l6 5" stroke="${k}" stroke-width="1.500"/>`)}</g>`).join('')}
+<path d="M62 30Q74 42 68 56Q64 76 50 82Q33 80 33 63Q34 50 48 46Q56 42 53 32Q51 22 59 20Q66 21 62 30Z" fill="${G}"/><path d="M39 63Q44 52 58 52Q58 68 44 74Q38 72 39 63Z" fill="${W}"/><path d="M42 63Q46 56 55 55M42 67Q48 61 56 60M43 71Q49 66 54 65" stroke="${D}" stroke-width="2.200"/><circle cx="57" cy="22" r="8.500" fill="${D}"/><circle cx="58.500" cy="20.500" r="2.300" fill="${W}"/><circle cx="58.800" cy="20.500" r="1.100" fill="${B}"/><path d="M65 19L77 23L64 27Z" fill="${B}"/><path d="M54 13Q50 6 53 3M57 13Q57 6 60 2M60 13.500Q63 8 67 6" stroke="${B}" stroke-width="2"/></g>`;
+const plum=(ch,n,k)=>T(20,33,25,ch,D)+T(82,32,22,n,B,SF)+`<g fill="none" stroke="#4d3427" stroke-linecap="round"><path d="M18 122Q36 92 46 80T78 46" stroke-width="6"/><path d="M46 80Q30 70 27 54M58 66Q76 72 84 88" stroke-width="3.400"/></g>`+[[78,46],[27,52],[52,76],[84,90],[38,96]].map(([x,y],i)=>`<g transform="translate(${x} ${y})">${R(5,j=>`<circle cx="${7.200*Math.cos(j*1.257+i)}" cy="${7.200*Math.sin(j*1.257+i)}" r="5.600" fill="${k}"/>`)}<circle r="3.200" fill="${W}"/><circle r="1.700" fill="${G}"/></g>`).join('');
+const face=k=>{const s=k[0],n=+k[1];if(s=='m')return T(50,57,52,'一二三四五六七八九'[n-1],B)+T(50,117,55,'萬',D);
+ if(s=='p')return n==1?`<g transform="translate(50 65.500)"><circle r="41" fill="${G}"/><circle r="36.500" fill="${W}"/><circle r="33.500" fill="${G}"/>${R(12,i=>`<g transform="rotate(${i*30})"><path d="M0 -31Q7 -24 0 -17Q-7 -24 0 -31Z" fill="${W}"/></g>`)}<circle r="17" fill="${W}"/><circle r="15" fill="${D}"/>${R(8,i=>`<ellipse cy="-9" rx="2.300" ry="4.200" fill="${W}" transform="rotate(${i*45})"/>`)}<circle r="3" fill="${W}"/></g>`:P[n].map(a=>pin(a[0],a[1],PR[n],a[2],a[2]==D?G:D)).join('');
+ if(s=='s')return n==1?bird():n==8?[[18,36,46,G],[82,36,46,G],[18,95,46,B],[82,95,46,B]].map(a=>st(...a)).join('')+st(39,37,42,G,26)+st(61,37,42,G,-26)+st(39,94,42,B,-26)+st(61,94,42,B,26):S[n].map(a=>st(a[0],a[1],a[2],a[3],0,n==9||n==7?6.200:7)).join('');
+ if(s=='z')return n==7?`<rect x="15" y="17" width="70" height="97" rx="5" fill="none" stroke="${B}" stroke-width="6"/><rect x="24" y="26" width="52" height="79" rx="2" fill="none" stroke="${B}" stroke-width="2.200"/>${[[24,26],[76,26],[24,105],[76,105]].map(a=>`<circle cx="${a[0]}" cy="${a[1]}" r="5" fill="${B}"/>`).join('')}`:T(50,95,84,'東南西北中發'[n-1],[B,B,B,B,D,G][n-1]);
+ return plum('春夏秋冬梅蘭菊竹'[n-1],'一二三四一二三四'[n-1],n>4?D:B)};
+const KS=[...R(9,i=>'m'+(i+1)+' ').trim().split(' '),...R(9,i=>'p'+(i+1)+' ').trim().split(' '),...R(9,i=>'s'+(i+1)+' ').trim().split(' '),...R(7,i=>'z'+(i+1)+' ').trim().split(' '),...R(8,i=>'f'+(i+1)+' ').trim().split(' ')];
+
+const out=(w,h,b)=>document.body.innerHTML=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${b}</svg>`;
+// Nine tiles to a row, in the order of the kinds in ../js/tiles.js; the last cell is blank.
+if(location.search==='?t=tiles')out(2160,1575,`<rect width="2160" height="1575" fill="${W}"/>`+KS.map((k,i)=>`<g transform="translate(${i%9*240} ${Math.floor(i/9)*315}) scale(2.4)"><g transform="translate(50 65.625) scale(.86) translate(-50 -65.5)">${face(k)}</g></g>`).join(''));
+// White lettering, one row of 160 px squares; ../style.css (.brush) knows where each word is.
+if(location.search==='?t=words')out(2720,160,[...'打返圈過上碰槓食糊自摸流局東南西北'].map((ch,i)=>`<text x="${i*160+80}" y="126" font-size="142" text-anchor="middle" fill="#fff" style="font-family:'Weibei TC'">${ch}</text>`).join(''));
+</script>
+</body>
+</html>

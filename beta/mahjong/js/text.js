@@ -1,0 +1,60 @@
+// Everything the game says, in Traditional Chinese (Hong Kong) and English.
+import { nameOf } from './tiles.js';
+
+const WORDS = {
+  title: ['打返圈', 'Hong Kong Mahjong'], resume: ['繼續上局', 'Continue'], start: ['開新局', 'New game'], deal: ['開枱', 'Start'],
+  faanTable: ['番數表', 'Faan table'], settings: ['設定', 'Settings'], rules: ['開新局', 'New game'], back: ['返回', 'Back'], close: ['關閉', 'Close'],
+  menu: ['選單', 'Menu'], leave: ['返主頁', 'Main menu'], play: ['繼續打', 'Keep playing'], beta: ['PanPhy Labs', 'PanPhy Labs'],
+  you: ['你', 'You'], left: ['餘', 'Left'], tilesLeft: ['隻', ''], dealer: ['莊', 'Dealer'], hand: ['你的牌', 'Your tiles'], points: ['分', 'points'],
+  pass: ['過', 'Pass'], chow: ['上', 'Chow'], pong: ['碰', 'Pong'], kong: ['槓', 'Kong'], win: ['食糊', 'Win'], selfWin: ['自摸', 'Win'], flowerWin: ['食糊', 'Win'],
+  waiting: ['叫', 'Waiting'], tooCheap: ['未夠番', 'Not enough faan'], draw: ['流局', 'Drawn hand'], next: ['下一局', 'Next hand'], finish: ['睇總分', 'Final scores'], again: ['再打過', 'Play again'],
+  table: ['睇枱面', 'See the table'], result: ['睇結果', 'See the result'], total: ['總分', 'Total'], thisHand: ['今局', 'This hand'], faan: ['番', 'faan'], limit: ['爆棚', 'Limit'],
+  finalScores: ['打完一場', 'Final scores'], seatWind: ['門風', 'Seat wind'], noFaan: ['唔夠番', 'too cheap'],
+  language: ['語言', 'Language'], mood: ['枱面', 'Table'], auto: ['每圈轉', 'By round'], sound: ['聲音', 'Sound'], on: ['開', 'On'], off: ['關', 'Off'],
+  tap: ['出牌', 'Discarding'], oneTap: ['撳一下', 'One tap'], twoTaps: ['撳兩下', 'Two taps'], showWaits: ['叫糊提示', 'Show waits'],
+  morning: ['清晨', 'Morning'], cafe: ['冰室', 'Cafe'], dusk: ['黃昏', 'Dusk'], lamp: ['夜燈', 'Lamp'], rain: ['落雨', 'Rain'], photo: ['舊相', 'Old photo'],
+  rounds: ['打幾多圈', 'Rounds'], rounds1: ['一圈', '1'], rounds2: ['兩圈', '2'], rounds4: ['四圈', '4'],
+  minFaan: ['起糊', 'Minimum'], faan1: ['一番', '1 faan'], faan3: ['三番', '3 faan'],
+  payment: ['出銃', 'Paying for a discard'], full: ['全銃', 'Discarder pays all'], half: ['半銃', 'Shared'],
+  fullNote: ['出銃的一家付全數', 'Whoever discards the winning tile pays everything.'], halfNote: ['出銃付一半，其餘兩家各付四分一', 'The discarder pays half, the other two a quarter each.'],
+  multipleWins: ['一炮多響', 'Several winners'], single: ['截糊', 'One wins'], several: ['雙響、三響', 'All win'],
+  singleNote: ['幾家同時食糊，只計最近出銃者的下家', 'If several can win on a discard, the next in turn does.'], severalNote: ['幾家同時食糊，全部都計', 'Everyone who can win on a discard does.'],
+  dealerStaysOnDraw: ['流局之後', 'After a drawn hand'], passes: ['過莊', 'Deal passes'], stays: ['連莊', 'Dealer stays'],
+  liability: ['包自摸', 'Liability'], liabilityNote: ['供人第四組明牌或第三組三元牌，對方自摸時要一家付三家', 'Feed a fourth exposed set, or a third set of dragons, and you pay for all three if that player draws the win.'],
+  flowerWins: ['花糊', 'Flower wins'], flowerWinsNote: ['摸到七隻或八隻花就可以食糊', 'Seven or eight flowers win.'],
+  confirmNew: ['上局未打完，開新局會取代它。', 'This replaces the game you have not finished.'], loading: ['擺枱中…', 'Setting the table…'], failed: ['開不到枱，請檢查網絡再試。', 'The table did not load. Check your connection and try again.'], retry: ['再試', 'Try again']
+};
+const FAAN = {
+  allChows: ['平糊', 'All chows'], selfDraw: ['自摸', 'Self-draw'], concealed: ['門前清', 'Fully concealed'], noFlowers: ['無花', 'No flowers'], ownFlower: ['正花', 'Own flower'],
+  seatWind: ['門風', 'Seat wind'], roundWind: ['圈風', 'Round wind'], red: ['紅中', 'Red dragon'], green: ['發財', 'Green dragon'], white: ['白板', 'White dragon'], robKong: ['搶槓', 'Robbing a kong'],
+  lastTile: ['海底撈月', 'Last tile'], mixedTerminals: ['花么九', 'Ones, nines and honors'], flowerSet: ['一台花', 'Set of four flowers'], kongDraw: ['槓上開花', 'Win after a kong'],
+  allPongs: ['對對糊', 'All pongs'], halfFlush: ['混一色', 'One suit and honors'], sevenFlowers: ['花糊', 'Seven flowers'], smallDragons: ['小三元', 'Small dragons'], smallWinds: ['小四喜', 'Small winds'],
+  fullFlush: ['清一色', 'One suit'], bigDragons: ['大三元', 'Big dragons'], doubleKongDraw: ['槓上槓', 'Win after two kongs'], bigWinds: ['大四喜', 'Big winds'], allHonors: ['字一色', 'All honors'],
+  allTerminals: ['清么九', 'Ones and nines'], hiddenPongs: ['坎坎糊', 'Four concealed pongs'], nineGates: ['九子連環', 'Nine gates'], fourKongs: ['十八羅漢', 'Four kongs'], thirteenOrphans: ['十三么', 'Thirteen orphans'],
+  heaven: ['天糊', 'Heavenly hand'], earth: ['地糊', 'Earthly hand'], man: ['人糊', 'First-draw win'], eightFlowers: ['大花糊', 'Eight flowers']
+};
+export const FAAN_TABLE = [
+  [1, ['allChows', 'selfDraw', 'concealed', 'noFlowers', 'ownFlower', 'seatWind', 'roundWind', 'red', 'green', 'white', 'robKong', 'lastTile', 'mixedTerminals']],
+  [2, ['flowerSet', 'kongDraw']], [3, ['allPongs', 'halfFlush', 'sevenFlowers']], [5, ['smallDragons']], [6, ['smallWinds']], [7, ['fullFlush']], [8, ['bigDragons', 'doubleKongDraw']],
+  [10, ['bigWinds', 'allHonors', 'allTerminals', 'hiddenPongs', 'nineGates', 'fourKongs', 'thirteenOrphans', 'heaven', 'earth', 'man', 'eightFlowers']]
+];
+const PLAYERS = [['你', 'You'], ['陳師奶', 'Mrs. Chan'], ['添伯', 'Uncle Tim'], ['明哥', 'Ming']];
+const WINDS = [['東', 'East'], ['南', 'South'], ['西', 'West'], ['北', 'North']];
+
+let lang = 0;
+export const setLanguage = (code) => { lang = code === 'en' ? 1 : 0; };
+export const english = () => lang === 1;
+export const t = (key) => WORDS[key][lang];
+export const faanName = (key) => FAAN[key][lang];
+export const playerName = (seat) => PLAYERS[seat][lang];
+export const windName = (wind) => WINDS[wind][lang];
+export const roundName = (round) => (lang ? `${WINDS[round][1]} round` : `${WINDS[round][0]}風圈`);
+export const dealerLine = (round, seat, repeats) => (lang
+  ? `${roundName(round)}, ${seat ? `${playerName(seat)} deals` : 'you deal'}${repeats ? ` again (${repeats + 1})` : ''}`
+  : `${roundName(round)}，${playerName(seat)}${repeats ? `連${repeats}` : '做莊'}`);
+export const count = (n) => (lang ? `${n} left` : `餘 ${n} 隻`);
+export const faanCount = (n) => (lang ? `${n} faan` : `${n} 番`);
+
+const SUITS = ['Characters', 'Dots', 'Bamboo'];
+const HONORS = ['East', 'South', 'West', 'North', 'Red dragon', 'Green dragon', 'White dragon', 'Spring', 'Summer', 'Autumn', 'Winter', 'Plum', 'Orchid', 'Chrysanthemum', 'Bamboo flower'];
+export const tileName = (kind) => (lang ? (kind < 27 ? `${(kind % 9) + 1} ${SUITS[Math.floor(kind / 9)]}` : HONORS[kind - 27]) : nameOf(kind));
