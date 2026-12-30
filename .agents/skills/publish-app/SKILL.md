@@ -17,7 +17,7 @@ General published apps live in `tools/`, `sandboxes/`, `simulations/` or `for_te
 6. Give it a link-preview card: add an entry to `CARDS` in `.github/scripts/og-cards.mjs` (with `setup` if the app opens empty), run `node .github/scripts/og-cards.mjs <name>`, look at `assets/og/<name>.png`, and point the page's `og:image`, `twitter:image` and JSON-LD `image` at `https://panphy.app/assets/og/<name>.png`. Manuals use their app's card. Do not cache the cards.
 7. Bump `BUILD_ID` as the last code change (skill `service-worker`).
 
-Network-only apps (`fun/`, `games/`) skip steps 4, 5 and 7. Public support or reference pages may use the service worker without a homepage listing.
+Network-only apps (`fun/`, `games/`) skip steps 4, 5 and 7. Games in `games/` are listed on `games/index.html` instead of the homepage (`games/README.md`). Public support or reference pages may use the service worker without a homepage listing.
 
 ## Verify
 

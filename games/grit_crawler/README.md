@@ -14,6 +14,8 @@ from jsDelivr (the version is in the page's import map).
 | `src/world.js`, `src/maps.js` | The ground, and the Free Drive maps |
 | `src/scene.js`, `src/scene2.js`, `src/scene3.js`, `src/props.js`, `src/see.js` | The scenery and what is drawn |
 | `src/sound.js`, `src/badges.js`, `src/credits.js` | Sound and music, trophies, credits |
+| `*.glb`, `tex/`, `*.hdr` | The truck, the scenery, their textures and the skies |
+| `img/`, `snd/` | Menu, loading and trophy pictures, and the music |
 | `*.bin`, `src/shapes.js`, `src/shapes2.js` | The shapes of the scanned rocks and props, for the physics |
 
 ## When you change something
@@ -23,4 +25,6 @@ from jsDelivr (the version is in the page's import map).
   the axles open and locked, before keeping a change.
 - **Progress** (settings and trophies) is kept only in the browser, under the localStorage key `gritCrawler`. The save
   code in the trophy case carries trophies to another device.
-- **New music, pictures or models:** add them to `credits.js`.
+- **New music, pictures or models:** add them to `credits.js`. The music is CC BY 4.0, so its credit must stay.
+- **Testing:** `?seed=2` deals one fixed trail, `?map=wood`, `canyon` or `shop` opens a Free Drive map, `?q=low` uses
+  the lighter graphics, and `?webgl=1` forces WebGL 2.

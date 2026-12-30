@@ -51,7 +51,7 @@ Then open [localhost:8000](http://localhost:8000). Each app has its own HTML ent
 | `assets/` | The shared Spectrum design system, controls, icons, fonts, service-worker registration, and link-preview cards (built by `.github/scripts/og-cards.mjs`) |
 | `tools/`, `sandboxes/`, `simulations/`, `for_teachers/` | Published educational apps |
 | `fun/` | Physics-learning games and demos that need an internet connection |
-| `games/` | PanPhy Games: a landing page and games made just for play; they need an internet connection |
+| `games/` | [PanPhy Games](games/README.md): a landing page and games made just for play, which need an internet connection and are not in the homepage catalog |
 | `beta/` | Trial apps, listed in `beta/index.html` |
 | `misc/` | Unlisted resources, listed in `misc/index.html` |
 | `gcsephy/` | GCSE Physics resources |

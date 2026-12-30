@@ -1,0 +1,29 @@
+# PanPhy Games
+
+Games made just for play, at [panphy.app/games](https://panphy.app/games/). Games that teach physics belong in `fun/`.
+
+| Path | Contents |
+| --- | --- |
+| `index.html` | The landing page: one game's clip fills the page, and the posters switch between games |
+| `assets/` | The landing page's title, logos, posters, clips and pixel font |
+| `grit_crawler.html`, `grit_crawler/` | [Grit Crawler](grit_crawler/README.md), a 3D RC truck driving game |
+| `asteroid_storm.html`, `asteroid_storm/` | [Asteroid Storm](asteroid_storm/README.md), a pixel-art dodging game |
+
+Everything here is network-only. The games are not listed on the PanPhy Labs homepage.
+
+## The landing page
+
+- Each game keeps its own lettering, colors and button style in its panel.
+- Both panels share one grid cell, so the page keeps its height and the footer stays in view when the game changes.
+- Only the chosen game's clip is downloaded. Its poster is the clip's first frame, and stays when the visitor prefers
+  reduced motion.
+- The footer blurs the clip behind it, an exception to the rule that apps never blur over live content.
+
+## Adding a game
+
+1. Put it in `<game>.html` and `<game>/`, with its own README, the copyright line and a link back to `/games/`.
+2. In `index.html`, add a clip, a panel, a poster button and an entry in the JSON-LD list. The row of posters suits up
+   to about six games.
+3. Make the clip from real gameplay: silent, about 8 seconds, H.264, under about 2 MB, with its first frame saved as a
+   WebP poster. Add a smaller one (`data-small`) if it is heavy for a phone.
+4. Follow the skill `publish-app` for the sitemap, `llms.txt` and the link-preview card, skipping the homepage.
