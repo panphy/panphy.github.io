@@ -17,11 +17,15 @@ Everything here is network-only. The games are not listed on the PanPhy Labs hom
 - Both panels share one grid cell, so the page keeps its height and the footer stays in view when the game changes.
 - Only the chosen game's clip is downloaded. Its poster is the clip's first frame, and stays when the visitor prefers
   reduced motion.
+- Play opens the game in full screen, in a frame (`#game`) over the page, because a browser leaves full screen when it
+  changes page. The games look for that frame and use this page's full screen. Where full screen is not possible, Play
+  is a plain link.
 - The footer blurs the clip behind it, an exception to the rule that apps never blur over live content.
 
 ## Adding a game
 
-1. Put it in `<game>.html` and `<game>/`, with its own README, the copyright line and a link back to `/games/`.
+1. Put it in `<game>.html` and `<game>/`, with its own README, the copyright line and a link back to `/games/`. A full screen button should use
+   the parent page's document inside the landing page's frame, as both games do.
 2. In `index.html`, add a clip, a panel, a poster button and an entry in the JSON-LD list. The row of posters suits up
    to about six games.
 3. Make the clip from real gameplay: silent, about 8 seconds, H.264, under about 2 MB, with its first frame saved as a

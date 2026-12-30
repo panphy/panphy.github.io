@@ -93,6 +93,8 @@
     footer a:hover { color: #ff8a70; }
     footer img { width: 34px; height: 34px; border-radius: 3px; }
 
+    #game { position: fixed; inset: var(--standalone-top) 0 0; z-index: 10; width: 100%; height: calc(100% - var(--standalone-top)); border: 0; background: var(--ink); }
+
     @media (min-width: 620px) {
       .clip { height: 100%; }
       main { flex-wrap: nowrap; padding-top: 24px; }
@@ -188,6 +190,58 @@
       for (const button of buttons) button.addEventListener('click', () => choose(button.dataset.game));
       still.addEventListener('change', () => choose(document.querySelector('nav [aria-pressed="true"]').dataset.game));
       choose('grit');
+
+      // Play opens the game in full screen. A browser leaves full screen when it changes page, so the game
+      // runs in a frame over this one. Where full screen is not possible (iPhones), Play is a plain link.
+      const root = document.documentElement;
+      const request = root.requestFullscreen || root.webkitRequestFullscreen;
+      const possible = request && (document.fullscreenEnabled || document.webkitFullscreenEnabled);
+      const title = document.title;
+
+      function close() {
+        const frame = document.getElementById('game');
+        if (!frame) return;
+        frame.remove();
+        document.title = title;
+        if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        const button = document.querySelector('nav [aria-pressed="true"]');
+        choose(button.dataset.game);
+        button.focus({ preventScroll: true });
+      }
+
+      function open(href) {
+        const frame = document.createElement('iframe');
+        frame.id = 'game';
+        frame.allow = 'autoplay; fullscreen; gamepad';
+        frame.src = href;
+        frame.addEventListener('load', () => {
+          const page = frame.contentDocument;
+          document.title = page.title;
+          frame.title = page.title;
+          frame.contentWindow.focus();
+          // The game's own links lead out of the frame: back here, or on to another page.
+          page.addEventListener('click', (event) => {
+            const link = event.target.closest?.('a[href]');
+            if (!link || link.target === '_blank') return;
+            event.preventDefault();
+            if (link.pathname === location.pathname) history.back();
+            else location.href = link.href;
+          });
+        });
+        document.body.append(frame);
+        for (const clip of document.querySelectorAll('.clip')) clip.pause();
+        history.pushState({ game: true }, '');
+        try { Promise.resolve(request.call(root)).catch(() => {}); } catch { /* the game still fills the window */ }
+      }
+
+      addEventListener('popstate', close);
+      if (possible) {
+        for (const link of document.querySelectorAll('.play')) link.addEventListener('click', (event) => {
+          if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          open(link.href);
+        });
+      }
     })();
   </script>
 </body>

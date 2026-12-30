@@ -6,9 +6,9 @@
 // Perspective is a plain pinhole camera: a point (x, y, z) in front of the camera lands at
 // CX + x * F / z, CY + y * F / z, and sprites are drawn F / z times their size, snapped to
 // whole pixels so the picture stays pixel art.
-import { W, H, PAL, drawText, makeRng } from './art.js?v=20261227-review';
-import { createPilot } from './pilot.js?v=20261227-review';
-import { createShip3D } from './ship3d.js?v=20261227-review';
+import { W, H, PAL, drawText, makeRng } from './art.js?v=20261230';
+import { createPilot } from './pilot.js?v=20261230';
+import { createShip3D } from './ship3d.js?v=20261230';
 
 export const FILM_LENGTH = 34; // s
 
