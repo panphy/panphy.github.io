@@ -7,7 +7,7 @@
    hidden or locked as a whole, and one left with a single object is no longer a group (tidied).
    Everything here takes a document and returns a new one, or the same one when nothing changes. */
 
-import { isPair } from './hinge.js?v=20261227c';
+import { isPair } from './hinge.js?v=20261230a';
 
 export const isShown = (b) => !b.hidden;
 // Free to be selected, and so to be changed.

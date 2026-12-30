@@ -1,12 +1,12 @@
 /* PanPhy3D kernel: Shell, with the ways tried where the engine's own fails, and booleans that go
    on to other ways. Part of kernel-core.js. */
 
-import { add, cross, dot, len, loopOrder, meshesApart, mul, sub, unit } from './geom.js?v=20261227c';
-import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261227c';
-import { openSides, uncollapsed } from './mesh-simplify.js?v=20261227c';
-import { how, passed } from './kernel-engine.js?v=20261227c';
-import { DISPLAY, EXACT_FACES, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261227c';
-import { EXPORT } from './kernel-mesh.js?v=20261227c';
+import { add, cross, dot, len, loopOrder, meshesApart, mul, sub, unit } from './geom.js?v=20261230a';
+import { behindLayer, crossesItself, evenMesh, facetHollow, facetWalls, LIP, moveBehind, onTriangle } from './low-poly.js?v=20261230a';
+import { openSides, uncollapsed } from './mesh-simplify.js?v=20261230a';
+import { how, passed } from './kernel-engine.js?v=20261230a';
+import { DISPLAY, EXACT_FACES, FREE_FACES, TIGHT, tuple } from './kernel-base.js?v=20261230a';
+import { EXPORT } from './kernel-mesh.js?v=20261230a';
 
 const DRAWN_FACES = [...FREE_FACES, 'EXTRUSION_SURFACE']; // the sides of a freehand drawing, pulled up straight too
 const SHELL_SEARCH_MS = 40000; // how long ways of hollowing a solid with facets on some of its faces are tried (partShell)
@@ -857,7 +857,8 @@ export function shellParts(kernel) {
   // How much several shapes share, told from their display triangles alone, by lines straight through
   // them: the kernel's own volumes of a wrong result agree with one another. counted(within), for how
   // many of the shapes a stretch of a line is within ([true or false]), says how many times it counts.
-  // { shared, slack, sizes }, slack how far out that may be, and sizes what each shape's own triangles
+  // { shared, slack, least, sizes }, slack how far out that may be at most, least the same with the triangles
+  // off their faces only on lines where the shapes meet, not all over the box round them, and sizes what each shape's own triangles
   // enclose; or null where the triangles do not say (an
   // imported solid that runs through itself, or faces that do not meet).
   const SHARE_LINES = 64; // each way
@@ -872,7 +873,7 @@ export function shellParts(kernel) {
       const [low, high] = [0, 1].map((side) => [0, 1, 2].map((k) => Math[side ? 'min' : 'max'](boxes[i][side][k], boxes[j][side][k])));
       if (low.every((v, k) => v < high[k])) for (let k = 0; k < 3; k++) [box[0][k], box[1][k]] = [Math.min(box[0][k], low[k]), Math.max(box[1][k], high[k])];
     }
-    if (!(box[0][0] < box[1][0])) return { shared: 0, slack: 0, sizes: null };
+    if (!(box[0][0] < box[1][0])) return { shared: 0, slack: 0, least: 0, sizes: null };
     // The lines run the shortest way across the box where they may share anything.
     const size = sub(box[1], box[0]);
     const h = size.indexOf(Math.min(...size));
@@ -897,7 +898,7 @@ export function shellParts(kernel) {
         }
       }
     }));
-    let [sum, crossed, bad] = [0, 0, 0];
+    let [sum, crossed, bad, meeting] = [0, 0, 0, 0];
     const found = new Float64Array(met.length); // what each line runs through that is shared
     for (const [at, line] of met.entries()) {
       if (!line.length) continue;
@@ -905,6 +906,8 @@ export function shellParts(kernel) {
       line.sort((a, b) => a[0] - b[0]);
       const depth = parts.map(() => 0);
       let [own, last, whole] = [0, 0, true];
+      // Two of them all but touching may share a little that their triangles do not.
+      const touch = line.some(([height, , k], i) => i && k !== line[i - 1][2] && height - line[i - 1][0] < 2 * DISPLAY.tolerance);
       for (const [height, way, k] of line) {
         own += (height - last) * counted(depth);
         depth[k] += way;
@@ -913,6 +916,7 @@ export function shellParts(kernel) {
       }
       if (whole && depth.every((one) => !one)) sum += found[at] = own;
       else bad++;
+      if (own > 0 || touch) meeting++;
     }
     if (bad > 0.05 * crossed) return null;
     const shared = (sum * du * dv * crossed) / Math.max(1, crossed - bad);
@@ -924,7 +928,8 @@ export function shellParts(kernel) {
       if (i % SHARE_LINES) steps += (found[i] - found[i - 1]) ** 2;
     }
     // The triangles of a round face lie up to their tolerance inside it.
-    return { shared, slack: 0.02 * shared + DISPLAY.tolerance * size[u] * size[v] + 0.75 * Math.sqrt(steps) * du * dv, sizes };
+    const [spread, least] = [size[u] * size[v], 0.02 * shared + 0.75 * Math.sqrt(steps) * du * dv];
+    return { shared, slack: least + DISPLAY.tolerance * spread, least: least + DISPLAY.tolerance * meeting * du * dv, sizes };
   }
   // A shape's display triangles where it is: visit(positions, indices) for each lot of them.
   function throughFaces(part, key, visit) {
@@ -980,7 +985,7 @@ export function shellParts(kernel) {
       const volume = sizeOf(out);
       return volume > 0 && volume > least - slack && volume < most + slack;
     };
-    const others = parts.slice(1);
+    const others = how.aside ? parts.slice(1).map((one) => one.clone().translate([1e-5, 0.7e-5, 0.4e-5])) : parts.slice(1);
     // The same shapes a millionth of a millimeter aside, each another way. Where a round face touches
     // another along a whole line, as a ring and a block that rest on the bed do, the kernel can take one
     // for outside the other, and that much parts them; it is within BOOL_FUZZ, so flush faces stay so.
@@ -1008,7 +1013,7 @@ export function shellParts(kernel) {
     // Volumes of solids with free faces are measured on a mesh, no finer than its triangles.
     const exact = !parts.some(free);
     const lost = (out) => volumes[0] - sizeOf(out);
-    const took = (out) => lost(out) > volumes[0] * (exact ? 1e-9 : 1e-4) || (!exact && others.some((other) => share(parts[0], other, hair)));
+    const took = (out) => lost(out) > volumes[0] * (exact ? 1e-9 : 1e-4) || ((!exact || drawn) && others.some((other) => share(parts[0], other, hair)));
     // Where it is wrong shows in what it claims: that a cut took next to nothing, that nothing is
     // shared, or that all but the largest lies inside it. Each is asked the other way.
     let broken = null; // the first of the right volume that fails the kernel's check: kept where no way passes it
@@ -1019,18 +1024,21 @@ export function shellParts(kernel) {
       intersect: (depth) => (depth.every((one) => one > 0) ? 1 : 0)
     }[op]);
     const sizes = (!exact && told?.sizes) || volumes; // measured as the result is
-    const want = told && { fuse: sizes.reduce((sum, one) => sum + one, -told.shared), cut: sizes[0] - told.shared, intersect: told.shared }[op];
+    const comesTo = (all) => ({ fuse: all.reduce((sum, one) => sum + one, -told.shared), cut: all[0] - told.shared, intersect: told.shared })[op];
+    const want = told && comesTo(sizes);
     // Measured on triangles, a solid is out by as much as those stray from its faces.
     const off = told && told.slack + (exact ? 1e-6 : 2e-3) * want + (exact || op === 'intersect' ? 0 : 0.02 * (op === 'cut' ? [parts[0]] : parts).reduce((sum, part) => sum + r.measureArea(part), 0));
     if (op === 'cut' && told && !told.sizes) throw new Error('APART'); // not even their boxes meet
     const asTold = (volume) => !told || Math.abs(volume - want) <= off;
     // The kernel measures a freehand drawing pulled up some percent out, and not the same before and after:
-    // a merge that is right can look wrong, so where it does the triangles of all are asked.
-    const drawn = op === 'fuse' && exact && told?.sizes && parts.some((part) => part.faces.some((face) => String(face.geomType) === 'EXTRUSION_SURFACE'));
-    const asDrawn = (out) => {
+    // a result that is right can look wrong, so where it does the triangles of all are asked.
+    const drawn = exact && told?.sizes && parts.some((part) => part.faces.some((face) => String(face.geomType) === 'EXTRUSION_SURFACE'));
+    const onTriangles = new Map(); // as measured
+    const asDrawn = (out, by = told?.slack) => {
       if (!drawn || !out.solids.length) return false;
-      const whole = told.sizes.reduce((sum, one) => sum + one, -told.shared);
-      return Math.abs(weighedDrawn(out) - whole) <= told.slack + 2e-3 * whole;
+      if (!onTriangles.has(out)) onTriangles.set(out, weighedDrawn(out));
+      const whole = comesTo(told.sizes);
+      return Math.abs(onTriangles.get(out) - whole) <= by + 2e-3 * whole;
     };
     const believed = (out) => {
       if (!asTold(out.solids.length ? sizeOf(out) : 0) && !asDrawn(out)) return false;
@@ -1041,25 +1049,42 @@ export function shellParts(kernel) {
         return false;
       }
       // What a cut took, too, can be less than triangles tell.
-      if (op === 'cut') return (!exact && out.faces.length !== parts[0].faces.length) || lost(out) > volumes[0] * 1e-3 || !others.some((other) => share(parts[0], other, Math.max(hair, 2 * lost(out))));
+      if (op === 'cut') return ((!exact || drawn) && out.faces.length !== parts[0].faces.length) || lost(out) > volumes[0] * 1e-3 || !others.some((other) => share(parts[0], other, Math.max(hair, 2 * lost(out))));
       const largest = volumes.indexOf(least);
       // What sticks out of the largest can be less than triangles tell, but it has faces of its own.
-      if (op !== 'fuse' || sizeOf(out) > least * (1 + 1e-6) || (!exact && out.faces.length > parts[largest].faces.length)) return true;
+      if (op !== 'fuse' || sizeOf(out) > least * (1 + 1e-6) || ((!exact || drawn) && out.faces.length > parts[largest].faces.length)) return true;
       return parts.every((part, k) => k === largest || bulk(cutOf(part, parts[largest])) < volumes[k] * 1e-3);
+    };
+    // Where what is shared is small beside the box round it, as where a bar runs through both walls of a wide
+    // tube, slack is wide enough for half of it to be missing. One nearer than that is looked for, and one
+    // that is not, but is right in all else, is kept for where there is none (doubted).
+    // Of solids that no more than graze, triangles tell too little for that.
+    let doubted = null;
+    const surely = Boolean(told) && told.shared > 2 * told.least;
+    let apart = false; // whether a merge came back in as many pieces as it was given
+    const inPieces = (out) => op === 'fuse' && out.solids.length >= parts.reduce((sum, part) => sum + part.solids.length, 0);
+    const sure = (out) => {
+      if ((apart && inPieces(out)) || !believed(out)) return false;
+      if (!surely || Math.abs((out.solids.length ? sizeOf(out) : 0) - want) <= off - told.slack + told.least || asDrawn(out, told.least)) return true;
+      doubted ||= out;
+      return false;
     };
     if (told && !told.shared && threadsApart(parts)) throw new Error(op === 'intersect' ? 'EMPTY' : 'APART');
     let out = null;
     try {
       out = made(parts[0]);
     } catch { /* it may yet work in halves */ }
-    if (op === 'fuse' && out && !(told?.shared > told?.slack) && out.solids.length >= parts.reduce((sum, part) => sum + part.solids.length, 0)) throw new Error('APART');
+    if (out && !(told?.shared > told?.slack) && inPieces(out)) {
+      if (!surely) throw new Error('APART');
+      apart = true;
+    }
     // Nothing left of a cut is believed only where the others reach round all of the first.
     const around = () => {
       const [low, high] = boundsOf(parts[0]);
       const boxes = others.map(boundsOf);
       return [0, 1, 2].every((k) => Math.min(...boxes.map((box) => box[0][k])) <= low[k] + 1e-3 && Math.max(...boxes.map((box) => box[1][k])) >= high[k] - 1e-3);
     };
-    if (!out || !believed(out)) {
+    if (!out || !sure(out)) {
       // Now and then the kernel loses a whole ball, or leaves a ring open, where it works a hair aside
       // or without the tolerance, or each half of it does.
       const halved = [[0, 0, 1], [1, 0, 0], [0, 1, 0]].map((way) => () => inHalves(parts[0], way, (half) => made(half)));
@@ -1074,7 +1099,7 @@ export function shellParts(kernel) {
         const one = made(parts[0], 0, others.map((other) => other.clone().translate(mul(way, by))));
         const thin = (face) => r.measureArea(face) < 2 * by * r.measureLength(face.clone().outerWire());
         if (!one.solids.length || (!one.faces.some(thin) && (!told || Math.abs(sizeOf(one) - want) <= off / 4))) return one;
-        if (!ledged && believed(one)) ledged = one;
+        if (!ledged && sure(one)) ledged = one;
         return null;
       });
       // A thread and a longer solid whose sides twist: with only as much of that as is beside the thread, the
@@ -1104,12 +1129,12 @@ export function shellParts(kernel) {
         try {
           again = way();
         } catch { /* the next way */ }
-        if (!again || !again.solids.length || !believed(again)) continue;
+        if (!again || !again.solids.length || !sure(again)) continue;
         found = again;
         break;
       }
-      out = found || ledged || broken;
-      if (!out) throw new Error('FAILED');
+      out = found || ledged || doubted || broken;
+      if (!out) throw new Error(apart ? 'APART' : 'FAILED');
     }
     if (!out.solids.length) return out; // nothing is left, which emit says
     if (op === 'cut' && !took(out)) throw new Error('APART');

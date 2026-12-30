@@ -1,45 +1,45 @@
 /* PanPhy3D app: Offset and Dome, the Settings panel, and the Inspector's cards. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-panels.js?v=20261227c';
-import { AXIS_COLORS } from './handles.js?v=20261227c';
-import * as G from './geom.js?v=20261227c';
-import { chosenOf } from './sweep-path.js?v=20261227c';
-import * as O from './objects.js?v=20261227c';
-import * as U from './units.js?v=20261227c';
-import { BEDS, printerOf, problemText } from './beds.js?v=20261227c';
-import { TWISTS, TWIST_MOST } from './kernel-sizes.js?v=20261227c';
-import { icon, picArt } from './icons.js?v=20261227c';
+import './app-panels.js?v=20261230a';
+import { AXIS_COLORS } from './handles.js?v=20261230a';
+import * as G from './geom.js?v=20261230a';
+import { chosenOf } from './sweep-path.js?v=20261230a';
+import * as O from './objects.js?v=20261230a';
+import * as U from './units.js?v=20261230a';
+import { BEDS, printerOf, problemText } from './beds.js?v=20261230a';
+import { TWISTS, TWIST_MOST } from './kernel-sizes.js?v=20261230a';
+import { icon, picArt } from './icons.js?v=20261230a';
 import {
   $, COUNTS, DRAW_NAMES, ISO_CLEAR, ISO_THREADS, MESSAGES, NONE, PALETTE, PRIM_FIELDS, SCREWS, SPRING_WIRES, V, WALLED, WHOLE,
   boardDrawings, body, boxOf, centerOf, coilDepth, h, handles, kernel, kindName, meshOf, modelBox, newId, onBoard, openPad, payloads,
   isoNamed, isoNearest, selectedIds, shapeOf, sketchOf, state, sweepPair, threaded, toast, translation, view, lastGroup, isPart, PART_NOT
-} from './app-state.js?v=20261227c';
-import { run, setFailText } from './app-kernel.js?v=20261227c';
-import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261227c';
-import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261227c';
+} from './app-state.js?v=20261230a';
+import { run, setFailText } from './app-kernel.js?v=20261230a';
+import { bodyForFeature, select, setDoc, showSelection } from './app-document.js?v=20261230a';
+import { activeSketch, cornerPartNames, setLabel, updateHandles } from './app-knobs.js?v=20261230a';
 import {
   changeSketch, edgeSize, editProfile, placeSpecs, renderDims, sizeSpecs, slideProfile
-} from './app-values.js?v=20261227c';
-import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261227c';
-import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261227c';
+} from './app-values.js?v=20261230a';
+import { fitKind, fitsLinked, fittingSet, primSize, setFitsLinked } from './app-sizes.js?v=20261230a';
+import { checkDomeTop, clearLivePreview, cornerParts, endLive, liveCommit, pullStop, setCornerPart, setLive, twistSlow, twistless } from './app-live.js?v=20261230a';
 import {
   addMatching, cylinderOf, detailOf, dropToBed, edgeLinked, isLowPoly, lowPolyButton, mateShown, ownSizes, pickedFace, previewMate, remove, revolveAll, scaleBody, separateSketch, setColor, setEdgeLinked, setFaceColor,
   setDetail, setEdgeSize, setMate, SPIN_MAX, setModelName, setName, setPrim, setThreaded, stretchBody, sweepTool, transformEach
-} from './app-commands.js?v=20261227c';
+} from './app-commands.js?v=20261230a';
 import {
   holeIso, holeThread, holeThreaded, holeWithRod, makeHole, printIssues, screwFor, screwSunk, setBed, setHoleThreaded, setHoleWithRod, setScrewSunk, threadTrouble
-} from './app-import.js?v=20261227c';
-import { hingeCards, hingeLeaves } from './app-hinge.js?v=20261227c';
-import { closeBoard, setTool } from './app-tools.js?v=20261227c';
-import { useSection } from './app-commands.js?v=20261227c';
-import { planeUV } from './app-draw.js?v=20261227c';
-import { cursor, idleGesture } from './app-gestures.js?v=20261227c';
+} from './app-import.js?v=20261230a';
+import { hingeCards, hingeLeaves } from './app-hinge.js?v=20261230a';
+import { closeBoard, setTool } from './app-tools.js?v=20261230a';
+import { useSection } from './app-commands.js?v=20261230a';
+import { planeUV } from './app-draw.js?v=20261230a';
+import { cursor, idleGesture } from './app-gestures.js?v=20261230a';
 import {
   fieldCount, fontPicker, inspectorKey, numField, refill, setFieldCount, setInspectorKey, setSketchFont, setSyncs,
   syncs, textField, typedLength
-} from './app-panels.js?v=20261227c';
-import { updateChrome } from './app-chrome.js?v=20261227c';
-import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261227c';
+} from './app-panels.js?v=20261230a';
+import { updateChrome } from './app-chrome.js?v=20261230a';
+import { rulerMove, rulerRows, savedRuler, selectRuler, setRulerHidden, setRulerLength } from './app-ruler.js?v=20261230a';
 
 // ---------- Offset ----------
 

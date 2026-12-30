@@ -3835,6 +3835,53 @@ kernelTest('a merge, a cut or an intersection the engine gets wrong and calls so
   for (const op of ['fuse', 'cut']) await assert.rejects(run('bool', { op, keys: [far.key, cone.key] }), /APART/);
 });
 
+kernelTest('a bar through both walls of a tube shares both crossings, and a thin bar along an edge is merged', async () => {
+  // The engine left one of the two crossings out and called it sound, and what is shared is so little of the
+  // box round it that half of it missing was let pass.
+  const bar = await run('prim', { kind: 'sweep', p: { path: { profile: { kind: 'line', pts: [[0, 0], [10, -10], [20, -10], [40, 0], [60, 10], [80, 20]] } }, section: 'round', size: 4 }, steps: [] });
+  for (const [x, y] of [[40, 2.894427], [41, 5], [37, 0]]) {
+    const tube = await run('extrude', { profile: circle(0, 0, 20, 10), plane: { ...FLAT, o: [x, y, -2] }, dist: 30.5, wall: { t: 2, out: false } });
+    const [both, left] = [await run('bool', { op: 'intersect', keys: [bar.key, tube.key] }), await run('bool', { op: 'cut', keys: [bar.key, tube.key] })];
+    close(both.volume + left.volume, bar.volume, 5e-3);
+  }
+  // A bar 1 mm thick along the edges of a beveled cone was said not to touch it.
+  const cone = await run('prim', { kind: 'cylinder', p: { dia: 20, h: 30, top: 5 }, steps: [] });
+  const beveled = await run('fillet', { key: cone.key, edges: [2, 0], radius: 3, chamfer: true });
+  const thin = await run('sweepAll', { key: beveled.key, edges: [3, 4], section: 'round', size: 1 });
+  const keys = [beveled.key, thin.key];
+  close((await run('bool', { op: 'fuse', keys })).volume, beveled.volume + thin.volume - (await run('bool', { op: 'intersect', keys })).volume, 1e-3);
+});
+
+kernelTest('a ring and a block or a post that rest on the bed are merged and cut wherever they cross', async () => {
+  // The ring's outline touches the edge of the block's side at a point, and that side was left without triangles.
+  for (const [kind, p, q, t] of [['box', { w: 40, d: 40, h: 15 }, { dia: 40, tube: 4 }, [-4, 3.5, 0]], ['box', { w: 30, d: 20, h: 15 }, { dia: 24, tube: 6 }, [3, 5, 0]], ['cylinder', { dia: 30, h: 10 }, { dia: 40, tube: 6 }, [9, 4.5, 0]]]) {
+    const [a, b] = [await run('prim', { kind, p, steps: [] }), await run('prim', { kind: 'torus', p: q, steps: [{ t }] })];
+    const keys = [a.key, b.key];
+    const [whole, less, both] = [await run('bool', { op: 'fuse', keys }), await run('bool', { op: 'cut', keys }), await run('bool', { op: 'intersect', keys })];
+    close(whole.volume + both.volume, a.volume + b.volume, 2e-3);
+    close(less.volume + both.volume, a.volume, 2e-3);
+    for (const mesh of await run('fine', { keys: [whole.key, less.key] })) assert.equal(openSides(mesh), 0);
+  }
+});
+
+kernelTest('a wavy freehand solid is cut, merged and shared, though the kernel misjudges its volume', async () => {
+  // The kernel's own volume of such a solid is some percent out, and not the same after a cut, which was refused for it.
+  const wavy = (n, d, k) => ({ kind: 'free', pts: Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI; const out = d + 2.2 * Math.sin(k * a) + 1.1 * Math.sin(2 * k * a + 1); return [out * Math.cos(a), 0.9 * out * Math.sin(a)]; }) });
+  for (const [n, d, k] of [[20, 15, 5], [40, 26, 6], [60, 26, 9]]) {
+    const solid = await run('extrude', { profile: wavy(n, d, k), plane: FLAT, dist: 10 });
+    for (const [kind, p, steps, shared] of [['box', { w: 3, d: 3, h: 30 }, [{ t: [0, 0, -5] }], 90], ['cylinder', { dia: 12, h: 30 }, [{ t: [2, 1, -5] }], Math.PI * 360]]) {
+      const post = await run('prim', { kind, p, steps });
+      const keys = [solid.key, post.key];
+      close((await run('bool', { op: 'cut', keys })).volume, solid.volume - shared, 3e-3);
+      close((await run('bool', { op: 'fuse', keys })).volume, solid.volume + post.volume - shared, 3e-3);
+      close((await run('bool', { op: 'intersect', keys })).volume, shared, 5e-3);
+    }
+    // What does not meet it still cuts nothing.
+    const far = await run('prim', { kind: 'box', p: { w: 5, d: 5, h: 5 }, steps: [{ t: [d + 5, d + 5, 0] }] });
+    await assert.rejects(run('bool', { op: 'cut', keys: [solid.key, far.key] }), /APART/);
+  }
+});
+
 kernelTest('a flat face the engine leaves without triangles is drawn at another setting', async () => {
   // Two gears across each other: a face between two arcs that all but touch at its tip.
   const a = await run('prim', { kind: 'gear', p: { teeth: 9, module: 2, h: 8, bore: 5 }, steps: [{ r: { angle: 291.2164845317602, axis: [-0.685195725876838, 0.41974053625017405, 0.08858047099784017], center: [0, 0, 0] } }] });

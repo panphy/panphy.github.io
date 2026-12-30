@@ -1,39 +1,39 @@
 /* PanPhy3D app: the commands that add, move, size, copy, combine and remove. One of the app's
    parts, which run in the order js/app.js lists. */
-import './app-live.js?v=20261227c';
+import './app-live.js?v=20261230a';
 import * as THREE from 'three';
-import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261227c';
-import { DETAIL } from './low-poly.js?v=20261227c';
-import { hingeOf } from './hinge.js?v=20261227c';
-import * as G from './geom.js?v=20261227c';
-import * as O from './objects.js?v=20261227c';
-import * as U from './units.js?v=20261227c';
-import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261227c';
+import { PRIM_DEFAULTS } from './kernel-sizes.js?v=20261230a';
+import { DETAIL } from './low-poly.js?v=20261230a';
+import { hingeOf } from './hinge.js?v=20261230a';
+import * as G from './geom.js?v=20261230a';
+import * as O from './objects.js?v=20261230a';
+import * as U from './units.js?v=20261230a';
+import { createSweep, sectionOf, sweepOf } from './sweep-path.js?v=20261230a';
 import {
   $, BOOL_OPS, COUNTS, INSPECTOR_OVER, ISO_CLEAR, MADE_NAMES, MESSAGES, MIRROR_KEEPS, NONE, PRESETS, SCALED, TEXT_DEFAULT, V,
   boardDrawings, body, bodyIn, boxOf, centerOf, coilDepth, drawnOutlines, faceLoft, h, isLine, kernel, kindName, lineSketch, loftPair, meshOf, onBoard, stackedPair, newId,
   nextColor, nextName, selectedIds, selectedSketches, shapeOf, sketchOf, sketchSel, solidName, state, stepsFromMatrix,
   revolveDrawings, roomFor, sweepPair, threaded, toast, translation, view, withBody, withSketch, lastGroup, isPart
-} from './app-state.js?v=20261227c';
-import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261227c';
-import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261227c';
-import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261227c';
-import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261227c';
-import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261227c';
-import { endLive } from './app-live.js?v=20261227c';
-import { combined, framedAlong } from './app-hollow.js?v=20261227c';
-import { addHinge } from './app-hinge.js?v=20261227c';
-import { addFaceText, addWrappedText } from './app-import.js?v=20261227c';
-import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261227c';
-import { hover, hoverPos } from './app-gestures.js?v=20261227c';
-import { dropStrokes, polyClose } from './app-draw.js?v=20261227c';
-import { deleteRuler, showRuler } from './app-ruler.js?v=20261227c';
+} from './app-state.js?v=20261230a';
+import { moved, movedFrom, op, placed, run, setBusyAt, setFailText, setWork } from './app-kernel.js?v=20261230a';
+import { bodyForFeature, objectsBox, ownColors, refresh, select, setDoc, showSelection, shownSketches } from './app-document.js?v=20261230a';
+import { setLabel, turnTarget, turnedDrawings, updateHandles } from './app-knobs.js?v=20261230a';
+import { edgeSize, renderDists, shiftedSketch, withShown } from './app-values.js?v=20261230a';
+import { fitKind, fitsLinked, fittingSet, scaleFromCorner } from './app-sizes.js?v=20261230a';
+import { endLive } from './app-live.js?v=20261230a';
+import { combined, framedAlong } from './app-hollow.js?v=20261230a';
+import { addHinge } from './app-hinge.js?v=20261230a';
+import { addFaceText, addWrappedText } from './app-import.js?v=20261230a';
+import { closeBoard, sectionBoard, setTool } from './app-tools.js?v=20261230a';
+import { hover, hoverPos } from './app-gestures.js?v=20261230a';
+import { dropStrokes, polyClose } from './app-draw.js?v=20261230a';
+import { deleteRuler, showRuler } from './app-ruler.js?v=20261230a';
 import {
   fontKnown, fontReady, lastFont, numField, setInspectorKey, syncs, textOp
-} from './app-panels.js?v=20261227c';
+} from './app-panels.js?v=20261230a';
 import {
   card, drawName, liveValue, readings, renderInspector, segmented
-} from './app-inspector.js?v=20261227c';
+} from './app-inspector.js?v=20261230a';
 
 // ---------- Commands ----------
 
