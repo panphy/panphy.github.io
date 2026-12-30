@@ -75,7 +75,7 @@
       "minY": 0,
       "maxY": 2.4
     },
-    "speed": 0.1
+    "speed": 0.5
   },
   {
     "file": "newtons-cradle.ppmech",
