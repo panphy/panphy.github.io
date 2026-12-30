@@ -1,0 +1,12 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <string.h>
+typedef struct{float x,y,z;}V;static V s(V a,V b){return(V){a.x-b.x,a.y-b.y,a.z-b.z};}static float d(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+static float tri2(V p,V a,V b,V c){V ab=s(b,a),ac=s(c,a),ap=s(p,a);float d1=d(ab,ap),d2=d(ac,ap);if(d1<=0&&d2<=0)return d(ap,ap);V bp=s(p,b);float d3=d(ab,bp),d4=d(ac,bp);if(d3>=0&&d4<=d3)return d(bp,bp);float vc=d1*d4-d3*d2;if(vc<=0&&d1>=0&&d3<=0){float v=d1/(d1-d3);V q={ap.x-ab.x*v,ap.y-ab.y*v,ap.z-ab.z*v};return d(q,q);}V cp=s(p,c);float d5=d(ab,cp),d6=d(ac,cp);if(d6>=0&&d5<=d6)return d(cp,cp);float vb=d5*d2-d1*d6;if(vb<=0&&d2>=0&&d6<=0){float w=d2/(d2-d6);V q={ap.x-ac.x*w,ap.y-ac.y*w,ap.z-ac.z*w};return d(q,q);}float va=d3*d6-d5*d4;if(va<=0&&(d4-d3)>=0&&(d5-d6)>=0){float w=(d4-d3)/((d4-d3)+(d5-d6));V bc=s(c,b);V q={bp.x-bc.x*w,bp.y-bc.y*w,bp.z-bc.z*w};return d(q,q);}float de=1/(va+vb+vc),v=vb*de,w=vc*de;V q={ap.x-ab.x*v-ac.x*w,ap.y-ab.y*v-ac.y*w,ap.z-ab.z*v-ac.z*w};return d(q,q);}
+static float ang(V p,V a,V b,V c){a=s(a,p);b=s(b,p);c=s(c,p);float A=sqrtf(d(a,a)),B=sqrtf(d(b,b)),C=sqrtf(d(c,c));float det=a.x*(b.y*c.z-b.z*c.y)-a.y*(b.x*c.z-b.z*c.x)+a.z*(b.x*c.y-b.y*c.x);return 2*atan2f(det,A*B*C+d(a,b)*C+d(b,c)*A+d(c,a)*B);}
+int main(int n,char**v){FILE*f=fopen(v[1],"rb");fseek(f,0,2);long T=ftell(f)/36;rewind(f);V*t=malloc(T*36);fread(t,36,T,f);fclose(f);int M=atoi(v[3]);V lo={9,9,9},hi={-9,-9,-9};for(long i=0;i<T*3;i++){V p=t[i];lo.x=fminf(lo.x,p.x);lo.y=fminf(lo.y,p.y);lo.z=fminf(lo.z,p.z);hi.x=fmaxf(hi.x,p.x);hi.y=fmaxf(hi.y,p.y);hi.z=fmaxf(hi.z,p.z);}
+float h=1.f/M;int nx=ceilf((hi.x-lo.x)/h)+6,ny=ceilf((hi.y-lo.y)/h)+6,nz=ceilf((hi.z-lo.z)/h)+6;V o={(lo.x+hi.x)/2-h*(nx-1)/2,lo.y-3*h,(lo.z+hi.z)/2-h*(nz-1)/2};signed char*g=malloc((long)nx*ny*nz);
+#pragma omp parallel for schedule(dynamic)
+for(int k=0;k<nz;k++)for(int j=0;j<ny;j++)for(int i=0;i<nx;i++){V p={o.x+i*h,o.y+j*h,o.z+k*h};float b=1e9,w=0;for(long q=0;q<T;q++){float e=tri2(p,t[q*3],t[q*3+1],t[q*3+2]);if(e<b)b=e;w+=ang(p,t[q*3],t[q*3+1],t[q*3+2]);}w/=4*M_PI;float e=sqrtf(b)/h;if(w>.5f)e=-e;/* open underneath: anything below the rim counts as inside */if(e>0&&w>.32f&&p.y<lo.y+.12f)e=-e;e=e*127/8;g[((long)k*ny+j)*nx+i]=e>127?127:e<-127?-127:(signed char)lrintf(e);}
+f=fopen(v[2],"wb");float H[4]={o.x,o.y,o.z,h};int D[4]={nx,ny,nz,0};fwrite(H,4,4,f);fwrite(D,4,4,f);fwrite(g,1,(long)nx*ny*nz,f);fclose(f);long in=0;for(long i=0;i<(long)nx*ny*nz;i++)in+=g[i]<0;printf("%s %ld tris, %dx%dx%d, inside %.2f\n",v[1],T,nx,ny,nz,(double)in/nx/ny/nz);}

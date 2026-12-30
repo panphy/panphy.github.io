@@ -1,0 +1,2 @@
+import {NodeIO} from '@gltf-transform/core';import {ALL_EXTENSIONS} from '@gltf-transform/extensions';import {dedup,prune,weld,meshopt} from '@gltf-transform/functions';import {MeshoptEncoder} from 'meshoptimizer';
+await MeshoptEncoder.ready;const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder});const d=await io.read('work/truck.glb');await d.transform(dedup(),prune({keepAttributes:true}),weld(),meshopt({encoder:MeshoptEncoder,level:'medium',quantizePosition:14,quantizeNormal:10}));await io.write('out/truck.glb',d)
