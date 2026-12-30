@@ -3,8 +3,8 @@ import { pass, mrt, screenUV, normalView, vec3, vec4, float, uniform, packNormal
 import { ssao } from 'three/addons/tsl/display/SSAONode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { load, forget, build, OWN } from './scene.js?v=20261230k'; import * as MORE from './scene2.js?v=20261230k'; import { trail } from './scene3.js?v=20261230k'; import { Trail, LEN, COUNT, DONE, deal, trophyOf } from './trail.js?v=20261230k'; import { badge, toCode, fromCode, WINS, trophyName } from './badges.js?v=20261230k'; import POOL from './pool.js?v=20261230k'; import { CREDITS } from './credits.js?v=20261230k'; import { Trial, TOUCH as FLAG, pack, unpack, poseAt } from './trial.js?v=20261230k'; import { World, streamD } from './world.js?v=20261230k'; import { MAPS, START, COURSES } from './maps.js?v=20261230k'; import { Truck, STEP } from './physics.js?v=20261230k'; import { Rig } from './rig.js?v=20261230k'; import { Sound } from './sound.js?v=20261230k';
-import { truckAt, truckUp, solidK, thinK, openUp } from './see.js?v=20261230k'; import { Props } from './props.js?v=20261230k';
+import { load, forget, build, OWN } from './scene.js?v=20261230l'; import * as MORE from './scene2.js?v=20261230l'; import { trail } from './scene3.js?v=20261230l'; import { Trail, LEN, COUNT, DONE, deal, trophyOf } from './trail.js?v=20261230l'; import { badge, toCode, fromCode, WINS, trophyName } from './badges.js?v=20261230l'; import POOL from './pool.js?v=20261230l'; import { CREDITS } from './credits.js?v=20261230l'; import { Trial, TOUCH as FLAG, pack, unpack, poseAt } from './trial.js?v=20261230l'; import { World, streamD } from './world.js?v=20261230l'; import { MAPS, START, COURSES } from './maps.js?v=20261230l'; import { Truck, STEP } from './physics.js?v=20261230l'; import { Rig } from './rig.js?v=20261230l'; import { Sound } from './sound.js?v=20261230l';
+import { truckAt, truckUp, solidK, thinK, openUp } from './see.js?v=20261230l'; import { Props } from './props.js?v=20261230l';
 const $ = i => document.getElementById(i), Qs = new URLSearchParams(location.search), coarse = matchMedia('(pointer:coarse)').matches, phone = coarse && Math.min(innerWidth, innerHeight) < 600, clamp1 = (x, a = -1, b = 1) => Math.min(b, Math.max(a, x));
 const save = { esc: 'trail', light: 'mix', music: 'on', sound: 'on', thumb: 'spring', stick: 'one', hand: 'left', ghost: 'on', tro: {} }; try { Object.assign(save, JSON.parse(localStorage.getItem('gritCrawler') || '{}')); } catch (e) { } for (const k of ['best', 'met', 'map', 'bestTrail', 'seen9', 'bestTrip', 'clock', 'grit']) delete save[k]; for (const k in save.tro) save.tro[k] = 1; /* there used to be a gold kind */ delete save.tro.grit; const keep = () => { try { localStorage.setItem('gritCrawler', JSON.stringify(save)); } catch (e) { } };
 const TIER = { high: { shadow: 4096, ground: .028, ferns: 95, small: 170, grass: 5200, leaves: 5200, pebbles: 3200, moss: 15000, canopy: 5200, leafShadow: true, ratio: 1.6, msaa: 4, dof: 1, ao: 1 }, low: { shadow: 2048, ground: .05, ferns: 55, small: 70, grass: 1800, leaves: 1800, pebbles: 1100, moss: 4000, canopy: 3200, leafShadow: false, ratio: 1.1, msaa: 4, dof: 0, ao: 0, tex: 1024 } };
@@ -23,7 +23,7 @@ async function init() {
 }
 const hzC = uniform(new THREE.Color()), hzK = uniform(.3), soft = [], wait = ms => new Promise(r => setTimeout(r, ms));
 /** Leave one map and set up another. */
-const saved = () => save.trail?.v === 7 && POOL.some(p => p[0] === save.trail.seed) ? save.trail : null; // a half-driven trail from an older version no longer exists
+const saved = () => save.trail?.v === 8 && POOL.some(p => p[0] === save.trail.seed) ? save.trail : null; // a half-driven trail from an older version no longer exists
 let kinds; /** Deal a trail not driven lately, leaning toward the trophies still missing. */
 const deck = () => { kinds ||= POOL.map(p => deal(p[0], p[2]).map(trophyOf)); const was = [saved()?.seed, ...(save.dealt || [])]; let best = null, bs = -1; POOL.forEach((p, i) => { if (POOL.length > 1 && was.includes(p[0])) return; const v = kinds[i].reduce((a, t) => a + (save.tro[t] ? 0 : 1), 0) + Math.random() * 3; if (v > bs) { bs = v; best = p; } }); best ||= POOL[0]; save.dealt = [best[0], ...(save.dealt || [])].slice(0, POOL.length >> 1); return best; };
 async function go(id, card) {
@@ -123,7 +123,7 @@ addEventListener('click', e => { const b = e.target.closest?.('button'); if (b &
 const esc9 = s => s.replace(/&/g, '&amp;');
 function menu() {
   started = paused = false; trek = null; letGo(); snd.quiet(); sheet(null); if (truck.time > 0) spawn(); C.snap = 1; props.race(null); document.body.classList.remove('play', 'trek', 'time'); $('load').className = 'ready'; if (world.L) world.tidy(); const s = saved();
-  $('go').querySelector('b').textContent = s ? 'Carry On' : 'Trophy Hunt'; $('go').querySelector('small').textContent = s ? `${s.j} of ${COUNT} done` : 'Ten obstacles, new every time'; $('go').onclick = () => { if (!busy) drive(s ? 'on' : 'new'); };
+  $('go').querySelector('b').textContent = s ? 'Carry On' : 'Trophy Hunt'; $('go').querySelector('small').textContent = s ? `${s.j} of ${COUNT} done` : 'Twelve obstacles, new every time'; $('go').onclick = () => { if (!busy) drive(s ? 'on' : 'new'); };
   $('new').style.display = s ? '' : 'none'; $('new').onclick = () => { if (!busy) drive('new'); }; const n = have(); $('tro').innerHTML = `${WINS.filter(t => save.tro[t]).slice(-3).map(t => badge(t, save.tro[t])).join('')}<b>${n ? `${n} of ${WINS.length}` : 'Trophies'}</b>`; setTimeout(() => $('go').focus({ preventScroll: true }), 30);
 }
 const PLACES = [['wood', 'The Wood', 'A hollow with a stream'], ['canyon', 'Slickrock', 'Bare sandstone, all grip'], ['shop', 'Night Shift', 'A workshop after dark']];
@@ -164,14 +164,14 @@ function cabinet(back, said = '') {
 }
 let winT = 0; const won = t => { $('win').innerHTML = `${badge(t, 1)}<span><b>${trophyName(t)}</b><small>Trophy won</small></span>`; $('win').className = 'on'; clearTimeout(winT); winT = setTimeout(() => $('win').className = '', 4200); };
 
-/* ---------- the trail: ten obstacles, one after another */
+/* ---------- the trail: twelve obstacles, one after another */
 let trek = null; const HELP = 3; // after this many goes at one obstacle, a Skip button appears
 class Trek {
   /** got: 0 skipped, 1 cleared */
   constructor(s) { s = s || {}; this.j = s.j || 0; this.got = s.got || []; this.won = s.won || []; this.tries = s.tries || 0; this.shown = ''; this.done = false; this.fresh(); }
   get now() { return world.L[this.j]; }
   fresh() { this.lv = -9; this.off = false; }
-  save() { return { v: 7, seed: world.seed, j: this.j, got: this.got, won: this.won, tries: this.tries }; }
+  save() { return { v: 8, seed: world.seed, j: this.j, got: this.got, won: this.won, tries: this.tries }; }
   store() { save.trail = this.done || !this.j ? null : this.save(); keep(); }
   /** set the truck down just before the obstacle, with everything loose back in its place */
   place() { const o = this.now, s = o ? o.z0 - .55 : world.end - .45, [x, z] = world.at(s, 0); if (o) world.tidy(o); put(x, world.height(x, z) + .3, z, world.dir(s)); IN.th = IN.st = 0; C.snap = 1; this.fresh(); }

@@ -70,7 +70,7 @@ function route(cost, x0, z0, x1, z1) {
 function drive(world, course, cost, throttle, from = 0) {
   const gates = course.gates, truck = new Truck(world, { grip: 1.25 }), run = new Trial(course); run.world = world;
   const [sx, sz, sh] = from ? [gates[from - 1][0], gates[from - 1][1], gates[from - 1][2] * RAD] : START;
-  truck.reset(sx, world.height(sx, sz) + .13, sz, sh); for (let i = 0; i < 900; i++) truck.step(); run.next = from;
+  truck.locked = [false, false]; truck.reset(sx, world.height(sx, sz) + .13, sz, sh); for (let i = 0; i < 900; i++) truck.step(); run.next = from;
   const way = []; let px = sx, pz = sz;
   for (let i = from; i < gates.length; i++) {
     const [x, z, h, , via] = gates[i], s = Math.sin(h * RAD), c = Math.cos(h * RAD), a = [x - s * .36, z - c * .36], b = [x + s * .28, z + c * .28];
@@ -89,6 +89,7 @@ function drive(world, course, cost, throttle, from = 0) {
       truck.in.steer = clamp(e * 2.4);
       truck.in.throttle = clamp(throttle * (1 - Math.min(.45, Math.abs(R[3]) * 1.3)) * (1 - .25 * Math.min(1, Math.abs(e))) + (still > .8 ? .4 : 0) + Math.max(0, R[5]) * .8 - Math.max(0, -R[5]) * .7, .06, 1);
     }
+    truck.locked[0] = truck.locked[1] = still > .6 || (truck.locked[1] && Math.abs(e) < .5 && Math.abs(R[5]) > .12); // locked axles climb better but turn wide
     for (let i = 0; i < STEPS; i++) truck.step(); time += FRAME; run.step(truck, FRAME); lean = Math.max(lean, Math.acos(clamp(R[4])) / RAD);
     if (Math.round(time / FRAME) % 25 === 0) log.push(`${time.toFixed(1)} s  gate ${run.next}  at ${p.map(v => v.toFixed(2)).join(' ')}  tilt ${(Math.acos(clamp(R[4])) / RAD).toFixed(0)}`);
     if (Math.hypot(p[0] - mark[0], p[1] - mark[1], p[2] - mark[2]) > .05) { mark = [...p]; still = 0; } else still += FRAME;

@@ -1,6 +1,6 @@
 # Grit Crawler
 
-The game behind `games/grit_crawler.html`. A small RC truck crawls a trail of ten obstacles, dealt fresh for every run,
+The game behind `games/grit_crawler.html`. A small RC truck crawls a trail of twelve obstacles, dealt fresh for every run,
 and wins a trophy for each one it clears. Time Trials are one long course on each of three maps, with flag gates and a
 ghost of the best run. It runs on WebGPU, or WebGL 2 where that is missing, with Three.js from jsDelivr (the version is
 in the page's import map).
