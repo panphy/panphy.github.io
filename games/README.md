@@ -20,6 +20,8 @@ Everything here is network-only. The games are not listed on the PanPhy Labs hom
 - Play opens the game in full screen, in a frame (`#game`) over the page, because a browser leaves full screen when it
   changes page. The games look for that frame and use this page's full screen. Where full screen is not possible, Play
   is a plain link.
+- While a game is open the rest of this page is not drawn (`.playing .page`), because macOS can flash a hidden video
+  over the game.
 - The footer blurs the clip behind it, an exception to the rule that apps never blur over live content.
 
 ## Adding a game
