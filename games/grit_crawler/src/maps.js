@@ -1,0 +1,83 @@
+// The four places. Each one says how its land lies, what the ground is made of, and what people have left there.
+import { fbm, noise, sm, rand, reseed, streamD } from './world.js?v=20261230';
+const { abs, hypot, max, min, sin, cos, floor, PI } = Math, D = PI / 180;
+const smax = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return max(a, b) + h * h * k * .25; };
+const dome = (x, z, cx, cz, rx, rz, h, e = .35) => h * sm(1, e, hypot((x - cx) / rx, (z - cz) / rz));
+const terr = (h, s, w) => { const q = h / s, n = floor(q); return (n + sm(.5 - w, .5 + w, q - n)) * s; };
+/** distance to a line of points [x, z, y], and the height it asks for there */
+const along = (x, z, P, o) => { let d = 99, y = 0; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], ux = b[0] - a[0], uz = b[1] - a[1], t = min(1, max(0, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz))), q = hypot(x - a[0] - ux * t, z - a[1] - uz * t); if (q < d) { d = q; y = a[2] + (b[2] - a[2]) * t; } } o[0] = d; o[1] = y; return o; };
+const O = [0, 0], Q = [0, 0];
+
+/* ---------- canyon: bare sandstone, smooth and steep */
+export const SLOT = [[-3.62, -2.1, 0], [-3.42, -1.0, 0], [-3.80, 0, 0], [-3.50, 1.3, 0]], FIN = [[1.15, 2.25, .42], [.3, 2.55, .50], [-1.2, 3.1, .62], [-2.3, 3.28, .58], [-3.15, 3.3, .06]];
+const canyon = (x, z) => {
+  const wx = x + (fbm(x * .9, z * .9 + 30, 2) - .5) * .35, wz = z + (fbm(x * .9 + 40, z * .9, 2) - .5) * .35; let h = (fbm(x * .5, z * .5 + 7, 3) - .5) * .10 * sm(.6, 1.4, hypot(x, z + 3.5)) + (noise(x * 5, z * 5) - .5) * .008;
+  let a = dome(wx, wz, 2.5, 1.75, 2.5, 1.95, .95, .30); const led = sm(1.2, .75, abs(x - 2.5)) * sm(1.75, 1.35, z); a += (terr(a, .078, .17) - a) * led; h = smax(h, a - .03, .16);
+  h = smax(h, dome(wx, wz, -1.25, .25, 1.35, .95, .34, .1), .12); h = smax(h, dome(wx, wz, 5.0, -2.3, 1.5, 1.35, .52, .25), .15); h = smax(h, dome(wx, wz, 5.3, 3.6, 1.6, 1.5, .8, .3), .2); h = smax(h, dome(wx, wz, -5.6, -3.7, 1.3, 1.0, .5, .2), .15);
+  along(x, z, FIN, O); h = smax(h, O[1] * sm(.80, .19, O[0]), .06);
+  along(x, z, SLOT, O); const wall = (.92 + .25 * (fbm(x * 2, z * 2, 2) - .5)) * sm(.33, .47, O[0]) * sm(1.18, .75, O[0]) * sm(-2.0, -1.55, z) * sm(1.2, .8, z); h = smax(h, wall + (terr(wall, .16, .16) - wall) * .55, .05);
+  const e = max(abs(x) / 7.0, abs(z) / 6.1) + (fbm(x * .7 + 5, z * .7, 3) - .5) * .20, up = (1.0 + 2.6 * sm(.35, .75, fbm(Math.atan2(z, x) * 1.6 + 9, 4, 2))) * sm(.93, 1.30, e); if (up > 0) h += up + (terr(up, .27, .13) - up) * .75; return h;
+};
+/* ---------- snow: a mountain creek, frozen */
+export const ICE = -.080, creek = x => .15 + .42 * sin(x * .62 + 1);
+const LOW = [[0, -4.3, .02], [0, -2.5, .02], [.9, -1.75, .03], [1.7, -.95, .03], [1.78, .2, -.08], [1.70, 1.2, .03], [1.1, 1.62, .06], [-1.3, 1.62, .06], [-2.05, 1.45, .06], [-2.2, .8, .02], [-2.2, -.7, .02], [-2.05, -1.4, .03], [-1.3, -1.95, .03], [-.1, -2.35, .02]], HIGH = [[1.70, 1.2, .05], [2.5, 1.75, .15], [3.75, 2.05, .32], [4.15, 2.55, .40], [3.65, 3.05, .47], [2.2, 3.12, .60], [.35, 3.12, .78], [-.15, 3.55, .86], [.1, 4.15, .95], [-.4, 4.65, 1.02], [-1.5, 4.60, 1.02], [-2.15, 4.0, .90], [-2.3, 2.6, .36], [-2.2, 1.6, .07]];
+const GLARE = [[2.05, 3.12, .42, .20], [.75, 3.12, .30, .30], [-2.26, 3.1, .24, .55]];
+const glare = (x, z) => GLARE.some(([a, b, r, s]) => hypot((x - a) / r, (z - b) / s) < 1 + (noise(x * 6, z * 6) - .5) * .5);
+const snow = (x, z) => {
+  const c = z - creek(x), d = abs(c); let h = (fbm(x * .5 + 2, z * .5, 3) - .5) * .30 * sm(.7, 1.8, d); h += 1.02 * sm(.9, 3.9, c + .3 * sin(x * .9)); const rid = 1 - abs(noise(x * .8 + z * .5 + 20, z * 1.5) * 2 - 1); h += .13 * rid * rid * rid * sm(.8, 1.5, d); h -= .20 * sm(.95, .45, d); h += (fbm(x * 2.2, z * 2.2, 2) - .5) * .05;
+  along(x, z, LOW, O); along(x, z, HIGH, Q); const a = sm(.66, .27, O[0]), b = sm(.62, .27, Q[0]); h += (Q[1] - h) * b; h += (O[1] - h) * a * (1 - .0 * b); if (O[0] < .6 && z < -1.2 && x > .15 && x < 1.8) h += sin((x + z * .8) * 13) * .020 * a;
+  const e = max(abs(x) / 7, abs(z) / 6); h += 1.7 * sm(.92, 1.7, e) + (noise(x * 14, z * 14) - .5) * .005; return d < .95 ? max(h, ICE) : max(h, ICE + .035 + .02 * fbm(x * 3, z * 3, 2));
+};
+/* ---------- workshop */
+export const ROOM = { x: 5.6, z: 4.72 };
+
+const place = {
+  canyon(w) {
+    reseed(515); const A = (n, x, z, s, k, y, a = 0, b = 0) => w.add(n, x, z, s, k, y, a, b);
+    w.start(); w.setCones([[.62, -3.18, .4]]);
+    A('n1', 1.25, -.35, .62, .16, .6); A('n2', 4.35, .2, .9, .16, 2); A('n3', 3.7, -.65, .55, .12, 1); A('n0', -2.05, -.75, .7, .10, 2.2); A('n4', -.1, 1.55, .5, .14, .4); A('n3', -5.1, 2.3, 1.1, .14, .5); A('n2', -5.4, .3, 1.0, .18, 1.2); A('n0', .4, 4.5, 1.3, .12, .2); A('n1', -4.7, -3.2, .7, .16, 4); A('qlog0', 1.75, -1.25, 1.25, .035, .95);
+    const N = ['n0', 'n1', 'n2', 'n3', 'n4'], lane = (x, z) => { let d = 9; for (const c of ROUTES) { let p = [0, -3.72]; for (const g of [[0, -3.02], ...c, [0, -3.02]]) { const ux = g[0] - p[0], uz = g[1] - p[1], t = min(1, max(0, ((x - p[0]) * ux + (z - p[1]) * uz) / (ux * ux + uz * uz + 1e-6))); d = min(d, hypot(x - p[0] - ux * t, z - p[1] - uz * t)); p = g; } } return d; };
+    for (let i = 0, n = 0; i < 3000 && n < 30; i++) { const x = (rand() * 2 - 1) * 6.6, z = (rand() * 2 - 1) * 5.6, s = .16 + rand() * rand() * .5; if (lane(x, z) < .42 + s * .5 || hypot(x, z + 3.5) < 1 || along(x, z, SLOT, O)[0] < .9) continue; if (w.items.some(p => hypot(p.x - x, p.z - z) < (p.s + s) * .5)) continue; A(N[rand() * 5 | 0], x, z, s, .12 + rand() * .1, rand() * 6.28, (rand() - .5) * .3, (rand() - .5) * .3); n++; }
+    for (let i = 0, n = 0; i < 6000 && n < 110; i++) { const x = (rand() * 2 - 1) * 6.4, z = (rand() * 2 - 1) * 5.5, s = .035 + rand() * rand() * .10; if (canyon(x, z) > .16 || lane(x, z) < .16 || hypot(x, z + 3.7) < .5) continue; A(N[rand() * 5 | 0], x, z, s, .14, rand() * 6.28, (rand() - .5) * .8, (rand() - .5) * .8); n++; }
+    for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + rand() * .2, r = 1.0 + rand() * .16; A(N[rand() * 5 | 0], cos(a) * 7.1 * r, sin(a) * 6.1 * r, .6 + rand() * .9, .14, rand() * 6.28, (rand() - .5) * .2, (rand() - .5) * .2); }
+    w.off = (x, z, r = 0) => hypot(x, z + 3.7) > .6 + r && lane(x, z) > .2 + r;
+  },
+  shop(w) {
+    reseed(717); const { side, run, deck, plank } = w.tools(), M = (n, x, y, z, yaw = 0, s = 1) => w.models.push({ n, x, y, z, yaw, s }), B = (x, y, z, a, t, l, yaw = 0, tilt = 0, o = {}) => w.box(x, y, z, a, t, l, yaw, tilt, { kind: 6, grip: .9, ...o });
+    w.start(); const wh = 3, X = ROOM.x, Z = ROOM.z; for (const s of [-1, 1]) { B(s * (X + .5), 1.5, 0, 1, wh, 2 * Z + 2); B(0, 1.5, s * (Z + .5), 2 * X + 2, wh, 1); }
+    const twin = (x, z, yaw, y0, y1, l) => { const e = run(x, z, yaw, l); for (const s of [-1, 1]) { const o = side(0, 0, yaw, s * .112); plank((x + e[0]) / 2 + o[0], (y0 + y1) / 2 - .010, (z + e[1]) / 2 + o[1], .158, .024, hypot(l, y1 - y0) + .02, yaw, Math.atan2(y1 - y0, l)); } };
+    const brick = (x, y, z, yaw, tilt = 0, up = 0) => { const t = up, a = .1025; w.box(x, y + t / 2, z, a, t, .215, yaw, tilt, { kind: 2, grip: 1 }); w.bricks.push({ x, y: y + t / 2, z, w: a, t, l: .215, yaw, tilt }); };
+    // the brick field
+    { const L = []; for (let i = 0; i < 2000 && L.length < 22; i++) { const x = -4.2 + (rand() - .5) * 1.25, z = -1.28 + (rand() - .5) * .95; if (L.some(p => hypot(p[0] - x, p[1] - z) < .225)) continue; L.push([x, z]); brick(x, 0, z, rand() * 3.14, (rand() - .5) * .16, [.030, .042, .052, .065][rand() * 4 | 0]); } }
+    // a staircase of old encyclopedias, a landing, and planks back down
+    { const x = -4.2, dz = .326, h = .039; for (let k = 1; k <= 4; k++) { const z = .15 + (k - .5) * dz; w.box(x, h * k / 2, z, .474, h * k, dz, 0, 0, { kind: 3, grip: .95 }); for (let j = 0; j < k; j++) for (const a of [-1, 1]) for (const b of [-1, 1]) M('books', x + a * .1185, j * h, z + b * .0815, (rand() < .5 ? 0 : PI) + (rand() - .5) * .05); } const z = .15 + 4 * dz; deck(x, .156, z, x, .156, z + .82, .48, .022); w.box(x, .06, z + .41, .44, .12, .78, 0, 0, { kind: 3 }); for (const s of [-1, 1]) for (const q of [.1, .72]) w.boards.push({ x: x + s * .17, y: .056, z: z + q, w: .08, t: .112, l: .12, yaw: 0, tilt: 0 }); twin(x, z + .82, 0, .156, .012, .72); }
+    // up to the ladder bridge
+    { const x = 3.9, h = .350; twin(x, -1.98, 0, .012, h, 1.22); for (const z of [-.555, 1.405]) { w.box(x, h / 2, z, .82, h, .405, 0, 0, { kind: 3 }); M('crate1', x, 0, z, 0); } const a = -.40, b = 1.25, y = h + .030; for (const s of [-1, 1]) plank(x + s * .108, y - .022, (a + b) / 2, .068, .044, b - a); for (let z = a + .12; z < b; z += .165) { w.boards.push({ x, y: y - .018, z, w: .034, t: .030, l: .20, yaw: PI / 2, tilt: 0 }); w.box(x, y - .018, z, .034, .030, .20, PI / 2, 0, { kind: 3 }); } twin(x, 1.60, 0, h, .012, 1.22); }
+    // beams to climb over
+    for (const [x, h, r] of [[2.0, .05, .05], [1.55, .09, -.04], [1.1, .05, .03]]) plank(x, h / 2, 3.66, h * 1.3, h, 1.1, r);
+    w.drain(-2.0, 3.70, 90 * D);
+    // things that were here already
+    const solid = (n, x, z, yaw, a, t, l, o) => { M(n, x, 0, z, yaw); B(x, t / 2, z, a, t, l, yaw, 0, o); };
+    solid('chest', 1.35, -.2, .5 + PI, .66, .42, .30); solid('toolbox', -1.05, .75, -.6, .40, .20, .26); solid('carton', -2.55, 1.1, .4, .37, .33, .50); solid('carton', -2.25, 1.62, 1.5, .37, .33, .50); solid('can', 2.45, .55, .9, .34, .46, .16); solid('crate2', 2.25, 1.9, 1.35, .52, .40, 1.14); solid('cart', 1.2, -4.15, 0, 1.25, .9, .7); M('spray', 1.0, .35, -4.05, .4); M('hammer', -1.55, 0, -.55, .9); B(-1.55, .012, -.55, .05, .022, .29, .9); M('wrench', 1.9, 0, -1.55, 2.2); B(1.9, .015, -1.55, .06, .03, .38, 2.2);
+    const cyl = (n, x, z, ro, h) => { M(n, x, 0, z, rand() * 6); w.solids.push({ ring: 1, x, y: 0, z, ro, ri: -1, h, r: ro + .05, grip: .8, a: 1, c: 1 }); }; cyl('barrel', 5.05, 4.15, .31, .92); cyl('barrel', 4.35, 4.3, .31, .92); cyl('barrel', -5.1, -4.2, .31, .92); cyl('stool', -.75, 4.3, .17, .88); cyl('stool', 2.9, -4.2, .17, .88);
+    for (const [x, y, z] of [[-1.7, 0, -1.35], [.95, 0, 1.55], [5.1, 0, -3.9], [5.1, .165, -3.9], [5.12, .33, -3.88], [4.45, 0, -4.2]]) { M('tyre', x, y, z, rand() * 6); w.solids.push({ ring: 1, x, y, z, ro: .30, ri: .175, h: .165, r: .34, grip: 1.05 }); }
+    // the bench along the back wall: you drive under it
+    { const y = .86; for (const x of [-5.2, -2.95, -.2, 2.2]) for (const z of [4.25]) void z, plank(x, y / 2, 4.62, .09, y, .09); for (const q of [-.2, 0, .2]) plank(-1.5, y + .02, 4.42 + q, .195, .04, 7.6, PI / 2); plank(-1.5, .22, 4.55, .30, .025, 7.4, PI / 2); M('toolbox', -3.3, y + .04, 4.42, .2); M('can', -.9, y + .04, 4.45, .3); M('books', .3, y + .04, 4.4, .5); M('spray', -2.4, y + .04, 4.35, 1); }
+    for (const [x, z] of [[-1.9, -2.72], [-2.75, -2.12], [-3.35, -3.0]]) w.cone0 = [x, z]; w.setCones([[.62, -3.18, .4], [-1.45, -2.95, .4], [-2.05, -2.05, 1.1], [-2.95, -3.15, 2], [1.0, .55, .7]]);
+    M('lamp', .35, 1.78, .1, 0); M('lamp', 3.9, 1.78, .4, 1); M('wlamp', -4.2, 1.55, Z - .08, PI); M('wlamp', 1.2, 1.55, -Z + .08, 0); // lumber leaning on the wall, a stack of pallets, more tires and boxes
+    for (let i = 0; i < 6; i++) { const z = -.3 + i * .21 + rand() * .05, l = 1.7 + rand() * .7, a = 1.30 + rand() * .07; w.boards.push({ x: X - .06 - Math.cos(a) * l / 2, y: Math.sin(a) * l / 2, z, w: .10 + rand() * .06, t: .024, l, yaw: PI / 2, tilt: a }); } B(X - .22, .5, .25, .5, 1, 1.5);
+    for (let k = 0; k < 5; k++) { const y = .144 * k, a = 1.57 + (rand() - .5) * .10; for (let j = 0; j < 7; j++) w.boards.push({ x: 4.85 + Math.sin(a) * 0 + (j - 3) * .165, y: y + .133, z: -2.55, w: .125, t: .020, l: .80, yaw: a - 1.57, tilt: 0 }); for (const s of [-1, 0, 1]) w.boards.push({ x: 4.85, y: y + .062, z: -2.55 + s * .34, w: .09, t: .12, l: 1.15, yaw: a, tilt: 0 }); } B(4.85, .36, -2.55, 1.2, .72, .82);
+    solid('carton', -5.2, 3.3, .1, .37, .33, .50); M('carton', -5.22, .335, 3.28, .5); solid('carton', 3.3, 4.35, .3, .37, .33, .50); solid('crate1', -4.0, -4.35, .05, .81, .34, .40); w.off = () => false;
+  },
+};
+
+export const MAPS = {
+  trail: { id: 'trail', name: 'The Trail' },
+  wood: { id: 'wood', name: 'The Wood', say: 'Moss, mud and a creek', files: ['shapes.bin'], water: -.088, shapes: 'a' },
+  canyon: { id: 'canyon', name: 'Slickrock', say: 'Bare sandstone. It grips like glue, so the danger is tipping over', shapes: 'b', land: canyon, kind: (x, z, h, s) => s < .30 && h < .115 ? 10 : 11, far: 11, place: place.canyon, rock: 1.06 },
+  shop: { id: 'shop', name: 'Night Shift', say: 'A workshop after hours: bricks, books, a ladder and one oil spill', shapes: 'a', land: () => 0, kind: (x, z) => hypot((x + .05) / .50, (z - .85) / .36) < 1 + (noise(x * 4, z * 4) - .5) * .6 ? 13 : 12, far: 12, place: place.shop, room: ROOM, night: 1 },
+};
+
+/** the ways through the canyon that must stay clear of stones: x, z along each */
+const ROUTES = [[[-1.4, -2.35, -85, .48], [-3.0, -2.68, -75, .50], [-3.55, -1.62, 8, .46], [-3.46, 1.45, 0, .50], [-2.35, 1.95, 100, .50], [-1.25, .30, 170, .48], [-.55, -1.75, 150, .50]], [[1.0, -2.0, 45, .48], [2.5, -.55, 0, .48], [2.5, .85, 0, .48], [2.2, 1.95, -65, .48], [.95, 2.32, -70, .46], [-1.2, 3.1, -75, .40], [-3.0, 3.3, -95, .48], [-3.48, 1.45, 180, .50], [-3.60, -1.9, 185, .50], [-2.28, -2.15, 85, .50], [-.62, -1.92, 105, .50]]];
+export const START = [0, -3.72, 0];

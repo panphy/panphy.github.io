@@ -1,4 +1,4 @@
-const BUILD_ID = '2026-12-29T23:14:33Z';
+const BUILD_ID = '2026-12-30T00:01:56Z';
 const CACHE_PREFIX = 'panphy-labs';
 const PRECACHE_NAME = `${CACHE_PREFIX}-precache-${BUILD_ID}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}-runtime-${BUILD_ID}`;
@@ -969,7 +969,7 @@ async function matchCurrentCaches(request) {
 
 // Sections whose pages always come from the network (no SW cache reads/writes).
 // /gcsephy/ and /ibdpphy/ also have their own freshness workers.
-const NETWORK_ONLY_SECTIONS = ['/beta', '/misc', '/fun', '/gcsephy', '/ibdpphy'];
+const NETWORK_ONLY_SECTIONS = ['/beta', '/misc', '/fun', '/games', '/gcsephy', '/ibdpphy'];
 
 function isNetworkOnlyPath(pathname) {
   return NETWORK_ONLY_SECTIONS.some((section) => pathname === section || pathname.startsWith(`${section}/`));

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1f14">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>PanPhy Games: Free Browser Games — PanPhy Labs</title>
+  <meta name="description" content="Free games to play in your browser: crawl an RC truck over rocks and bridges in Grit Crawler, or outlast the pixel-art Asteroid Storm.">
+  <link rel="canonical" href="https://panphy.app/games/">
+  <meta property="og:title" content="PanPhy Games: Free Browser Games — PanPhy Labs">
+  <meta property="og:description" content="Free games to play in your browser: crawl an RC truck over rocks and bridges in Grit Crawler, or outlast the pixel-art Asteroid Storm.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://panphy.app/games/">
+  <meta property="og:image" content="https://panphy.app/assets/og/games.png">
+  <meta property="og:site_name" content="PanPhy Labs">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PanPhy Games: Free Browser Games — PanPhy Labs">
+  <meta name="twitter:description" content="Free games to play in your browser: crawl an RC truck over rocks and bridges in Grit Crawler, or outlast the pixel-art Asteroid Storm.">
+  <meta name="twitter:image" content="https://panphy.app/assets/og/games.png">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  "name": "PanPhy Games",
+  "url": "https://panphy.app/games/",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "Grit Crawler", "url": "https://panphy.app/games/grit_crawler.html"},
+    {"@type": "ListItem", "position": 2, "name": "Asteroid Storm", "url": "https://panphy.app/games/asteroid_storm.html"}
+  ]
+}
+  </script>
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/assets/standalone-top.css">
+  <script src="/assets/standalone-top.js"></script>
+  <style>
+    @font-face { font-family: Figtree; font-weight: 300 900; font-display: swap; src: url("/assets/fonts/figtree-normal-300-900-latin.woff2") format("woff2"); }
+    @font-face { font-family: "Press Start 2P"; font-display: swap; src: url("assets/press-start-2p.woff2") format("woff2"); }
+
+    :root { color-scheme: dark; --standalone-top-bg: #0b1f14; --ink: #0b1f14; --cream: #fffef2; --orange: #ff3d1a; --side: clamp(16px, 3.4vw, 48px); }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--ink); color: var(--ink); font-family: Figtree, system-ui, sans-serif; }
+    p, h1, h2 { margin: 0; }
+    img { display: block; }
+    a:focus-visible, button:focus-visible { outline: 4px solid var(--orange); outline-offset: 3px; }
+
+    .page { position: relative; min-height: calc(100vh - var(--standalone-top)); min-height: calc(100svh - var(--standalone-top)); display: flex; flex-direction: column; overflow: hidden; }
+
+    /* The chosen game's clip fills the page; on a phone held upright, its upper part. */
+    .clip { position: absolute; left: 0; top: 0; width: 100%; height: 60%; object-fit: cover; opacity: 0; transition: opacity .45s; }
+    .clip.on { opacity: 1; }
+    #clip-grit { object-position: 46% 50%; }
+    #clip-storm { image-rendering: pixelated; }
+
+    header { position: relative; padding: clamp(18px, 2.4vw, 34px) var(--side) 0; }
+    header img { width: clamp(230px, min(27vw, 50vh), 420px); height: auto; }
+
+    main { position: relative; flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-end; justify-content: space-between; gap: 28px 40px; padding: max(20px, calc(230px - 15vw)) var(--side) clamp(16px, 1.8vw, 26px); }
+
+    /* Both games' panels share one place, so the page keeps its height whichever is shown. */
+    .panels { flex: 0 1 460px; min-width: min(100%, 320px); display: grid; align-items: end; }
+    .panels section { grid-area: 1 / 1; min-width: 0; visibility: hidden; }
+    .panels section.on { visibility: visible; }
+    .panel p { font-size: 21px; line-height: 1.35; font-weight: 700; }
+    .panel div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 18px; }
+    .panel span { font-size: 15px; font-weight: 600; }
+    .play { display: inline-flex; align-items: center; gap: 10px; min-height: 56px; text-decoration: none; }
+
+    .grit h2 img { position: relative; width: min(100%, 400px, max(230px, 46vh)); height: auto; margin: 0 0 -10px -6px; filter: drop-shadow(0 5px 6px rgba(11, 31, 20, .3)); }
+    .grit .panel { background: #fff; border-radius: 20px; padding: 24px 24px 22px; box-shadow: 0 10px 26px rgba(11, 31, 20, .22); }
+    .grit .panel span { color: #4b574f; }
+    .grit .play { padding: 0 32px 0 26px; border-radius: 28px; background: #ffc83a; color: var(--ink); font-size: 21px; font-weight: 800; }
+    .grit .play:hover { background: #ffd563; }
+
+    .storm h2 img { width: 100%; height: auto; margin: 0 0 18px; image-rendering: pixelated; }
+    .storm .panel { background: #100c2a; border: 4px solid #f5b83d; padding: 24px 24px 22px; color: #f3f1ff; }
+    .storm .panel span { color: #c9c4e6; }
+    .storm .play { padding: 4px 30px 0; background: #c93a20; color: #fff; font: 17px "Press Start 2P", monospace; box-shadow: inset -4px -4px 0 #7f1f10, inset 4px 4px 0 #e2674f; }
+    .storm .play:hover { background: #d9472b; }
+
+    nav { display: flex; gap: 16px; align-items: flex-end; }
+    nav button { position: relative; width: 148px; height: 214px; padding: 0; border: 5px solid var(--cream); border-radius: 12px; overflow: hidden; background: var(--ink); cursor: pointer; box-shadow: 0 8px 20px rgba(11, 31, 20, .35); transition: transform .25s, border-color .25s; }
+    nav button[aria-pressed="true"] { border-color: var(--orange); transform: translateY(-12px); }
+    nav .poster { width: 100%; height: 100%; object-fit: cover; }
+    nav .name { position: absolute; left: 8px; bottom: 10px; width: 122px; height: auto; }
+    nav b { position: absolute; left: 0; right: 0; bottom: 14px; font: 13px/1.5 "Press Start 2P", monospace; color: #f5b83d; text-shadow: 2px 2px 0 #8f2a14; }
+
+    footer { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding: 2px var(--side) calc(2px + env(safe-area-inset-bottom)); background: rgba(11, 31, 20, .6); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: var(--cream); font-size: 14px; font-weight: 600; }
+    footer div { display: flex; align-items: center; gap: 8px; }
+    footer a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--cream); }
+    footer a:hover { color: #ff8a70; }
+    footer img { width: 34px; height: 34px; border-radius: 3px; }
+
+    @media (min-width: 620px) {
+      .clip { height: 100%; }
+      main { flex-wrap: nowrap; padding-top: 24px; }
+    }
+    @media (min-width: 620px) and (max-width: 900px) {
+      main { gap: 24px; }
+      #clip-grit { object-position: 54% 50%; }
+      nav { gap: 12px; }
+      nav button { width: 118px; height: 171px; }
+      nav .name { left: 6px; bottom: 8px; width: 96px; }
+      nav b { bottom: 10px; font-size: 10px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+
+<body>
+  <div class="page">
+    <video class="clip on" id="clip-grit" poster="assets/grit-crawler.webp" data-src="assets/grit-crawler.mp4" data-small="assets/grit-crawler-small.mp4" muted loop playsinline preload="none" aria-label="An RC truck crawling over a plank in the snow, through a creek and across a swinging bridge"></video>
+    <video class="clip" id="clip-storm" poster="assets/asteroid-storm.webp" data-src="assets/asteroid-storm.mp4" muted loop playsinline preload="none" aria-label="A pixel-art rocket dodging asteroids and solar flares"></video>
+
+    <header>
+      <h1><img src="assets/panphy-games.svg" alt="PanPhy Games" width="560" height="262"></h1>
+    </header>
+
+    <main>
+      <div class="panels">
+        <section class="grit on" id="panel-grit">
+          <h2><img src="assets/grit-crawler-logo.webp" alt="Grit Crawler" width="1077" height="396"></h2>
+          <div class="panel">
+            <p>Crawl a small RC truck over rocks, logs and swinging bridges. Take the hard side to win trophies.</p>
+            <div>
+              <a class="play" href="grit_crawler.html" aria-label="Play Grit Crawler"><svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20"><path d="M1 1.8v16.4a1 1 0 0 0 1.5.9l14-8.2a1 1 0 0 0 0-1.8L2.5.9A1 1 0 0 0 1 1.8z" fill="currentColor"/></svg>Play</a>
+              <span>Keyboard or touch</span>
+            </div>
+          </div>
+        </section>
+        <section class="storm" id="panel-storm">
+          <h2><img src="assets/asteroid-storm-logo.png" alt="Asteroid Storm" width="1128" height="144"></h2>
+          <div class="panel">
+            <p>Dodge asteroids, comets and black holes for as long as you can.</p>
+            <div>
+              <a class="play" href="asteroid_storm.html" aria-label="Play Asteroid Storm">PLAY</a>
+              <span>Mouse, touch or arrow keys</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <nav aria-label="Choose a game">
+        <button type="button" data-game="grit" aria-pressed="true" aria-label="Grit Crawler">
+          <img class="poster" src="assets/grit-crawler-poster.webp" alt="">
+          <img class="name" src="assets/grit-crawler-logo.webp" alt="">
+        </button>
+        <button type="button" data-game="storm" aria-pressed="false" aria-label="Asteroid Storm">
+          <img class="poster" src="assets/asteroid-storm-poster.webp" alt="" style="image-rendering: pixelated">
+          <b>ASTEROID STORM</b>
+        </button>
+      </nav>
+    </main>
+
+    <footer>
+      <div>
+        <a href="https://panphy.app/" aria-label="PanPhy Labs home"><img src="assets/panphy.webp" alt="" width="34" height="34"></a>
+        <span>&copy; PanPhy Labs. All rights reserved.</span>
+      </div>
+      <a href="https://buymeacoffee.com/panphy" target="_blank" rel="noopener noreferrer">Support My Projects</a>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const buttons = document.querySelectorAll('nav button');
+      const still = matchMedia('(prefers-reduced-motion: reduce)');
+      const narrow = matchMedia('(max-width: 700px)').matches;
+
+      // Only the chosen game's clip is downloaded and played; its poster shows until then.
+      function choose(game) {
+        for (const button of buttons) {
+          const name = button.dataset.game, on = name === game, clip = document.getElementById(`clip-${name}`);
+          button.setAttribute('aria-pressed', on);
+          document.getElementById(`panel-${name}`).classList.toggle('on', on);
+          clip.classList.toggle('on', on);
+          if (on && !still.matches) {
+            if (!clip.src) clip.src = narrow && clip.dataset.small || clip.dataset.src;
+            clip.play().catch(() => {}); // the poster stays if the browser will not play it
+          } else {
+            clip.pause();
+          }
+        }
+      }
+
+      for (const button of buttons) button.addEventListener('click', () => choose(button.dataset.game));
+      still.addEventListener('change', () => choose(document.querySelector('nav [aria-pressed="true"]').dataset.game));
+      choose('grit');
+    })();
+  </script>
+</body>
+
+</html>

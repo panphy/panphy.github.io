@@ -54,7 +54,9 @@ export const CARDS = [
   { name: 'visualizer', page: 'for_teachers/visualizer.html', kind: 'For teachers', title: 'Camera Visualizer' },
   { name: 'keyfire', page: 'fun/keyfire.html', kind: 'Game', title: 'KeyFire' },
   { name: 'worldfall', page: 'fun/worldfall.html', kind: 'Game', title: 'Worldfall' },
-  { name: 'asteroid_storm', page: 'fun/asteroid_storm.html', kind: 'Game', title: 'Asteroid Storm' },
+  { name: 'games', page: 'games/index.html', kind: 'Games', title: 'PanPhy Games' },
+  { name: 'grit_crawler', page: 'games/grit_crawler.html', kind: 'Game', title: 'Grit Crawler', wait: 40000 },
+  { name: 'asteroid_storm', page: 'games/asteroid_storm.html', kind: 'Game', title: 'Asteroid Storm' },
 ];
 
 const wanted = process.argv.slice(2);

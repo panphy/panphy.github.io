@@ -11,7 +11,7 @@ jobs:
     steps:
       - name: Query the KeyFire and Asteroid Storm leaderboards
         env:
-          # anon key is already public in fun/keyfire/src/leaderboard.js and fun/asteroid_storm/leaderboard.js
+          # anon key is already public in fun/keyfire/src/leaderboard.js and games/asteroid_storm/leaderboard.js
           KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxka2dvZHhhbHd1dmtxeWdjaG5zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk3NzEyNTgsImV4cCI6MjA4NTM0NzI1OH0.PZ3rbRZCfwzniQgq5RiZ9cikPNvdYwr9uGYNwN6xQKY
         run: |
           for table in keyfire_leaderboard dodge_leaderboard; do

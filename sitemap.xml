@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://panphy.app/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-30</lastmod>
   </url>
   <url>
     <loc>https://panphy.app/for_teachers/timer.html</loc>
@@ -21,8 +21,16 @@
     <lastmod>2026-12-27</lastmod>
   </url>
   <url>
-    <loc>https://panphy.app/fun/asteroid_storm.html</loc>
-    <lastmod>2026-12-27</lastmod>
+    <loc>https://panphy.app/games/</loc>
+    <lastmod>2026-12-30</lastmod>
+  </url>
+  <url>
+    <loc>https://panphy.app/games/grit_crawler.html</loc>
+    <lastmod>2026-12-30</lastmod>
+  </url>
+  <url>
+    <loc>https://panphy.app/games/asteroid_storm.html</loc>
+    <lastmod>2026-12-30</lastmod>
   </url>
   <url>
     <loc>https://panphy.app/simulations/lorentz.html</loc>

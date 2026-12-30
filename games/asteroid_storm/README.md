@@ -1,6 +1,6 @@
 # Asteroid Storm
 
-The game behind `fun/asteroid_storm.html`: a pixel-art dodger with no shooting. Every image, the font, the music
+The game behind `games/asteroid_storm.html`: a pixel-art dodger with no shooting. Every image, the font, the music
 and the sounds are made in code; there are no asset files.
 
 | File | Holds |
@@ -15,7 +15,7 @@ and the sounds are made in code; there are no asset files.
 
 ## When you change something
 
-- **Any file:** change the `?v=` version everywhere at once: in `fun/asteroid_storm.html` and in the `import` lines
+- **Any file:** change the `?v=` version everywhere at once: in `games/asteroid_storm.html` and in the `import` lines
   of the modules. Cloudflare otherwise serves old files for up to four hours.
 - **Every device plays the same game.** All controls share one top speed (`SHIP_SPEED`), the world advances in
   fixed 1/120 s steps, and speeds, sizes and hitboxes are in the field's own 360 × 240 pixels.
