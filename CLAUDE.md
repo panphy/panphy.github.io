@@ -39,7 +39,7 @@ Claude Code loads a folder's `CLAUDE.md` (the same text as its `AGENTS.md`) by i
 | --- | --- | --- |
 | `tools/`, `sandboxes/`, `simulations/`, `for_teachers/` | General published apps | Listed on the homepage and in `sitemap.xml`; offline by default |
 | `fun/` | Games and playful demos that teach physics | May be listed publicly; always network-only |
-| `games/` | PanPhy Games (`games/index.html`) and games made just for play | Listed on `games/index.html`, which the homepage links to, and in `sitemap.xml`; always network-only |
+| `games/` | PanPhy Games (`games/index.html`) and games made just for play | Listed on `games/index.html` and in `sitemap.xml`, not on the homepage; always network-only |
 | `beta/` | New and trial apps | Listed in `beta/index.html`; no service-worker registration or caching |
 | `misc/` | Unlisted pages and resources | Listed with short descriptions in `misc/index.html`; no registration or caching |
 | `gcsephy/` | Public GCSE resources for one school | Direct links only, outside the root catalog; see `gcsephy/AGENTS.md` |
