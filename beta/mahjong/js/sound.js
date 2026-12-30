@@ -1,9 +1,9 @@
 // The sounds of the table: each is a handful of knocks from clack.js, placed left or right, in the echo of a small flat.
-import { KINDS, room, seeded, washing } from './clack.js';
+import { KINDS, room, seeded } from './clack.js';
 
-const RATE = 44100; const COUNT = { tile: 12, board: 8, slam: 3, slide: 4 };
+const RATE = 44100; const COUNT = { tile: 14, board: 10, slam: 3, rattle: 1 };
 const random = seeded(Date.now());
-const takes = { tile: [], board: [], slam: [], slide: [] }; // several of each, so that no two knocks sound the same
+const takes = { tile: [], board: [], slam: [], rattle: [] }; // several of each, so that no two knocks sound the same
 let context = null; let out = null; let echo = null; let on = true;
 const playing = new Set();
 export const setSound = (value) => { on = value; if (!on) hush(); };
@@ -27,10 +27,10 @@ export function wakeSound() {
     if (!Context || !window.AudioBuffer) return;
     context = new Context({ latencyHint: 'interactive' });
     const limit = context.createDynamicsCompressor(); // keeps a table full of knocks from distorting
-    limit.threshold.value = -9; limit.knee.value = 6; limit.ratio.value = 8; limit.attack.value = .002; limit.release.value = .09;
-    out = context.createGain(); out.gain.value = 1; out.connect(limit).connect(context.destination);
+    limit.threshold.value = -4; limit.knee.value = 6; limit.ratio.value = 8; limit.attack.value = .002; limit.release.value = .09;
+    out = context.createGain(); out.gain.value = 1.3; out.connect(limit).connect(context.destination);
     echo = context.createConvolver(); echo.normalize = false; echo.buffer = buffer(room(context.sampleRate, random), context.sampleRate); // an echo must match the device's own rate
-    const wet = context.createGain(); wet.gain.value = .34; echo.connect(wet).connect(out);
+    const wet = context.createGain(); wet.gain.value = .3; echo.connect(wet).connect(out);
   }
   if (context.state !== 'running') context.resume().catch(() => {});
 }
@@ -52,45 +52,46 @@ function play(kind, { at = 0, loud = 1, pan = 0, pitch = 1 } = {}) {
 const PAN = [0, .55, 0, -.55]; const NEAR = [1, .82, .7, .82];
 const scene = (make) => (...args) => { if (ready()) make(...args); };
 
-export const lift = scene(() => play('tile', { loud: .2, pitch: 1.05 }));
+export const lift = scene(() => play('tile', { loud: .13 }));
 export const discard = scene((seat, wait = 0) => {
-  play('board', { at: wait, loud: .85 * NEAR[seat], pan: PAN[seat] * .5 });
-  if (random() < .45) play('tile', { at: wait + between(.03, .06), loud: .28 * NEAR[seat], pan: PAN[seat] * .4 }); // it runs into another tile
+  play('board', { at: wait, loud: .8 * NEAR[seat], pan: PAN[seat] * .5 });
+  if (random() < .4) play('tile', { at: wait + between(.03, .07), loud: .2 * NEAR[seat], pan: PAN[seat] * .4 }); // it runs into another tile
 });
-export const draw = scene((seat) => {
-  play('slide', { loud: .22 * NEAR[seat], pan: PAN[seat] });
-  play('tile', { at: .15, loud: .34 * NEAR[seat], pan: PAN[seat] });
-});
-export const flower = scene((seat) => play('board', { loud: .5 * NEAR[seat], pan: PAN[seat], pitch: 1.05 }));
+export const draw = scene((seat) => play('tile', { at: .05, loud: .3 * NEAR[seat], pan: PAN[seat] }));
+export const flower = scene((seat) => play('board', { loud: .45 * NEAR[seat], pan: PAN[seat] }));
 // A call: a hand comes down, then the set is pushed together at the side.
 export const call = scene((seat, tiles) => {
-  play('slam', { loud: .7 * NEAR[seat], pan: PAN[seat] * .7 });
-  play('slide', { at: .17, loud: .4 * NEAR[seat], pan: PAN[seat] });
-  for (let i = 0; i < tiles; i++) play('tile', { at: .27 + i * .052 + between(0, .012), loud: (.62 - i * .08) * NEAR[seat], pan: PAN[seat] });
+  play('board', { loud: .85 * NEAR[seat], pan: PAN[seat] * .7 });
+  for (let i = 0; i < tiles; i++) play('tile', { at: .24 + i * between(.05, .075), loud: between(.3, .5) * NEAR[seat], pan: PAN[seat] });
 });
-export const slam = scene((seat) => play('slam', { loud: 1.1 * NEAR[seat], pan: PAN[seat] * .5 }));
+export const slam = scene((seat) => play('slam', { loud: NEAR[seat], pan: PAN[seat] * .5 }));
 // A row of tiles pushed over, one against the next.
 export const reveal = scene((seat, loud = 1) => {
   let at = .06;
-  for (let i = 0; i < 13; i++) { play(i % 3 ? 'tile' : 'board', { at, loud: loud * between(.35, .6) * NEAR[seat], pan: PAN[seat] + (i - 6) * .03 }); at += between(.014, .03); }
-  play('board', { at: at + .02, loud: loud * .7 * NEAR[seat], pan: PAN[seat] });
+  for (let i = 0; i < 13; i++) { play(random() < .5 ? 'tile' : 'board', { at, loud: loud * between(.22, .5) * NEAR[seat], pan: PAN[seat] + (i - 6) * .03 }); at += between(.009, .026); }
 });
-export const wash = scene((seconds) => {
-  for (const { at, loud, pan, kind } of washing(seconds, random)) play(kind, { at, loud, pan, pitch: between(.9, 1.12) });
-  for (let at = 0; at < seconds - .3; at += between(.1, .22)) play('slide', { at, loud: between(.12, .3), pan: between(-.6, .6), pitch: between(.55, .85) });
-});
-// Rows of tiles squared up and set on top of one another.
-export const stack = scene(() => {
-  for (const [at, pan] of [[0, -.4], [.13, .4]]) {
-    for (let i = 0; i < 7; i++) play('tile', { at: at + between(0, .022), loud: between(.18, .36), pan: pan + between(-.2, .2) });
-    play('board', { at: at + .012, loud: .5, pan });
-  }
+// Washing goes on for as long as the hands move: a steady rub, and a knock for every hard bump.
+export function washing() {
+  if (!ready() || !takes.rattle.length) return { bumps() {}, loud() {}, stop() {} };
+  const source = context.createBufferSource(); source.buffer = takes.rattle[0]; source.loop = true;
+  const level = context.createGain(); level.gain.value = 0; source.connect(level); level.connect(out); level.connect(echo);
+  playing.add(source); source.onended = () => { playing.delete(source); level.disconnect(); }; source.start(0, random() * 1.4);
+  return {
+    loud: (value) => level.gain.setTargetAtTime(.24 * value, context.currentTime, .04),
+    bumps(list, wide) {
+      if (!ready()) return;
+      const hard = list.filter((b) => b.hard > .13).sort((a, b) => b.hard - a.hard);
+      for (const b of hard.slice(0, 2)) if (random() < .55) play(random() < .93 ? 'tile' : 'board', { at: random() * .016, loud: Math.min(1, .05 + (b.hard * 1.7) ** 2 * .9 * random() ** 3 * 4), pan: Math.max(-.8, Math.min(.8, b.x / wide * .8)) });
+    },
+    stop() { level.gain.setTargetAtTime(0, context.currentTime, .06); try { source.stop(context.currentTime + .4); } catch { /* already stopped */ } }
+  };
+}
+// Four rows pushed straight, then the upper rows set on top.
+export const build = scene(() => {
+  for (let i = 0; i < 26; i++) play('tile', { at: between(.12, .46), loud: between(.08, .3), pan: between(-.6, .6) });
+  for (let side = 0; side < 4; side++) { const at = .74 + side * between(.03, .07); play('board', { at, loud: .5 * NEAR[side], pan: PAN[side] }); for (let i = 0; i < 5; i++) play('tile', { at: at + between(0, .03), loud: between(.12, .34), pan: PAN[side] }); }
 });
 // Tiles are taken four at a time.
-export const deal = scene((times) => {
-  times.forEach((at, i) => {
-    const pan = PAN[i % 4];
-    for (let k = 0; k < 3; k++) play('tile', { at: at + between(0, .02), loud: between(.2, .36), pan });
-    play('board', { at: at + .008, loud: .3, pan });
-  });
+export const deal = scene((groups) => {
+  for (const { at, seat, count } of groups) { play('board', { at, loud: .34 * NEAR[seat], pan: PAN[seat] }); for (let i = 1; i < count; i++) play('tile', { at: at + between(0, .03), loud: between(.14, .3), pan: PAN[seat] }); }
 });

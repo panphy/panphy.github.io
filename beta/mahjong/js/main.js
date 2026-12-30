@@ -2,10 +2,11 @@
 import { choose } from './bot.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
-import { PILE, layout, pile, swirl } from './layout.js';
+import { HEAP, PILE, WALLS, heapPose, layout, pile } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import * as sound from './sound.js';
-import { createTable } from './table3d.js';
+import { createWash } from './wash.js';
+import { TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, dealerLine, english, everyLetter, faanCount, faanName, playerName, roundName, setLanguage, t, tileName, windName } from './text.js';
 import { countKinds, kindOf } from './tiles.js';
 import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture } from './ui.js';
@@ -238,21 +239,38 @@ async function handOver(id) {
   await wait(1300);
 }
 
-// Washes the tiles: pushed round face down, then gathered up.
+// Washes the tiles, builds the four walls and gives back where each wall tile stands. A tap hurries it along.
+let hurry = false;
+play.addEventListener('pointerdown', () => { hurry = true; });
 async function washTiles(id) {
-  sound.wash(calm.matches ? 1 : 2);
-  if (calm.matches) { await wait(900); return; }
-  const put = (turned, move) => swirl(turned).forEach((pose, i) => table.place(`w${i}`, { ...pose, face: -1 }, move(pose)));
-  put(0, (pose) => ({ from: { ...pose, s: .2, face: -1 }, ms: 130 }));
-  await wait(130);
-  for (let step = 1; step <= 13; step++) {
-    put(step * .1, () => ({ ms: 145, even: true }));
-    await wait(136);
-    if (id !== run) return;
+  hurry = false;
+  const rub = sound.washing();
+  if (calm.matches) { rub.loud(.7); await wait(900); rub.stop(); return; }
+  const wash = createWash({ w: TILE.w * HEAP.s + .0003, h: TILE.h * HEAP.s + .0003, box: HEAP.box, random: Math.random });
+  const put = () => wash.tiles.forEach((t, i) => table.place(`w${i}`, heapPose(t, i), { ms: 0 }));
+  put();
+  let before = performance.now(); const start = before;
+  while (performance.now() - start < 2600 && !hurry) {
+    await new Promise(requestAnimationFrame);
+    if (id !== run) { rub.stop(); return; }
+    const now = performance.now(); const steps = Math.min(3, Math.max(1, Math.round((now - before) / 16.7))); before = now;
+    for (let k = 0; k < steps; k++) rub.bumps(wash.step(1 / 60), HEAP.box[1]);
+    rub.loud(Math.min(1, wash.tiles.reduce((sum, t) => sum + Math.hypot(t.vx, t.vy), 0) / 14));
+    put();
   }
-  sound.stack();
-  swirl(1.3).forEach((pose, i) => table.place(`w${i}`, { ...PILE(), face: -1 }, { ms: 300, arc: .02 }));
-  await wait(230);
+  rub.stop();
+  if (hurry) return;
+  // Everyone builds the wall in front of them from the tiles nearest to it, the lower row first.
+  const free = new Set(wash.tiles.keys());
+  const sides = [0, 1, 2, 3].map((side) => WALLS.map((slot, i) => ({ slot, i })).filter(({ slot }) => slot.side === side).sort((a, b) => a.slot.up - b.slot.up));
+  for (let n = 0; n < 36; n++) for (const side of sides) {
+    const { slot } = side[n]; let best = -1; let least = Infinity;
+    for (const i of free) { const t = wash.tiles[i]; const d = Math.hypot(t.x - slot.p.x, t.y - slot.p.y); if (d < least) { least = d; best = i; } }
+    free.delete(best);
+    table.place(`w${best}`, slot, slot.up ? { ms: 330, delay: 430 + (n % 18) * 7, arc: .03 } : { ms: 400, delay: (n % 18) * 5 });
+  }
+  sound.build();
+  for (let k = 0; k < 11 && !hurry; k++) { await wait(90); if (id !== run) return; }
 }
 
 async function dealHand(id) {
@@ -265,13 +283,26 @@ async function dealHand(id) {
   toast(dealerLine(game.round, game.dealer, game.repeats), -1, 1900);
   await washTiles(id);
   if (id !== run) return;
-  const poses = layout(seen, table, {});
-  let i = 0;
-  const from = {};
-  for (const key of poses.keys()) from[key] = { ...PILE(), move: { delay: calm.matches ? 0 : 250 + (i++) * 16, arc: .02 } };
-  show({ from, ms: 260 });
-  sound.deal(calm.matches ? [.05, .15, .25] : Array.from({ length: Math.ceil(i / 4) }, (_, k) => .37 + k * .064));
-  await wait(calm.matches ? 300 : 1350);
+  // Four tiles at a time go round the table, off the end of the wall.
+  const poses = layout(seen, table, {}); const still = calm.matches || hurry;
+  const hands = SEATS.map((seat) => [...poses.keys()].filter((key) => (seat === ME ? key.startsWith('t') : key.startsWith(`h${seat}-`))));
+  const from = {}; const times = []; let taken = 0;
+  for (let round = 0; hands.some((list) => list.length); round++) for (let k = 0; k < 4; k++) {
+    const seat = (game.dealer + k) % 4; const four = hands[seat].splice(0, 4); if (!four.length) continue;
+    const delay = still ? 0 : 60 + times.length * 78; times.push({ at: (delay + (still ? 0 : 200)) / 1000, seat, count: four.length });
+    for (const key of four) from[key] = { ...WALLS[taken++], move: { delay, arc: .035 } };
+  }
+  for (const key of table.keys()) table.remove(key);
+  if (!still) WALLS.forEach((slot, i) => { // the rest of the wall is drawn in to the side, out of the way
+    if (i < taken) return;
+    const away = slot.p.clone(); away[slot.side % 2 ? 'x' : 'y'] *= 1.12; const end = times.length * 78;
+    table.place(`f-wall${i}`, { ...slot, p: away, s: .08 }, { from: slot, ms: 170, delay: end, even: true });
+  });
+  show({ from, ms: 250 });
+  sound.deal(times);
+  await wait(still ? 0 : times.length * 78 + 165);
+  for (const key of table.keys()) if (key.startsWith('f-wall')) table.remove(key);
+  await wait(300);
   for (const e of events) if (e.type === 'flowers') for (const tile of e.tiles) { if (id !== run) return; await flyFlower(e.seat, tile); drawSeats(seen); }
 }
 

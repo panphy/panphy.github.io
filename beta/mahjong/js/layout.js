@@ -36,16 +36,17 @@ const RACK = [
 ];
 export const PILE = () => ({ p: new Vector3(0, .062, .02), q: OVER.clone(), s: .5 });
 
-// Tiles lying face down and pushed round in two circles, `turned` full turns along.
-const SWIRL = PLACES.map(([x, y, angle], i) => {
-  const side = x < 0 ? -1 : 1; const u = (x - side * .134) / .134; const v = (y - .0565) / .0825;
-  const a = u * Math.sqrt(1 - Math.min(1, v * v) / 2); const b = v * Math.sqrt(1 - Math.min(1, u * u) / 2);
-  return { side, far: Math.hypot(a, b), at: Math.atan2(b, a), angle, pace: .85 + (i * .618 % 1) * .3, up: i * .382 % 1 };
+// Washing: a heap wider than the pile of discards, and then the four walls, each eighteen long and two high.
+export const HEAP = { s: .66, box: [-.29, .29, -.085, .165] };
+export const heapPose = (t, i) => ({ // up: 1 face up, 0 face down, turning over between
+  p: new Vector3(t.x, t.y, TILE.d * HEAP.s / 2 + Math.sin(Math.PI * t.up) * .013 + i * 2e-6), q: about(Z, t.a).multiply(about(Y, Math.PI * (1 - t.up))), s: HEAP.s, face: kindOf(i)
 });
-export const swirl = (turned) => SWIRL.map((t) => {
-  const at = t.at + t.side * turned * t.pace * Math.PI * 2;
-  return { p: new Vector3(t.side * .134 + Math.cos(at) * t.far * .134, .0565 + Math.sin(at) * t.far * .0825, TILE.d * THROWN * (.5 + t.up * .45)), q: about(Z, t.angle + t.side * turned * 4).multiply(OVER), s: THROWN };
-});
+const WALL = { s: .60, x: .1880, near: -.112, far: .196 };
+export const WALLS = [0, 1, 2, 3].flatMap((side) => Array.from({ length: 36 }, (_, i) => {
+  const along = ((i >> 1) - 8.5) * .0182; const up = 1 - i % 2; const middle = (WALL.near + WALL.far) / 2; // the upper tile of each pair is taken first
+  const [x, y] = [[-along, WALL.near], [WALL.x, middle - along], [along, WALL.far], [-WALL.x, middle + along]][side];
+  return { side, up, p: new Vector3(x, y, TILE.d * WALL.s * (.5 + up)), q: TURN[side].clone().multiply(OVER), s: WALL.s, face: -1 };
+}));
 
 export function layout(seen, table, { lifted = null, reveal = false, peek = false } = {}) {
   const poses = new Map();
