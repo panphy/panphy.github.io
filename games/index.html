@@ -93,6 +93,8 @@
     footer a:hover { color: #ff8a70; }
     footer img { width: 34px; height: 34px; border-radius: 3px; }
 
+    /* Nothing of this page is drawn behind a game: macOS can flash a hidden video over it. */
+    .playing .page { display: none; }
     #game { position: fixed; inset: var(--standalone-top) 0 0; z-index: 10; width: 100%; height: calc(100% - var(--standalone-top)); border: 0; background: var(--ink); }
 
     @media (min-width: 620px) {
@@ -197,11 +199,14 @@
       const request = root.requestFullscreen || root.webkitRequestFullscreen;
       const possible = request && (document.fullscreenEnabled || document.webkitFullscreenEnabled);
       const title = document.title;
+      let scrolled = 0;
 
       function close() {
         const frame = document.getElementById('game');
         if (!frame) return;
         frame.remove();
+        root.classList.remove('playing');
+        scrollTo(0, scrolled);
         document.title = title;
         if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
         const button = document.querySelector('nav [aria-pressed="true"]');
@@ -230,6 +235,8 @@
         });
         document.body.append(frame);
         for (const clip of document.querySelectorAll('.clip')) clip.pause();
+        scrolled = scrollY;
+        root.classList.add('playing');
         history.pushState({ game: true }, '');
         try { Promise.resolve(request.call(root)).catch(() => {}); } catch { /* the game still fills the window */ }
       }
