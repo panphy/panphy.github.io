@@ -41,6 +41,8 @@ export const FAAN_TABLE = [
 const PLAYERS = [['你', 'You'], ['陳師奶', 'Mrs. Chan'], ['添伯', 'Uncle Tim'], ['明哥', 'Ming']];
 const WINDS = [['東', 'East'], ['南', 'South'], ['西', 'West'], ['北', 'North']];
 
+export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, PLAYERS, WINDS]) + '0123456789+−圈連莊餘隻番繁體中文')].join('');
+
 let lang = 0;
 export const setLanguage = (code) => { lang = code === 'en' ? 1 : 0; };
 export const english = () => lang === 1;

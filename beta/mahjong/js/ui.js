@@ -1,4 +1,5 @@
 // Small pieces of the page: tiles as pictures, brush lettering, and sheets that open over the table.
+import * as pictures from './pieces.js';
 import { tileName } from './text.js';
 import { kindOf } from './tiles.js';
 
@@ -21,6 +22,14 @@ export function h(name, ...rest) {
   return el;
 }
 
+// A thing cut out of one of the painted pictures: piece('span', 'pieces', 'cube0'). --z in the styles is the size of a base pixel.
+export function piece(tag, sheet, name, ...rest) {
+  const [x, y, w, h_] = pictures[sheet].at[name];
+  return h(`${tag}.piece.of-${sheet}`, { style: `--x:${x};--y:${y};--w:${w};--h:${h_};--sheet:${pictures[sheet].width}` }, ...rest);
+}
+// A lacquer button with its word painted on it.
+export const lacquer = (name, label, more) => piece('button', 'buttons', name, { 'aria-label': label, ...more });
+
 export const brush = (word) => h('span.brush', { 'aria-hidden': 'true', data: { word } });
 export function tilePicture(kind, name = '.tile') {
   const el = h(`span${name}`, { role: 'img', 'aria-label': kind < 0 ? '' : tileName(kind) });
@@ -32,10 +41,10 @@ export const pictureOf = (tile, name) => tilePicture(tile === null ? -1 : kindOf
 
 let open = null;
 /* Opens a sheet over `parent` and keeps the keyboard inside it. close() ends it; onclose runs then.
-   A sheet with `stay` cannot be waved away with Escape. */
-export function sheet(parent, content, { label, name = '', stay = false, onclose = () => {} } = {}) {
+   A sheet with `stay` cannot be waved away with Escape. `buttons` stay in view under the scrolling page; `around` lies beside the paper. */
+export function sheet(parent, content, { label, name = '', stay = false, buttons = [], around = [], onclose = () => {} } = {}) {
   open?.close(true);
-  const box = h(`div.sheet-box${name}`, content);
+  const box = h(`div.sheet-box${name}`, around, h('div.page', content), buttons.length ? h('div.buttons', buttons) : null);
   const back = h('div.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': label }, box);
   const before = document.activeElement;
   const others = [...parent.children].filter((c) => !c.inert);

@@ -2,13 +2,13 @@
 import { choose } from './bot.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
-import { PILE, layout } from './layout.js';
+import { PILE, layout, pile } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import * as sound from './sound.js';
 import { createTable } from './table3d.js';
-import { FAAN_TABLE, count, dealerLine, english, faanCount, faanName, playerName, roundName, setLanguage, t, tileName, windName } from './text.js';
+import { FAAN_TABLE, count, dealerLine, english, everyLetter, faanCount, faanName, playerName, roundName, setLanguage, t, tileName, windName } from './text.js';
 import { countKinds, kindOf } from './tiles.js';
-import { brush, choice, h, pictureOf, closeSheet, sheet, tilePicture } from './ui.js';
+import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture } from './ui.js';
 
 const ME = 0; const SEATS = [0, 1, 2, 3];
 const $ = (id) => document.getElementById(id);
@@ -23,7 +23,7 @@ const write = (key, value) => { try { if (value === null) localStorage.removeIte
 const settings = { language: 'zh', mood: 'auto', sound: true, oneTap: false, waits: true, rules: {}, ...read(SETTINGS) };
 settings.rules = { ...DEFAULTS, ...settings.rules };
 const keepSettings = () => write(SETTINGS, settings);
-const keepGame = () => write(GAME, game && game.phase !== 'end' ? { version: 1, game, rain } : null);
+const keepGame = () => write(GAME, game && game.phase !== 'end' ? { version: 1, game, rain, pile: pile.get() } : null);
 function savedGame() {
   const saved = read(GAME);
   return saved?.version === 1 && Array.isArray(saved.game?.scores) ? saved : null;
@@ -89,22 +89,23 @@ function show({ state = seen, ms = 260, from = {}, reveal = state.phase === 'ove
 }
 
 function drawRound(state) {
-  $('round').replaceChildren(h('b', roundName(state.round)), h('span', count(state.wallLeft ?? 0)));
+  $('round').replaceChildren(h('span.slip', h('b', roundName(state.round)), h('span', count(state.wallLeft ?? 0))), piece('span', 'pieces', `cube${state.round}`));
 }
 
 function drawSeats(state) {
   const acting = state.phase === 'turn' || state.phase === 'flower' ? state.turn : null;
-  $('seats').replaceChildren(...SEATS.map((seat) => {
+  const plates = SEATS.map((seat) => {
     const wind = seatWind(state, seat); const score = state.scores[seat];
     return h(`div.seat.seat${seat}`,
       h(`div.tag${acting === seat ? '.now' : ''}`,
-        h(`span.wind${seat === state.dealer ? '.dealer' : ''}`, { role: 'img', 'aria-label': `${windName(wind)}${seat === state.dealer ? `, ${t('dealer')}` : ''}` }, brush(`wind${wind}`)),
+        piece('span', 'pieces', `wind${wind}${seat === state.dealer ? 'd' : ''}`, { role: 'img', 'aria-label': `${windName(wind)}${seat === state.dealer ? `, ${t('dealer')}` : ''}` }),
         h('span.name', playerName(seat)), h(`span.score${score < 0 ? '.minus' : ''}`, score > 0 ? `+${score}` : `${score}`.replace('-', '−'))),
       h('div.flowers', flowersShown[seat].map((f) => {
         const kind = kindOf(f);
-        return h(`span.flower${(kind - 34) % 4 === wind ? '.own' : ''}${kind > 37 ? '.red' : ''}`, { title: tileName(kind) }, english() ? `${((kind - 34) % 4) + 1}` : tileName(kind));
+        return h(`span.flower${(kind - 34) % 4 === wind ? '.own' : ''}${kind > 37 ? '.red' : ''}`, { title: tileName(kind) }, english() ? `${((kind - 34) % 4) + 1}` : brush(`flower${kind - 34}`));
       })));
-  }));
+  });
+  $('seats').replaceChildren(plates[0], plates[3], h('div.far', plates[2], plates[1]));
 }
 
 // Invisible buttons lie over the player's tiles, so they work by touch, mouse, keyboard and screen reader.
@@ -147,7 +148,7 @@ function toast(text, kind = -1, ms = 1500) {
 function shout(seat, word) {
   const el = $('shout');
   el.className = `shout from${seat}${/in$/i.test(word) ? ' big' : ''}`;
-  el.replaceChildren(english() ? h('span', t(word)) : brush(word));
+  el.replaceChildren(piece('span', 'buttons', word));
   el.hidden = false; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   clearTimeout(shout.timer); shout.timer = setTimeout(() => { el.hidden = true; }, /in$/i.test(word) || word === 'draw' ? 1500 : 900);
   $('say').textContent = `${playerName(seat)}: ${t(word)}`;
@@ -238,7 +239,7 @@ async function handOver(id) {
 
 async function dealHand(id) {
   const events = deal(game);
-  flowersShown = [[], [], [], []];
+  flowersShown = [[], [], [], []]; pile.clear();
   lifted = null;
   seen = view(game, ME);
   for (const key of table.keys()) table.remove(key);
@@ -269,7 +270,7 @@ function drawCalls(list) {
   const kinds = [...new Set(list.map((a) => a.type))].filter((x) => x !== 'discard');
   const order = ['pass', 'chow', 'pong', 'kong', 'win', 'flowerWin'];
   const word = (type) => (type === 'win' && seen.phase === 'turn' ? 'selfWin' : type);
-  const button = (type, onclick) => h(`button.call.${type === 'flowerWin' ? 'win' : type}`, { 'aria-label': t(word(type)), onclick }, english() ? h('span', t(word(type))) : brush(word(type)));
+  const button = (type, onclick) => lacquer(type === 'flowerWin' ? 'win' : word(type), t(word(type)), { onclick });
   const main = () => box.replaceChildren(...order.filter((x) => kinds.includes(x)).map((type) => {
     const options = list.filter((a) => a.type === type);
     return button(type, () => { if (options.length === 1) answer(options[0]); else pick(type, options); });
@@ -278,7 +279,7 @@ function drawCalls(list) {
   const pick = (type, options) => {
     box.replaceChildren(button('pass', main), ...options.map((a) => {
       const tiles = type === 'chow' ? [...a.tiles, seen.last.tile].sort((x, y) => x - y).map(kindOf) : [a.kind];
-      return h('button.call.set', { 'aria-label': `${t(type)} ${tiles.map(tileName).join(' ')}`, onclick: () => answer(a) }, tiles.map((k) => tilePicture(k)));
+      return h('button.tray', { 'aria-label': `${t(type)} ${tiles.map(tileName).join(' ')}`, onclick: () => answer(a) }, tiles.map((k) => tilePicture(k)));
     }));
     box.children[1].focus({ preventScroll: true });
   };
@@ -374,20 +375,27 @@ function leave() {
 const signed = (n) => (n > 0 ? `+${n}` : `${n}`.replace('-', '−'));
 const scoreRows = (change) => h('table.scores',
   h('thead', h('tr', h('td'), h('th', { scope: 'col' }, t('thisHand')), h('th', { scope: 'col' }, t('total')))),
-  h('tbody', SEATS.map((s) => h('tr', h('th', { scope: 'row' }, h(`span.wind${s === game.dealer ? '.dealer' : ''}`, brush(`wind${seatWind(game, s)}`)), playerName(s)),
+  h('tbody', SEATS.map((s) => h('tr', h('th', { scope: 'row' }, h(`i.ring${s === game.dealer ? '.dealer' : ''}`, { role: 'img', 'aria-label': `${windName(seatWind(game, s))}${s === game.dealer ? `, ${t('dealer')}` : ''}` }, windName(seatWind(game, s))[0]), playerName(s)),
     h(`td${change[s] < 0 ? '.minus' : change[s] > 0 ? '.plus' : ''}`, change[s] ? signed(change[s]) : '0'), h(`td${game.scores[s] < 0 ? '.minus' : ''}`, signed(game.scores[s]))))));
 
+// A ring drawn round the winning tile in red pencil.
+const ring = () => { const el = h('span.pen', { 'aria-hidden': 'true' }); el.innerHTML = '<svg viewBox="0 0 100 120" preserveAspectRatio="none"><path d="M80 14C58 1 24 4 11 34-1 66 10 104 42 113c32 8 53-20 51-57C92 26 72 6 44 9 36 10 30 13 25 17"/></svg>'; return el; };
 function winnerBlock(w) {
   const p = game.players[w.seat]; const { tile, from } = game.result;
   const rest = p.hand.slice(); if (from === null && tile !== null && !w.items.some(([k]) => /Flowers$/.test(k) && k !== 'noFlowers')) rest.splice(rest.indexOf(tile), 1);
   const flowerWin = tile === null && w.items.some(([k]) => k === 'sevenFlowers' || k === 'eightFlowers');
   return h('div.winner',
-    h('h2', h('span', playerName(w.seat)), h('b', from === null && !flowerWin ? t('selfWin') : t('win')), from === null ? null : h('small', `${english() ? 'from ' : ''}${playerName(from)}${english() ? '' : '出銃'}`)),
-    h('div.shown', p.melds.map((m) => h('span.set', m.tiles.map((x) => pictureOf(x)))), h('span.set', rest.map((x) => pictureOf(x))),
-      tile === null ? null : h('span.set.won', pictureOf(tile)), p.flowers.length ? h('span.set.small', p.flowers.map((x) => pictureOf(x))) : null),
-    h('ul.faan', w.items.map(([key, n]) => h('li', h('span', faanName(key)), h('b', w.limit && n >= 10 ? t('limit') : faanCount(n))))),
-    h('p.sum', h('b', w.limit ? `${t('limit')} (${faanCount(10)})` : faanCount(w.faan)), h('span', `+${w.points}`)));
+    h('div.top', h('h2', h('span', playerName(w.seat)), h('b', english() ? (w.seat === ME ? 'win!' : 'wins!') : `${from === null && !flowerWin ? t('selfWin') : t('win')}！`), from === null ? null : h('small', `${english() ? 'from ' : ''}${playerName(from)}${english() ? '' : '出銃'}`)),
+      p.flowers.length ? h('span.set.small', p.flowers.map((x) => pictureOf(x))) : null),
+    h(`div.shown${p.melds.flatMap((m) => m.tiles).length + rest.length > 15 ? '.full' : ''}`, p.melds.map((m) => h('span.set', m.tiles.map((x) => pictureOf(x)))), h('span.set', rest.map((x) => pictureOf(x))),
+      tile === null ? null : h('span.set.won', pictureOf(tile), ring())),
+    h('div.reckoning', h(`ul.faan${w.items.length > 5 ? '.long' : ''}`, w.items.map(([key, n]) => h('li', h('span', faanName(key)), h('b', w.limit && n >= 10 ? t('limit') : faanCount(n))))),
+      h('p.sum', h('b', w.limit ? `${t('limit')} (${faanCount(10)})` : faanCount(w.faan)), h('span', `+${w.points}`))));
 }
+
+// The score sheet lies on the bare table, with things from the table around it.
+const desk = (on) => { table.bare(on); play.classList.toggle('under', on); };
+const around = () => ['mug', 'pencil', 'fruita', 'fruitb', 'diea', 'dieb'].map((name) => { const el = piece('span', 'props', name, { 'aria-hidden': 'true' }); el.classList.add(name); return el; });
 
 function results(id) {
   return new Promise((done) => {
@@ -395,12 +403,13 @@ function results(id) {
     const last = nextHand(structuredClone(game)).phase === 'end';
     let away = null;
     const open = () => {
-      away?.remove(); away = null;
-      const go = h('button.big', { data: { first: '' }, onclick: () => { panel.close(true); done(); } }, last ? t('finish') : t('next'));
-      const panel = sheet(app, [
-        h('div.result', h('div.result-main', winners.length ? winners.map(winnerBlock) : h('div.winner', h('h2', h('b', t('draw'))))),
-          h('div.result-side', scoreRows(change), go, h('button.plain', { onclick: () => { panel.close(true); away = h('button.call.peek', { onclick: open }, t('result')); play.append(away); } }, t('table'))))
-      ], { label: t('result'), name: '.wide', stay: true });
+      away?.remove(); away = null; desk(true);
+      const close = () => { panel.close(true); desk(false); };
+      const panel = sheet(app, [winners.length ? winners.map(winnerBlock) : h('div.winner', h('div.top', h('h2', h('b', t('draw'))))), h(`div.tally${[...change, ...game.scores].some((n) => Math.abs(n) > 999) ? '.thousands' : ''}`, scoreRows(change)), h(`span.stamp${!winners.length ? '.none' : game.result.from === null && game.result.tile !== null ? '.self' : ''}`, { 'aria-hidden': 'true' })], {
+        label: t('result'), name: `.desk${winners.length > 1 ? '.many' : ''}`, stay: true, around: around(),
+        buttons: [lacquer('table', t('table'), { onclick: () => { close(); away = lacquer('result', t('result'), { onclick: open }); away.classList.add('peek'); play.append(away); } }),
+          lacquer(last ? 'finish' : 'next', last ? t('finish') : t('next'), { data: { first: '' }, onclick: () => { close(); done(); } })]
+      });
     };
     results.cancel = () => { away?.remove(); };
     if (id === run) open();
@@ -408,18 +417,18 @@ function results(id) {
 }
 
 function finalScores() {
-  paintMood(); write(GAME, null);
+  paintMood(); write(GAME, null); desk(true);
   const order = SEATS.slice().sort((a, b) => game.scores[b] - game.scores[a]);
   const top = Math.max(...game.scores.map(Math.abs), 1);
-  const panel = sheet(app, h('div.final', h('h2', t('finalScores')),
-    h('ol', order.map((s) => h(`li${s === ME ? '.me' : ''}`, h('span.name', playerName(s)), h('span.bar', h('i', { style: `width:${Math.abs(game.scores[s]) / top * 100}%`, class: game.scores[s] < 0 ? 'minus' : '' })), h('b', signed(game.scores[s]))))),
-    h('div.row', h('button.big', { data: { first: '' }, onclick: () => { panel.close(true); begin(); } }, t('again')), h('button.plain', { onclick: () => { panel.close(true); leave(); } }, t('leave')))),
-  { label: t('finalScores'), stay: true });
+  const close = () => { panel.close(true); desk(false); };
+  const panel = sheet(app, h('div.final', h('h2', h('b', t('finalScores'))),
+    h('ol', order.map((s) => h(`li${s === ME ? '.me' : ''}`, h('span.name', playerName(s)), h('span.bar', h('i', { style: `width:${Math.abs(game.scores[s]) / top * 100}%`, class: game.scores[s] < 0 ? 'minus' : '' })), h(`b${game.scores[s] < 0 ? '.minus' : ''}`, signed(game.scores[s])))))),
+  { label: t('finalScores'), name: '.desk', stay: true, around: around(), buttons: [lacquer('leave', t('leave'), { onclick: () => { close(); leave(); } }), lacquer('again', t('again'), { data: { first: '' }, onclick: () => { close(); begin(); } })] });
 }
 
 // ---- menus ----
 function faanSheet(back) {
-  sheet(app, [h('h2', t('faanTable')), h('div.faan-table', FAAN_TABLE.map(([n, keys]) => h('div', h('b', n === 10 ? t('limit') : faanCount(n)), h('span', keys.map((k) => h('i', faanName(k))))))), h('div.row.stick', h('button.plain', { onclick: back }, t('back')))], { label: t('faanTable') });
+  sheet(app, [h('h2', t('faanTable')), h('div.faan-table', FAAN_TABLE.map(([n, keys]) => h('div', h('b', n === 10 ? t('limit') : faanCount(n)), h('span', keys.map((k) => h('i', faanName(k)))))))], { label: t('faanTable'), buttons: [lacquer('back', t('back'), { onclick: back })] });
 }
 function settingsSheet(back) {
   const set = (key, after = () => {}) => (value) => { settings[key] = value; keepSettings(); after(); };
@@ -428,8 +437,7 @@ function settingsSheet(back) {
     choice(t('mood'), ['auto', ...Object.keys(MOODS)].map((m) => ({ value: m, label: t(m) })), settings.mood, set('mood', paintMood)),
     choice(t('tap'), [{ value: false, label: t('twoTaps') }, { value: true, label: t('oneTap') }], settings.oneTap, set('oneTap')),
     choice(t('showWaits'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.waits, set('waits', drawHint)),
-    choice(t('sound'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.sound, set('sound', () => sound.setSound(settings.sound))),
-    h('div.row.stick', h('button.plain', { onclick: back }, t('back')))], { label: t('settings') });
+    choice(t('sound'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.sound, set('sound', () => sound.setSound(settings.sound)))], { label: t('settings'), buttons: [lacquer('back', t('back'), { onclick: back })] });
 }
 function rulesSheet() {
   const r = settings.rules;
@@ -442,15 +450,13 @@ function rulesSheet() {
     choice(t('multipleWins'), [{ value: false, label: t('single'), note: t('singleNote') }, { value: true, label: t('several'), note: t('severalNote') }], r.multipleWins, rule('multipleWins')),
     choice(t('dealerStaysOnDraw'), [{ value: false, label: t('passes') }, { value: true, label: t('stays') }], r.dealerStaysOnDraw, rule('dealerStaysOnDraw')),
     choice(t('liability'), yes(t('liabilityNote')), r.liability, rule('liability')),
-    choice(t('flowerWins'), yes(t('flowerWinsNote')), r.flowerWins, rule('flowerWins')),
-    h('div.row.stick', h('button.plain', { onclick: () => panel.close() }, t('back')), h('button.big', { data: { first: '' }, onclick: () => { panel.close(true); begin(); } }, t('deal')))], { label: t('rules') });
+    choice(t('flowerWins'), yes(t('flowerWinsNote')), r.flowerWins, rule('flowerWins'))],
+  { label: t('rules'), buttons: [lacquer('back', t('back'), { onclick: () => panel.close() }), lacquer('deal', t('deal'), { data: { first: '' }, onclick: () => { panel.close(true); begin(); } })] });
 }
 function menuSheet() {
-  const panel = sheet(app, h('div.menu-list',
-    h('button.big', { data: { first: '' }, onclick: () => panel.close() }, t('play')),
-    h('button.plain', { onclick: () => faanSheet(menuSheet) }, t('faanTable')),
-    h('button.plain', { onclick: () => settingsSheet(menuSheet) }, t('settings')),
-    h('button.plain', { onclick: () => { panel.close(true); results.cancel?.(); leave(); } }, t('leave'))), { label: t('menu'), name: '.narrow' });
+  const panel = sheet(app, [], { label: t('menu'), name: '.narrow', buttons: [
+    lacquer('play', t('play'), { data: { first: '' }, onclick: () => panel.close() }), lacquer('faanTable', t('faanTable'), { onclick: () => faanSheet(menuSheet) }),
+    lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); results.cancel?.(); leave(); } })] });
 }
 $('menu').addEventListener('click', menuSheet);
 
@@ -460,18 +466,19 @@ function drawHome() {
   const spot = (name, word, onclick, picture) => h(`button.spot.${name}`, { 'aria-label': t(word), onclick, disabled: !table }, picture ? h('img', { src: `mahjong/img/${picture}.webp`, alt: '', draggable: 'false' }) : null);
   $('homeButtons').replaceChildren(
     spot('start', 'start', rulesSheet, en ? 'start-en' : ''),
-    saved ? spot('resume', 'resume', () => { game = saved.game; rain = Boolean(saved.rain); playOn(); }, en ? 'resume-en' : '') : h('img.spot.resume', { src: 'mahjong/img/resume-none.webp', alt: '', draggable: 'false' }),
+    saved ? spot('resume', 'resume', () => { game = saved.game; rain = Boolean(saved.rain); pile.set(saved.pile); playOn(); }, en ? 'resume-en' : '') : h('img.spot.resume', { src: 'mahjong/img/resume-none.webp', alt: '', draggable: 'false' }),
     spot('faans', 'faanTable', () => faanSheet(closeSheet), en ? 'faans-en' : ''), spot('options', 'settings', () => settingsSheet(closeSheet), en ? 'options-en' : ''));
 }
 
 function speak() {
   setLanguage(settings.language);
   document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK';
-  $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu'));
+  $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'pieces', english() ? 'matchen' : 'matchzh'));
   if (home.hidden) { if (seen) show({ ms: 0 }); if (answer) drawCalls(actions(game, ME)); } else drawHome();
 }
 
 // ---- start ----
+for (const font of ['700 20px "Chiron GoRound TC"', '900 20px "Chiron GoRound TC"', '20px Iansui']) document.fonts.load(font, everyLetter()).catch(() => {}); // ready before the first name tag
 speak(); sound.setSound(settings.sound);
 addEventListener('pointerdown', sound.wakeSound); addEventListener('keydown', sound.wakeSound);
 document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } });
@@ -485,5 +492,5 @@ try {
 } catch (error) {
   console.error(error);
   resize(); stir();
-  $('homeNote').replaceChildren(h('p', t('failed')), h('button.big', { onclick: () => location.reload() }, t('retry')));
+  $('homeNote').replaceChildren(h('p', t('failed')), lacquer('retry', t('retry'), { onclick: () => location.reload() }));
 }

@@ -10,10 +10,13 @@
   <meta name="robots" content="noindex">
   <title>打返圈 Hong Kong Mahjong (beta), PanPhy Labs</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png">
-  <link rel="stylesheet" href="mahjong/style.css?v=20261230">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;700;900&family=Iansui&display=swap">
+  <link rel="stylesheet" href="mahjong/style.css?v=20261231">
   <link rel="preload" as="image" href="mahjong/img/tiles.webp" crossorigin>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
-  <script type="module" src="mahjong/js/main.js?v=20261230" onerror="document.getElementById('homeNote').textContent='開不到枱，請檢查網絡再試。 The table did not load. Check your connection and try again.'"></script>
+  <script type="module" src="mahjong/js/main.js?v=20261231" onerror="document.getElementById('homeNote').textContent='開不到枱，請檢查網絡再試。 The table did not load. Check your connection and try again.'"></script>
 </head>
 
 <body data-mood="morning">
@@ -25,7 +28,7 @@
       <div id="calls" class="calls"></div>
       <div id="hint" class="hint" hidden></div>
       <div id="hand" class="hand" role="group"></div>
-      <button type="button" id="menu" class="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <button type="button" id="menu" class="menu"></button>
       <div id="shout" class="shout" hidden></div>
       <div id="toast" class="toast" hidden></div>
       <div id="say" class="unseen" role="status"></div>

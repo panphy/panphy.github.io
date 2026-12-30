@@ -1,6 +1,7 @@
 /* Where every tile goes for what one player sees (game.js, view). Distances on the table are in meters; the
    player's own tiles are placed on the screen, in base pixels (844 across). */
 import { Quaternion, Vector3 } from 'three';
+import { PLACES, THROWN } from './scatter.js';
 import { TILE } from './table3d.js';
 import { kindOf } from './tiles.js';
 
@@ -11,13 +12,21 @@ export const HAND = { w: 48.5, y: 43, gap: 10, right: 792 }; // y: up from the b
 
 // Places 0 to 3 round the table: 0 the player, 1 to the right, 2 opposite, 3 to the left.
 const TURN = [0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => about(Z, a));
-// Discards: a tile's scale, tiles in a row, the first tile and the steps along the row and to the next row.
-const RIVER = [
-  { s: .88, row: 11, x: -.1375, y: .0325, along: [.0275, 0], next: [0, -.0368] },
-  { s: .76, row: 7, x: .1710, y: -.0153, along: [0, .0238], next: [.0320, 0] },
-  { s: .88, row: 11, x: .1375, y: .0850, along: [-.0275, 0], next: [0, .0368] },
-  { s: .76, row: 7, x: -.1710, y: .1275, along: [0, -.0238], next: [-.0320, 0] }
-];
+// Discards are thrown into the middle, at any angle and in no order. A tile keeps its place while it lies there. The pile grows
+// from the middle outwards, each tile a little toward whoever threw it.
+const LEAN = [[0, -.05], [.09, 0], [0, .05], [-.09, 0]];
+let thrown = new Map(); // tile → place in PLACES
+export const pile = { get: () => [...thrown], set: (list) => { thrown = new Map(Array.isArray(list) ? list : []); }, clear: () => { thrown = new Map(); } };
+function placeOf(tile, at) {
+  if (thrown.has(tile)) return thrown.get(tile);
+  const taken = new Set(thrown.values()); let best = 0; let least = Infinity;
+  PLACES.forEach(([x, y], i) => {
+    const far = Math.hypot((x - LEAN[at][0]) / 1.6, y - .055 - LEAN[at][1]) + Math.random() * .055 + (taken.has(i) ? 10 : 0);
+    if (far < least) { least = far; best = i; }
+  });
+  thrown.set(tile, best);
+  return best;
+}
 // The others' hands with their exposed sets first; gap is a part of a step.
 const RACK = [
   null,
@@ -30,18 +39,15 @@ export const PILE = () => ({ p: new Vector3(0, .062, .02), q: OVER.clone(), s: .
 export function layout(seen, table, { lifted = null, reveal = false, peek = false } = {}) {
   const poses = new Map();
   const place = (seat) => (seat - seen.seat + 4) % 4;
+  const lying = new Set(seen.players.flatMap((p) => p.discards));
+  for (const tile of thrown.keys()) if (!lying.has(tile)) thrown.delete(tile);
   const last = seen.last && seen.phase !== 'turn' ? seen.last.tile : seen.last && seen.players[seen.last.seat].discards.at(-1) === seen.last.tile ? seen.last.tile : null;
   seen.players.forEach((p, seat) => {
     const at = place(seat);
-    const river = RIVER[at];
-    const pitch = p.discards.length > river.row * (at % 2 ? 3 : 2) ? Math.ceil(p.discards.length / (at % 2 ? 3 : 2)) : river.row;
-    p.discards.forEach((tile, i) => {
-      const a = (i % pitch) * river.row / pitch; const row = Math.floor(i / pitch);
-      const mark = tile === last;
-      poses.set(`t${tile}`, {
-        p: new Vector3(river.x + river.along[0] * a + river.next[0] * row, river.y + river.along[1] * a + river.next[1] * row, TILE.d * river.s / 2 + (mark ? .003 : 0) + i * 1e-6),
-        q: TURN[at].clone(), s: river.s, face: kindOf(tile), mark: mark ? 1 : 0
-      });
+    p.discards.forEach((tile) => {
+      const [x, y, turn] = PLACES[placeOf(tile, at)];
+      const over = tile === last;
+      poses.set(`t${tile}`, { p: new Vector3(x, y, TILE.d * THROWN / 2 + (over ? .003 : 0) + tile * 1e-6), q: about(Z, turn), s: THROWN, face: kindOf(tile), mark: over ? 1 : 0 });
     });
     if (at === 0) own(p); else rack(p, seat, at);
   });

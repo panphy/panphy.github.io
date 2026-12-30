@@ -1,4 +1,4 @@
-// Draws the tile faces and the lettering again after art.html changes (macOS: it needs the Kaiti TC, Songti TC
+// Draws the tile faces, the lettering and the stamps again after art.html changes (macOS: it needs the Kaiti TC, Songti TC
 // and Weibei TC fonts, Chrome and cwebp).
 //   node beta/mahjong/art/make.mjs
 import { execFileSync } from 'node:child_process';
@@ -9,7 +9,7 @@ import path from 'node:path';
 const here = import.meta.dirname;
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const temp = mkdtempSync(path.join(tmpdir(), 'mahjong-art-'));
-for (const [name, size, quality] of [['tiles', '2160,1575', ['-q', '88']], ['words', '2720,160', ['-lossless']]]) {
+for (const [name, size, quality] of [['tiles', '2160,1575', ['-q', '88']], ['words', '4000,160', ['-lossless']], ['stamp', '1200,400', ['-q', '86']]]) {
   const png = path.join(temp, `${name}.png`);
   execFileSync(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--default-background-color=00000000',
     `--user-data-dir=${path.join(temp, 'profile')}`, '--virtual-time-budget=3000', `--window-size=${size}`, `--screenshot=${png}`, `file://${encodeURI(here)}/art.html?t=${name}`], { stdio: 'ignore' });

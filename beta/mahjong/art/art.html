@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>打返圈 art</title>
 <!-- © PanPhy Labs. All rights reserved. -->
-<!-- Draws the tile faces (?t=tiles) and the brush lettering (?t=words). make.mjs turns them into ../img/*.webp. -->
+<!-- Draws the tile faces (?t=tiles), the brush lettering (?t=words) and the stamps (?t=stamp). make.mjs turns them into ../img/*.webp. -->
 <style>*{margin:0}body{overflow:hidden}svg{display:block}</style>
 </head>
 <body>
@@ -32,7 +32,11 @@ const out=(w,h,b)=>document.body.innerHTML=`<svg width="${w}" height="${h}" view
 // Nine tiles to a row, in the order of the kinds in ../js/tiles.js; the last cell is blank.
 if(location.search==='?t=tiles')out(2160,1575,`<rect width="2160" height="1575" fill="${W}"/>`+KS.map((k,i)=>`<g transform="translate(${i%9*240} ${Math.floor(i/9)*315}) scale(2.4)"><g transform="translate(50 65.625) scale(.86) translate(-50 -65.5)">${face(k)}</g></g>`).join(''));
 // White lettering, one row of 160 px squares; ../style.css (.brush) knows where each word is.
-if(location.search==='?t=words')out(2720,160,[...'打返圈過上碰槓食糊自摸流局東南西北'].map((ch,i)=>`<text x="${i*160+80}" y="126" font-size="142" text-anchor="middle" fill="#fff" style="font-family:'Weibei TC'">${ch}</text>`).join(''));
+if(location.search==='?t=words')out(4000,160,[...'打返圈過上碰槓食糊自摸流局東南西北春夏秋冬梅蘭菊竹'].map((ch,i)=>`<text x="${i*160+80}" y="126" font-size="142" text-anchor="middle" fill="#fff" style="${WB}">${ch}</text>`).join(''));
+// Three rubber stamps for the score sheet, side by side: the ink is worn in places.
+if(location.search==='?t=stamp'){let z=7;const rnd=()=>(z=z*16807%2147483647)/2147483647;const stamp=(k,cs,n)=>`<g transform="translate(${n*400+200} 200) rotate(-11)" mask="url(#m${n})"><rect x="-150" y="-150" width="300" height="300" rx="36" fill="none" stroke="${k}" stroke-width="19"/><rect x="-124" y="-124" width="248" height="248" rx="20" fill="none" stroke="${k}" stroke-width="7"/>${cs.map(([c,x,y,s,h=1])=>`<text transform="translate(${x} ${y}) scale(1 ${h})" y="${s*.36}" font-size="${s}" text-anchor="middle" fill="${k}" stroke="${k}" stroke-width="4" style="${WB}">${c}</text>`).join('')}</g><mask id="m${n}" maskUnits="userSpaceOnUse" x="-200" y="-200" width="400" height="400"><rect x="-200" y="-200" width="400" height="400" fill="#fff"/>${R(150,()=>`<ellipse cx="${rnd()*340-170}" cy="${rnd()*340-170}" rx="${rnd()*6}" ry="${rnd()*4}" fill="#000" opacity="${.35+rnd()*.6}"/>`)}</mask>`;
+const two=(k,w,n)=>stamp(k,[...w].map((c,i)=>[c,i*116-58,0,122,1.7]),n);
+out(1200,400,two('#cf2a1b','食糊',0)+two('#cf2a1b','自摸',1)+two('#2c5a8c','流局',2))}
 </script>
 </body>
 </html>

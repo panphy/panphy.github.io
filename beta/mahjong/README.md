@@ -10,14 +10,18 @@ A Hong Kong mahjong game against three computer players, in Traditional Chinese 
 | `js/bot.js` | The computer player. It is given only what a person in its seat could see |
 | `js/help.js` | The 叫糊 hint |
 | `js/main.js` | The page: runs a game, buttons, results, menus, saving |
-| `js/layout.js` | Where every tile goes |
+| `js/layout.js` | Where every tile goes; discards are thrown into a pile in the middle |
+| `js/scatter.js` | The places in that pile, none touching, made by `node beta/mahjong/art/scatter.mjs` |
 | `js/table3d.js` | Draws the table with Three.js |
 | `js/moods.js` | The six color moods, and which round has which |
 | `js/text.js` | All wording, in both languages |
-| `js/ui.js`, `js/sound.js`, `style.css` | Sheets and tile pictures, sounds, styles |
+| `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
+| `js/pieces.js` | Where each button, disc, cube and object is in its picture |
 | `art/` | The drawings behind `img/`; `node beta/mahjong/art/make.mjs` makes the images again |
 
 The start screen is a picture: `img/start.webp` (2532 × 2400), with `img/start.mp4`, a loop of the part that moves, over its middle 2532 × 1170. The buttons are painted in it, and real ones (`.spot` in `style.css`) lie over them. The other `img/*.webp` pictures repaint those places for English (`-en`) and for when no game is saved (`resume-none`). A device that will not play the video, or asks for less motion, keeps the still picture.
+
+The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). The mug and mandarins on the table itself are 3D (`props` in `js/table3d.js`). The lettering on paper is Iansui and the rest Chiron GoRound TC, both open fonts from Google Fonts.
 
 The page shows only what `view` and `eventsFor` give seat 0. The screen is composed at 844 × 390 (`--u` is one of those pixels); an upright phone gets the table on its side. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
 

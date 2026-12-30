@@ -134,21 +134,48 @@ const lathe = (points, color, segments = 56) => {
   const g = new THREE.LatheGeometry(points.map(([r, z]) => new THREE.Vector2(r, z)), segments);
   return tinted(g.rotateX(Math.PI / 2), color);
 };
-// An enamel mug and two mandarins, at the back of the table.
+// An enamel mug of milk tea and two mandarins, at the back of the table.
 function props() {
+  const R = .041; const NAVY = '#27538f'; const RED = '#cc2a1c'; const WHITE = '#f4f1e6';
   const mug = [
-    lathe([[0, 0], [.037, 0], [.040, .002], [.041, .005], [.041, .077]], '#f4f1e6'), lathe([[.0395, .077], [.0393, .006]], '#f4f1e6'),
-    lathe([[.0393, .0765], [.0400, .0790], [.0415, .0797], [.0426, .0785], [.0424, .0768], [.0412, .0762]], '#27538f'),
-    lathe([[.0394, .0600], [0, .0601]], '#7a3712'),
-    lathe([[.0411, .040], [.0417, .043], [.0411, .046]], '#c2301f'), lathe([[.0411, .0315], [.0417, .033], [.0411, .0345]], '#c2301f')
+    lathe([[0, 0], [.036, 0], [.0395, .0016], [R, .005], [R, .077]], WHITE), lathe([[.0393, .077], [.0391, .006]], '#e9e3d0'),
+    lathe([[.0391, .0762], [.0396, .0792], [.0415, .0804], [.0432, .0790], [.0430, .0766], [.0410, .0757]], NAVY),
+    lathe([[.0392, .0662], [0, .0663]], '#b3652f'), lathe([[.0392, .0664], [.0372, .0665]], '#cf8a4e'),
+    lathe([[R, .0098], [.0417, .0116], [R, .0134]], NAVY), lathe([[R, .0156], [.0415, .0163], [R, .0170]], NAVY)
   ];
-  const handle = new THREE.CatmullRomCurve3([[.040, .064], [.058, .064], [.067, .050], [.062, .031], [.040, .022]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
-  mug.push(tinted(new THREE.TubeGeometry(handle, 24, .0041, 10), '#27538f').rotateZ(-.55));
-  const mandarin = (x, y, r) => [
-    tinted(new THREE.SphereGeometry(r, 36, 24).scale(1, 1, .82).rotateX(Math.PI / 2).translate(x, y, r * .82), '#ee8420'),
-    tinted(new THREE.ConeGeometry(.0028, .007, 8).rotateX(Math.PI / 2).translate(x, y, r * 1.66), '#6b5a34')
-  ];
-  return mergeGeometries([...mug.map((g) => g.translate(-.232, .222, 0)), ...mandarin(.236, .232, .030), ...mandarin(.296, .222, .029)]);
+  for (const [x, y, a, w, h] of [[-.004, .004, .5, .017, .0045], [.012, -.012, -.4, .011, .003], [-.016, -.014, 1.1, .008, .0026]]) mug.push(tinted(new THREE.CircleGeometry(1, 28).scale(w, h, 1).rotateZ(a).translate(x, y, .0666), '#cf8a4e'));
+  const handle = new THREE.CatmullRomCurve3([[.039, .067], [.056, .0685], [.066, .054], [.061, .033], [.039, .023]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
+  mug.push(tinted(new THREE.TubeGeometry(handle, 32, .0050, 14), NAVY).rotateZ(-.42));
+  // Things laid on the mug's round side: angle from the front, height, half width and half height.
+  const onSide = (angle, z, w, h, color) => {
+    const g = new THREE.PlaneGeometry(2 * w, 2 * h, Math.max(1, Math.ceil(w / .0015)), 1); const p = g.attributes.position; const n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) { const a = angle + p.getX(i) / R; n.setXYZ(i, Math.sin(a), -Math.cos(a), 0); p.setXYZ(i, Math.sin(a) * (R + .0004), -Math.cos(a) * (R + .0004), z + p.getY(i)); }
+    mug.push(tinted(g, color));
+  };
+  // 囍
+  for (const side of [-1, 1]) {
+    const c = .10 + side * .165; const bar = (x, z, w, h) => onSide(c + x / R, .0415 + z, w / 2, h / 2, RED);
+    bar(0, .0125, .0115, .0018); bar(0, .0122, .0018, .0064); bar(0, .0092, .0086, .0016); bar(0, .0062, .0098, .0016); bar(0, .0018, .0098, .0016); bar(-.0041, .0040, .0016, .0044); bar(.0041, .0040, .0016, .0044);
+    bar(-.0026, -.0012, .0016, .0030); bar(.0026, -.0012, .0016, .0030); bar(0, -.0068, .0098, .0016); bar(0, -.0120, .0098, .0016); bar(-.0041, -.0094, .0016, .0052); bar(.0041, -.0094, .0016, .0052);
+  }
+  onSide(.10, .0415 - .0034, .0136, .0009, RED);
+  for (const [a, z, r] of [[-.62, .010, .0022], [.78, .0735, .0018], [.98, .020, .0015]]) onSide(a, z, r, r * .7, '#2d3242');
+  const mandarin = (x, y, r, turn, leaf) => {
+    const g = new THREE.SphereGeometry(r, 72, 48).rotateX(Math.PI / 2); const p = g.attributes.position; const top = r * .80;
+    for (let i = 0; i < p.count; i++) {
+      const X_ = p.getX(i); const Y_ = p.getY(i); const Z_ = p.getZ(i); const a = Math.atan2(Y_, X_); const d = Math.hypot(X_, Y_) / r; const up = Math.max(0, Z_ / r);
+      const k = 1 + .013 * Math.sin(a * 9) * up * d + .012 * Math.sin(a * 2 + 1); p.setXYZ(i, X_ * k, Y_ * k, Z_ * .80 - (Z_ > 0 ? r * .11 * Math.exp(-((d / .22) ** 2)) : 0));
+    }
+    g.computeVertexNormals();
+    const parts = [tinted(g, '#f08a1e'), tinted(new THREE.ConeGeometry(r * .17, r * .07, 5).rotateX(Math.PI / 2).translate(0, 0, top - r * .06), '#4d8a3f'), tinted(new THREE.CylinderGeometry(r * .035, r * .05, r * .26, 8).rotateX(Math.PI / 2).translate(0, 0, top + r * .06), '#6b5a34')];
+    if (leaf) {
+      const l = new THREE.PlaneGeometry(1, 2, 12, 2); const q = l.attributes.position;
+      for (let i = 0; i < q.count; i++) { const t = q.getX(i) + .5; const v = q.getY(i); q.setXYZ(i, r * (.04 + 1.15 * t), r * .30 * v * Math.sin(Math.PI * Math.min(1, t * .95 + .03)) ** .8, top + r * (.14 + .30 * t - .42 * t * t + .10 * Math.abs(v))); }
+      l.computeVertexNormals(); parts.push(tinted(l, '#3f9f5e'));
+    }
+    return parts.map((m) => m.rotateZ(turn).translate(x, y, 0));
+  };
+  return mergeGeometries([...mug.map((g) => g.translate(-.232, .222, 0)), ...mandarin(.236, .232, .031, .5, true), ...mandarin(.299, .220, .029, 2, false)]);
 }
 
 export function createTable(canvas, { onFrame = () => {} } = {}) {
@@ -181,11 +208,13 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
   const ground = tinted(new THREE.PlaneGeometry(6, 6), null);
   const scene = new THREE.Scene();
   const things = new THREE.Mesh(objects, material(PROP_VERTEX, PROP_FRAGMENT, { side: THREE.DoubleSide }));
-  scene.add(new THREE.Mesh(ground, things.material), things, new THREE.Mesh(objects, material(outline(false), OUTLINE_FRAGMENT, { side: THREE.BackSide })), tiles, lines);
+  const onTable = [things, new THREE.Mesh(objects, material(outline(false), OUTLINE_FRAGMENT, { side: THREE.BackSide })), tiles, lines];
+  scene.add(new THREE.Mesh(ground, things.material), ...onTable);
   const casting = new THREE.Scene();
   const castTiles = new THREE.InstancedMesh(shape, material(shadowVertex(true), nothing), MAX);
   castTiles.instanceMatrix = tiles.instanceMatrix;
-  casting.add(castTiles, new THREE.Mesh(objects, material(shadowVertex(false), nothing, { side: THREE.DoubleSide })));
+  onTable.push(castTiles, new THREE.Mesh(objects, material(shadowVertex(false), nothing, { side: THREE.DoubleSide })));
+  casting.add(onTable[4], onTable[5]);
   for (const s of [scene, casting]) s.traverse((o) => { o.frustumCulled = false; });
 
   const flat = new THREE.OrthographicCamera(-.52, .52, .34, -.34, .1, 3);
@@ -259,6 +288,7 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
     wake();
   }
   const remove = (key) => { held.delete(key); wake(); };
+  const bare = (on) => { for (const o of onTable) o.visible = !on; wake(); }; // nothing but the table itself
   const poseOf = (key) => held.get(key)?.now ?? null;
 
   const matrix = new THREE.Matrix4(); const scale = new THREE.Vector3(); const spin = new THREE.Quaternion(); const X = new THREE.Vector3(1, 0, 0);
@@ -298,7 +328,7 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
   canvas.addEventListener('webglcontextrestored', wake);
   setMood('morning');
   return {
-    resize, setMood, heldPose, project, place, remove, poseOf, wake,
+    resize, setMood, heldPose, project, place, remove, bare, poseOf, wake,
     keys: () => [...held.keys()],
     get unit() { return unit; }, get area() { return area; }, get inset() { return inset; },
     busy: () => { const now = performance.now(); return [...held.values()].some((t) => now < t.t0 + t.ms); },
