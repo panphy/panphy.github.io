@@ -979,10 +979,14 @@ for (const channel of ['ch1', 'ch2']) test(`single-channel ${channel} scopes use
   }
 });
 
-test('a scope with both channels connected retains the general layout path', () => {
-  const { doc, parts } = scopedRlcLayout();
-  circuit.addWire(doc, { c: parts.S1.id, t: 'ch2' }, { c: parts.L.id, t: 'b' });
-  assert.equal(layout.seriesParallel(doc, 'schematic'), null);
+test('a scope whose COM is between its two channels is still tidied cleanly', () => {
+  // Its middle socket cannot reach past the others over the row, so one wire goes round the scope.
+  for (const view of ['schematic', 'realistic']) {
+    const { doc, parts } = scopedRlcLayout();
+    circuit.addWire(doc, { c: parts.S1.id, t: 'ch2' }, { c: parts.L.id, t: 'b' });
+    assert.ok(layout.seriesParallel(doc, view), 'recognized');
+    tidiesCleanly(doc, view, view);
+  }
 });
 
 test('routing and Tidy scoring reject wires on every oscilloscope frame edge', () => {
@@ -1426,11 +1430,11 @@ test('saved bends may run along a wire of the same net, with a dot where they pa
 });
 
 test('a circuit outside the textbook layouts is tidied by the search, which settles in one click', () => {
-  // A Darlington pair. A generous budget keeps a slow machine from cutting the search short.
-  const darlington = [{ B: 'battery', T1: 'npn', T2: 'npn', R: 'resistor', L: 'lamp' }, ['B.p R.a', 'R.b T1.b', 'B.p L.a', 'L.b T2.c', 'L.b T1.c', 'T1.e T2.b', 'T2.e B.n']];
+  // A current mirror. A generous budget keeps a slow machine from cutting the search short.
+  const mirror = [{ B: 'battery', T1: 'npn', T2: 'npn', R: 'resistor', L: 'lamp' }, ['B.p R.a', 'R.b T1.c', 'T1.c T1.b', 'T1.b T2.b', 'B.p L.a', 'L.b T2.c', 'T1.e B.n', 'T2.e B.n']];
   for (const seed of [5, 7, 11]) {
-    const { doc } = sketch(...darlington, seed);
-    assert.equal(layout.seriesParallel(doc, 'schematic'), null, 'not a textbook circuit');
+    const { doc } = sketch(...mirror, seed);
+    assert.ok(!layout.seriesParallel(doc, 'schematic') && !layout.layoutPair(sketch(...mirror, seed).doc, 'schematic'), 'not a textbook circuit');
     const wires = JSON.stringify(doc.wires), before = layout.schematicQuality(doc);
     assert.ok(before.defects >= 5, 'starts tangled');
     assert.equal(layout.tidy(doc, 'schematic', { budget: 20000 }), true);
@@ -1441,8 +1445,8 @@ test('a circuit outside the textbook layouts is tidied by the search, which sett
     assert.equal(layout.tidy(doc, 'schematic', { budget: 20000 }), false, `seed ${seed}: a second click changes nothing`);
     assert.equal(JSON.stringify(doc.layouts.schematic), once);
   }
-  for (const seed of [5, 7]) {
-    const { doc } = sketch(...darlington, seed);
+  for (const seed of [7, 11]) {
+    const { doc } = sketch(...mirror, seed);
     const wires = JSON.stringify(doc.wires), before = {}, after = {};
     layout.tidyCost(doc, 'realistic', null, null, before);
     layout.tidy(doc, 'realistic', { budget: 20000 });
@@ -1585,4 +1589,181 @@ test('a diagram copy that overlaps its original can be moved clear, but not furt
     assert.ok(layout.canMove(doc, 'schematic', [a.id, b.id], 20, 0), `${type}: both move together`);
     assert.equal(can(-40, -40), false, `${type}: cannot cover the original`);
   }
+});
+
+test('tidy up draws cells in series side by side, and a meter across the source over it', () => {
+  const cells = [{ B1: 'cell', B2: 'cell', B3: 'cell', A: 'ammeter', L: 'lamp', V: 'voltmeter' },
+    ['B1.p A.p', 'A.n L.a', 'L.b B3.n', 'B3.p B2.n', 'B2.p B1.n', 'V.p L.a', 'V.n L.b']];
+  const resistance = [{ B: 'cell', S: 'switch', A: 'ammeter', R: 'rheostat', V: 'voltmeter' },
+    ['B.p S.a', 'S.b A.p', 'A.n R.a', 'R.b B.n', 'V.p B.p', 'V.n B.n']];
+  for (const seed of [5, 11]) for (const view of layout.VIEWS) {
+    const { doc, T } = sketch(...cells, seed);
+    tidiesCleanly(doc, view, `cells ${view} ${seed}`);
+    const ends = ['B1.p', 'B1.n', 'B2.p', 'B2.n', 'B3.p', 'B3.n'].map((end) => T(view, end));
+    const line = ends.every((p) => Math.abs(p.y - ends[0].y) < 1) ? 'x' : 'y';
+    assert.ok(ends.every((p) => Math.abs(p[line === 'x' ? 'y' : 'x'] - ends[0][line === 'x' ? 'y' : 'x']) < 1), 'the cells are in one line');
+    const along = ends.map((p) => p[line]), sorted = along.slice().sort((a, b) => a - b);
+    assert.ok(along.every((v, i) => v === sorted[i]) || along.every((v, i) => v === sorted[5 - i]), 'in the order they are connected');
+    const other = sketch(...resistance, seed);
+    tidiesCleanly(other.doc, view, `internal resistance ${view} ${seed}`);
+    assert.ok(Math.max(other.T(view, 'V.p').y, other.T(view, 'V.n').y) < other.T(view, 'B.p').y, 'the voltmeter is above the cell');
+  }
+});
+
+test('tidy up draws scopes with two channels, base resistors, meter bridges and reversing switches', () => {
+  for (const [name, [parts, wires]] of Object.entries({
+    'two-channel scope': [{ E: 'acsupply', R: 'resistor', C: 'capacitor', O: 'scope' }, ['E.p R.a', 'R.b C.p', 'C.n E.n', 'O.ch1 E.p', 'O.ch2 C.p', 'O.com E.n']],
+    'sensor and transistor': [{ B: 'battery', L: 'ldr', R: 'resistor', Rb: 'resistor', Q: 'npn', Lp: 'lamp' }, ['B.p L.a', 'L.b R.a', 'R.b B.n', 'L.b Rb.a', 'Rb.b Q.b', 'B.p Lp.a', 'Lp.b Q.c', 'Q.e B.n']],
+    'meter bridge': [{ B: 'battery', R1: 'resistor', R2: 'resistor', P: 'potentiometer', G: 'ammeter', S: 'switch' }, ['B.p S.a', 'S.b R1.a', 'R1.b R2.a', 'R2.b B.n', 'S.b P.a', 'P.b B.n', 'G.p R1.b', 'G.n P.w']],
+    'motor reversing': [{ B: 'battery', S1: 'switch2', S2: 'switch2', M: 'motor' }, ['S1.c M.a', 'S2.c M.b', 'B.p S1.a', 'B.p S2.a', 'B.n S1.b', 'B.n S2.b']]
+  })) for (const view of layout.VIEWS) {
+    const shapes = new Set();
+    for (const seed of [5, 7, 11]) {
+      const { doc, ids } = sketch(parts, wires, seed);
+      assert.ok(layout.seriesParallel(doc, view), `${name}: recognized`);
+      tidiesCleanly(doc, view, `${name}, ${view}, seed ${seed}`);
+      const at = Object.values(ids).map((id) => doc.layouts[view].comps[id]);
+      shapes.add(at.map((p) => [p.x - at[0].x, p.y - at[0].y, p.r].map(Math.round).join()).join(' '));
+    }
+    assert.equal(shapes.size, 1, `${name}, ${view}: one drawing, however the parts were scattered`);
+  }
+});
+
+test('tidy up lays out unfinished circuits, and puts unwired parts underneath', () => {
+  for (const [name, [parts, wires]] of Object.entries({
+    'open series': [{ B: 'battery', S: 'switch', L1: 'lamp', L2: 'lamp', A: 'ammeter' }, ['B.p S.a', 'S.b L1.a', 'L1.b L2.a', 'L2.b A.p']],
+    'voltmeter with one lead': [{ B: 'battery', S: 'switch', L1: 'lamp', L2: 'lamp', V: 'voltmeter' }, ['B.p S.a', 'S.b L1.a', 'L1.b L2.a', 'L2.b B.n', 'V.p L1.a']],
+    'variable resistor': [{ B: 'battery', P: 'potentiometer', L: 'lamp', A: 'ammeter' }, ['B.p P.a', 'P.w A.p', 'A.n L.a', 'L.b B.n']],
+    'one contact unused': [{ B: 'battery', S: 'switch2', L: 'lamp' }, ['B.p S.c', 'S.a L.a', 'L.b B.n']],
+    'shorted lamp': [{ B: 'battery', L1: 'lamp', L2: 'lamp' }, ['B.p L1.a', 'L1.b L2.a', 'L2.b B.n', 'L1.a L1.b']]
+  })) for (const view of layout.VIEWS) for (const seed of [5, 7]) {
+    const { doc } = sketch(parts, wires, seed), before = JSON.stringify(doc.components);
+    tidiesCleanly(doc, view, `${name}, ${view}, seed ${seed}`);
+    assert.equal(JSON.stringify(doc.components), before, 'no part is added');
+  }
+  for (const view of layout.VIEWS) {
+    const { doc, ids } = sketch({ B: 'battery', S: 'switch', L: 'lamp', R: 'resistor', V: 'voltmeter' }, ['B.p S.a', 'S.b L.a', 'L.b B.n']);
+    tidiesCleanly(doc, view, `spare parts, ${view}`);
+    const box = (name) => layout.compBounds(doc, view, ids[name]);
+    const floor = Math.max(...['B', 'S', 'L'].map((name) => box(name).y2));
+    for (const name of ['R', 'V']) assert.ok(box(name).y > floor, `${view}: ${name} is under the circuit`);
+  }
+});
+
+test('tidy up keeps a rough drawing the way it was arranged', () => {
+  const [parts, wires] = [{ B: 'battery', S: 'switch', R: 'resistor', L: 'lamp' }, ['B.p S.a', 'S.b L.a', 'L.b R.a', 'R.b B.n']];
+  for (const turns of [0, 1, 2, 3]) {
+    const { doc, ids } = sketch(parts, wires);
+    layout.tidy(doc, 'schematic');
+    const lay = doc.layouts.schematic;
+    for (const w of Object.values(lay.wires)) w.pts = [];
+    const nudge = { B: [10, -10], S: [-10, 10], R: [10, 10], L: [0, -10] };
+    for (const [name, id] of Object.entries(ids)) {
+      const p = lay.comps[id];
+      for (let k = 0; k < turns; k++) [p.x, p.y, p.r] = [-p.y, p.x, (p.r + 1) % 4];
+      p.x += nudge[name][0]; p.y += nudge[name][1];
+    }
+    // The side of the drawing each part is on.
+    const sides = () => {
+      const all = Object.values(ids).map((id) => lay.comps[id]), mid = (k) => (Math.min(...all.map((p) => p[k])) + Math.max(...all.map((p) => p[k]))) / 2;
+      return Object.entries(ids).map(([name, id]) => { const p = doc.layouts.schematic.comps[id]; return name + (p.r % 2 ? (p.x < mid('x') ? 'left' : 'right') : (p.y < mid('y') ? 'top' : 'bottom')); }).join(' ');
+    };
+    const was = sides();
+    tidiesCleanly(doc, 'schematic', `turned ${turns}`);
+    assert.equal(sides(), was);
+  }
+});
+
+test('tidy up keeps labels off the wires, the parts and each other', () => {
+  const [parts, wires] = [{ B: 'battery', S: 'switch', A: 'ammeter', S1: 'switch', S2: 'switch', L1: 'lamp', L2: 'lamp' },
+    ['B.p S.a', 'S.b A.p', 'A.n S1.a', 'A.n S2.a', 'S1.b L1.a', 'S2.b L2.a', 'L1.b B.n', 'L2.b B.n']];
+  for (const seed of [5, 7, 11]) {
+    const { doc } = sketch(parts, wires, seed), report = {};
+    tidiesCleanly(doc, 'schematic', `seed ${seed}`);
+    layout.tidyCost(doc, 'schematic', null, null, report);
+    assert.equal(report.labels, 0);
+  }
+});
+
+// Moves every part up to two squares each way, as a hand-drawn version would be.
+function roughen(doc, view, seed, bends = true) {
+  const next = () => { seed = (seed * 16807) % 2147483647; return Math.round((seed / 2147483647 * 2 - 1) * 2) * 10; };
+  for (const c of doc.components) { const p = doc.layouts[view].comps[c.id]; p.x += next(); p.y += next(); }
+  if (!bends) for (const w of Object.values(doc.layouts[view].wires)) w.pts = [];
+}
+
+test('tidy up lines up a rough drawing it has another layout for, without redrawing it', () => {
+  const npn = examples.list.find((e) => /NPN/.test(e.title));
+  for (const seed of [3, 9, 15, 27]) for (const bends of [true, false]) {
+    const doc = examples.build(npn, 'schematic'), turns = () => doc.components.map((c) => doc.layouts.schematic.comps[c.id].r).join();
+    roughen(doc, 'schematic', seed, bends);
+    const was = turns();
+    tidiesCleanly(doc, 'schematic', `seed ${seed}`);
+    assert.equal(turns(), was, 'the switch and the resistor stay lying down');
+  }
+});
+
+test('tidy up squares up a bridge rectifier drawn as a diamond, in both views', () => {
+  const bridge = examples.list.find((e) => /bridge rectifier/i.test(e.title));
+  for (const view of ['schematic', 'realistic']) for (const seed of [3, 9, 15, 27]) {
+    const doc = examples.build(bridge, view);
+    roughen(doc, view, seed);
+    layout.tidy(doc, view);
+    const at = doc.components.filter((c) => c.type === 'diode').map((c) => doc.layouts[view].comps[c.id]);
+    const mid = { x: at.reduce((n, p) => n + p.x, 0) / 4, y: at.reduce((n, p) => n + p.y, 0) / 4 };
+    const side = Math.abs(at[0].x - mid.x);
+    for (const p of at) assert.deepEqual([p.r % 1, Math.abs(p.x - mid.x), Math.abs(p.y - mid.y)], [0.5, side, side], `${view}, seed ${seed}: a square diamond`);
+    // One lead has to cross another to get out of the diamond.
+    const report = {};
+    layout.tidyCost(doc, view, null, null, report);
+    assert.deepEqual([report.overlaps, report.overParts, report.crossings], [0, 0, 1], `${view}, seed ${seed}`);
+    assert.equal(layout.tidy(doc, view), false, `${view}, seed ${seed}: a second click changes nothing`);
+  }
+});
+
+test('tidy up draws circuits of two transistors between two rails, the same however they are scattered', () => {
+  const Q = { Q1: 'npn', Q2: 'npn' }, out = ['Q1.e B.n', 'Q2.e B.n'];
+  const cross = ['R1.b Q1.c', 'R4.b Q2.c', 'R2.b C1.n', 'R3.b C2.n', 'C1.p Q1.c', 'C1.n Q2.b', 'C2.p Q2.c', 'C2.n Q1.b'];
+  const arms = { R1: 'resistor', R2: 'resistor', R3: 'resistor', R4: 'resistor', C1: 'ecap', C2: 'ecap' };
+  const circuits = {
+    flasher: [{ B: 'battery', ...arms, ...Q }, [...['R1', 'R2', 'R3', 'R4'].map((r) => `B.p ${r}.a`), ...cross, ...out], 1],
+    'pnp flasher': [{ B: 'battery', ...arms, Q1: 'pnp', Q2: 'pnp' }, [...['R1', 'R2', 'R3', 'R4'].map((r) => `B.n ${r}.a`), ...cross, 'Q1.e B.p', 'Q2.e B.p'], 1],
+    latch: [{ B: 'dcsupply', R1: 'lamp', R4: 'lamp', RA: 'resistor', RB: 'resistor', S1: 'switch', S2: 'switch', ...Q },
+      ['B.p R1.a', 'B.p R4.a', 'R1.b Q1.c', 'R4.b Q2.c', 'RA.a Q1.c', 'RA.b Q2.b', 'RB.a Q2.c', 'RB.b Q1.b', 'S1.a Q1.b', 'S1.b B.n', 'S2.a Q2.b', 'S2.b B.n', ...out], 1],
+    Darlington: [{ B: 'battery', R: 'resistor', L: 'lamp', ...Q }, ['B.p R.a', 'R.b Q1.b', 'B.p L.a', 'L.b Q2.c', 'L.b Q1.c', 'Q1.e Q2.b', 'Q2.e B.n'], 0],
+    'light switch': [{ B: 'battery', D: 'ldr', V: 'resistor', R: 'resistor', L: 'lamp', ...Q },
+      ['B.p D.a', 'D.b V.a', 'V.b B.n', 'R.a D.b', 'R.b Q1.b', 'B.p L.a', 'L.b Q2.c', 'Q1.c Q2.c', 'Q1.e Q2.b', 'Q2.e B.n'], 0],
+    'two stages': [{ B: 'battery', R: 'resistor', RC: 'resistor', RB: 'resistor', L: 'lamp', O: 'scope', ...Q },
+      ['B.p R.a', 'R.b Q1.b', 'B.p RC.a', 'RC.b Q1.c', 'RB.a Q1.c', 'RB.b Q2.b', 'B.p L.a', 'L.b Q2.c', 'O.ch1 Q2.c', 'O.com B.n', ...out], 0],
+    'npn driving pnp': [{ B: 'battery', R: 'resistor', RB: 'resistor', L: 'lamp', Q1: 'npn', Q2: 'pnp' },
+      ['B.p R.a', 'R.b Q1.b', 'Q1.c RB.a', 'RB.b Q2.b', 'Q2.e B.p', 'Q2.c L.a', 'L.b B.n', 'Q1.e B.n'], 0]
+  };
+  for (const [name, [parts, wires, crossings]] of Object.entries(circuits)) for (const view of ['schematic', 'realistic']) {
+    const lengths = new Set();
+    for (const seed of [5, 7, 11]) {
+      const { doc, ids } = sketch(parts, wires, seed), label = `${name}, ${view}, seed ${seed}`;
+      layout.tidy(doc, view);
+      const report = {}, at = (id) => doc.layouts[view].comps[ids[id]];
+      layout.tidyCost(doc, view, null, null, report);
+      assert.deepEqual([report.overlaps, report.overParts, report.crossings - report.sameNet], [0, 0, crossings], `${label}: ${JSON.stringify(report)}`);
+      if (view === 'schematic') assert.deepEqual([layout.schematicQuality(doc).defects, layout.strayWires(doc)], [crossings, 0], label);
+      assert.equal(layout.tidy(doc, view), false, `${label}: a second click changes nothing`);
+      if (crossings) {
+        assert.equal(at('Q1').y, at('Q2').y, `${label}: transistors level`);
+        assert.notEqual(at('Q1').f, at('Q2').f, `${label}: facing each other`);
+      }
+      lengths.add(Math.round(report.wireLength));
+    }
+    assert.equal(lengths.size, 1, `${name}, ${view}: one drawing`);
+  }
+});
+
+test('wires of a net that run together cross another line once', () => {
+  const { doc, ids } = sketch({ J1: 'junction', J2: 'junction', J3: 'junction', J4: 'junction', J5: 'junction' }, ['J1.j J2.j', 'J2.j J3.j', 'J4.j J5.j']);
+  const lay = doc.layouts.schematic, spots = { J1: [0, 0], J2: [200, 0], J3: [60, 60], J4: [100, -100], J5: [100, 100] };
+  for (const [name, [x, y]] of Object.entries(spots)) lay.comps[ids[name]] = { x, y, r: 0, f: false };
+  lay.wires[doc.wires[1].id] = { pts: [[60, 0]] };
+  const report = {};
+  layout.tidyCost(doc, 'schematic', null, null, report);
+  assert.equal(report.crossings, 1);
 });
