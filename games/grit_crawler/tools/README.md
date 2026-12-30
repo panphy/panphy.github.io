@@ -5,10 +5,11 @@ anything from here. Everything was written for this game with Claude.
 
 | Folder or file | Makes or does |
 | --- | --- |
-| `drive.mjs` | Drives the trails with the game's own code, to check that every side can be beaten |
+| `drive.mjs` | Drives the trails with the game's own code, to check that every obstacle can be beaten |
+| `pool.mjs` | Deals the trails for `src/pool.js` |
 | `course.mjs` | Drives the Time Trials courses the same way |
 | `small-pictures.py` | The smaller copies in `tex/small/` for iPads |
-| `music/` | The five songs in `snd/` |
+| `music/` | The nine songs in `snd/` |
 | `truck/` | `truck.glb` |
 | `scenery/` | The other `.glb` files, `tex/`, `shapes.bin` and `shapes2.bin` with their `.js` lists |
 | `pictures/` | The trophies, the menu picture and the truck parts of the loading screen |
@@ -20,11 +21,9 @@ about an hour, so use `--only` with the obstacles you changed, and `--part` to s
 
 - The driver knows each best line but does not think, so a pass means "possible", not "fun".
 - `--rate` compares an obstacle on its best line with a blind drive. A good one is reliable on the line and poor blind.
-- `--mix` checks that every trail has at least two high obstacles, at most four low ones, and an easier start. The
+- `--mix` checks that every trail has three high obstacles, at most three low ones, and an easier start. The
   ratings are `HIGH` and `LOW` in `drive.mjs`; change them there when an obstacle changes.
-- `--grit` drives the Grit Run trails, hard sides only, with the easy side boarded off. Each side there should be won
-  within a few tries.
-- `--round` shows whether the hard side can be won from the edge of the lane.
+- `--round` shows whether an obstacle can be passed off to one side. It takes about 20 minutes.
 
 `node course.mjs --map wood --log` drives one Time Trials course and says where it got stuck. It drives gently in low
 gear, so a person can be much faster.
@@ -35,13 +34,12 @@ Work in a folder of its own, outside this repository, and run the scripts from t
 `out/` in the current folder. Copy a finished file from `out/` into the game yourself.
 
 - **Songs:** `music/get-recordings.sh`, then `python3 music/songs.py creekside` (or `low_range`, `red_rock`, `hairpin`,
-  `headlamps`). Needs numpy, scipy and ffmpeg. The notes come out the same every time. `check.py` prints the balance.
+  `headlamps`), or `songs2.py full_send` (or `last_gate`, `flat_out`, `dig_in`). Needs numpy, scipy and ffmpeg. The notes come out the same every time. `check.py` prints the balance.
 - **Truck:** `python3 truck/truck.py`, then `node truck/pack.mjs`.
 - **Scenery:** `scenery/prep_rocks.py`, `prep_plants.py` and `prep_maps.py`, then the three `.mjs` files. Then build the
   shapes for the physics: `cc -O3 -fopenmp -o sdf sdf.c -lm` and `shapes.py` (10 minutes or more).
 - **Pictures:** `node pictures/dec.mjs`, then `python3 pictures/all.py ledge,dome 1000` for obstacles, `parts.py` for
-  the loading screen and `hero.py` for the menu. After `all.py grit`, `foil.py` makes the Pure Grit trophy and its
-  foil. `sty.py` draws the ink look, and `pack.py` and `pk.py` lay out the sheets. They also need PNG copies of the
+  the loading screen and `hero.py` for the menu. `sty.py` draws the ink look, and `pack.py` and `pk.py` lay out the sheets. They also need PNG copies of the
   game's `tex/*.webp` in the working folder. `truck.json.gz` is the truck as it was posed in the game, so a new truck
   needs a new one.
 
