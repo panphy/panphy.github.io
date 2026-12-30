@@ -21,6 +21,8 @@ from jsDelivr (the version is in the page's import map).
 ## When you change something
 
 - **Any script:** change the `?v=` version everywhere at once, in `games/grit_crawler.html` and in the `import` lines.
+- **The raft:** it rests on a bank when an end dips far enough, and its floats are solid, so the truck cannot get under
+  the deck.
 - **An obstacle:** a trail in `pool.js` was tested with the obstacles as they are now. Drive both sides again, with
   the axles open and locked, before keeping a change.
 - **Progress** (settings and trophies) is kept only in the browser, under the localStorage key `gritCrawler`. The save

@@ -3,14 +3,14 @@
 import {
   W, H, PAL, NEBULA_H, ROCK_DIAMETERS, ROCK_FRAMES, ROCK_PALETTES, SHIP_W, SHIP_H, CAPSULES,
   buildShip, buildRockSet, buildNebula, buildStars, buildPlanet, buildPageTile, buildCapsule, drawText, textWidth, makeRng,
-} from './art.js?v=20261227-review';
-import { createAudio } from './audio.js?v=20261227-review';
-import { createLeaderboard, formatTime } from './leaderboard.js?v=20261227-review';
-import { createTrophies, trophyArt } from './trophies.js?v=20261227-review';
-import { mountTitle } from './title.js?v=20261227-review';
-import { createJoystick } from './joystick.js?v=20261227-review';
-import { createPilot } from './pilot.js?v=20261227-review';
-import { createFilm } from './ending.js?v=20261227-review';
+} from './art.js?v=20261230';
+import { createAudio } from './audio.js?v=20261230';
+import { createLeaderboard, formatTime } from './leaderboard.js?v=20261230';
+import { createTrophies, trophyArt } from './trophies.js?v=20261230';
+import { mountTitle } from './title.js?v=20261230';
+import { createJoystick } from './joystick.js?v=20261230';
+import { createPilot } from './pilot.js?v=20261230';
+import { createFilm } from './ending.js?v=20261230';
 
 /* -----------------------------------------------------------
  * Difficulty. The asteroid curve started as the previous
@@ -2849,8 +2849,10 @@ function fitFullscreen() {
 
 // Full screen for the whole page (iPhone Safari has no Fullscreen API, so the button stays hidden there).
 const root = document.documentElement;
-const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
-if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
+// The landing page plays the game in its own frame, and then it is that page that fills the screen.
+const page = window.frameElement?.id === 'game' ? parent.document : document;
+const fullscreenElement = () => page.fullscreenElement || page.webkitFullscreenElement || null;
+if (page.fullscreenEnabled || page.webkitFullscreenEnabled) {
   fullscreenButton.hidden = false;
   const syncFullscreen = () => {
     const on = Boolean(fullscreenElement());
@@ -2862,15 +2864,16 @@ if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
     fullscreenButton.title = label;
   };
   fullscreenButton.addEventListener('click', () => {
-    if (fullscreenElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    if (fullscreenElement()) (page.exitFullscreen || page.webkitExitFullscreen).call(page);
     else {
-      const request = root.requestFullscreen || root.webkitRequestFullscreen;
-      Promise.resolve(request.call(root)).catch(() => {});
+      const target = page.documentElement;
+      const request = target.requestFullscreen || target.webkitRequestFullscreen;
+      Promise.resolve(request.call(target)).catch(() => {});
     }
   });
   window.addEventListener('resize', fitFullscreen);
-  document.addEventListener('fullscreenchange', syncFullscreen);
-  document.addEventListener('webkitfullscreenchange', syncFullscreen);
+  page.addEventListener('fullscreenchange', syncFullscreen);
+  page.addEventListener('webkitfullscreenchange', syncFullscreen);
   syncFullscreen();
 }
 
