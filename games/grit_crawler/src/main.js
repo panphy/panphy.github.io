@@ -3,8 +3,8 @@ import { pass, mrt, screenUV, normalView, vec3, vec4, float, uniform, packNormal
 import { ssao } from 'three/addons/tsl/display/SSAONode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { load, forget, build, OWN } from './scene.js?v=20261230l'; import * as MORE from './scene2.js?v=20261230l'; import { trail } from './scene3.js?v=20261230l'; import { Trail, LEN, COUNT, DONE, deal, trophyOf } from './trail.js?v=20261230l'; import { badge, toCode, fromCode, WINS, trophyName } from './badges.js?v=20261230l'; import POOL from './pool.js?v=20261230l'; import { CREDITS } from './credits.js?v=20261230l'; import { Trial, TOUCH as FLAG, pack, unpack, poseAt } from './trial.js?v=20261230l'; import { World, streamD } from './world.js?v=20261230l'; import { MAPS, START, COURSES } from './maps.js?v=20261230l'; import { Truck, STEP } from './physics.js?v=20261230l'; import { Rig } from './rig.js?v=20261230l'; import { Sound } from './sound.js?v=20261230l';
-import { truckAt, truckUp, solidK, thinK, openUp } from './see.js?v=20261230l'; import { Props } from './props.js?v=20261230l';
+import { load, forget, build, OWN } from './scene.js?v=20261230m'; import * as MORE from './scene2.js?v=20261230m'; import { trail } from './scene3.js?v=20261230m'; import { Trail, LEN, COUNT, DONE, deal, trophyOf } from './trail.js?v=20261230m'; import { badge, toCode, fromCode, WINS, trophyName } from './badges.js?v=20261230m'; import POOL from './pool.js?v=20261230m'; import { CREDITS } from './credits.js?v=20261230m'; import { Trial, TOUCH as FLAG, pack, unpack, poseAt } from './trial.js?v=20261230m'; import { World, streamD } from './world.js?v=20261230m'; import { MAPS, START, COURSES } from './maps.js?v=20261230m'; import { Truck, STEP } from './physics.js?v=20261230m'; import { Rig } from './rig.js?v=20261230m'; import { Sound } from './sound.js?v=20261230m';
+import { truckAt, truckUp, solidK, thinK, openUp } from './see.js?v=20261230m'; import { Props } from './props.js?v=20261230m';
 const $ = i => document.getElementById(i), Qs = new URLSearchParams(location.search), coarse = matchMedia('(pointer:coarse)').matches, phone = coarse && Math.min(innerWidth, innerHeight) < 600, clamp1 = (x, a = -1, b = 1) => Math.min(b, Math.max(a, x));
 const save = { esc: 'trail', light: 'mix', music: 'on', sound: 'on', thumb: 'spring', stick: 'one', hand: 'left', ghost: 'on', tro: {} }; try { Object.assign(save, JSON.parse(localStorage.getItem('gritCrawler') || '{}')); } catch (e) { } for (const k of ['best', 'met', 'map', 'bestTrail', 'seen9', 'bestTrip', 'clock', 'grit']) delete save[k]; for (const k in save.tro) save.tro[k] = 1; /* there used to be a gold kind */ delete save.tro.grit; const keep = () => { try { localStorage.setItem('gritCrawler', JSON.stringify(save)); } catch (e) { } };
 const TIER = { high: { shadow: 4096, ground: .028, ferns: 95, small: 170, grass: 5200, leaves: 5200, pebbles: 3200, moss: 15000, canopy: 5200, leafShadow: true, ratio: 1.6, msaa: 4, dof: 1, ao: 1 }, low: { shadow: 2048, ground: .05, ferns: 55, small: 70, grass: 1800, leaves: 1800, pebbles: 1100, moss: 4000, canopy: 3200, leafShadow: false, ratio: 1.1, msaa: 4, dof: 0, ao: 0, tex: 1024 } };
@@ -122,7 +122,7 @@ addEventListener('click', e => { const b = e.target.closest?.('button'); if (b &
 /* ---------- the menu */
 const esc9 = s => s.replace(/&/g, '&amp;');
 function menu() {
-  started = paused = false; trek = null; letGo(); snd.quiet(); sheet(null); if (truck.time > 0) spawn(); C.snap = 1; props.race(null); document.body.classList.remove('play', 'trek', 'time'); $('load').className = 'ready'; if (world.L) world.tidy(); const s = saved();
+  snd.hold(false); started = paused = false; trek = null; letGo(); snd.quiet(); sheet(null); if (truck.time > 0) spawn(); C.snap = 1; props.race(null); document.body.classList.remove('play', 'trek', 'time'); $('load').className = 'ready'; if (world.L) world.tidy(); const s = saved();
   $('go').querySelector('b').textContent = s ? 'Carry On' : 'Trophy Hunt'; $('go').querySelector('small').textContent = s ? `${s.j} of ${COUNT} done` : 'Twelve obstacles, new every time'; $('go').onclick = () => { if (!busy) drive(s ? 'on' : 'new'); };
   $('new').style.display = s ? '' : 'none'; $('new').onclick = () => { if (!busy) drive('new'); }; const n = have(); $('tro').innerHTML = `${WINS.filter(t => save.tro[t]).slice(-3).map(t => badge(t, save.tro[t])).join('')}<b>${n ? `${n} of ${WINS.length}` : 'Trophies'}</b>`; setTimeout(() => $('go').focus({ preventScroll: true }), 30);
 }
@@ -144,10 +144,10 @@ async function drive(how) { try { const s = how === 'on' ? saved() : null; if (s
 function sheet(k, title, html) { const s = $('sheet'); s.className = k ? 'on' : ''; s.dataset.k = k || ''; $('veil').className = k ? 'on' : ''; if (!k) return; s.innerHTML = `<h2>${title}</h2>${html}`; s.scrollTop = 0; setTimeout(() => s.querySelector('button')?.focus({ preventScroll: true }), 30); }
 const on = (id, f) => { const b = $(id); if (b) b.onclick = f; }, KEYS = [['W S', 'Throttle and reverse'], ['A D', 'Steer'], ['Shift', 'Full throttle'], ['Space', 'View from behind'], ['C', 'Change view'], ['Q', 'Gear'], ['1 2', 'Lock front, rear axle'], ['L', 'Lights'], ['R', 'Reset'], ['Delete', 'Restart a Time Trial'], ['F', 'Full screen'], ['N', 'Next song'], ['Mouse', 'Drag to look, scroll to zoom']], TOUCH = [['Driving', 'Rest a thumb on the driving side and push the way you want to go'], ['Looking', 'Drag on the other side, or pinch to zoom'], ['Buttons', 'Reset, change view, straight behind, lights, gear, front and rear axle lock']];
 function pause() {
-  paused = true; letGo(); snd.quiet(); const o = trek?.run ? null : trek?.now; sheet('pause', 'Paused', `<div class="two"><div class="acts"><button id="pR" class="main">Keep driving</button>${trek?.run ? `<button id="pB">Back to the last gate</button><button id="pX">Start again</button><button id="pH">Ghost truck: ${save.ghost}</button>` : trek ? `${o ? '<button id="pB">Try this one again</button>' : ''}${trek.j ? '<button id="pL">Back to the last one</button>' : ''}${o ? '<button id="pS">Skip this one</button>' : ''}<button id="pX">Start this trail again</button><button id="pT">Trophies</button>` : '<button id="pX">Back to the start</button>'}<button id="pO">Settings</button><button id="pM">Leave</button></div><dl>${(document.body.classList.contains('touch') ? TOUCH : KEYS).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>`);
+  paused = true; letGo(); snd.quiet(); snd.hold(true); const o = trek?.run ? null : trek?.now; sheet('pause', 'Paused', `<div class="two"><div class="acts"><button id="pR" class="main">Keep driving</button>${trek?.run ? `<button id="pB">Back to the last gate</button><button id="pX">Start again</button><button id="pH">Ghost truck: ${save.ghost}</button>` : trek ? `${o ? '<button id="pB">Try this one again</button>' : ''}${trek.j ? '<button id="pL">Back to the last one</button>' : ''}${o ? '<button id="pS">Skip this one</button>' : ''}<button id="pX">Start this trail again</button><button id="pT">Trophies</button>` : '<button id="pX">Back to the start</button>'}<button id="pO">Settings</button><button id="pM">Leave</button></div><dl>${(document.body.classList.contains('touch') ? TOUCH : KEYS).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>`);
   on('pR', resume); on('pH', () => { save.ghost = save.ghost === 'on' ? 'off' : 'on'; keep(); $('pH').textContent = `Ghost truck: ${save.ghost}`; }); on('pB', () => { resume(); trek.back(); }); on('pS', () => { resume(); trek.skip(); }); on('pL', () => { resume(); trek.last(); }); on('pT', () => cabinet(pause)); on('pX', () => { resume(); if (trek?.run) setOff({ time: 1 }); else if (trek) setOff(); else { spawn(); C.snap = 1; } }); on('pO', () => settings(pause)); on('pM', menu);
 }
-function resume() { paused = false; acc = 0; sheet(null); document.activeElement?.blur(); }
+function resume() { paused = false; snd.hold(false); acc = 0; sheet(null); document.activeElement?.blur(); }
 const SET = [['light', 'Light on the trail', [['mix', 'Surprise'], ['day', 'Day'], ['night', 'Night']]], ['music', 'Music', [['on', 'On'], ['off', 'Off']]], ['sound', 'Sound effects', [['on', 'On'], ['off', 'Off']]], ['q', 'Graphics', [['low', 'Fast'], ['high', 'Full']]], ['esc', 'When you let go', [['trail', 'Coast'], ['crawl', 'Hold']]], ['stick', 'Touch controls', [['one', 'One joypad'], ['two', 'Two sticks']], () => 1], ['hand', 'Joypad side', [['left', 'Left'], ['right', 'Right']], () => save.stick === 'one'], ['thumb', 'Left stick', [['spring', 'Springs back'], ['stay', 'Stays put']], () => save.stick === 'two']];
 const nightFor = (v, seed) => v === 'night' || v === 'mix' && seed % 4 === 0;
 function settings(back) {
@@ -170,7 +170,7 @@ class Trek {
   /** got: 0 skipped, 1 cleared */
   constructor(s) { s = s || {}; this.j = s.j || 0; this.got = s.got || []; this.won = s.won || []; this.tries = s.tries || 0; this.shown = ''; this.done = false; this.fresh(); }
   get now() { return world.L[this.j]; }
-  fresh() { this.lv = -9; this.off = false; }
+  fresh() { this.lv = -9; this.off = false; this.low = 0; }
   save() { return { v: 8, seed: world.seed, j: this.j, got: this.got, won: this.won, tries: this.tries }; }
   store() { save.trail = this.done || !this.j ? null : this.save(); keep(); }
   /** set the truck down just before the obstacle, with everything loose back in its place */
@@ -182,11 +182,13 @@ class Trek {
   last() { if (!this.j) return; this.j--; this.got.length = this.j; this.tries = 0; this.store(); this.place(); note('Back to ' + this.now.name); }
   skip() { const o = this.now; if (!o) return; this.got[this.j] = 0; this.on(); this.place(); note(o.name + ' skipped'); }
   on() { this.j++; this.tries = 0; this.fresh(); this.store(); }
-  step() {
+  step(dt) {
     const at = world.loc(truck.ch.p[0], truck.ch.p[2]), S = at.s, o = this.now; if (o) {
       const v = S - o.z0; this.lv = v;
       // off a bridge, below the shelf or round the side: it does not count until the driver backs up and has another go
       if (v < 1.1) this.off = false; else if (!this.off && v < 3.2 && !world.doing(o, v, world.across(o, at.u), truck.ch.p[1])) { this.off = true; note('That way does not count. Back up and try again', 1); }
+      // down in the ravine, the creek or the drop there is no way back up, so the truck is lifted out
+      if (v > .9 && v < 3.5 && truck.ch.p[1] < o.y - .13 && !['bog', 'ditch', 'ford'].includes(o.k9)) { if ((this.low += dt) > .9) { o.k9 === 'raft' ? snd.hit('splash', .5, .6) : snd.pop(); this.back(); return; } } else this.low = 0;
       if (v > LEN - .1 && !this.off) this.past(o);
     } else if (!this.done && S > world.end + DONE) this.finish();
     const q = this.now, s = [this.j, this.done, this.tries >= HELP].join(); if (s !== this.shown) { this.shown = s; const k = q && trophyOf(q); $('plate').className = q ? '' : 'u'; $('mini').innerHTML = q ? badge(k, save.tro[k] || 0) : ''; $('what').textContent = q ? q.name : 'On to the flag'; $('count').textContent = q ? `${this.j + 1} of ${COUNT}` : 'Last stretch'; $('skip').hidden = !q || this.tries < HELP; }
@@ -235,7 +237,7 @@ function setOff(s) {
 }
 /** make the full throttle label jump, so it gets noticed */
 const nudge = () => { const e = $('turbo'); e.classList.remove('hey'); void e.offsetWidth; e.classList.add('hey'); };
-function begin() { $('load').className = 'gone'; sheet(null); started = true; paused = false; trek = null; props.race(null); document.body.classList.remove('trek', 'time'); snd.amb = kit.amb; snd.level = world.water; C.yaw = C.behind ? 0 : .42; C.pit = C.behind ? .34 : .40; C.zoom = clamp1(+save.zoom || 1, .3, 2.2); C.idle = 9; C.snap = 1; document.body.classList.add('play'); document.activeElement?.blur(); spawn(); letGo(); over = 0; hud(true); nudge(); }
+function begin() { snd.hold(false); $('load').className = 'gone'; sheet(null); started = true; paused = false; trek = null; props.race(null); document.body.classList.remove('trek', 'time'); snd.amb = kit.amb; snd.level = world.water; C.yaw = C.behind ? 0 : .42; C.pit = C.behind ? .34 : .40; C.zoom = clamp1(+save.zoom || 1, .3, 2.2); C.idle = 9; C.snap = 1; document.body.classList.add('play'); document.activeElement?.blur(); spawn(); letGo(); over = 0; hud(true); nudge(); }
 
 /* ---------- cameras */
 const SPOTS = [[0, .05, 0], [.07, .03, .17], [-.07, .03, .17], [.07, .03, -.17], [-.07, .03, -.17], [0, .13, 0]], SP3 = [0, 0, 0], O9 = [0, 0, 1, 0, 1, 0, 0];
