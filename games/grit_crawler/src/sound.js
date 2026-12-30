@@ -18,10 +18,12 @@ export class Sound {
   constructor() { this.off = false; this.want = {}; this.amb = { birds: 1, wind: .035, water: 1 }; this.level = -.088; this.next = 2; this.imp = 0; }
   /** settings: what the player wants to hear */
   set(o) { this.want = { music: o.music !== 'off', sound: o.sound !== 'off' }; if (this.ac) { this.out.gain.value = this.want.sound ? .7 : 0; this.mb.gain.setTargetAtTime(this.want.music ? .28 : 0, this.ac.currentTime, .4); if (this.want.music) this.band(); else this.song?.pause(); } }
+  /** paused: the song and every sound stop where they are, and go on from there */
+  hold(on) { this.held = on; if (!this.ac) return; if (on) { this.song?.pause(); this.ac.suspend().catch(() => { }); } else { this.ac.resume().catch(() => { }); this.band(); } }
   sleep() { this.song?.pause(); this.ac?.suspend?.().catch?.(() => { }); }
   /** The songs come in a shuffled order. All are heard before any comes round again, never the same one twice running, with a few quiet seconds between. */
   band() {
-    if (!this.ac) return;
+    if (!this.ac || this.held) return;
     if (!this.song) { const a = this.song = new Audio(); a.preload = 'auto'; this.ac.createMediaElementSource(a).connect(this.mb); a.onended = () => this.pause9(9000); a.onerror = () => { if (a.src) this.pause9(20000); }; }
     if (!this.want.music || this.rest || document.hidden || !this.song.paused) return;
     if (!this.song.src || this.song.ended || this.song.error) this.deal();
@@ -32,8 +34,8 @@ export class Sound {
   /** each game mode has its own songs */
   mode(m) { if (m === (this.set9 || 'hunt')) return; this.set9 = m; this.bag = null; this.skip(); }
   /** the next song, now */
-  skip() { if (!this.song || !this.want.music) return; clearTimeout(this.rest); this.rest = 0; this.song.pause(); this.deal(); this.band(); }
-  wake(only) { if (this.ac) { if (this.ac.state !== 'running') this.ac.resume().catch(() => { }); this.band(); return; } if (only) return; let ac; try { ac = this.ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } const out = this.out = ac.createGain(); out.gain.value = .7; const cp = ac.createDynamicsCompressor(); out.connect(cp); cp.connect(ac.destination); this.cp = cp; const mb = this.mb = ac.createGain(); mb.gain.value = 0; mb.connect(cp); const n = this.nb = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { d[i] = Math.random() * 2 - 1; }
+  skip() { if (this.held || !this.song || !this.want.music) return; clearTimeout(this.rest); this.rest = 0; this.song.pause(); this.deal(); this.band(); }
+  wake(only) { if (this.held) return; if (this.ac) { if (this.ac.state !== 'running') this.ac.resume().catch(() => { }); this.band(); return; } if (only) return; let ac; try { ac = this.ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } const out = this.out = ac.createGain(); out.gain.value = .7; const cp = ac.createDynamicsCompressor(); out.connect(cp); cp.connect(ac.destination); this.cp = cp; const mb = this.mb = ac.createGain(); mb.gain.value = 0; mb.connect(cp); const n = this.nb = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { d[i] = Math.random() * 2 - 1; }
     const noise = (type, f, q, g) => { const s = ac.createBufferSource(), k = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = n; s.loop = true; k.type = type; k.frequency.value = f; k.Q.value = q; v.gain.value = g; s.connect(k); k.connect(v); v.connect(out); s.start(0, Math.random() * 2); return { k, v }; }; const osc = (type, g, f = 900) => { const o = ac.createOscillator(), k = ac.createBiquadFilter(), v = ac.createGain(); o.type = type; k.type = 'lowpass'; k.frequency.value = f; v.gain.value = 0; o.connect(k); k.connect(v); v.connect(out); o.start(); return { o, k, v, g }; };
     
     // the motor sits in a plastic tub: the tub's own ring stays put while the motor's pitch slides through it
