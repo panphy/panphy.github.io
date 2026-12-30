@@ -15,7 +15,7 @@ let props;
 let renderer, scene, cam, world, truck, rig, kit, pipe, focus = uniform(1), range = uniform(.5), blurK = uniform(1), started = false, busy = true, paused = false, tm = 0, acc = 0;
 const snd = new Sound(); snd.set(save);
 const PAD = { t: { id: null, v: 0 }, s: { id: null, v: 0 } }; const LOCK = [false, false]; /* axles start open; what the driver chooses stays chosen */ let cruise = 0; const keys = {}, C = { behind: !!save.behind, mode: 0, yaw: .55, pit: .30, dist: .95, p: new THREE.Vector3(), t: new THREE.Vector3(), idle: 9, zoom: 1, lift: 0 }, IN = { th: 0, st: 0 };
-const LD = window.LD; const err = e => { console.error(e); LD.fail(); $('msg').textContent = 'Something went wrong: ' + (e && e.message || e); };
+const LD = window.LD; const err = e => { console.error(e); LD.fail(); const m = $('msg'); m.textContent = 'The game stopped while loading: ' + (e && e.message || 'unknown problem') + '. '; const b = document.createElement('button'); b.textContent = 'Try again'; b.style.cssText = 'font:inherit;padding:8px 18px;margin-left:8px;border:2px solid;border-radius:10px;background:#fff;color:inherit;pointer-events:auto;cursor:pointer'; b.onclick = () => location.reload(); m.append(b); };
 
 async function init() {
   renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: Qs.has('webgl') }); renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.12; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; $('view').appendChild(renderer.domElement); await renderer.init();
