@@ -1,15 +1,15 @@
 /* PanPhy3D app: the Note tool, and the notes on objects and drawings, each a marker while it is off.
    One of the app's parts, which run in the order js/app.js lists. */
-import './app-ruler.js?v=20261227c';
-import * as G from './geom.js?v=20261227c';
-import * as O from './objects.js?v=20261227c';
-import { icon } from './icons.js?v=20261227c';
-import { $, NONE, V, body, canvas, h, handles, meshOf, sketchOf, state, view } from './app-state.js?v=20261227c';
-import { run } from './app-kernel.js?v=20261227c';
-import { refresh, setDoc, shownSketches } from './app-document.js?v=20261227c';
-import { endLive } from './app-live.js?v=20261227c';
-import { setTool } from './app-tools.js?v=20261227c';
-import { scheduleSave } from './app-files.js?v=20261227c';
+import './app-ruler.js?v=20261230a';
+import * as G from './geom.js?v=20261230a';
+import * as O from './objects.js?v=20261230a';
+import { icon } from './icons.js?v=20261230a';
+import { $, NONE, V, body, canvas, h, handles, meshOf, sketchOf, state, view } from './app-state.js?v=20261230a';
+import { run } from './app-kernel.js?v=20261230a';
+import { refresh, setDoc, shownSketches } from './app-document.js?v=20261230a';
+import { endLive } from './app-live.js?v=20261230a';
+import { setTool } from './app-tools.js?v=20261230a';
+import { scheduleSave } from './app-files.js?v=20261230a';
 
 // ---------- Notes ----------
 

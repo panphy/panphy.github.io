@@ -5,23 +5,23 @@
    returns its key with a display mesh, and the caller frees the keys it no longer shows. That is
    what makes undo, redo and live previews cheap. */
 
-import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261227c';
-import { scaled } from './sweep.js?v=20261227c';
-import { readThreeMf } from './files.js?v=20261227c';
-import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261227c';
-import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261227c';
-import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261227c';
-import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261227c';
-import { meshParts } from './kernel-mesh.js?v=20261227c';
-import { cornerParts } from './kernel-corners.js?v=20261227c';
-import { outlineParts } from './kernel-outline.js?v=20261227c';
-import { sweepParts } from './kernel-sweep.js?v=20261227c';
-import { readParts } from './kernel-read.js?v=20261227c';
-import { threadParts } from './kernel-thread.js?v=20261227c';
-import { lowPolyParts } from './kernel-lowpoly.js?v=20261227c';
-import { primParts } from './kernel-prims.js?v=20261227c';
-import { pullParts } from './kernel-pull.js?v=20261227c';
-import { shellParts } from './kernel-shell.js?v=20261227c';
+import { acrossOf, add, cross, DOME_SECTIONS, domeMiddle, domeSection, dot, len, mul, straightBehind, sub, unit, wallDepths } from './geom.js?v=20261230a';
+import { scaled } from './sweep.js?v=20261230a';
+import { readThreeMf } from './files.js?v=20261230a';
+import { mended, readStl, simplified, uncollapsed } from './mesh-simplify.js?v=20261230a';
+import { meshShares, STL_LIMIT, stlTriangles } from './kernel-sizes.js?v=20261230a';
+import { BOOLS, how, onceBooleans, quickLists, tidied } from './kernel-engine.js?v=20261230a';
+import { baseParts, DISPLAY, TAU, TIGHT, tuple } from './kernel-base.js?v=20261230a';
+import { meshParts } from './kernel-mesh.js?v=20261230a';
+import { cornerParts } from './kernel-corners.js?v=20261230a';
+import { outlineParts } from './kernel-outline.js?v=20261230a';
+import { sweepParts } from './kernel-sweep.js?v=20261230a';
+import { readParts } from './kernel-read.js?v=20261230a';
+import { threadParts } from './kernel-thread.js?v=20261230a';
+import { lowPolyParts } from './kernel-lowpoly.js?v=20261230a';
+import { primParts } from './kernel-prims.js?v=20261230a';
+import { pullParts } from './kernel-pull.js?v=20261230a';
+import { shellParts } from './kernel-shell.js?v=20261230a';
 
 const ROUND_SEARCH_MS = 20000; // how long Round edges looks for the edges that can take a size (fillet, most)
 
@@ -1071,9 +1071,11 @@ export function createKernel(r, { font, firstKey = 1 } = {}) {
       // Faces joined into one can come to a face the mesher leaves out, as the halves of a ring that
       // a cut had parted do, and now and then one is left out for where its edges fell: the operation
       // is made again without the tolerance, with its faces as they came, or both. A curved wall's own
-      // outline can leave one too, on a sliver of a side: that is drawn anew first.
+      // outline can leave one too, on a sliver of a side: that is drawn anew first. A hole that touches the
+      // edge of its face at a point, as a ring's does in the side of a block they both rest on the bed with,
+      // leaves that side out however it is made: last, the solids are combined a hair aside.
       try {
-        for (const way of [...(kernel.ownWall ? [{ walls: false }] : []), { near: false }, { join: false }, { near: false, join: false }]) {
+        for (const way of [...(kernel.ownWall ? [{ walls: false }] : []), { near: false }, { join: false }, { near: false, join: false }, ...(op === 'bool' ? [{ aside: true }] : [])]) {
           Object.assign(how, BOOLS, way);
           const again = await ops[op](args || {});
           if (allDrawn(again)) return again;
