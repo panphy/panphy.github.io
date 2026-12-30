@@ -16,6 +16,7 @@ from jsDelivr (the version is in the page's import map).
 | `src/sound.js`, `src/badges.js`, `src/credits.js` | Sound and music, trophies, credits |
 | `*.glb`, `tex/`, `*.hdr` | The truck, the scenery, their textures and the skies |
 | `img/`, `snd/` | Menu, loading and trophy pictures, and the music |
+| [`tools/`](tools/README.md) | The test driver, and the scripts that made the songs, truck, scenery and pictures. The game never loads them |
 | `*.bin`, `src/shapes.js`, `src/shapes2.js` | The shapes of the scanned rocks and props, for the physics |
 
 ## When you change something
@@ -23,8 +24,8 @@ from jsDelivr (the version is in the page's import map).
 - **Any script:** change the `?v=` version everywhere at once, in `games/grit_crawler.html` and in the `import` lines.
 - **The raft:** it rests on a bank when an end dips far enough, and its floats are solid, so the truck cannot get under
   the deck.
-- **An obstacle:** a trail in `pool.js` was tested with the obstacles as they are now. Drive both sides again, with
-  the axles open and locked, before keeping a change.
+- **An obstacle:** a trail in `pool.js` was tested with the obstacles as they are now. Drive both sides again with
+  `tools/drive.mjs` before keeping a change.
 - **Progress** (settings and trophies) is kept only in the browser, under the localStorage key `gritCrawler`. The save
   code in the trophy case carries trophies to another device.
 - **New music, pictures or models:** add them to `credits.js`. The music is played on
@@ -32,7 +33,7 @@ from jsDelivr (the version is in the page's import map).
 - **No way round:** in `trail.js`, `side` closes the edges of a hard lane with stones, and `on` says when the truck is
   still on it. Off a bridge or below the shelf there is no trophy until the driver backs up and tries again.
 - **Large pictures:** iPads and the lighter graphics use the copies in `tex/small/` (1024 px, backgrounds 2048). When a
-  picture there changes, make its small copy again; the list is `SMALL` in `src/scene.js`.
-- **A new song:** put it in `snd/` and name it in `SONGS` (`src/sound.js`), which plays them all in a shuffled order.
+  picture there changes, run `tools/small-pictures.py`; the list is `SMALL` in `src/scene.js`.
+- **A new song:** write it in `tools/music/songs.py` or bring your own, put it in `snd/` and name it in `SONGS` (`src/sound.js`), which plays them all in a shuffled order.
 - **Testing:** `?seed=2` deals one fixed trail, `?map=wood`, `canyon` or `shop` opens a Free Drive map, `?q=low` uses
   the lighter graphics, and `?webgl=1` forces WebGL 2.
