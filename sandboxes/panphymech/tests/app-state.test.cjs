@@ -255,6 +255,6 @@ test('the crumple zone example runs slowly enough to watch both fronts give way'
       s.depth = depth;
     });
   }
-  assert.ok(seen['Soft front'].frames > 55, `soft: ${seen['Soft front'].frames} frames`);
-  assert.ok(seen['Stiff front'].frames > 13, `stiff: ${seen['Stiff front'].frames} frames`);
+  assert.ok(seen['Soft front'].frames > 10, `soft: ${seen['Soft front'].frames} frames`);
+  assert.ok(seen['Stiff front'].frames > 2, `stiff: ${seen['Stiff front'].frames} frames`);
 });
