@@ -13,12 +13,13 @@ const LAYOUT = { rock: ['a', 'b', 'c'] };
 
 /** Phones get smaller pictures, so they do not run out of memory. */
 const shrink = (t, n) => { const i = t.image, k = n / Math.max(i.width, i.height); if (!n || k >= 1) return t; const c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; return t; };
-const two = (...L) => L.flatMap(n => [n, n + '_n']), PLANAR = /^(g\d|bark|wood|ss|rs|sn|cf|pl|rb)/;
+const two = (...L) => L.flatMap(n => [n, n + '_n']), PLANAR = /^(g\d|bark|wood|ss|rs|sn|sd|sw|cf|pl|rb)/;
 const NEED = {
   all: { tex: two('wood'), glb: ['truck'] },
   wood: { tex: [...two('a', 'b', 'c', 'log', 'stump', 'twig', 'g0', 'g1', 'g2', 'g3', 'bark'), 'g0_h', 'g1_h', 'g3_h', 'bg', 'fern', 'nettle', 'sorrel', 'weed', 'moss'], glb: ['rocks', 'plants'], sky: 'sky.hdr', bin: 'shapes.bin', bg: 'bg' },
   canyon: { tex: [...two('n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'qat', 'qal', 'qb', 'bush', 'ss', 'rs'), 'bg_desert'], glb: ['desert'], sky: 'sky_desert.hdr', bin: 'shapes2.bin', bg: 'bg_desert' },
   trail: { tex: [...two('a', 'b', 'log', 'g0', 'g1', 'g2', 'bark', 'n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'ss', 'rs', 'bush', 'qat', 'qal', 'firb', 'firt', 'sn', 'tyre'), 'g0_h', 'g1_h', 'fern', 'sorrel', 'moss', 'bg', 'bg_desert', 'bg_snow'], glb: ['rocks', 'plants', 'desert', 'snow', 'shop'], sky: 'sky.hdr', bin: 'shapes.bin', bg: 'bg', more: ['s:sky_desert.hdr', 's:sky_snow.hdr', 'b:shapes2.bin'] },
+  beach: { tex: [...two('n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'sd', 'sw', 'shell', 'buoy'), 'bg_beach'], glb: ['desert', 'beach'], sky: 'sky_beach.hdr', bin: 'shapes2.bin', bg: 'bg_beach' },
   shop: { tex: two('toolbox', 'chest', 'tyre', 'carton', 'crate1', 'crate2', 'can', 'wrench', 'hammer', 'lamp', 'wlamp', 'barrel', 'cart', 'stool', 'spray', 'books', 'cf', 'pl', 'rb'), glb: ['shop'], sky: 'sky_shop.hdr', bin: 'shapes.bin' },
 };
 /** Pictures made for one map only. They go when the map goes. */
