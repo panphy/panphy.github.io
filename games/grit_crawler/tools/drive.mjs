@@ -6,12 +6,13 @@
  *   node drive.mjs --only ledge,dome  only these obstacles
  *   node drive.mjs --rate             how hard is each obstacle, on its best line and without knowing it?
  *   node drive.mjs --round            can the hard side be passed, and still win, off to one side?
+ *   node drive.mjs --mix              does each trail have the right mix of high, mid and low? (instant)
  *   --part 0/2                        every second trail (or obstacle), to share the work between two terminals
  *
  * Run it after any change to an obstacle, the truck or the pool. It needs Node 22 or later and nothing else.
  */
 import fs from 'node:fs';
-import { Trail, KINDS, LEN } from '../src/trail.js';
+import { Trail, KINDS, LEN, deal } from '../src/trail.js';
 import { Truck } from '../src/physics.js';
 import POOL from '../src/pool.js';
 
@@ -141,4 +142,21 @@ function round() {
   }
 }
 
-if (args.includes('--rate')) rate(); else if (args.includes('--round')) round(); else trails();
+/*
+ * High: only one or a few routes work. Mid: needs reversing, steering for grip, or balance. Low: line up and drive.
+ * A trail needs at least two high ones, at most four low ones, and an easier start.
+ */
+const HIGH = ['ledge', 'shelf', 'ditch', 'spine', 'ford'], LOW = ['seesaw', 'twosaw', 'tippy', 'broken', 'swing', 'raft', 'turn', 'drop', 'pipe', 'tires'];
+const rating = p => HIGH.includes(p.k9) || (p.k9 === 'bog' && LANDS[p.b] === 'snow') ? 'high' : LOW.includes(p.k9) ? 'low' : 'mid';
+function mix() {
+  let bad = 0;
+  for (const [seed] of POOL) {
+    const all = deal(seed).map(rating), n = r => all.filter(a => a === r).length, ok = n('high') >= 2 && n('low') <= 4 && all[0] !== 'high';
+    if (!ok) bad++;
+    console.log(`trail ${String(seed).padEnd(4)} ${n('high')} high, ${n('mid')} mid, ${n('low')} low, starts ${all[0]}${ok ? '' : '  WRONG MIX'}`);
+  }
+  console.log(`${POOL.length} trails, ${bad} with the wrong mix`);
+  if (bad) process.exitCode = 1;
+}
+
+if (args.includes('--mix')) mix(); else if (args.includes('--rate')) rate(); else if (args.includes('--round')) round(); else trails();

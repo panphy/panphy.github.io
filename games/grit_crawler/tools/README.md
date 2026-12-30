@@ -15,10 +15,12 @@ anything from here. Everything was written for this game with Claude.
 ## Testing the trails
 
 `node drive.mjs` needs Node 22 or later and nothing else. The options are at the top of the file. A full run takes
-well over an hour, so use `--only` with the obstacles you changed, and `--part` to share the work between terminals.
+about an hour, so use `--only` with the obstacles you changed, and `--part` to share the work between terminals.
 
 - The driver knows each best line but does not think, so a pass means "possible", not "fun".
 - `--rate` compares an obstacle on its best line with a blind drive. A good one is reliable on the line and poor blind.
+- `--mix` checks that every trail has at least two high obstacles, at most four low ones, and an easier start. The
+  ratings are `HIGH` and `LOW` in `drive.mjs`; change them there when an obstacle changes.
 - `--round` shows whether the hard side can be won from the edge of the lane.
 
 ## Making the files again
