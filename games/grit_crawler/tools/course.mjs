@@ -26,6 +26,7 @@ const VIA = { wood: { 20: [[-2.2, 1.35]], 21: [[-2.2, -1.3]] } };
 const LANES = {
   wood: [[-2.2, -1.35, -2.2, 1.35, .30], [-1.65, -1.626, -.42, -1.955, .34]],
   canyon: [[1.0, 2.3, .3, 2.55, .3], [.3, 2.55, -1.2, 3.1, .3], [-1.2, 3.1, -2.3, 3.28, .3], [-2.3, 3.28, -3.1, 3.3, .3], [-3.5, 1.3, -3.8, 0, .02], [-3.8, 0, -3.42, -1, .02], [-3.42, -1, -3.62, -2.1, .02]],
+  beach: [[2.6, -2.7, 2.6, 1.7, .36], [-.65, 1.45, -.85, -.25, .28], [-4.2, 1.75, -3.1, 1.75, .30]],
   shop: [[-4.2, -.1, -4.2, 3.1, .36], [-2.75, 3.7, -1.2, 3.7, .34], [2.7, 3.66, .5, 3.66, .2], [-4.2, -2.0, -4.2, -.5, .2]],
 };
 
@@ -103,7 +104,7 @@ if (import.meta.main ?? process.argv[1].endsWith('course.mjs')) {
   let failed = 0; const from = +opt('from', 0);
   for (const [id, course] of Object.entries(COURSES)) {
     if (opt('map') && opt('map') !== id) continue;
-    const world = new World(file(id === 'canyon' ? 'shapes2.bin' : 'shapes.bin'), id), cost = survey(world, course); let ok = 0;
+    const world = new World(file(id === 'canyon' || id === 'beach' ? 'shapes2.bin' : 'shapes.bin'), id), cost = survey(world, course); let ok = 0;
     let long = 0, p = START; for (const g of course.gates) { long += Math.hypot(g[0] - p[0], g[1] - p[1]); p = g; }
     console.log(`${id}: ${course.gates.length - 2} gates, ${long.toFixed(0)} m from gate to gate`);
     for (const t of (opt('speed') || '.45,.55,.65').split(',').map(Number)) {

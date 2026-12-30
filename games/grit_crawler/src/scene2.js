@@ -2,12 +2,12 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, uniform, time, sin, clamp, max, min, pow, dot, normalize, abs, mx_noise_float, fract, floor, length, cameraPosition, cameraViewMatrix, equirectUV, positionWorldDirection, luminance, exp, mod, instancedBufferAttribute, hash, sign, step } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SX, SZ, NX, NZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261230n';
-import { bake, nrm, DT } from './scene.js?v=20261230n';
+import { SX, SZ, NX, NZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261230p';
+import { bake, nrm, DT } from './scene.js?v=20261230p';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), M4 = () => new THREE.Matrix4();
 const gUV = () => positionWorld.xz.add(vec2(SX, SZ)).div(vec2(2 * SX, 2 * SZ));
 
-function basics(scene, T, world, Q, o) {
+export function basics(scene, T, world, Q, o) {
   const hd = new Uint16Array(NX * NZ); for (let i = 0; i < hd.length; i++) hd[i] = THREE.DataUtils.toHalfFloat(world.H[i]); const ht = new DT(hd, NX, NZ, THREE.RedFormat, THREE.HalfFloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true;
   const gH = texture(ht, gUV()).r, overG = positionWorld.y.sub(gH), big = mx_noise_float(positionWorld.mul(1.7)), fine = mx_noise_float(positionWorld.mul(9));
   scene.environment = T.sky; scene.environmentIntensity = o.env; if (T.bg) { T.bg.mapping = THREE.UVMapping; T.bg.wrapT = THREE.ClampToEdgeWrapping; const b = texture(T.bg, equirectUV(positionWorldDirection.normalize())).rgb; scene.backgroundNode = b.mul(b).mul(4).mul(o.bg); } else scene.background = new THREE.Color(o.back || 0);

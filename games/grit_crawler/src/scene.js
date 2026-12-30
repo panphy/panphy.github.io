@@ -4,8 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261230n';
-import SHAPES from './shapes.js?v=20261230n';
+import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261230p';
+import SHAPES from './shapes.js?v=20261230p';
 
 export const SUN = new THREE.Vector3(.551, .578, .601).normalize();
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
@@ -13,17 +13,18 @@ const LAYOUT = { rock: ['a', 'b', 'c'] };
 
 /** Phones get smaller pictures, so they do not run out of memory. */
 const shrink = (t, n) => { const i = t.image, k = n / Math.max(i.width, i.height); if (!n || k >= 1) return t; const c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; return t; };
-const two = (...L) => L.flatMap(n => [n, n + '_n']), PLANAR = /^(g\d|bark|wood|ss|rs|sn|cf|pl|rb)/;
+const two = (...L) => L.flatMap(n => [n, n + '_n']), PLANAR = /^(g\d|bark|wood|ss|rs|sn|sd|sw|cf|pl|rb)/;
 const NEED = {
   all: { tex: two('wood'), glb: ['truck'] },
   wood: { tex: [...two('a', 'b', 'c', 'log', 'stump', 'twig', 'g0', 'g1', 'g2', 'g3', 'bark'), 'g0_h', 'g1_h', 'g3_h', 'bg', 'fern', 'nettle', 'sorrel', 'weed', 'moss'], glb: ['rocks', 'plants'], sky: 'sky.hdr', bin: 'shapes.bin', bg: 'bg' },
   canyon: { tex: [...two('n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'qat', 'qal', 'qb', 'bush', 'ss', 'rs'), 'bg_desert'], glb: ['desert'], sky: 'sky_desert.hdr', bin: 'shapes2.bin', bg: 'bg_desert' },
   trail: { tex: [...two('a', 'b', 'log', 'g0', 'g1', 'g2', 'bark', 'n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'ss', 'rs', 'bush', 'qat', 'qal', 'firb', 'firt', 'sn', 'tyre'), 'g0_h', 'g1_h', 'fern', 'sorrel', 'moss', 'bg', 'bg_desert', 'bg_snow'], glb: ['rocks', 'plants', 'desert', 'snow', 'shop'], sky: 'sky.hdr', bin: 'shapes.bin', bg: 'bg', more: ['s:sky_desert.hdr', 's:sky_snow.hdr', 'b:shapes2.bin'] },
+  beach: { tex: [...two('n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'sd', 'sw', 'shell', 'buoy'), 'bg_beach'], glb: ['desert', 'beach'], sky: 'sky_beach.hdr', bin: 'shapes2.bin', bg: 'bg_beach' },
   shop: { tex: two('toolbox', 'chest', 'tyre', 'carton', 'crate1', 'crate2', 'can', 'wrench', 'hammer', 'lamp', 'wlamp', 'barrel', 'cart', 'stool', 'spray', 'books', 'cf', 'pl', 'rb'), glb: ['shop'], sky: 'sky_shop.hdr', bin: 'shapes.bin' },
 };
 /** Pictures made for one map only. They go when the map goes. */
 export const OWN = []; export class DT extends THREE.DataTexture { constructor(...a) { super(...a); OWN.push(this); } }
-const HELD = {}, SMALL = new Set('a a_n b b_n bark bark_n bg bg_desert bg_snow c c_n cf cf_n fern g0 g0_n g1 g1_n g2 g2_n g3 g3_n log n1 n2 rs rs_n ss ss_n stump'.split(' '));
+const HELD = {}, SMALL = new Set('a a_n b b_n bark bark_n bg bg_beach bg_desert bg_snow c c_n cf cf_n fern g0 g0_n g1 g1_n g2 g2_n g3 g3_n log n1 n2 rs rs_n sd sd_n ss ss_n stump sw sw_n'.split(' '));
 /** Try again before giving up: one lost picture out of a hundred should not stop the game. */
 const again = async (f, url) => { for (let i = 0; ; i++) try { return await f(i ? `${url}${url.includes('?') ? '&' : '?'}try=${i}` : url); } catch (e) { if (i > 2) throw new Error('could not load ' + url.split('/').pop(), { cause: e }); console.warn('again', url); await new Promise(r => setTimeout(r, 500 * 2 ** i)); } };
 export const forget = () => { for (const k in HELD) { HELD[k].dispose?.(); delete HELD[k]; } };

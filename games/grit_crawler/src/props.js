@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, float, mix, smoothstep, positionWorld, positionGeometry, normalWorldGeometry, normalWorld, attribute, uniform, clamp, max, abs, dot, mx_noise_float, luminance, fract, normalize, cameraPosition, sin, time, pow } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bake, OWN } from './scene.js?v=20261230n'; import { rand, reseed } from './world.js?v=20261230n';
+import { bake, OWN } from './scene.js?v=20261230p'; import { rand, reseed } from './world.js?v=20261230p';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); OWN.push(t); t.anisotropy = 8; return t; };
 

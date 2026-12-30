@@ -60,6 +60,8 @@ glTF, unpacked as `raw/models/<name>/` or `raw2/models/<name>/`.
   `namaqualand_boulder_04`, `namaqualand_boulder_05`, `namaqualand_boulder_06`, `old_tyre`, `pipe_wrench`,
   `quiver_tree_01`, `quiver_tree_02`, `shrub_02`, `shrub_04`, `spray_paint_bottles`, `tool_cart`, `wooden_crate_01`,
   `wooden_crate_02`
+- **Summer Beach** (`beach.glb`, made the same way): `lambis_shell`, `ocean_buoy`; textures `dense_sand` and
+  `damp_beach_sand`; sky `ingwe_beach_sunny`, with the surf at the horizon painted out
 - **Textures in `raw/textures`:** `forest_ground_04`, `forest_leaves_02`, `ganges_river_pebbles`,
   `jolcham_oak_bark_01`, `leafy_grass`, `leaves_forest_ground`, `mossy_rock`, `mud_forest`
 - **Textures in `raw2/tex`:** `concrete_floor_worn_001`, `red_brick_03`, `red_sand`, `sandstone_cracks`, `snow_02`,
