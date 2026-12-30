@@ -20,8 +20,11 @@ Classic scripts on the global `PPC`, no build step.
 - **Networks** that share no connection are solved separately, so a p.d. between them is undefined. So is the
   current around a loop of ideal parts with no net EMF. Undefined values are reported, never made up.
 - **Tidy up** (`layout.tidy`) works on one view and never changes a connection. It draws series and parallel
-  circuits the textbook way (`layoutSeriesParallel`), logic circuits left to right (`layoutLogic`), and
-  anything else by search. It never keeps a result worse than the original.
+  circuits the textbook way (`layoutSeriesParallel`), arranged as they were drawn if that is close
+  (`layoutAsDrawn`), two transistors between two rails (`layoutPair`), logic circuits left to right
+  (`layoutLogic`), and anything else by search. Any other rough drawing except a logic circuit is lined up where
+  it stands if that is enough (`lineUp`). Separate circuits are tidied one at a time, and loose ends are laid out as if joined up
+  (`completeCircuit`). It never keeps a result worse than the original.
 - **Files** (`.ppcir`) are JSON with `format: "panphy-circuits"`. They hold the circuit, not the live state.
 
 | File | Holds |

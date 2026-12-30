@@ -280,42 +280,10 @@
     function renderLabels() {
       const v = view();
       const doc = app.doc;
-      const { showLabels, showValues } = doc.settings;
-      if (!showLabels && !showValues) { L.labels.innerHTML = ''; return; }
       const parts = [];
       for (const c of doc.components) {
-        const def = registry.get(c.type);
-        if (def.hiddenLabel) continue;
-        const b = layout.compBounds(doc, v, c.id);
-        if (!b) continue;
-        // Values sit beside labels in the circuit diagram; realistic parts show theirs.
-        const val = showValues && v === 'schematic' ? def.valueText(c) : '';
-        const text = [showLabels ? c.label : '', val].filter(Boolean).join('  ');
-        if (!text) continue;
-        const pl = doc.layouts[v].comps[c.id];
-        const side = v === 'schematic' && (c.type === 'npn' || c.type === 'pnp');
-        // Boxes keep upright however they are turned; in the diagram the supplies are symbols that turn with the wire.
-        const boxes = ['scope', 'ammeter', 'voltmeter', 'ohmmeter', ...(v === 'realistic' ? ['dcsupply', 'acsupply'] : [])];
-        const vertical = side || ((layout.quarterTurn(pl.r) & 1) === 1 && !boxes.includes(c.type));
-        let x, y, anchor;
-        const art = layout.artFor(v, c.type);
-        const sensor = v === 'realistic' && ['ldr', 'thermistor'].includes(c.type);
-        const meter = v === 'schematic' && art.readingPill && (layout.quarterTurn(pl.r) & 1);
-        if (sensor || meter) {
-          const reading = sensor ? art.actuator(c.props, pl) : art.readingPill(artCtx(c, v, `label-${c.id}`));
-          const center = layout.xform(pl, reading.cx, reading.cy);
-          x = center.x;
-          y = center.y - (sensor ? 20 : 19);
-          anchor = 'middle';
-        } else if (vertical) {
-          // Beside the part, on the side without a terminal sticking out.
-          const cx = (b.x + b.x2) / 2;
-          const right = registry.get(c.type).terminals.some((t) => { const p = layout.termWorld(doc, v, { c: c.id, t: t.id }); return p && p.x > cx + 10 && p.x >= b.x2 - 2; });
-          const left = registry.get(c.type).terminals.some((t) => { const p = layout.termWorld(doc, v, { c: c.id, t: t.id }); return p && p.x < cx - 10 && p.x <= b.x + 2; });
-          if (right && !left) { x = b.x - 8; anchor = 'end'; } else { x = b.x2 + 8; anchor = 'start'; }
-          y = (b.y + b.y2) / 2;
-        } else { x = (b.x + b.x2) / 2; y = b.y - 9; anchor = 'middle'; }
-        parts.push(`<text class="clabel clabel-${v}" x="${x}" y="${y}" text-anchor="${anchor}" dominant-baseline="central">${esc(text)}</text>`);
+        const s = layout.labelSpot(doc, v, c, (comp, art) => art.readingPill(artCtx(comp, v, `label-${comp.id}`)));
+        if (s) parts.push(`<text class="clabel clabel-${v}" x="${s.x}" y="${s.y}" text-anchor="${s.anchor}" dominant-baseline="central">${esc(s.text)}</text>`);
       }
       L.labels.innerHTML = parts.join('');
     }
