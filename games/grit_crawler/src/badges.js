@@ -1,5 +1,5 @@
 // The trophies: thirty-three stickers on one sheet, drawn from models of the real obstacles, and the code that carries them between devices.
-import { TROPHIES, trophyName } from './trail.js?v=20261230d';
+import { TROPHIES, trophyName } from './trail.js?v=20261230e';
 /** level 0 is not earned yet, 1 a trophy */
 export const badge = (t, level) => { const i = TROPHIES.indexOf(t); return level ? `<i class="badge" style="background-image:url(./grit_crawler/img/t1.webp);background-position:${i % 5 * 25}% ${(i / 5 | 0) * 100 / 6}%"></i>` : '<svg class="badge no" viewBox="-3 -3 70 70" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".38" stroke-width="2" stroke-dasharray="5 5.800"/><path d="M25.500 26a6.500 6.500 0 1 1 9.800 5.600c-2.300 1.400-3.300 2.400-3.300 5M32 43v.1" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="4" stroke-linecap="round"/></svg>'; };
 

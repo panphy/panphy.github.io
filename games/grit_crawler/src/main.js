@@ -3,8 +3,8 @@ import { pass, mrt, screenUV, normalView, vec3, vec4, float, uniform, packNormal
 import { ssao } from 'three/addons/tsl/display/SSAONode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { load, forget, build, OWN } from './scene.js?v=20261230d'; import * as MORE from './scene2.js?v=20261230d'; import { trail } from './scene3.js?v=20261230d'; import { Trail, LEN, COUNT, DONE, deal, trophyOf } from './trail.js?v=20261230d'; import { badge, toCode, fromCode, TROPHIES, trophyName } from './badges.js?v=20261230d'; import POOL from './pool.js?v=20261230d'; import { CREDITS } from './credits.js?v=20261230d'; import { World, streamD } from './world.js?v=20261230d'; import { MAPS, START } from './maps.js?v=20261230d'; import { Truck, STEP } from './physics.js?v=20261230d'; import { Rig } from './rig.js?v=20261230d'; import { Sound } from './sound.js?v=20261230d';
-import { truckAt, truckUp, solidK, thinK, openUp } from './see.js?v=20261230d'; import { Props } from './props.js?v=20261230d';
+import { load, forget, build, OWN } from './scene.js?v=20261230e'; import * as MORE from './scene2.js?v=20261230e'; import { trail } from './scene3.js?v=20261230e'; import { Trail, LEN, COUNT, DONE, deal, trophyOf } from './trail.js?v=20261230e'; import { badge, toCode, fromCode, TROPHIES, trophyName } from './badges.js?v=20261230e'; import POOL from './pool.js?v=20261230e'; import { CREDITS } from './credits.js?v=20261230e'; import { World, streamD } from './world.js?v=20261230e'; import { MAPS, START } from './maps.js?v=20261230e'; import { Truck, STEP } from './physics.js?v=20261230e'; import { Rig } from './rig.js?v=20261230e'; import { Sound } from './sound.js?v=20261230e';
+import { truckAt, truckUp, solidK, thinK, openUp } from './see.js?v=20261230e'; import { Props } from './props.js?v=20261230e';
 const $ = i => document.getElementById(i), Qs = new URLSearchParams(location.search), coarse = matchMedia('(pointer:coarse)').matches, phone = coarse && Math.min(innerWidth, innerHeight) < 600, clamp1 = (x, a = -1, b = 1) => Math.min(b, Math.max(a, x));
 const save = { esc: 'trail', light: 'mix', music: 'on', sound: 'on', thumb: 'spring', stick: 'one', hand: 'left', tro: {} }; try { Object.assign(save, JSON.parse(localStorage.getItem('gritCrawler') || '{}')); } catch (e) { } for (const k of ['best', 'met', 'map', 'bestTrail', 'seen9', 'bestTrip']) delete save[k]; for (const k in save.tro) save.tro[k] = 1; /* there used to be a gold kind */ const keep = () => { try { localStorage.setItem('gritCrawler', JSON.stringify(save)); } catch (e) { } };
 const TIER = { high: { shadow: 4096, ground: .028, ferns: 95, small: 170, grass: 5200, leaves: 5200, pebbles: 3200, moss: 15000, canopy: 5200, leafShadow: true, ratio: 1.6, msaa: 4, dof: 1, ao: 1 }, low: { shadow: 2048, ground: .05, ferns: 55, small: 70, grass: 1800, leaves: 1800, pebbles: 1100, moss: 4000, canopy: 3200, leafShadow: false, ratio: 1.1, msaa: 4, dof: 0, ao: 0, tex: 1024 } };
@@ -165,7 +165,7 @@ class Trek {
   /** got: 0 skipped, 1 easy side, 2 hard side */
   constructor(s) { s = s || {}; this.j = s.j || 0; this.got = s.got || []; this.won = s.won || []; this.tries = s.tries || 0; this.shown = ''; this.done = false; this.fresh(); }
   get now() { return world.L[this.j]; }
-  fresh() { this.at = [null, null, null]; this.lv = -9; }
+  fresh() { this.at = [null, null, null]; this.lv = -9; this.fell = false; }
   save() { return { v: 6, seed: world.seed, j: this.j, got: this.got, won: this.won, tries: this.tries }; }
   store() { save.trail = this.done || !this.j ? null : this.save(); keep(); }
   /** set the truck down just before the obstacle, with everything loose back in its place */
@@ -177,7 +177,9 @@ class Trek {
   step() {
     const at = world.loc(truck.ch.p[0], truck.ch.p[2]), S = at.s, o = this.now; if (o) {
       const v = S - o.z0, u = at.u * o.m; MARKS.forEach((m, i) => { if (this.lv < m && v >= m) this.at[i] = u > .1 ? 1 : 0; }); this.lv = v;
-      if (v > LEN - .1) { const hard = this.at.every(q => q === 1); if (hard) { const k = trophyOf(o); this.got[this.j] = 2; if (save.tro[k]) { snd.good(this.j + 1); note(o.name + ' done, the hard side'); } else { save.tro[k] = 1; this.won.push(k); won(k); snd.trophy(); } } else { this.got[this.j] = 1; snd.good(0); note(o.name + ' done, the easy side'); } this.on(); }
+      // fallen off a bridge or slipped below the shelf: no trophy, unless the driver backs up and has another go
+      if (v < 1.1) this.fell = false; else if (!this.fell && this.at[0] === 1 && !world.hard(o, v, u, truck.ch.p[1])) { this.fell = true; note('Off the hard line. Back up to try again'); }
+      if (v > LEN - .1) { const hard = !this.fell && this.at.every(q => q === 1); if (hard) { const k = trophyOf(o); this.got[this.j] = 2; if (save.tro[k]) { snd.good(this.j + 1); note(o.name + ' done, the hard side'); } else { save.tro[k] = 1; this.won.push(k); won(k); snd.trophy(); } } else { this.got[this.j] = 1; snd.good(0); note(o.name + ' done, the easy side'); } this.on(); }
     } else if (!this.done && S > world.end + DONE) this.finish();
     const q = this.now, s = [this.j, this.done].join(); if (s !== this.shown) { this.shown = s; const k = q && trophyOf(q); $('plate').className = q ? '' : 'u'; $('mini').innerHTML = q ? badge(k, save.tro[k] || 0) : ''; $('what').textContent = q ? q.name : 'On to the flag'; $('count').textContent = q ? `${this.j + 1} of ${COUNT}` : 'Last stretch'; }
   }
