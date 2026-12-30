@@ -27,7 +27,9 @@ def go(k):
     def bump(x0,z0,r):return lambda x,y:z0+math.sqrt(max(0,r*r-(x-x0)**2)) if abs(x-x0)<r else -9
     nz=lambda x,y:.010*fn(x,y,4,1);V='side'
     if k=='logs':
-        ground(nz,'w');cyl(.13,.052,.062,.62,log,.12);cyl(-.27,.045,.055,.60,log,-.1);H=lambda x,y:max(nz(x,y),bump(.13+.12*y,.052,.062)(x,y),bump(-.27-.1*y,.045,.055)(x,y));sit(H,-.045);rk(('b1',.30,-.27,-.02,.13,1),('b5',-.12,.34,-.02,.14,2))
+        ground(nz,'w');LG=[(.25,.040,.050,.62,.42),(.05,.050,.058,.66,-.46),(-.17,.038,.050,.62,.50),(-.33,.046,.052,.44,-.34)]
+        for x,z,r,l,a in LG:cyl(x,z,r,l,log,a)
+        H=lambda x,y:max(nz(x,y),*(bump(x0-math.tan(a)*y,z,r)(x,y) for x0,z,r,l,a in LG));sit(H,-.02);rk(('b1',.36,-.30,-.02,.11,1),('b5',-.10,.36,-.02,.12,2))
     elif k=='garden':
         ground(nz,'w');L=[]
         random.seed(12)
