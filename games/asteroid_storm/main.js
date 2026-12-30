@@ -2772,7 +2772,7 @@ const ICONS = {
   sound: 'M0 3h2v2H0zM2 2h1v4H2zM3 1h1v6H3zM5 2h1v1H5zM5 5h1v1H5zM6 3h1v2H6z',
   mute: 'M0 3h2v2H0zM2 2h1v4H2zM3 1h1v6H3zM5 2h1v1H5zM7 2h1v1H7zM6 3h1v2H6zM5 5h1v1H5zM7 5h1v1H7z',
   expand: 'M0 0h3v1H1v2H0zM5 0h3v3H7V1H5zM0 5h1v2h2v1H0zM7 5h1v3H5V7h2z',
-  shrink: 'M2 0h1v3H0V2h2zM5 0h1v2h2v1H5zM0 5h3v3H2V6H0zM5 5h3v1H6v2H5z',
+  shrink: 'M4 1h1v2h2v1H4zM5 2h1v1H5zM6 1h1v1H6zM7 0h1v1H7zM1 4h3v3H3V5H1zM2 5h1v1H2zM1 6h1v1H1zM0 7h1v1H0z',
 };
 function setIcon(button, name) {
   button.querySelector('.icon path').setAttribute('d', ICONS[name]);
