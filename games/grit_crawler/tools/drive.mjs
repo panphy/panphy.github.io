@@ -7,6 +7,7 @@
  *   node drive.mjs --rate             how hard is each obstacle, on its best line and without knowing it?
  *   node drive.mjs --round            can the hard side be passed, and still win, off to one side?
  *   node drive.mjs --mix              does each trail have the right mix of high, mid and low? (instant)
+ *   node drive.mjs --grit             the hard sides of the Grit Run trails, with the easy side boarded off
  *   --part 0/2                        every second trail (or obstacle), to share the work between two terminals
  *
  * Run it after any change to an obstacle, the truck or the pool. It needs Node 22 or later and nothing else.
@@ -15,6 +16,7 @@ import fs from 'node:fs';
 import { Trail, KINDS, LEN, deal } from '../src/trail.js';
 import { Truck } from '../src/physics.js';
 import POOL from '../src/pool.js';
+import GRIT from '../src/grit.js';
 
 const args = process.argv.slice(2);
 const opt = name => { const i = args.indexOf('--' + name); return i < 0 ? null : args[i + 1] ?? ''; };
@@ -84,15 +86,15 @@ function solve(world, p, line, hard) {
   return { ok: false, n };
 }
 
-function trails() {
+function trails(grit) {
   let sides = 0, failed = 0;
   const wanted = opt('trail');
-  POOL.forEach(([seed, soft, swap], i) => {
+  (grit ? GRIT.flat() : POOL).forEach(([seed, soft, swap, order], i) => {
     if (wanted !== null ? seed !== +wanted : i % of !== part) return;
-    const world = new Trail(SHAPES, seed, { soft, swap }), said = [];
+    const world = new Trail(SHAPES, seed, { soft, swap, order, closed: !!order }), said = [];
     for (const p of world.L) {
       if (only && !only.includes(p.k9)) continue;
-      for (const hard of [true, false]) {
+      for (const hard of grit ? [true] : [true, false]) {
         const r = solve(world, p, hard ? hardLine(p) : easyLine(p), hard);
         sides++;
         if (!r.ok) failed++;
@@ -159,4 +161,4 @@ function mix() {
   if (bad) process.exitCode = 1;
 }
 
-if (args.includes('--mix')) mix(); else if (args.includes('--rate')) rate(); else if (args.includes('--round')) round(); else trails();
+if (args.includes('--grit')) trails(true); else if (args.includes('--mix')) mix(); else if (args.includes('--rate')) rate(); else if (args.includes('--round')) round(); else trails();
