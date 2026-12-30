@@ -4,8 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261230e';
-import SHAPES from './shapes.js?v=20261230e';
+import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261230f';
+import SHAPES from './shapes.js?v=20261230f';
 
 export const SUN = new THREE.Vector3(.551, .578, .601).normalize();
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
