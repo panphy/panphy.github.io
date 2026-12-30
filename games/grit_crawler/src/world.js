@@ -1,6 +1,6 @@
 // The woodland hollow: one ground surface and about two hundred scanned rocks, shared by the physics and the picture.
-import SHAPES_A from './shapes.js?v=20261230k'; import SHAPES_B from './shapes2.js?v=20261230k';
-import { MAPS } from './maps.js?v=20261230k';
+import SHAPES_A from './shapes.js?v=20261230l'; import SHAPES_B from './shapes2.js?v=20261230l';
+import { MAPS } from './maps.js?v=20261230l';
 export const SX = 7.5, SZ = 6.5, CELL = .02, NX = Math.round(2 * SX / CELL) + 1, NZ = Math.round(2 * SZ / CELL) + 1, WATER = -.088;
 /** What a wheel can stand on. grip multiplies the tire's own; soft is how much it drags at a rolling wheel. */
 export const KIND = { soil: 1, rock: 2, wood: 3, moss: 4, bed: 5, plastic: 6, snow: 8, ice: 9, sand: 10, slick: 11, floor: 12, oil: 13, track: 14, mud: 15 };
@@ -27,12 +27,22 @@ export class World {
     const M = this.map = MAPS[id]; this.id = id; this.water = M.water ?? -99; this.SH = M.shapes === 'b' ? SHAPES_B : SHAPES_A; this.land = M.land || land; this.solids = []; this.clearings = []; this.boards = []; this.cones = []; this.models = []; this.bricks = []; this.off = () => true;
     this.bin = new Int8Array(bin); this.H = new Float32Array(NX * NZ); for (let j = 0, k = 0; j < NZ; j++) for (let i = 0; i < NX; i++, k++) this.H[k] = this.land(i * CELL - SX, j * CELL - SZ);
     if (M.kind) { this.K = new Uint8Array(NX * NZ); for (let j = 0, k = 0; j < NZ; j++) for (let i = 0; i < NX; i++, k++) this.K[k] = M.kind(i * CELL - SX, j * CELL - SZ, this.H[k], i && i < NX - 1 && j && j < NZ - 1 ? Math.hypot(this.H[k + 1] - this.H[k - 1], this.H[k + NX] - this.H[k - NX]) / (2 * CELL) : 0); }
-    this.items = []; if (M.place) M.place(this); else this.place(); this.grid = new Map(); this.items.forEach((it, i) => { const r = it.s * .72 + .1; for (let a = Math.floor((it.x - r) * 2); a <= Math.floor((it.x + r) * 2); a++) for (let b = Math.floor((it.z - r) * 2); b <= Math.floor((it.z + r) * 2); b++) { const k = a * 1000 + b; let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(i); } });
+    this.items = []; if (M.place) M.place(this); else this.place(); this.settle(); this.grid = new Map(); this.items.forEach((it, i) => { const r = it.s * .72 + .1; for (let a = Math.floor((it.x - r) * 2); a <= Math.floor((it.x + r) * 2); a++) for (let b = Math.floor((it.z - r) * 2); b <= Math.floor((it.z + r) * 2); b++) { const k = a * 1000 + b; let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(i); } });
     this.sgrid = new Map(); for (const s of this.solids) for (let a = Math.floor((s.x - s.r) * 2); a <= Math.floor((s.x + s.r) * 2); a++) for (let b = Math.floor((s.z - s.r) * 2); b <= Math.floor((s.z + s.r) * 2); b++) { const k = a * 1000 + b; let l = this.sgrid.get(k); if (!l) this.sgrid.set(k, l = []); l.push(s); }
   }
   height(x, z) { const u = (x + SX) / CELL, v = (z + SZ) / CELL; if (u < 0 || v < 0 || u >= NX - 1 || v >= NZ - 1) return this.land(x, z); const i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * NX + i, H = this.H; return (H[k] * (1 - a) + H[k + 1] * a) * (1 - b) + (H[k + NX] * (1 - a) + H[k + NX + 1] * a) * b; }
   /** The lowest ground under a stone, so no edge hangs in the air on a slope. */
   seat(x, z, s, n) { let lo = this.height(x, z), sum = lo; if (/^q?log/.test(n)) return lo; for (let i = 0; i < 10; i++) { const a = i * .628, h = this.height(x + Math.cos(a) * s * .36, z + Math.sin(a) * s * .36); lo = Math.min(lo, h); sum += h; } return lo * .8 + sum / 11 * .2; }
+  /** is this point inside the stone? */
+  inside(it, x, y, z) { const S = this.SH[it.t], R = it.R, px = x - it.x, py = y - it.y, pz = z - it.z, k = 1 / it.s, D = S.d, i = Math.round(((R[0] * px + R[3] * py + R[6] * pz) * k - S.o[0]) / S.h), j = Math.round(((R[1] * px + R[4] * py + R[7] * pz) * k - S.o[1]) / S.h), q = Math.round(((R[2] * px + R[5] * py + R[8] * pz) * k - S.o[2]) / S.h); return i >= 0 && j >= 0 && q >= 0 && i < D[0] && j < D[1] && q < D[2] && this.bin[S.at + (q * D[1] + j) * D[0] + i] < 0; }
+  /** Lower every stone that has air under it until it sits in the ground. A stone placed for the wheels (top) may keep a little more of its height. */
+  settle() {
+    for (const it of this.items) {
+      if (it.loose || it.x9 || it.s < .12 || /^q?log|^s|reel/.test(it.n)) continue; const s = it.s, U = [];
+      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const x = it.x + i * s * .14, z = it.z + j * s * .14; for (let y = it.y - s * .6; y < it.y + s; y += s * .03) if (this.inside(it, x, y, z)) { U.push(y - this.height(x, z)); break; } }
+      const share = it.top ? .30 : .12, most = s * (it.top ? .18 : .45); let d = 0; while (d < most && U.filter(g => g - d > .012).length > U.length * share) d += s * .02; it.y -= d;
+    }
+  }
   add(n, x, z, s, sink, yaw, tx = 0, tz = 0, y) {
     const t = this.SH.findIndex(q => q.n === n), cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(tx), sx = Math.sin(tx), cz = Math.cos(tz), sz = Math.sin(tz);
     const R = [cy * cz + sy * sx * sz, -cy * sz + sy * sx * cz, sy * cx, cx * sz, cx * cz, -sx, -sy * cz + cy * sx * sz, sy * sz + cy * sx * cz, cy * cx]; // yaw, then lean

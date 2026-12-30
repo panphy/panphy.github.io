@@ -78,7 +78,8 @@ export class Truck {
       if (Math.abs(lx) > .06 || ly > .085 || ly < -.13 || Math.abs(lz) > .062 || up < .35) { this.astray[e] += h; if (this.astray[e] > .05) { ch.at(ax.p, H); ax.q = ch.q.slice(); ax.rot(); ax.w = ch.w.slice(); ch.vel(ax.v, ax.p); for (const w of [Wh[e * 2], Wh[e * 2 + 1]]) { w.on.fill(0); w.dent.fill(0); } this.astray[e] = 0; this.reseat = (this.reseat || 0) + 1; } } else this.astray[e] = 0;
     }
     // servo: quick, but not endlessly strong
-    const want = this.in.steer * k.lock, load = Math.min(1, Math.abs(this.kick || 0) / k.servoT), ds = clamp(want - this.steer, -k.servo * h * (1 - .8 * load), k.servo * h * (1 - .8 * load)); this.steer += ds;
+    // a locked axle wants to go straight on: its wheels cannot turn at different speeds, so the front ones scrub and give up part of the angle
+    const want = this.in.steer * k.lock * (this.locked[0] ? .76 : 1) * (this.locked[1] ? .88 : 1), load = Math.min(1, Math.abs(this.kick || 0) / k.servoT), ds = clamp(want - this.steer, -k.servo * h * (1 - .8 * load), k.servo * h * (1 - .8 * load)); this.steer += ds;
     // tires
     let sum = 0, kick = 0; const Rw = this.wheels, shaft = this.spin; let work = 0;
     for (let i = 0; i < 4; i++) {

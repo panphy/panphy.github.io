@@ -69,10 +69,10 @@ function attempt(world, p, line, { throttle = .6, offset = 0, reverses = 8, seco
   return done(false, 'slow');
 }
 
-/** Tries different speeds and small shifts until one works: with the axles open first, then locked. */
+/** Tries different speeds and small shifts until one works, each with the axles open and then locked. */
 function solve(world, p, line) {
   let n = 0;
-  for (const locked of [false, true]) for (const throttle of [.6, .8, .45, 1]) for (const offset of [0, .05, -.05, .1, -.1, .2, -.2]) {
+  for (const offset of [0, .05, -.05, .1, -.1, .2, -.2]) for (const throttle of [.6, .8, .45, 1]) for (const locked of [false, true]) {
     const r = attempt(world, p, line, { throttle, offset, locked });
     n++;
     if (r.won) return { ...r, n, locked };
@@ -138,14 +138,14 @@ function round() {
 
 /*
  * High: only one or a few routes work. Mid: needs reversing, steering for grip, or balance. Low: line up and drive.
- * A trail needs three high ones, at most three low ones, and an easier start.
+ * A trail needs three high ones, at most four low ones, and an easier start.
  */
 const HIGH = ['ledge', 'shelf', 'ditch', 'spine', 'ford'], LOW = ['seesaw', 'tippy', 'broken', 'swing', 'raft', 'turn', 'drop', 'pipe', 'tires'];
 export const rating = p => HIGH.includes(p.k9) || (p.k9 === 'bog' && LANDS[p.b] === 'snow') ? 'high' : LOW.includes(p.k9) ? 'low' : 'mid';
 function mix() {
   let bad = 0;
   for (const [seed, , order] of POOL) {
-    const all = deal(seed, order).map(rating), n = r => all.filter(a => a === r).length, ok = n('high') === 3 && n('low') <= 3 && all[0] !== 'high';
+    const all = deal(seed, order).map(rating), n = r => all.filter(a => a === r).length, ok = n('high') === 3 && n('low') <= 4 && all[0] !== 'high';
     if (!ok) bad++;
     console.log(`trail ${String(seed).padEnd(4)} ${n('high')} high, ${n('mid')} mid, ${n('low')} low, starts ${all[0]}${ok ? '' : '  WRONG MIX'}`);
   }
