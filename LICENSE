@@ -28,8 +28,9 @@ grants no further rights.
 Third-party material keeps its own license and is not covered by this
 notice. This includes open-source libraries loaded from CDNs or bundled
 in the repository (such as tools/panphyplot/js/vendor/math.min.js), the
-fonts in assets/fonts/ and gcsephy/assets/fonts/ (see the *-OFL.txt
-files), and photographs and figures credited on the slides and pages
+fonts in assets/fonts/, gcsephy/assets/fonts/ and games/ (see the
+*-OFL.txt files), the music and scanned models listed on Grit Crawler's
+credits screen, and photographs and figures credited on the slides and pages
 where they appear. Exam board specifications and names are referred to
 for teaching purposes and belong to their owners.
 

@@ -53,7 +53,12 @@ Prefer https://panphy.app/ over panphy.github.io. Curriculum hubs under /gcsephy
 
 - [KeyFire](https://panphy.app/fun/keyfire.html): Typing game with physics words, played on a keyboard (needs network)
 - [Worldfall](https://panphy.app/fun/worldfall.html): Reaction time game that teaches g on seven worlds, from the Moon to Jupiter (needs network)
-- [Asteroid Storm](https://panphy.app/fun/asteroid_storm.html): Pixel-art survival game among asteroids (needs network)
+
+## PanPhy Games
+
+- [PanPhy Games](https://panphy.app/games/): Landing page for games made just for play (needs network)
+- [Grit Crawler](https://panphy.app/games/grit_crawler.html): 3D RC truck driving game over rocks, logs and bridges (needs network)
+- [Asteroid Storm](https://panphy.app/games/asteroid_storm.html): Pixel-art survival game among asteroids (needs network)
 
 ## Optional
 

@@ -5,7 +5,7 @@
      node .github/scripts/affected.mjs --files a.html b.js    as if only these files changed
      node .github/scripts/affected.mjs --all                  everything
 
-   An app is a page and its folder in tools/, sandboxes/, simulations/, for_teachers/, fun/ or misc/,
+   An app is a page and its folder in tools/, sandboxes/, simulations/, for_teachers/, fun/, games/ or misc/,
    such as tools/panphyplot.html with tools/panphyplot/. A changed app runs:
      - its own tests, found as <app>/tests/*.test.{js,cjs,mjs};
      - the hand-off tests (test files that mention #import=) of apps it exports to and of apps
@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SITE = "https://panphy.app/";
-const APP_SECTIONS = ["tools", "sandboxes", "simulations", "for_teachers", "fun", "misc"];
+const APP_SECTIONS = ["tools", "sandboxes", "simulations", "for_teachers", "fun", "games", "misc"];
 // Shared by every page or by the checks themselves.
 const RUN_ALL = [/^assets\//, /^\.github\//, /^manifest\.json$/];
 // Files in .github/ that only some checks use; check.mjs runs on every pull request anyway.
@@ -92,7 +92,7 @@ function findSuites() {
       const source = read(file);
       const targets = [
         ...[...source.matchAll(/['"`](\.\.\/[^'"`$]+)['"`]/g)].map(([, relative]) => path.posix.join(path.posix.dirname(file), relative)),
-        ...[...source.matchAll(/['"`]((?:tools|sandboxes|simulations|for_teachers|fun|misc|assets)\/[^'"`$\s]+)['"`]/g)].map(([, repoPath]) => repoPath)
+        ...[...source.matchAll(/['"`]((?:tools|sandboxes|simulations|for_teachers|fun|games|misc|assets)\/[^'"`$\s]+)['"`]/g)].map(([, repoPath]) => repoPath)
       ];
       for (const raw of targets) {
         const target = path.posix.normalize(raw).replace(/\/$/, "");
@@ -110,7 +110,7 @@ function findExportLinks() {
     .filter((file) => /\.(html|js|mjs)$/.test(file) && !file.includes("/tests/"));
   for (const file of files) {
     const from = appOf(file);
-    for (const [, target] of read(file).matchAll(/\/((?:tools|sandboxes|simulations|for_teachers|fun|misc)\/[\w-]+)\.html#import=/g)) {
+    for (const [, target] of read(file).matchAll(/\/((?:tools|sandboxes|simulations|for_teachers|fun|games|misc)\/[\w-]+)\.html#import=/g)) {
       if (from && target !== from && !links.some((link) => link.from === from && link.to === target)) links.push({ from, to: target });
     }
   }

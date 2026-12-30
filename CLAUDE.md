@@ -10,6 +10,7 @@ This file holds the rules for every task. Section rules and occasional procedure
 | --- | --- |
 | Anything under `gcsephy/` | `gcsephy/AGENTS.md` |
 | Anything under `ibdpphy/` | `ibdpphy/AGENTS.md` |
+| Anything under `games/` | `games/README.md`, and the game's own README |
 | Adding or promoting a general published app | skill `publish-app` |
 | Changing a cached file, `sw.js` or `assets/sw-register.js` | skill `service-worker` |
 | Changing a workbook, sheet or other printed resource's source | skill `workbook-pdfs` |
@@ -38,7 +39,8 @@ Claude Code loads a folder's `CLAUDE.md` (the same text as its `AGENTS.md`) by i
 | Location | Purpose | Catalog and offline policy |
 | --- | --- | --- |
 | `tools/`, `sandboxes/`, `simulations/`, `for_teachers/` | General published apps | Listed on the homepage and in `sitemap.xml`; offline by default |
-| `fun/` | Games and playful demos | May be listed publicly; always network-only |
+| `fun/` | Games and playful demos that teach physics | May be listed publicly; always network-only |
+| `games/` | PanPhy Games (`games/index.html`) and games made just for play | Listed on `games/index.html` and in `sitemap.xml`, not on the homepage; always network-only |
 | `beta/` | New and trial apps | Listed in `beta/index.html`; no service-worker registration or caching |
 | `misc/` | Unlisted pages and resources | Listed with short descriptions in `misc/index.html`; no registration or caching |
 | `gcsephy/` | Public GCSE resources for one school | Direct links only, outside the root catalog; see `gcsephy/AGENTS.md` |
@@ -51,14 +53,14 @@ Claude Code loads a folder's `CLAUDE.md` (the same text as its `AGENTS.md`) by i
 ## Caching
 
 - Files in `ASSETS_TO_CACHE` (`sw.js`) are cache-first: after changing any of them, update `BUILD_ID` as the last code change, to a UTC timestamp `YYYY-MM-DDTHH:MM:SSZ`. The skill `service-worker` has the rest.
-- `/beta`, `/misc`, `/fun`, `/gcsephy`, `/ibdpphy` and Supabase API calls are network-only. Never assume an uncached resource works offline.
+- `/beta`, `/misc`, `/fun`, `/games`, `/gcsephy`, `/ibdpphy` and Supabase API calls are network-only. Never assume an uncached resource works offline.
 
 ## Code and interface conventions
 
-- General published apps use the Spectrum house style in `/assets/design.css`; beta, `gcsephy/`, `ibdpphy/` and KeyFire keep their own. Load `/assets/fonts/fonts.css`, then `/assets/design.css`, before the app's CSS, and map the app's variables onto its tokens rather than rewriting every rule.
+- General published apps use the Spectrum house style in `/assets/design.css`; beta, `gcsephy/`, `ibdpphy/`, `games/` and KeyFire keep their own. Load `/assets/fonts/fonts.css`, then `/assets/design.css`, before the app's CSS, and map the app's variables onto its tokens rather than rewriting every rule.
   - Fonts: Figtree for body text, Unbounded for page and app titles only (it needs smaller sizes than a serif display face), IBM Plex Mono for numbers and readouts.
   - The `--spectrum` gradient is decoration and never encodes data. Keep colors that carry meaning (series, waves, sources, charges, particle types) and 3D scene colors unless they clash in dark mode.
-  - Apps use solid panels and never blur over live content; glass blur and spectrum-colored title text are for the homepage only.
+  - Apps use solid panels and never blur over live content; glass blur and spectrum-colored title text are for the homepage only (the footer of `games/index.html` is an exception).
   - An app gets a plain title in the display face with one thin spectrum line under its app bar or banner.
   - Never clip decorations with `overflow: hidden` on cards inside scrolling or flex columns, which can collapse them.
   - Use the PanPhyPlot toolbar-and-pane shell for dense workspaces and a floating banner otherwise. Reuse shared controls in `assets/`, adapting their dimensions.

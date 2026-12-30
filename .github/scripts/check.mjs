@@ -368,7 +368,7 @@ check("Inventories and network-only sections");
       if (!index.includes(`href="${name}"`) && !index.includes(`href="/${file}"`)) fail(`${file} is not listed in ${folder}/index.html`);
     }
   }
-  for (const file of pages.filter((page) => /^(beta|misc|fun)\//.test(page))) {
+  for (const file of pages.filter((page) => /^(beta|misc|fun|games)\//.test(page))) {
     if (read(file).includes("/assets/sw-register.js")) fail(`${file}: ${file.split("/")[0]}/ is network-only; remove /assets/sw-register.js`);
   }
 }
