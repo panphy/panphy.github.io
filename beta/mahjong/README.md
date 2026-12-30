@@ -1,0 +1,46 @@
+# 打返圈 (Hong Kong Mahjong)
+
+The rules, scoring and computer player of a Hong Kong mahjong game. There is no page to play on yet. Points only, never money.
+
+| File | What it does |
+| --- | --- |
+| `js/tiles.js` | The 144 tiles, shuffling |
+| `js/score.js` | Winning hands, faan, points |
+| `js/game.js` | One table: dealing, calls, payment, the deal passing on. Its header lists the functions |
+| `js/bot.js` | The computer player. It is given only what a person in its seat could see |
+
+These are plain modules with no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.
+
+    node --test beta/mahjong/tests/*.test.mjs
+    node beta/mahjong/tests/simulate.mjs 100 1 '{"minFaan":1}'
+
+The second plays whole games between computer players and checks the table after every move. Pull request checks do not run tests in `beta/`, so run both after a change.
+
+## Rules
+
+They follow the Hong Kong Mahjong Association's general rules (香港麻雀總例, 2025), with 半辣上 points and 10 faan as the limit. Rules that differ between tables are the options in `DEFAULTS` (`game.js`).
+
+| Faan | Hands |
+| --- | --- |
+| 1 | 平糊, 自摸, 門前清, 無花, each 正花, 門風, 圈風, 中, 發, 白, 搶槓, 海底撈月, 花么九 (added to 對對糊) |
+| 2 | 一台花, 槓上開花 (自摸 included) |
+| 3 | 對對糊, 混一色, 花糊 (seven flowers) |
+| 5 | 小三元 (dragons included) |
+| 6 | 小四喜 (混一色 included) |
+| 7 | 清一色 |
+| 8 | 大三元 (dragons included), 槓上槓 (自摸 included) |
+| 10 | 大四喜, 字一色, 清么九, 坎坎糊, 九子連環, 十八羅漢, 十三么, 天糊, 地糊, 人糊, 大花糊 |
+
+Cases that are easy to get wrong:
+
+- 過水: a tile let go cannot be won on again until that player next draws. Other tiles can.
+- 食換 is not allowed: after 上 or 碰, the tile taken, or the one at the other end of the run, cannot go straight out.
+- No 槓 straight after 上 or 碰, nor when the wall is empty.
+- 槓上開花 does not count if a flower came between the kong and the winning tile.
+- 海底撈月 is for drawing the last tile, not for winning on the last discard.
+- 坎坎糊 may take a discard only to complete the pair. 九子連環 may take one only when waiting on all nine tiles.
+- 搶槓 is paid as a self-draw, all of it by the player who made the kong. Only 十三么 may rob a 暗槓.
+- 包自摸 covers the fourth exposed set and the third exposed set of dragons. A later one replaces an earlier one.
+- 七對子 is not used, and the dealer gets no extra faan.
+
+© PanPhy Labs. All rights reserved.
