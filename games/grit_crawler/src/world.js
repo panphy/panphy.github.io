@@ -4,7 +4,7 @@ import { MAPS } from './maps.js?v=20261230p';
 export const SX = 7.5, SZ = 6.5, CELL = .02, NX = Math.round(2 * SX / CELL) + 1, NZ = Math.round(2 * SZ / CELL) + 1, WATER = -.088;
 /** What a wheel can stand on. grip multiplies the tire's own; soft is how much it drags at a rolling wheel. */
 export const KIND = { soil: 1, rock: 2, wood: 3, moss: 4, bed: 5, plastic: 6, snow: 8, ice: 9, sand: 10, slick: 11, floor: 12, oil: 13, track: 14, mud: 15 };
-export const GRIP = { 1: .80, 5: .74, 8: .44, 9: .13, 10: .66, 11: 1.10, 12: .92, 13: .16, 14: .60, 15: .46, 16: 1.02, 17: .66, 18: .90 }, SOFT = { 15: .10, 8: .13, 10: .10, 14: .03, 17: .10 };
+export const GRIP = { 1: .80, 5: .74, 8: .44, 9: .13, 10: .66, 11: 1.10, 12: .92, 13: .16, 14: .60, 15: .46, 16: 1.02, 17: .66, 18: .90, 19: .70, 20: .68, 21: .78, 22: .95 }, SOFT = { 19: .09, 20: .13, 21: .02, 15: .10, 8: .13, 10: .10, 14: .03, 17: .10 };
 let seed = 7; export const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; export const reseed = s => { seed = s >>> 0; };
 const h2 = (x, y) => { let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
 export const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * u * (u * (u * 6 - 15) + 10); v = v * v * v * (v * (v * 6 - 15) + 10); const a = h2(i, j), b = h2(i + 1, j), c = h2(i, j + 1), d = h2(i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
@@ -24,7 +24,7 @@ export function land(x, z) {
 export class World {
   constructor(bin, id = 'wood') {
     if (!bin) return; // the long trail lays itself out
-    const M = this.map = MAPS[id]; this.id = id; this.water = M.water ?? -99; this.SH = M.shapes === 'b' ? SHAPES_B : SHAPES_A; this.land = M.land || land; this.solids = []; this.clearings = []; this.boards = []; this.cones = []; this.models = []; this.bricks = []; this.off = () => true;
+    const M = this.map = MAPS[id]; this.id = id; this.water = M.water ?? -99; this.pond = M.pond; this.SH = M.shapes === 'b' ? SHAPES_B : SHAPES_A; this.land = M.land || land; this.solids = []; this.clearings = []; this.boards = []; this.cones = []; this.models = []; this.bricks = []; this.off = () => true;
     this.bin = new Int8Array(bin); this.H = new Float32Array(NX * NZ); for (let j = 0, k = 0; j < NZ; j++) for (let i = 0; i < NX; i++, k++) this.H[k] = this.land(i * CELL - SX, j * CELL - SZ);
     if (M.kind) { this.K = new Uint8Array(NX * NZ); for (let j = 0, k = 0; j < NZ; j++) for (let i = 0; i < NX; i++, k++) this.K[k] = M.kind(i * CELL - SX, j * CELL - SZ, this.H[k], i && i < NX - 1 && j && j < NZ - 1 ? Math.hypot(this.H[k + 1] - this.H[k - 1], this.H[k + NX] - this.H[k - NX]) / (2 * CELL) : 0); }
     this.items = []; if (M.place) M.place(this); else this.place(); this.settle(); this.grid = new Map(); this.items.forEach((it, i) => { const r = it.s * .72 + .1; for (let a = Math.floor((it.x - r) * 2); a <= Math.floor((it.x + r) * 2); a++) for (let b = Math.floor((it.z - r) * 2); b <= Math.floor((it.z + r) * 2); b++) { const k = a * 1000 + b; let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(i); } });

@@ -1,5 +1,6 @@
 // The four places. Each one says how its land lies, what the ground is made of, and what people have left there.
 import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20261230p';
+import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20261230p';
 import { fbm, noise, sm, rand, reseed, streamD } from './world.js?v=20261230p';
 const { abs, hypot, max, min, sin, cos, floor, PI } = Math, D = PI / 180;
 const smax = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return max(a, b) + h * h * k * .25; };
@@ -77,6 +78,7 @@ export const MAPS = {
   wood: { id: 'wood', name: 'The Wood', say: 'Moss, mud and a creek', files: ['shapes.bin'], water: -.088, shapes: 'a' },
   canyon: { id: 'canyon', name: 'Slickrock', say: 'Bare sandstone. It grips like glue, so the danger is tipping over', shapes: 'b', land: canyon, kind: (x, z, h, s) => s < .30 && h < .115 ? 10 : 11, far: 11, place: place.canyon, rock: 1.06 },
   beach: { id: 'beach', name: 'Summer Beach', say: 'Soft dry sand, a sandcastle and the tide', shapes: 'b', land: sand, water: SEA, kind: beachKind, far: 10, place: beachPlace },
+  garden: { id: 'garden', name: 'Back Garden', say: 'A lawn, a pond, a paddling pool and three gnomes', shapes: 'a', land: lawn, kind: gardenKind, far: 21, place: gardenPlace, pond, room: YARD },
   shop: { id: 'shop', name: 'Night Shift', say: 'A workshop after hours: bricks, books, a ladder and one oil spill', shapes: 'a', land: () => 0, kind: (x, z) => hypot((x + .05) / .50, (z - .85) / .36) < 1 + (noise(x * 4, z * 4) - .5) * .6 ? 13 : 12, far: 12, place: place.shop, room: ROOM, night: 1 },
 };
 
@@ -92,6 +94,7 @@ export const COURSES = {
   wood: { gates: [[-1.02, -2.70, -92, .56], [-3.35, -2.70, -90, .54], [-4.35, -1.05, 0, .60], [-4.35, .82, 10, .60], [-5.0, 2.6, -10, .64], [-4.4, 4.3, 50, .64], [-1.9, 4.6, 95, .64], [.4, 4.75, 180, .60], [.42, 2.1, 180, .58], [2.6, 1.75, 85, .60], [4.6, 3.0, 60, .64], [5.7, 1.9, 170, .62], [5.2, -.3, 190, .62], [5.2, -2.4, 180, .62], [2.7, -4.6, -80, .62], [2.9, -2.3, 0, .60], [1.6, -.45, -85, .60], [.45, 1.46, -50, .62], [-1.25, 1.76, -90, .60], [-2.2, .05, 180, .44], [-1.70, -1.55, 118, .62], [-.44, -2.19, 125, .56]] },
   canyon: { gates: [[1.0, -2.0, 45, .60], [2.5, -.55, 0, .60], [2.5, .85, 0, .60], [.95, 2.32, -70, .56], [-1.2, 3.1, -75, .54], [-3.0, 3.3, -95, .60], [-5.2, 3.2, -120, .62], [-4.6, 1.75, 90, .62], [-3.48, 1.0, 180, .50], [-3.60, -1.9, 185, .52], [-5.3, -3.6, -140, .62], [-3.3, -4.6, 100, .62], [0, -5.1, 90, .64], [3.1, -4.2, 60, .64], [5.0, -2.3, 10, .62], [5.4, .3, 0, .62], [5.2, 3.6, -10, .62], [3.0, 4.6, -95, .62], [-.6, 1.5, 200, .62], [-1.25, .30, 170, .60], [-.55, -1.75, 150, .60]] },
   beach: { gates: [[1.45, -3.35, 80, .62], [2.6, -2.55, 0, .66], [2.6, 2.0, 0, .66], [4.3, 1.75, 75, .64], [6.1, 2.7, 0, .64], [4.6, 3.75, -95, .64], [2.4, 3.25, -90, .66], [.4, 3.05, -95, .66], [-.67, 1.62, 186, .60], [-.83, -.42, 186, .60], [-1.5, -2.35, -100, .62], [-4.35, -2.0, -70, .62], [-5.35, -.25, 0, .62], [-4.85, 1.75, 90, .62], [-2.95, 1.75, 90, .58], [-1.4, 2.65, 85, .62], [.75, 1.45, 95, .62], [1.0, -1.3, 170, .62], [4.35, -2.0, 95, .62], [5.35, -2.95, 180, .62], [3.3, -3.55, -85, .62], [1.35, -1.75, -80, .62]] },
+  garden: { gates: [[1.6, -2.2, 60, .62], [3.0, -.35, 0, .60], [4.9, .9, 0, .60], [4.7, 4.1, -60, .62], [2.0, 3.3, -90, .60], [-1.9, 2.9, -90, .62], [-4.8, 1.8, 180, .62], [-4.8, -2.0, 180, .62], [-1.5, -.4, 60, .62]] },
   shop: { gates: [[1.25, -2.50, 80, .60], [2.75, -3.05, 82, .60], [3.80, -2.55, 5, .60], [3.75, 3.25, -25, .62], [2.75, 3.68, -90, .60], [.55, 3.68, -90, .60], [-.75, 3.0, -110, .60], [-3.2, 3.70, -90, .58], [-4.9, 2.6, 180, .62], [-4.2, -.45, 180, .60], [-4.2, -2.55, 180, .62], [-3.72, -3.42, 50, .60], [-2.5, -2.62, 80, .60], [-.75, -1.6, 20, .60], [-1.6, .2, -20, .60], [-1.2, 2.2, 60, .60], [.2, 1.0, 150, .60], [2.55, -.55, 190, .60], [.95, -1.45, -95, .60], [0, -1.95, 180, .62]] },
 };
 for (const [id, c] of Object.entries(COURSES)) { c.id = id; c.gates.unshift([0, -3.02, 0, .66]); c.gates.push([0, -3.02, 180, .66]); }

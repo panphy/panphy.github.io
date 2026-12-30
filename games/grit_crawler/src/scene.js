@@ -20,6 +20,7 @@ const NEED = {
   canyon: { tex: [...two('n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'qat', 'qal', 'qb', 'bush', 'ss', 'rs'), 'bg_desert'], glb: ['desert'], sky: 'sky_desert.hdr', bin: 'shapes2.bin', bg: 'bg_desert' },
   trail: { tex: [...two('a', 'b', 'log', 'g0', 'g1', 'g2', 'bark', 'n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'ss', 'rs', 'bush', 'qat', 'qal', 'firb', 'firt', 'sn', 'tyre'), 'g0_h', 'g1_h', 'fern', 'sorrel', 'moss', 'bg', 'bg_desert', 'bg_snow'], glb: ['rocks', 'plants', 'desert', 'snow', 'shop'], sky: 'sky.hdr', bin: 'shapes.bin', bg: 'bg', more: ['s:sky_desert.hdr', 's:sky_snow.hdr', 'b:shapes2.bin'] },
   beach: { tex: [...two('n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'sd', 'sw', 'shell', 'buoy'), 'bg_beach'], glb: ['desert', 'beach'], sky: 'sky_beach.hdr', bin: 'shapes2.bin', bg: 'bg_beach' },
+  garden: { tex: [...two('a', 'b', 'c', 'log', 'g4', 'g5', 'g6', 'rb', 'gnome', 'spk', 'wcan', 'duck', 'cpot', 'peri', 'gaz', 'dand', 'trow', 'chair', 'glov', 'foot'), 'bg_garden'], glb: ['rocks', 'garden'], sky: 'sky_garden.hdr', bin: 'shapes.bin', bg: 'bg_garden' },
   shop: { tex: two('toolbox', 'chest', 'tyre', 'carton', 'crate1', 'crate2', 'can', 'wrench', 'hammer', 'lamp', 'wlamp', 'barrel', 'cart', 'stool', 'spray', 'books', 'cf', 'pl', 'rb'), glb: ['shop'], sky: 'sky_shop.hdr', bin: 'shapes.bin' },
 };
 /** Pictures made for one map only. They go when the map goes. */
