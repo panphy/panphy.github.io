@@ -17,6 +17,8 @@ A Hong Kong mahjong game against three computer players, in Traditional Chinese 
 | `js/ui.js`, `js/sound.js`, `style.css` | Sheets and tile pictures, sounds, styles |
 | `art/` | The drawings behind `img/`; `node beta/mahjong/art/make.mjs` makes the images again |
 
+The start screen is a picture: `img/start.webp` (2532 × 2400), with `img/start.mp4`, a loop of the part that moves, over its middle 2532 × 1170. The buttons are painted in it, and real ones (`.spot` in `style.css`) lie over them. The other `img/*.webp` pictures repaint those places for English (`-en`) and for when no game is saved (`resume-none`). A device that will not play the video, or asks for less motion, keeps the still picture.
+
 The page shows only what `view` and `eventsFor` give seat 0. The screen is composed at 844 × 390 (`--u` is one of those pixels); an upright phone gets the table on its side. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
 
 `tiles.js`, `score.js`, `game.js`, `bot.js` and `help.js` have no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.

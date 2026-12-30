@@ -57,6 +57,12 @@ function resize() {
   if (seen) show({ ms: 0 });
 }
 
+// The moving part fades in over the still picture once it plays. If the device will not play it, the picture stays.
+const motion = $('motion');
+motion.addEventListener('playing', () => motion.classList.add('on'));
+function stir() { if (home.hidden || calm.matches || document.hidden) motion.pause(); else motion.play().catch(() => {}); }
+calm.addEventListener('change', () => { if (calm.matches) motion.classList.remove('on'); stir(); });
+
 function mood() {
   if (settings.mood !== 'auto') return settings.mood;
   if (!game) return 'morning';
@@ -66,7 +72,8 @@ function mood() {
 function paintMood() {
   const name = MOODS[mood()] ? mood() : 'morning';
   document.body.dataset.mood = name;
-  document.querySelector('meta[name="theme-color"]').content = MOODS[name].table;
+  document.body.classList.toggle('at-home', !home.hidden);
+  document.querySelector('meta[name="theme-color"]').content = home.hidden ? MOODS[name].table : '#5a5372';
   table?.setMood(name);
 }
 
@@ -320,7 +327,7 @@ function shake(tile) { $('hand').querySelector(`[data-tile="${tile}"]`)?.animate
 async function playOn() {
   const id = ++run;
   home.hidden = true; play.hidden = false;
-  resize(); paintMood();
+  stir(); resize(); paintMood();
   if (game.players) { seen = view(game, ME); flowersShown = game.players.map((p) => [...p.flowers]); show({ ms: 0 }); }
   while (id === run) {
     if (game.phase === 'idle') { await dealHand(id); if (id === run) keepGame(); continue; }
@@ -360,7 +367,7 @@ function leave() {
   for (const key of table.keys()) table.remove(key);
   game = null; seen = null;
   play.hidden = true; home.hidden = false;
-  paintMood(); drawHome();
+  paintMood(); drawHome(); stir();
 }
 
 // ---- results ----
@@ -411,13 +418,12 @@ function finalScores() {
 }
 
 // ---- menus ----
-const place = () => (home.hidden ? app : document.body);
 function faanSheet(back) {
-  sheet(place(), [h('h2', t('faanTable')), h('div.faan-table', FAAN_TABLE.map(([n, keys]) => h('div', h('b', n === 10 ? t('limit') : faanCount(n)), h('span', keys.map((k) => h('i', faanName(k))))))), h('div.row.stick', h('button.plain', { onclick: back }, t('back')))], { label: t('faanTable') });
+  sheet(app, [h('h2', t('faanTable')), h('div.faan-table', FAAN_TABLE.map(([n, keys]) => h('div', h('b', n === 10 ? t('limit') : faanCount(n)), h('span', keys.map((k) => h('i', faanName(k))))))), h('div.row.stick', h('button.plain', { onclick: back }, t('back')))], { label: t('faanTable') });
 }
 function settingsSheet(back) {
   const set = (key, after = () => {}) => (value) => { settings[key] = value; keepSettings(); after(); };
-  sheet(place(), [h('h2', t('settings')),
+  sheet(app, [h('h2', t('settings')),
     choice(t('language'), [{ value: 'zh', label: '繁體中文' }, { value: 'en', label: 'English' }], settings.language, set('language', () => { speak(); settingsSheet(back); })),
     choice(t('mood'), ['auto', ...Object.keys(MOODS)].map((m) => ({ value: m, label: t(m) })), settings.mood, set('mood', paintMood)),
     choice(t('tap'), [{ value: false, label: t('twoTaps') }, { value: true, label: t('oneTap') }], settings.oneTap, set('oneTap')),
@@ -429,7 +435,7 @@ function rulesSheet() {
   const r = settings.rules;
   const rule = (key) => (value) => { r[key] = value; keepSettings(); };
   const yes = (note) => [{ value: true, label: t('on'), note }, { value: false, label: t('off') }];
-  const panel = sheet(place(), [h('h2', t('rules')), savedGame() ? h('p.warn', t('confirmNew')) : null,
+  const panel = sheet(app, [h('h2', t('rules')), savedGame() ? h('p.warn', t('confirmNew')) : null,
     choice(t('rounds'), [1, 2, 4].map((n) => ({ value: n, label: t(`rounds${n}`) })), r.rounds, rule('rounds')),
     choice(t('minFaan'), [{ value: 3, label: t('faan3') }, { value: 1, label: t('faan1') }], r.minFaan, rule('minFaan')),
     choice(t('payment'), [{ value: 'full', label: t('full'), note: t('fullNote') }, { value: 'half', label: t('half'), note: t('halfNote') }], r.payment, rule('payment')),
@@ -448,12 +454,14 @@ function menuSheet() {
 }
 $('menu').addEventListener('click', menuSheet);
 
+// The buttons are painted in the picture: real ones lie over them, with the words repainted where they differ.
 function drawHome() {
-  const saved = savedGame();
+  const saved = savedGame(); const en = english();
+  const spot = (name, word, onclick, picture) => h(`button.spot.${name}`, { 'aria-label': t(word), onclick, disabled: !table }, picture ? h('img', { src: `mahjong/img/${picture}.webp`, alt: '', draggable: 'false' }) : null);
   $('homeButtons').replaceChildren(
-    ...(table ? [saved ? h('button.big', { onclick: () => { game = saved.game; rain = Boolean(saved.rain); playOn(); } }, t('resume')) : null,
-      h(saved ? 'button.plain' : 'button.big', { onclick: rulesSheet }, t('start'))].filter(Boolean) : [h('p.wait', t('loading'))]),
-    h('div.row', h('button.plain', { onclick: () => faanSheet(closeSheet) }, t('faanTable')), h('button.plain', { onclick: () => settingsSheet(closeSheet) }, t('settings'))));
+    spot('start', 'start', rulesSheet, en ? 'start-en' : ''),
+    saved ? spot('resume', 'resume', () => { game = saved.game; rain = Boolean(saved.rain); playOn(); }, en ? 'resume-en' : '') : h('img.spot.resume', { src: 'mahjong/img/resume-none.webp', alt: '', draggable: 'false' }),
+    spot('faans', 'faanTable', () => faanSheet(closeSheet), en ? 'faans-en' : ''), spot('options', 'settings', () => settingsSheet(closeSheet), en ? 'options-en' : ''));
 }
 
 function speak() {
@@ -466,15 +474,16 @@ function speak() {
 // ---- start ----
 speak(); sound.setSound(settings.sound);
 addEventListener('pointerdown', sound.wakeSound); addEventListener('keydown', sound.wakeSound);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } });
+document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } });
 let lock = null;
 async function keepAwake() { if (play.hidden || (lock && !lock.released)) return; try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not offered here */ } }
 play.addEventListener('pointerdown', keepAwake);
 try {
   table = createTable($('table'));
   addEventListener('resize', resize); visualViewport?.addEventListener('resize', resize);
-  resize(); paintMood(); drawHome();
+  resize(); paintMood(); drawHome(); stir(); $('homeNote').replaceChildren();
 } catch (error) {
   console.error(error);
-  $('homeButtons').replaceChildren(h('p.wait', t('failed')), h('button.big', { onclick: () => location.reload() }, t('retry')));
+  resize(); stir();
+  $('homeNote').replaceChildren(h('p', t('failed')), h('button.big', { onclick: () => location.reload() }, t('retry')));
 }

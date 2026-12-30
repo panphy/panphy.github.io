@@ -19,8 +19,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #inset { position: fixed; visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.app { position: fixed; left: 0; top: 0; overflow: hidden; }
+.app { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
 .app.turned { left: 100%; transform-origin: 0 0; transform: rotate(90deg); }
+@media (orientation: portrait) and (max-width: 599.9px) { .app { left: 100%; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg); } } /* the same before the script runs */
 .table { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .play { position: absolute; }
 
@@ -79,18 +80,27 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .toast .tile { --w: calc(30 * var(--u)); }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
 
-/* Start screen */
-.home { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: auto; padding: calc(12px + var(--pt)) calc(16px + var(--pr)) calc(44px + var(--pb)) calc(16px + var(--pl)); }
-.home-box { text-align: center; }
-.logo { font-size: clamp(64px, min(24vw, 26vh), 150px); line-height: 1; color: var(--red); position: relative; }
-.latin { font-size: 17px; font-weight: 600; letter-spacing: .06em; margin: 0 0 clamp(8px, 4vh, 20px); color: var(--line); }
-.home-buttons { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.home-buttons .big { min-width: 214px; } .home-buttons > .plain { min-width: 214px; }
-.wait { font-weight: 600; }
+/* Start screen. The picture is 2532 × 2400 and always covers the screen; .corridor is its middle 2532 × 1170, which holds everything
+   that matters. A phone sees that part, a tablet also more ceiling and floor. The sign and both papers (middle: 61% across) stay in view. */
+body.at-home { background: #5a5372; }
+.home { position: absolute; inset: 0; container-type: size; overflow: hidden; background: #5a5372; }
+.corridor { --w: max(100cqw, 105.5cqh); --h: calc(var(--w) * .46209); --over: calc(100cqh - var(--h)); position: absolute; width: var(--w); height: var(--h); left: calc(-1 * max(0px, min(var(--w) - 100cqw, var(--w) * .6102 - 50cqw))); top: max(var(--over) * .2, var(--over) * .5); }
+.corridor img, .corridor video { position: absolute; display: block; pointer-events: none; }
+.whole { left: 0; top: -52.564%; width: 100%; height: 205.128%; }
+.motion { left: 9.479%; top: 17.094%; width: 90.521%; height: 75.214%; opacity: 0; transition: opacity .5s; } .motion.on { opacity: 1; }
+.spot { position: absolute; padding: 0; background: none; border: 0; border-radius: 3px; } .corridor .spot img { inset: 0; width: 100%; height: 100%; }
+button.spot::before { content: ""; position: absolute; inset: -12px -4px; }
+button.spot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #fff0b0; opacity: 0; transition: opacity .15s; }
+@media (hover: hover) { button.spot:hover::after { opacity: .16; } } button.spot:active::after { opacity: .34; transition: none; }
+.spot.start { left: 54.3444%; top: 27.5214%; width: 5.9242%; height: 36.2393%; } .spot.resume { left: 83.3333%; top: 22.9060%; width: 7.8199%; height: 39.8291%; }
+.spot.faans { left: 32.7804%; top: 58.4615%; width: 8.8468%; height: 12.1368%; } .spot.options { left: 41.9431%; top: 59.3162%; width: 9.4787%; height: 12.9915%; }
+.home-note { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; gap: 12px; justify-items: center; padding: 16px 20px; max-width: 90%; background: #fffbe8; border: 2px solid var(--line); border-radius: 14px; font-weight: 600; text-align: center; } .home-note:empty { display: none; }
+.home-note { animation: late 1.2s; } @keyframes late { 0%, 99% { opacity: 0; } }
 .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .big, .plain { min-height: 48px; padding: 8px 22px; border: 2px solid var(--line); border-radius: 12px; box-shadow: 0 3px 0 var(--line); font-size: 17px; font-weight: 700; }
 .big { background: var(--red); color: #fff4d2; } .plain { background: var(--paper); font-weight: 600; }
-.foot { position: absolute; left: 0; right: 0; bottom: calc(10px + var(--pb)); display: flex; flex-wrap: wrap; gap: 2px 14px; justify-content: center; font-size: 12.5px; color: var(--line); padding: 0 12px; } .foot a { color: inherit; }
+.foot { position: absolute; left: calc(14px + var(--pl)); bottom: calc(9px + var(--pb)); display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11.5px; font-weight: 600; color: #fff4d8; -webkit-text-stroke: 3px #3a2038; paint-order: stroke fill; } .foot a { color: inherit; }
+@container (min-aspect-ratio: 23 / 10) { .foot { flex-direction: column; } } /* clear of the letter boxes on a short, wide screen */
 
 /* Sheets */
 .sheet { position: absolute; inset: 0; z-index: 5; display: flex; background: #0d1f1e66; padding: calc(10px + var(--pt)) calc(12px + var(--pr)) calc(10px + var(--pb)) calc(12px + var(--pl)); }
@@ -119,5 +129,4 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .scores { border-collapse: collapse; font-variant-numeric: tabular-nums; } .scores th, .scores td { padding: 4px 0 4px 14px; text-align: right; font-weight: 600; white-space: nowrap; } .scores thead th { font-size: .82em; font-weight: 500; } .scores tbody th { text-align: left; padding-left: 0; } .scores .wind { margin-right: 6px; font-size: .84em; vertical-align: middle; } .plus { color: #17694a; }
 .final h2 { text-align: center; } .final ol { list-style: none; padding: 0; } .final li { display: grid; grid-template-columns: 5.5em 1fr 4.5em; align-items: center; gap: 10px; padding: 7px 0; font-size: 1.1em; } .final li.me { font-weight: 700; } .final li b { text-align: right; font-variant-numeric: tabular-nums; }
 .bar { height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--line) 16%, transparent); overflow: hidden; } .bar i { display: block; height: 100%; background: #1f7d56; } .bar i.minus { background: var(--red); }
-@media (max-width: 480px) { .setting { grid-template-columns: 1fr; } .setting-name { padding-top: 0; } }
 @media (prefers-reduced-motion: reduce) { .shout, .toast { animation: none; } }

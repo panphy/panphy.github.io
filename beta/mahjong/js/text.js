@@ -2,8 +2,8 @@
 import { nameOf } from './tiles.js';
 
 const WORDS = {
-  title: ['打返圈', 'Hong Kong Mahjong'], resume: ['繼續上局', 'Continue'], start: ['開新局', 'New game'], deal: ['開枱', 'Start'],
-  faanTable: ['番數表', 'Faan table'], settings: ['設定', 'Settings'], rules: ['開新局', 'New game'], back: ['返回', 'Back'], close: ['關閉', 'Close'],
+  title: ['打返圈', 'Hong Kong Mahjong'], resume: ['繼續上局', 'Continue'], start: ['開枱！', 'Deal!'], deal: ['開枱', 'Start'],
+  faanTable: ['番數表', 'Faan table'], settings: ['設定', 'Settings'], rules: ['開枱！', 'New game'], back: ['返回', 'Back'], close: ['關閉', 'Close'],
   menu: ['選單', 'Menu'], leave: ['返主頁', 'Main menu'], play: ['繼續打', 'Keep playing'], beta: ['PanPhy Labs', 'PanPhy Labs'],
   you: ['你', 'You'], left: ['餘', 'Left'], tilesLeft: ['隻', ''], dealer: ['莊', 'Dealer'], hand: ['你的牌', 'Your tiles'], points: ['分', 'points'],
   pass: ['過', 'Pass'], chow: ['上', 'Chow'], pong: ['碰', 'Pong'], kong: ['槓', 'Kong'], win: ['食糊', 'Win'], selfWin: ['自摸', 'Win'], flowerWin: ['食糊', 'Win'],
@@ -22,7 +22,7 @@ const WORDS = {
   dealerStaysOnDraw: ['流局之後', 'After a drawn hand'], passes: ['過莊', 'Deal passes'], stays: ['連莊', 'Dealer stays'],
   liability: ['包自摸', 'Liability'], liabilityNote: ['供人第四組明牌或第三組三元牌，對方自摸時要一家付三家', 'Feed a fourth exposed set, or a third set of dragons, and you pay for all three if that player draws the win.'],
   flowerWins: ['花糊', 'Flower wins'], flowerWinsNote: ['摸到七隻或八隻花就可以食糊', 'Seven or eight flowers win.'],
-  confirmNew: ['上局未打完，開新局會取代它。', 'This replaces the game you have not finished.'], loading: ['擺枱中…', 'Setting the table…'], failed: ['開不到枱，請檢查網絡再試。', 'The table did not load. Check your connection and try again.'], retry: ['再試', 'Try again']
+  confirmNew: ['上局未打完，重新開枱會取代它。', 'This replaces the game you have not finished.'], loading: ['擺枱中…', 'Setting the table…'], failed: ['開不到枱，請檢查網絡再試。', 'The table did not load. Check your connection and try again.'], retry: ['再試', 'Try again']
 };
 const FAAN = {
   allChows: ['平糊', 'All chows'], selfDraw: ['自摸', 'Self-draw'], concealed: ['門前清', 'Fully concealed'], noFlowers: ['無花', 'No flowers'], ownFlower: ['正花', 'Own flower'],
