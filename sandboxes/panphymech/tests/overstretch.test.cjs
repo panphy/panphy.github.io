@@ -250,3 +250,29 @@ test('mirroring an object turns the piece on it', () => {
   S.mirrorBodies(scene, new Set([ball.id]), 0);
   assert.equal(spring.worn.a, 0.3); near(spring.worn.b, Math.PI - 0.4, 1e-12, 'end on the ball');
 });
+
+test('the pieces of a snapped spring meet as it snaps, spring back and settle, and nothing else changes', () => {
+  const { scene, spring } = hung(2), sim = P.createSim(scene);
+  const poseOf = Object.assign((b) => sim.pose(b.id), { spring: (l) => sim.wornOf(l.id) });
+  while (!(sim.wornOf(spring.id) || {}).snapped) sim.step();
+  const size = ([p, q]) => Math.hypot(q.x - p.x, q.y - p.y), pieces = () => S.snappedPieces(scene, spring, poseOf);
+  const first = pieces(), rest = (0.5 + sim.wornOf(spring.id).set) / 2, t = sim.t, energy = sim.wornOf(spring.id).energy;
+  near(first.a[1].y, first.b[1].y, 0.03, 'they start where it broke');
+  assert.ok(size(first.a) > rest * 1.1, 'stretched');
+  // Saved part-way, the piece goes on from where it was.
+  while (sim.t < t + 0.1) sim.step();
+  const next = S.parse(S.serialize({ ...scene, links: [{ ...spring, worn: { ...sim.wornOf(spring.id) } }] })).scene;
+  assert.deepEqual(next.links[0].worn, sim.wornOf(spring.id));
+  let least = Infinity, turns = 0, side = 1;
+  while (sim.t < t + 0.8) {
+    sim.step();
+    const more = size(pieces().a) - rest;
+    least = Math.min(least, more);
+    if (Math.abs(more) > 1e-3 && Math.sign(more) !== side) { side = -side; turns++; }
+  }
+  assert.ok(least < -0.01 && least >= -rest / 2, `overshoot ${least}`);
+  assert.ok(turns >= 3, `${turns} turns`);
+  near(size(pieces().a), rest, 1e-9, 'settled');
+  assert.deepEqual(Object.keys(sim.wornOf(spring.id)).sort(), ['a', 'b', 'energy', 'set', 'snapped']);
+  assert.equal(sim.wornOf(spring.id).energy, energy);
+});
