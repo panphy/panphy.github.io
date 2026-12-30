@@ -16,6 +16,7 @@ A Hong Kong mahjong game against three computer players, in Traditional Chinese 
 | `js/moods.js` | The six color moods, and which round has which |
 | `js/text.js` | All wording, in both languages |
 | `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
+| `js/clack.js` | How tiles sound: knocks worked out from their size, hardness and the board, with no recordings |
 | `js/pieces.js` | Where each button, disc, cube and object is in its picture |
 | `art/` | The drawings behind `img/`; `node beta/mahjong/art/make.mjs` makes the images again |
 

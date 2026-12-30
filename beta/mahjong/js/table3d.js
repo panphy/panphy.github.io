@@ -173,7 +173,7 @@ function props() {
       for (let i = 0; i < q.count; i++) { const t = q.getX(i) + .5; const v = q.getY(i); q.setXYZ(i, r * (.04 + 1.15 * t), r * .30 * v * Math.sin(Math.PI * Math.min(1, t * .95 + .03)) ** .8, top + r * (.14 + .30 * t - .42 * t * t + .10 * Math.abs(v))); }
       l.computeVertexNormals(); parts.push(tinted(l, '#3f9f5e'));
     }
-    return parts.map((m) => m.rotateZ(turn).translate(x, y, 0));
+    return parts.map((m) => m.rotateZ(turn).translate(x, y, r * .79)); // resting on the table
   };
   return mergeGeometries([...mug.map((g) => g.translate(-.232, .222, 0)), ...mandarin(.236, .232, .031, .5, true), ...mandarin(.299, .220, .029, 2, false)]);
 }
@@ -275,7 +275,7 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
     return { x: ((v.x + 1) / 2 * size.w - inset.left) / unit, y: ((1 - v.y) / 2 * size.h - inset.top) / unit };
   }
 
-  function place(key, pose, { from = null, ms = 260, delay = 0, arc = 0, turn = 0 } = {}) {
+  function place(key, pose, { from = null, ms = 260, delay = 0, arc = 0, turn = 0, even = false } = {}) {
     const goal = { face: -1, held: 0, mark: 0, dim: 0, s: 1, ...pose };
     let tile = held.get(key);
     const now = performance.now();
@@ -283,7 +283,7 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
       Object.assign(tile.goal, goal); Object.assign(tile.now, { face: goal.face, mark: goal.mark, dim: goal.dim, held: goal.held }); wake(); return;
     }
     tile.start = { ...tile.now, p: tile.now.p.clone(), q: tile.now.q.clone() };
-    tile.goal = goal; tile.t0 = now + delay; tile.ms = ms; tile.arc = arc; tile.turn = turn;
+    tile.goal = goal; tile.t0 = now + delay; tile.ms = ms; tile.arc = arc; tile.turn = turn; tile.even = even;
     Object.assign(tile.now, { p: tile.start.p.clone(), q: tile.start.q.clone(), face: goal.face, mark: goal.mark, dim: goal.dim });
     wake();
   }
@@ -299,7 +299,7 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
       const { start, goal } = tile;
       const t = tile.ms ? Math.min(1, Math.max(0, (now - tile.t0) / tile.ms)) : 1;
       if (t < 1) moving = true;
-      const e = 1 - (1 - t) ** 3;
+      const e = tile.even ? t : 1 - (1 - t) ** 3;
       tile.now.p.lerpVectors(start.p, goal.p, e); tile.now.q.slerpQuaternions(start.q, goal.q, e);
       if (tile.arc) tile.now.p.z += Math.sin(Math.PI * e) * tile.arc;
       if (tile.turn && t < 1) tile.now.q.multiply(spin.setFromAxisAngle(X, Math.PI * tile.turn * (1 - e)));

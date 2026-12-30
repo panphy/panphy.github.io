@@ -2,7 +2,7 @@
 import { choose } from './bot.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
-import { PILE, layout, pile } from './layout.js';
+import { PILE, layout, pile, swirl } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import * as sound from './sound.js';
 import { createTable } from './table3d.js';
@@ -184,7 +184,7 @@ async function flyFlower(seat, tile) {
   const at = [[150, table.area.h - 95], [table.area.w - 60, 50], [table.area.w / 2 + 240, 50], [60, 50]][seat];
   const middle = table.heldPose(table.area.w / 2, table.area.h / 2 - 30, 52, { face: kindOf(tile) });
   table.place(key, middle, { from: { ...PILE(), face: kindOf(tile) }, ms: 220 });
-  sound.click();
+  sound.flower(seat);
   await wait(430);
   table.place(key, table.heldPose(at[0], at[1], 12, { face: kindOf(tile) }), { ms: 240 });
   await wait(250);
@@ -200,23 +200,24 @@ async function present(events, id) {
   if (lifted !== null && !now.players[ME].hand?.includes(lifted)) lifted = null;
   const from = {};
   if (first.type === 'discard' && first.seat !== ME) from[`t${first.tile}`] = { ...handSpot(first.seat), move: { arc: .03, ms: 240 } };
-  if (first.type === 'kongCall') { shout(first.seat, 'kong'); sound.callSound(); if (first.added && first.seat !== ME) toast(t('kong'), first.kind); }
+  if (first.type === 'kongCall') { shout(first.seat, 'kong'); sound.call(first.seat, 4); if (first.added && first.seat !== ME) toast(t('kong'), first.kind); }
   for (const e of mine) {
     if (!['chow', 'pong', 'kong'].includes(e.type)) continue;
-    if (e.from !== null) { shout(e.seat, e.type); sound.callSound(); }
+    if (e.from !== null) { shout(e.seat, e.type); sound.call(e.seat, e.type === 'kong' ? 4 : 3); }
     if (e.seat !== ME) for (const x of now.players[e.seat].melds[e.meld].tiles) if (x !== null && x !== e.tile) from[`t${x}`] = handSpot(e.seat);
   }
   seen = now;
   const before = withoutDraw(now, mine);
   show({ state: before, from, reveal: false });
-  if (first.type === 'discard') { setTimeout(() => sound.clack(first.seat === ME ? 1.1 : .8), calm.matches ? 0 : 170); $('say').textContent = `${playerName(first.seat)}: ${tileName(kindOf(first.tile))}`; }
+  if (first.type === 'discard') { sound.discard(first.seat, calm.matches ? 0 : .13); $('say').textContent = `${playerName(first.seat)}: ${tileName(kindOf(first.tile))}`; }
   await wait(first.type === 'discard' ? 430 : first.type === 'draw' ? 0 : 620);
   if (id !== run) return;
   for (const e of mine) if (e.type === 'flowers') for (const tile of e.tiles) { await flyFlower(e.seat, tile); if (id !== run) return; drawSeats(before); }
   if (draw) {
     const key = draw.tile === null ? `h${draw.seat}-${now.players[draw.seat].count - 1}` : `t${draw.tile}`;
     show({ from: { [key]: PILE() } });
-    if (draw.seat === ME) { sound.click(); $('say').textContent = tileName(kindOf(draw.tile)); }
+    sound.draw(draw.seat);
+    if (draw.seat === ME) { $('say').textContent = tileName(kindOf(draw.tile)); }
     await wait(draw.seat === ME ? 120 : 200);
   }
   if (over) await handOver(id);
@@ -227,14 +228,31 @@ async function handOver(id) {
   const { winners } = game.result;
   if (winners.length) {
     for (const w of winners) { shout(w.seat, game.result.from === null && game.result.tile !== null ? 'selfWin' : 'win'); }
-    sound.clack(1.4);
-    if (winners.some((w) => w.seat === ME)) sound.winSound(); else if (game.result.change[ME] < 0) sound.loseSound();
+    sound.slam(winners[0].seat);
   } else shout(ME, 'draw');
   await wait(500);
   if (id !== run) return;
   seen = view(game, ME);
   show({ ms: 420 });
+  if (winners.length) for (const w of winners) sound.reveal(w.seat); else for (const s of SEATS) sound.reveal(s, .45);
   await wait(1300);
+}
+
+// Washes the tiles: pushed round face down, then gathered up.
+async function washTiles(id) {
+  sound.wash(calm.matches ? 1 : 2);
+  if (calm.matches) { await wait(900); return; }
+  const put = (turned, move) => swirl(turned).forEach((pose, i) => table.place(`w${i}`, { ...pose, face: -1 }, move(pose)));
+  put(0, (pose) => ({ from: { ...pose, s: .2, face: -1 }, ms: 130 }));
+  await wait(130);
+  for (let step = 1; step <= 13; step++) {
+    put(step * .1, () => ({ ms: 145, even: true }));
+    await wait(136);
+    if (id !== run) return;
+  }
+  sound.stack();
+  swirl(1.3).forEach((pose, i) => table.place(`w${i}`, { ...PILE(), face: -1 }, { ms: 300, arc: .02 }));
+  await wait(230);
 }
 
 async function dealHand(id) {
@@ -244,13 +262,15 @@ async function dealHand(id) {
   seen = view(game, ME);
   for (const key of table.keys()) table.remove(key);
   paintMood();
-  sound.shuffle(1.1);
   toast(dealerLine(game.round, game.dealer, game.repeats), -1, 1900);
+  await washTiles(id);
+  if (id !== run) return;
   const poses = layout(seen, table, {});
   let i = 0;
   const from = {};
   for (const key of poses.keys()) from[key] = { ...PILE(), move: { delay: calm.matches ? 0 : 250 + (i++) * 16, arc: .02 } };
   show({ from, ms: 260 });
+  sound.deal(calm.matches ? [.05, .15, .25] : Array.from({ length: Math.ceil(i / 4) }, (_, k) => .37 + k * .064));
   await wait(calm.matches ? 300 : 1350);
   for (const e of events) if (e.type === 'flowers') for (const tile of e.tiles) { if (id !== run) return; await flyFlower(e.seat, tile); drawSeats(seen); }
 }
@@ -287,7 +307,7 @@ function drawCalls(list) {
 }
 
 const mayDiscard = (tile) => (answer && seen.phase === 'turn' ? actions(game, ME).find((a) => a.type === 'discard' && a.tile === tile) : null);
-function lift(tile) { if (lifted === tile) return; lifted = tile; sound.click(); show({ ms: 110 }); }
+function lift(tile) { if (lifted === tile) return; lifted = tile; sound.lift(); show({ ms: 110 }); }
 function throwTile(tile) { const action = mayDiscard(tile); if (action) { lifted = null; answer(action); } else if (answer && seen.phase === 'turn') { lift(tile); shake(tile); } }
 function shake(tile) { $('hand').querySelector(`[data-tile="${tile}"]`)?.animate([{ transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'none' }], 160); }
 
@@ -363,7 +383,7 @@ function begin() {
 }
 
 function leave() {
-  run++; answer = null; lifted = null;
+  run++; answer = null; lifted = null; sound.hush();
   $('calls').replaceChildren(); $('hint').hidden = true;
   for (const key of table.keys()) table.remove(key);
   game = null; seen = null;

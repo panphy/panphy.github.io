@@ -36,6 +36,17 @@ const RACK = [
 ];
 export const PILE = () => ({ p: new Vector3(0, .062, .02), q: OVER.clone(), s: .5 });
 
+// Tiles lying face down and pushed round in two circles, `turned` full turns along.
+const SWIRL = PLACES.map(([x, y, angle], i) => {
+  const side = x < 0 ? -1 : 1; const u = (x - side * .134) / .134; const v = (y - .0565) / .0825;
+  const a = u * Math.sqrt(1 - Math.min(1, v * v) / 2); const b = v * Math.sqrt(1 - Math.min(1, u * u) / 2);
+  return { side, far: Math.hypot(a, b), at: Math.atan2(b, a), angle, pace: .85 + (i * .618 % 1) * .3, up: i * .382 % 1 };
+});
+export const swirl = (turned) => SWIRL.map((t) => {
+  const at = t.at + t.side * turned * t.pace * Math.PI * 2;
+  return { p: new Vector3(t.side * .134 + Math.cos(at) * t.far * .134, .0565 + Math.sin(at) * t.far * .0825, TILE.d * THROWN * (.5 + t.up * .45)), q: about(Z, t.angle + t.side * turned * 4).multiply(OVER), s: THROWN };
+});
+
 export function layout(seen, table, { lifted = null, reveal = false, peek = false } = {}) {
   const poses = new Map();
   const place = (seat) => (seat - seen.seat + 4) % 4;
