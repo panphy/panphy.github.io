@@ -26,8 +26,9 @@ in the page's import map).
 ## When you change something
 
 - **Any script:** change the `?v=` version everywhere at once, in `games/grit_crawler.html` and in the `import` lines.
-- **Rain:** about one trail in three with a wood or a garden (`rainy` in `main.js`), never with the fast graphics. It changes
-  the look and the sound, not the grip, so the trails in `pool.js` stay valid.
+- **Showers:** about half of the Trophy Hunt trails see a shower pass over (`src/weather.js` has the timing, `rainy` in
+  `main.js` the odds), never with the fast graphics. It follows the clock, not the land, and falls as snow in the snow.
+  It changes the look and the sound, not the grip, so the trails in `pool.js` stay valid.
 - **The raft:** it rests on a bank when an end dips far enough, and its floats are solid, so the truck cannot get under
   the deck.
 - **An obstacle:** a trail in `pool.js` was tested with the obstacles as they are now. Drive it again with `tools/drive.mjs`
@@ -45,5 +46,5 @@ in the page's import map).
 - **Large pictures:** iPads and the lighter graphics use the copies in `tex/small/` (1024 px, backgrounds 2048). When a
   picture there changes, run `tools/small-pictures.py`; the list is `SMALL` in `src/scene.js`.
 - **A new song:** write it in `tools/music/songs.py` or bring your own, put it in `snd/` and name it in `SONGS` (`src/sound.js`), where the Trophy Hunt and the Time Trials each have a list, played in a shuffled order.
-- **Testing:** `?seed=2` deals one fixed trail, `&lands=4531` picks its four lands (0 wood, 1 canyon, 2 snow, 3 lava, 4 beach, 5 garden), `?map=wood`, `canyon`, `shop`, `beach` or `garden` opens a Time Trials map, `&rain=1` or `0` sets the rain, `?q=low` uses
+- **Testing:** `?seed=2` deals one fixed trail, `&lands=4531` picks its four lands (0 wood, 1 canyon, 2 snow, 3 lava, 4 beach, 5 garden), `?map=wood`, `canyon`, `shop`, `beach` or `garden` opens a Time Trials map, `&rain=1` brings a shower within seconds and `0` keeps it dry, `?q=low` uses
   the lighter graphics, and `?webgl=1` forces WebGL 2.
