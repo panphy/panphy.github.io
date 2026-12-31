@@ -1,8 +1,8 @@
 // Draws the loose things of a Time Trials map wherever loose.js has them, and says when something is knocked.
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, float, mix, smoothstep, step, sin, abs, length, positionGeometry, mx_noise_float, normalGeometry } from 'three/tsl';
-import { bake, nrm } from './scene.js?v=20261231m';
-import { plain } from './scene2.js?v=20261231m'; import { surfboard } from './scene4.js?v=20261231m';
+import { bake, nrm } from './scene.js?v=20261231n';
+import { plain } from './scene2.js?v=20261231n'; import { surfboard } from './scene4.js?v=20261231n';
 
 const lathe = (L, n = 40) => new THREE.LatheGeometry(L.map(q => new THREE.Vector2(...q)), n), paint = (c, r, two) => { const m = new THREE.MeshStandardNodeMaterial({ side: two ? THREE.DoubleSide : THREE.FrontSide }); m.colorNode = c; m.roughnessNode = float(r); return m; };
 /** what each kind looks like: [shape, material], its foot at 0 */

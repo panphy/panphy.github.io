@@ -2,9 +2,9 @@
 // A center line runs from the wood, through a canyon and over a lava field, to the snow: straight through every obstacle, with a bend, a climb or a hairpin between them. s is the way along it, u the way across.
 // It starts with an easy gap to warm up in. There is one way: open ground between the obstacles, and each obstacle in a gap in the lie of the land.
 // Inside an obstacle v runs along it and u across, with the middle of its lane at MID, and it may be mirrored. across() turns the trail's u into the obstacle's.
-import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231m';
-import { Body } from './physics.js?v=20261231m';
-import SHAPES_A from './shapes.js?v=20261231m'; import SHAPES_B from './shapes2.js?v=20261231m';
+import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231n';
+import { Body } from './physics.js?v=20261231n';
+import SHAPES_A from './shapes.js?v=20261231n'; import SHAPES_B from './shapes2.js?v=20261231n';
 const { ceil, abs, hypot, max, min, sin, cos, floor, PI, round, exp, sign, tan, sqrt } = Math, mix = (a, b, k) => a + (b - a) * k;
 export const LEN = 4.2, GAP = 1.6, COUNT = 12, MID = .68, WARM = 4.4, FIRST = -1.7, W = 1.32, HU = 2.2, GZ = -7, CELL = .02, PITCH = LEN + GAP, DONE = 1.35, NU = round(2 * HU / CELL) + 1;
 const WOOD = 0, ROCK = 1, SNOW = 2, LAVA = 3, BEACH = 4, GREEN = 5, ORDER = [WOOD, ROCK, LAVA, SNOW], box = (v, a, b, e = .2) => sm(a - e, a, v) * sm(b + e, b, v), bump = (d, r) => sm(r, 0, abs(d));

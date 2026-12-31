@@ -19,7 +19,7 @@ in the page's import map).
 | `src/topple.js` | The gnomes, which fall over but never slow the truck |
 | `src/tiles.js` | Cuts the great heaps of plants, stones and grass into squares, so that only what is in view is drawn, and thins far grass |
 | `src/splash.js` | The pool and pond in the Back Garden: waves worked out on a grid (`Basin`), what the wheels do to them, and the duck |
-| `src/sound.js`, `src/badges.js`, `src/credits.js` | Sound and music, trophies, credits |
+| `src/sound.js`, `src/badges.js`, `src/foil.js`, `src/credits.js` | Sound and music, trophies and their foil, credits |
 | `*.glb`, `tex/`, `*.hdr` | The truck, the scenery, their textures and the skies |
 | `img/`, `snd/` | Menu, loading and trophy pictures, and the music |
 | [`tools/`](tools/README.md) | The test driver, and the scripts that made the songs, truck, scenery and pictures. The game never loads them |
