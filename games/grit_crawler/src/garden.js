@@ -1,5 +1,5 @@
 // Back Garden: how the ground lies, and what stands on it. How it looks is in scene5.js.
-import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231r';
+import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231s';
 const { abs, hypot, max, min, sin, cos, PI } = Math, mix = (a, b, t) => a + (b - a) * t;
 export const YARD = { x: 6.80, z: 6.00 }, PATIO = -2.25;
 export const HILLS = [[-1.75, -1.0, .20, .11], [-1.15, -.55, .17, .09], [-2.05, -.35, .22, .13], [-1.40, .08, .19, .10], [-2.45, .30, .16, .08], [-.85, .30, .15, .08], [-2.65, -.85, .17, .10]];
