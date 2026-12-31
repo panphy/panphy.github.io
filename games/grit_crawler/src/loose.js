@@ -1,5 +1,5 @@
 // The loose things on the Time Trials maps. Light ones stand where a corner can be cut; heavier ones lie in the way and have to be pushed.
-import { Loose, Rigid, Trail } from './trail.js?v=20261231i';
+import { Loose, Rigid, Trail } from './trail.js?v=20261231j';
 
 const { abs, hypot, sin, cos, max, min, sqrt, sign, PI } = Math, D = PI / 180;
 /** box: width, height, length. cyl: radius at the foot, radius at the top, height. cg: how high the weight sits. m: kg, beside a truck of 3. */
@@ -69,6 +69,6 @@ export function loosen(w) {
   for (const q of L) { q.sinks = 1; q.at0 = q.p.slice(); } // things settle a little into soft sand
   let t = 0; for (; t < 900 && L.some(q => !q.asleep); t++) for (const q of L) q.run(1 / 600); w.took = t;
   for (const q of L) { q.keep(); q.reset(); }
-  w.gather = at => { w.around = L.filter(m => { const near = hypot(m.p[0] - at[0], m.p[2] - at[2]) < 2.7; return near; }); }; w.tidy = () => { for (const q of L) q.reset(); }; w.around = [];
+  w.gather = at => { w.around = L.filter(m => hypot(m.p[0] - at[0], m.p[2] - at[2]) < (m.asleep ? 2.7 : 7)); /* what is still rolling rolls on */ }; w.tidy = () => { for (const q of L) q.reset(); }; w.around = [];
   return w;
 }
