@@ -36,11 +36,13 @@ The start screen is a room with a tear-off calendar floating over it. `js/home.j
 
 The calendar shows the real day in Hong Kong: red on Sundays and general holidays, green on others. `js/almanac.js` works out the lunar date, solar terms and holidays itself, because browsers put some lunar months a day off. `js/print.js` prints the page, with the menu under 宜 and jokes from `js/jokes.js`, and `js/paper.js` bends it with WebGL 2. `base00.webp` to `base12.webp` are the pad under it, thinner as the year goes, and `top00.webp` to `top12.webp` the torn stubs. The first look at a new day tears off the page before. A device that asks for less motion gets a still picture. All of it is modeled in Blender, like the other pictures.
 
-The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). `tile.webp` has a row for each tile set, in the order of `MAKES` in `js/patterns.js`: face, then back. The rest of the lettering is Chiron GoRound TC, from Google Fonts.
+The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). `tile.webp` has a row for each tile set, in the order of `MAKES` in `js/patterns.js`: face, then back. The rest of the lettering is Chiron GoRound TC, from Google Fonts. `js/fonts.js` asks for the Chinese fonts by the letter, only those on the screen, which saves about 9 MB on a first visit; canvas and HTML text in a new font has to go through it.
 
 Chinese on notebook paper is 辰宇落雁體 ([ChenYuluoyan 2.0 Thin](https://github.com/Chenyu-otf/chenyuluoyan_thin), SIL OFL 1.1, `fonts/hand-license.txt`). `fonts/hand.ttf` holds only the characters in the game, so it has another name, as the license asks. `fonts/hand-names.ttf`, made the same way, has common characters for players' names, and a browser fetches it only for a name that needs it; any others fall back to Iansui. English on paper is Caveat, from Google Fonts; it is small for its size, so `:lang(en)` rules make it larger. `tests/font.test.mjs` fails when new wording needs a character it lacks. Then make it again from the full font, with the characters `everyLetter()` in `js/text.js` gives, and those the font already has, in `chars.txt`:
 
     hb-subset ChenYuluoyan-2.0-Thin.ttf --text-file=chars.txt --no-hinting --name-IDs=0,13,14 --layout-features='' -o beta/mahjong/fonts/hand.ttf
+
+All the modules carry one version in the import map of `mahjong.html`, with `style.css` and `main.js`: raise it everywhere after a change, or a returning player gets old and new files together. `tests/page.test.mjs` checks this.
 
 The page shows only what `view` and `eventsFor` give seat 0, from the game in the page or from the table server. The screen is composed at 844 × 390 (`--u` is one of those pixels); an upright phone gets the table on its side. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
 
@@ -58,6 +60,8 @@ For up to four people with a four-digit code; `mahjong.html?table=1204` opens th
 
 - A dropped player keeps the seat; a computer player moves for them after a few seconds. The game stands still when nobody is awake.
 - A player's avatar travels as a short word (`face`), so a new portrait needs no change to the server. Friends on a server or page that says nothing of it get one picked from their name.
+- A table is closed after two hours without a move, also where there is no time limit.
+- A connection has ten seconds to say who it is, a table holds eight that have not, and changes of name, face or rules are limited to one every four seconds after the first twenty.
 - Someone who comes late takes over a computer player, with its score, from the next hand.
 - The free plan's limit is 100,000 saved rows a day. A four-round game takes about 2,300 to 3,000, one for each move and one each time the alarm is moved.
 
@@ -91,9 +95,9 @@ Cases that are easy to get wrong:
 - No 槓 straight after 上 or 碰, nor when the wall is empty.
 - 槓上開花 does not count if a flower came between the kong and the winning tile.
 - 海底撈月 is for drawing the last tile, not for winning on the last discard.
-- 坎坎糊 may take a discard only to complete the pair. 九子連環 may take one only when waiting on all nine tiles.
+- 坎坎糊 may take a discard only to complete the pair, and its sets may be 暗槓. 九子連環 may take one only when waiting on all nine tiles.
 - 搶槓 is paid as a self-draw, all of it by the player who made the kong. Only 十三么 may rob a 暗槓.
-- 包自摸 covers the fourth exposed set and the third exposed set of dragons. A later one replaces an earlier one.
+- 包自摸 covers the fourth exposed set and the third exposed set of dragons; a 暗槓 is not one of them. A later one replaces an earlier one.
 - 七對子 is not used, and the dealer gets no extra faan.
 
 © PanPhy Labs. All rights reserved.

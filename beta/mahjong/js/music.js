@@ -16,7 +16,7 @@ export function shuffled(random = Math.random) {
 const draw = shuffled(); let next = draw();
 
 function load(name) {
-  files[name] ??= fetch(new URL(`../audio/${name}.mp3`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.arrayBuffer(); })
+  files[name] ??= fetch(new URL(`../audio/${name}.mp3`, import.meta.url), { priority: 'low' }).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.arrayBuffer(); })
     .then((data) => new Promise((done, fail) => { new (window.OfflineAudioContext ?? window.webkitOfflineAudioContext)(2, 1, 44100).decodeAudioData(data, done, fail); })).catch(() => { delete files[name]; return null; }); // no music is no reason to stop the game
   return files[name];
 }

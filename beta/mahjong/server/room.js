@@ -27,7 +27,7 @@ export const TIMES = {
   hostAway: MINUTE,    // then the next person can start the game
   empty: 30 * MINUTE,  // a table with nobody awake is cleared away
   vacant: 2 * MINUTE,  // sooner if every seat has been given up
-  idle: 120 * MINUTE   // so is one that is not playing
+  idle: 120 * MINUTE   // so is one where nobody does anything
 };
 // How long the page takes to show each event; nobody's time runs during it.
 const SHOW = { deal: 10500, flowers: 600, discard: 500, draw: 250, chow: 650, pong: 650, kong: 650, kongCall: 650, over: 2600 };
@@ -47,7 +47,7 @@ export function newRoom(code, now) {
 }
 
 export function cleanName(name) {
-  const text = String(name ?? '').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
+  const text = (typeof name === 'string' ? name : '').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
   return [...text].slice(0, 12).join('');
 }
 
@@ -165,7 +165,7 @@ function obey(room, seat, me, message, now) {
   }
 }
 
-const list = (x) => (Array.isArray(x) ? x.join() : '');
+const list = (x) => (Array.isArray(x) && x.every(Number.isInteger) ? x.join() : '');
 const same = (a, b) => a.type === b?.type && (a.tile ?? null) === (b.tile ?? null) && (a.kind ?? null) === (b.kind ?? null) && list(a.tiles) === list(b.tiles);
 
 // ---- playing ----
@@ -234,7 +234,7 @@ const waitedFor = (room) => room.seats.filter((s) => awake(s) && playing(room, s
 function closesAt(room) {
   if (!room.seats.some(person)) return room.active + TIMES.vacant;
   if (!room.seats.some(awake)) return room.active + TIMES.empty; // the game waits for someone to come back
-  return room.stage === 'play' ? null : room.active + TIMES.idle;
+  return room.stage === 'play' && room.options.pace !== 'none' ? null : room.active + TIMES.idle; // with a time limit, everyone who has gone is soon asleep
 }
 
 export function dueAt(room, now) {
@@ -247,9 +247,10 @@ export function dueAt(room, now) {
   }
   if (room.game.phase === 'over') {
     const ready = waitedFor(room);
-    return ready.length && ready.every((s) => s.ready) ? now : room.since + TIMES.results;
+    return ready.length && ready.every((s) => s.ready) ? now : Math.min(closes ?? Infinity, room.since + TIMES.results);
   }
   const times = askedSeats(room).map((s) => deadline(room, s).at).filter((at) => at !== null);
+  if (closes !== null) times.push(closes);
   return times.length ? Math.min(...times) : null;
 }
 

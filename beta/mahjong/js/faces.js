@@ -174,10 +174,10 @@ export function drawFace(g, name, f, t = 0, { disc = true } = {}) {
 }
 
 // ---- life ----
-const RATE = { open: 24, gx: 9, gy: 9, tilt: 7, lift: 10, happy: 30, tight: 30 }; const ease = (a, b, k) => a + (b - a) * k;
+const RATE = { open: 24, gx: 9, gy: 9, tilt: 7, lift: 10, happy: 30, tight: 30 }; const MOVING = ['sweat', 'anger', 'stars', 'tears', 'sleep']; const ease = (a, b, k) => a + (b - a) * k;
 /* One person: set(name) for a lasting expression, react(name, seconds) for a moment, look(x, y) for where the eyes go; step(dt) and draw(g). */
 export function createFace(name, seed = Math.random() * 100) {
-  let f = { ...REST }; let mood = 'calm'; let now = null; let t = seed; let blink = t + 1 + Math.random() * 3; let glance = [0, 0]; let next = t + 1; let eye = null;
+  let f = { ...REST }; let mood = 'calm'; let now = null; let t = seed; let blink = t + 1 + Math.random() * 3; let glance = [0, 0]; let next = t + 1; let eye = null; let drawn = f; let as = null;
   return {
     set name(v) { name = v; }, get name() { return name; }, set(v) { mood = v; }, react(v, s = 1.6) { now = { v, until: t + s }; }, look(x, y = 0) { eye = x === null ? null : [x, y]; },
     step(dt) {
@@ -190,6 +190,8 @@ export function createFace(name, seed = Math.random() * 100) {
     },
     // Straight to the lasting expression, with nothing on the way: for the first picture, and for people who want no motion.
     settle() { f = { ...REST, ...FACES[mood] }; if (eye && !FACES[mood].gx) [f.gx] = eye; if (eye && !FACES[mood].gy) [, f.gy] = eye; },
-    draw(g, options) { drawFace(g, name, f, t, options); }
+    draw(g, options) { drawn = { ...f }; as = name; drawFace(g, name, f, t, options); },
+    // Whether it looks any different from the last time it was drawn: mostly it does not, between one blink and the next.
+    get moved() { if (as !== name) return true; for (const k in f) if (MOVING.includes(k) ? f[k] > .05 || drawn[k] > .05 : Math.abs(f[k] - drawn[k]) > (k === 'lift' || k === 'mw' ? .3 : .02)) return true; return false; }
   };
 }

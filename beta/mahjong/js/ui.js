@@ -53,35 +53,42 @@ export function tilePicture(kind, name = '.tile') {
 export const pictureOf = (tile, name) => tilePicture(tile === null ? -1 : kindOf(tile), name);
 
 let open = null;
-/* Opens a sheet over `parent` and keeps the keyboard inside it. close() ends it; onclose runs then.
+/* Opens a sheet over `parent` and keeps the keyboard inside it. close() ends it.
    A sheet with `stay` cannot be waved away with Escape. `buttons` stay in view under the scrolling page; `around` lies beside the paper. */
-export function sheet(parent, content, { label, name = '', stay = false, buttons = [], around = [], onclose = () => {} } = {}) {
+export function sheet(parent, content, { label, name = '', stay = false, buttons = [], around = [] } = {}) {
+  const origin = open?.origin ?? document.activeElement; // where the keyboard was before the first of several sheets
   open?.close(true);
-  const box = h(`div.sheet-box${name}`, around, h('div.page', content), buttons.length ? h('div.buttons', buttons) : null);
+  const page = h('div.page', content); const more = h('span.more', { 'aria-hidden': 'true', onclick: () => page.scrollBy({ top: page.clientHeight * .8, behavior: 'smooth' }) });
+  const box = h(`div.sheet-box${name}`, around, page, more, buttons.length ? h('div.buttons', buttons) : null);
+  // A pencil arrow while there is more below.
+  const below = () => { more.hidden = page.scrollHeight - page.scrollTop - page.clientHeight < 14; }; page.addEventListener('scroll', below, { passive: true });
+  const sizes = new ResizeObserver(below); sizes.observe(page); for (const part of page.children) sizes.observe(part);
   const back = h('div.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': label }, box);
-  const before = document.activeElement;
   const others = [...parent.children].filter((c) => !c.inert);
   for (const c of others) c.inert = true;
   parent.append(back);
   const self = {
-    box,
+    box, origin,
     close(replaced = false) {
       if (open !== self) return;
-      open = null; back.remove();
+      open = null; back.remove(); sizes.disconnect();
       for (const c of others) c.inert = false;
-      if (!replaced && before?.isConnected) before.focus({ preventScroll: true });
-      onclose(replaced);
+      document.removeEventListener('keydown', escape);
+      if (!replaced && origin?.isConnected) origin.focus({ preventScroll: true });
     }
   };
+  function escape(e) { if (e.key === 'Escape') self.close(); }
   open = self;
   if (!stay) {
-    back.addEventListener('pointerdown', (e) => { if (e.target === back) self.close(); });
-    back.addEventListener('keydown', (e) => { if (e.key === 'Escape') self.close(); });
+    // Not before the finger is lifted, or the tap would also press what lies under the sheet.
+    let down = null; back.addEventListener('pointerdown', (e) => { down = e.target; });
+    back.addEventListener('click', (e) => { if (e.target === back && down === back) self.close(); });
+    document.addEventListener('keydown', escape);
   }
   (box.querySelector('[data-first]') ?? box.querySelector('button, input'))?.focus({ preventScroll: true });
   return self;
 }
-export const closeSheet = () => open?.close(true);
+export const closeSheet = () => open?.close();
 
 // One choice out of a few: [{ value, label, note }]. The note of the chosen one is shown under the row.
 export function choice(label, options, value, onchange) {

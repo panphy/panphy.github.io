@@ -1,0 +1,19 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { missing, request } from '../js/fonts.js';
+
+const at = (path) => new URL(`../${path}`, import.meta.url); const page = readFileSync(at('../mahjong.html'), 'utf8');
+test('every module of the page is under one version, so that a browser never mixes old ones with new', () => {
+  const version = page.match(/js\/main\.js\?v=(\w+)"/)[1]; const { imports } = JSON.parse(page.match(/<script type="importmap">(.+?)<\/script>/)[1]);
+  const used = new Set(); const read = (name) => { if (used.has(name)) return; used.add(name); for (const [, next] of readFileSync(at(`js/${name}`), 'utf8').matchAll(/from '\.\/([\w-]+\.js)'/g)) read(next); }; read('main.js'); used.delete('main.js');
+  assert.deepEqual(Object.keys(imports).filter((k) => k.startsWith('./')).sort(), [...used].map((name) => `./mahjong/js/${name}`).sort());
+  for (const name of used) assert.equal(imports[`./mahjong/js/${name}`], `./mahjong/js/${name}?v=${version}`);
+  assert.match(page, new RegExp(`style\\.css\\?v=${version}"`)); assert.ok(readdirSync(at('js')).length >= used.size + 1);
+});
+test('everything the page and its styles point to is there', () => {
+  for (const [, path] of page.matchAll(/(?:href|src)="(mahjong\/[^"?]+)/g)) assert.ok(existsSync(at(`../${path}`)), path);
+  for (const [, path] of readFileSync(at('style.css'), 'utf8').matchAll(/url\(((?:img|fonts)\/[^)?]+)/g)) assert.ok(existsSync(at(path)), path);
+});
+test('letters of a font are asked for once each, in an address that keeps them whole', () => {
+  assert.deepEqual(missing('Chiron Hei HK', '宜 忌宜A&'), ['&', 'A', '宜', '忌']);
+  const url = new URL(request('Chiron Hei HK', ['&', '+', '#', '宜'])); assert.equal(url.searchParams.get('text'), '&+#宜'); assert.equal(url.searchParams.get('family'), 'Chiron Hei HK:wght@600..900');
+});

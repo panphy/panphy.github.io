@@ -175,7 +175,7 @@ test('a dropped player is played for after a short wait and gets the seat back',
     if (actions(room.game, bo).length) { command(room, key('Bo'), { type: 'act', move: room.move, action: { type: room.game.phase === 'claim' ? 'pass' : 'flowerWin' } }, now); continue; }
     now = Math.max(now, dueAt(room, now)); tick(room, now);
   }
-  assert.equal(dueAt(room, now), null, 'no time limit');
+  assert.equal(dueAt(room, now), room.active + TIMES.idle, 'no time limit: only the table itself is cleared away in the end');
   now = Math.max(now, room.since) + 60000;
   away(room, key('Bo'), now);
   assert.equal(dueAt(room, now), now + TIMES.grace);
@@ -230,6 +230,19 @@ test('a page that comes back is let in only while it still has its seat', () => 
   command(room, key('Bo'), { type: 'leave' }, T0);
   assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo', back: true }, T0), { error: 'none' }, 'the code may be other people\'s now');
   assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo' }, T0), { seat: 1 });
+});
+
+test('with no time limit, a table where nobody does anything is cleared away in the end', () => {
+  const room = start(['Ann'], { pace: 'none' }); let now = T0;
+  now = run(room, now, () => false); // Ann's page is open all the while
+  assert.ok(now >= T0 + TIMES.idle && now < T0 + TIMES.idle + 60000);
+});
+
+test('nonsense from a page is turned down', () => {
+  const odd = { toString: 1, valueOf: 1 };
+  assert.deepEqual(enter(newRoom('1', T0), { key: key('x'), name: odd }, T0), { error: 'name' });
+  const room = start(['Ann']); const ann = at(room, 'Ann'); run(room, T0, () => actions(room.game, ann).length);
+  assert.equal(command(room, key('Ann'), { type: 'act', move: room.move, action: { type: 'chow', tiles: [odd] } }, T0), null);
 });
 
 test('everyone is told the face a player has chosen, also when it changes', () => {

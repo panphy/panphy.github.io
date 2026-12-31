@@ -214,7 +214,7 @@ test('十三么 may rob a concealed kong', () => {
   does(game, 0, 'kong');
   assert.equal(types(game, 2), 'pass win');
   does(game, 2, 'win');
-  assert.equal(game.result.winners[0].items[0][0], 'thirteenOrphans');
+  assert.deepEqual(game.result.winners[0].items.map(([key]) => key), ['thirteenOrphans']);
   assert.deepEqual(game.result.change, [-384, 0, 384, 0]);
 });
 

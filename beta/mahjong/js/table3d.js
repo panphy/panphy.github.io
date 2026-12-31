@@ -148,7 +148,7 @@ const shadowVertex = (instanced) => /* glsl */`
   void main() { ${instanced ? 'if (look.y > .5) { gl_Position = vec4(2., 2., 2., 1.); return; }' : ''}
     gl_Position = projectionMatrix * viewMatrix * modelMatrix * ${instanced ? 'instanceMatrix *' : ''} vec4(position, 1.); }`;
 
-export function createTable(canvas, { onFrame = () => {} } = {}) {
+export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the shaders already give screen colors
   renderer.autoClear = false;
@@ -304,10 +304,11 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
   }
   function wake() { dirty = true; if (!frame) frame = requestAnimationFrame(draw); }
 
-  new THREE.TextureLoader().load(new URL('../img/tiles.webp', import.meta.url).href, (texture) => {
+  const load = (tries) => new THREE.TextureLoader().load(new URL('../img/tiles.webp', import.meta.url).href, (texture) => {
     texture.colorSpace = THREE.NoColorSpace; texture.flipY = false; texture.anisotropy = 8; texture.generateMipmaps = true;
     texture.minFilter = THREE.LinearMipmapLinearFilter; shared.faces.value = texture; wake();
-  });
+  }, undefined, () => { if (tries) setTimeout(() => load(tries - 1), 1500); else onFail(); }); // without the faces of the tiles there is nothing to play with
+  load(3);
   canvas.addEventListener('webglcontextrestored', () => { unpainted = true; wake(); });
   setMood('home');
   return {

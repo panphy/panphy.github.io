@@ -119,7 +119,7 @@ export function scoreHand({ hand, melds = [], flowers = [], seatWind, roundWind,
     const dragons = pongs.filter((k) => k >= RED);
     const own = limits.slice();
     if (winds.length === 4) own.push('bigWinds');
-    if (!melds.length && pongs.length === 4 && (win.self || pair === win.kind)) own.push('hiddenPongs');
+    if (melds.every((m) => m.concealed) && pongs.length === 4 && (win.self || pair === win.kind)) own.push('hiddenPongs');
     const items = [];
     const add = (key, faan) => items.push([key, faan]);
     const smallWinds = winds.length === 3 && pair >= EAST && pair < RED;
