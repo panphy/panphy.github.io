@@ -22,7 +22,8 @@ export const DEFAULTS = {
   multipleWins: false, // 雙響, 三響. Otherwise the winner next in turn takes it (截糊)
   dealerStaysOnDraw: false, // after 流局
   liability: true,    // 包自摸: twelve tiles and three dragons
-  flowerWins: true    // 花糊
+  flowerWins: true,   // 花糊
+  level: 'normal'     // how well the computer plays: 'easy', 'normal' or 'hard' (bot.js)
 };
 const SEATS = [0, 1, 2, 3];
 const after = (seat, n = 1) => (seat + n) % 4;
