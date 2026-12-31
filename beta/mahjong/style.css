@@ -106,6 +106,9 @@ button.spot::after { content: ""; position: absolute; inset: 0; border-radius: i
 @media (hover: hover) { button.spot:hover::after { opacity: .16; } } button.spot:active::after { opacity: .34; transition: none; }
 .spot.start { left: 54.3444%; top: 27.5214%; width: 5.9242%; height: 36.2393%; } .spot.resume { left: 83.3333%; top: 22.9060%; width: 7.8199%; height: 39.8291%; }
 .spot.faans { left: 32.7804%; top: 58.4615%; width: 8.8468%; height: 12.1368%; } .spot.options { left: 41.9431%; top: 59.3162%; width: 9.4787%; height: 12.9915%; }
+.enamel { padding: 0; border: max(1px, .1em) solid #2b2140; border-radius: .22em; background: #28598c; box-shadow: inset 0 0 0 max(1px, .09em) #f3e6c4; color: #fbf1d6; font-family: inherit; font-weight: 700; line-height: 1; white-space: nowrap; }
+.spot.language { left: 83.95%; top: 14.6%; width: 6.7%; height: 5.7%; font-size: calc(var(--w) * .0137); rotate: -2.5deg; }
+.buttons .enamel { position: relative; justify-self: center; margin: calc(9 * var(--z)) 0 calc(3 * var(--z)); padding: calc(6 * var(--z)) calc(14 * var(--z)); font-size: calc(15 * var(--z)); } .buttons .enamel::before { content: ""; position: absolute; inset: calc(-9 * var(--z)) calc(-20 * var(--z)); }
 .home-note { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; gap: 12px; justify-items: center; padding: 16px 20px; max-width: 90%; background: #fffbe8; border: 2px solid var(--line); border-radius: 14px; font-weight: 600; text-align: center; } .home-note:empty { display: none; }
 .home-note { animation: late 1.2s; } @keyframes late { 0%, 99% { opacity: 0; } }
 .home-note .piece { --z: 1px; }

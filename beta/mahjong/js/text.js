@@ -10,7 +10,7 @@ const WORDS = {
   waiting: ['叫', 'Waiting'], tooCheap: ['未夠番', 'Not enough faan'], draw: ['流局', 'Drawn hand'], next: ['下一局', 'Next hand'], finish: ['睇總分', 'Final scores'], again: ['再打過', 'Play again'],
   table: ['睇枱面', 'See the table'], result: ['睇結果', 'See the result'], total: ['總分', 'Total'], thisHand: ['今局', 'This hand'], faan: ['番', 'faan'], limit: ['爆棚', 'Limit'],
   finalScores: ['打完一場', 'Final scores'], seatWind: ['門風', 'Seat wind'], noFaan: ['唔夠番', 'too cheap'],
-  language: ['語言', 'Language'], mood: ['枱面', 'Table'], auto: ['每圈轉', 'By round'], sound: ['聲音', 'Sound'], music: ['音樂', 'Music'], on: ['開', 'On'], off: ['關', 'Off'],
+  mood: ['枱面', 'Table'], auto: ['每圈轉', 'By round'], sound: ['聲音', 'Sound'], music: ['音樂', 'Music'], on: ['開', 'On'], off: ['關', 'Off'],
   tap: ['出牌', 'Discarding'], oneTap: ['撳一下', 'One tap'], twoTaps: ['撳兩下', 'Two taps'], showWaits: ['叫糊提示', 'Show waits'],
   morning: ['清晨', 'Morning'], cafe: ['冰室', 'Cafe'], dusk: ['黃昏', 'Dusk'], lamp: ['夜燈', 'Lamp'], rain: ['落雨', 'Rain'], photo: ['舊相', 'Old photo'],
   rounds: ['打幾多圈', 'Rounds'], rounds1: ['一圈', '1'], rounds2: ['兩圈', '2'], rounds4: ['四圈', '4'],
@@ -41,7 +41,7 @@ export const FAAN_TABLE = [
 const PLAYERS = [['你', 'You'], ['陳師奶', 'Mrs. Chan'], ['添伯', 'Uncle Tim'], ['明哥', 'Ming']];
 const WINDS = [['東', 'East'], ['南', 'South'], ['西', 'West'], ['北', 'North']];
 
-export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, PLAYERS, WINDS]) + '0123456789+−圈連莊餘隻番繁體中文')].join('');
+export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, PLAYERS, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
 
 let lang = 0;
 export const setLanguage = (code) => { lang = code === 'en' ? 1 : 0; };

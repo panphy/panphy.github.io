@@ -486,7 +486,6 @@ function faanSheet(back) {
 function settingsSheet(back) {
   const set = (key, after = () => {}) => (value) => { settings[key] = value; keepSettings(); after(); };
   sheet(app, [h('h2', t('settings')),
-    choice(t('language'), [{ value: 'zh', label: '繁體中文' }, { value: 'en', label: 'English' }], settings.language, set('language', () => { speak(); settingsSheet(back); })),
     choice(t('mood'), ['auto', ...Object.keys(MOODS)].map((m) => ({ value: m, label: t(m) })), settings.mood, set('mood', paintMood)),
     choice(t('tap'), [{ value: false, label: t('twoTaps') }, { value: true, label: t('oneTap') }], settings.oneTap, set('oneTap')),
     choice(t('showWaits'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.waits, set('waits', drawHint)),
@@ -507,10 +506,12 @@ function rulesSheet() {
     choice(t('flowerWins'), yes(t('flowerWinsNote')), r.flowerWins, rule('flowerWins'))],
   { label: t('rules'), buttons: [lacquer('back', t('back'), { onclick: () => panel.close() }), lacquer('deal', t('deal'), { data: { first: '' }, onclick: () => { panel.close(true); begin(); } })] });
 }
+// Goes over to the other language: a small enamel plate that names it in its own words.
+const languageButton = (name, after) => h(`button.enamel${name}`, english() ? '中文' : 'English', { lang: english() ? 'zh-Hant-HK' : 'en', onclick: () => { settings.language = english() ? 'zh' : 'en'; keepSettings(); speak(); after(); } });
 function menuSheet() {
   const panel = sheet(app, [], { label: t('menu'), name: '.narrow', buttons: [
     lacquer('play', t('play'), { data: { first: '' }, onclick: () => panel.close() }), lacquer('faanTable', t('faanTable'), { onclick: () => faanSheet(menuSheet) }),
-    lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); results.cancel?.(); leave(); } })] });
+    lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); results.cancel?.(); leave(); } }), languageButton('', () => { menuSheet(); app.querySelector('.sheet .enamel').focus({ preventScroll: true }); })] });
 }
 $('menu').addEventListener('click', menuSheet);
 
@@ -521,7 +522,8 @@ function drawHome() {
   $('homeButtons').replaceChildren(
     spot('start', 'start', rulesSheet, en ? 'start-en' : ''),
     saved ? spot('resume', 'resume', () => { game = saved.game; rain = Boolean(saved.rain); pile.set(saved.pile); playOn(); }, en ? 'resume-en' : '') : h('img.spot.resume', { src: 'mahjong/img/resume-none.webp', alt: '', draggable: 'false' }),
-    spot('faans', 'faanTable', () => faanSheet(closeSheet), en ? 'faans-en' : ''), spot('options', 'settings', () => settingsSheet(closeSheet), en ? 'options-en' : ''));
+    spot('faans', 'faanTable', () => faanSheet(closeSheet), en ? 'faans-en' : ''), spot('options', 'settings', () => settingsSheet(closeSheet), en ? 'options-en' : ''),
+    languageButton('.spot.language', () => home.querySelector('.language').focus({ preventScroll: true })));
 }
 
 function speak() {
@@ -534,7 +536,7 @@ function speak() {
 // ---- start ----
 for (const font of ['700 20px "Chiron GoRound TC"', '900 20px "Chiron GoRound TC"', '20px Iansui']) document.fonts.load(font, everyLetter()).catch(() => {}); // ready before the first name tag
 speak(); sound.setSound(settings.sound); music.setMusic(settings.music);
-addEventListener('pointerdown', sound.wakeSound); addEventListener('keydown', sound.wakeSound);
+for (const touch of ['pointerdown', 'click', 'keydown']) addEventListener(touch, sound.wakeSound); // a finger counts only once it is lifted
 document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } else sound.restSound(); });
 let lock = null;
 async function keepAwake() { if (play.hidden || (lock && !lock.released)) return; try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not offered here */ } }
