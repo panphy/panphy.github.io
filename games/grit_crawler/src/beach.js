@@ -1,5 +1,5 @@
 // Summer Beach: how the sand lies, and what people have left on it. How it looks is in scene4.js.
-import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231p';
+import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231q';
 const { abs, hypot, max, min, sin, cos, PI } = Math, mix = (a, b, t) => a + (b - a) * t;
 export const SEA = -.10;
 /** how far down the beach a place is: 0 is level sand, 3 is the edge of the water */
@@ -52,6 +52,7 @@ export function place(w) {
   // rock pools at one end, driftwood at the other
   const N = ['n0', 'n1', 'n2', 'n3', 'n4'], A = (n, x, z, s, k, y, a = 0, b = 0) => w.add(n, x, z, s, k, y, a, b);
   for (let i = 0, n = 0; i < 3000 && n < 46; i++) { const a = rand() * 6.283, r = Math.sqrt(rand()), x = POOLS.x + cos(a) * r * 1.6, z = POOLS.z + sin(a) * r * 1.75, s = .16 + rand() * rand() * .62; if (w.items.some(p => hypot(p.x - x, p.z - z) < (p.s + s) * .37)) continue; const it = A(N[rand() * 5 | 0], x, z, s, .16 + rand() * .12, rand() * 6.28, (rand() - .5) * .3, (rand() - .5) * .3); it.wet = 1; n++; }
+  w.items = w.items.filter(p => p.s < .3 || hypot(p.x - 6.05, p.z - 2.85) > .5); // nothing big in the way at the gate in the surf, where the foam hides it
   A('qlog0', -1.25, 1.95, 1.05, .05, 1.25); A('qlog0', 4.35, -1.55, .85, .05, 2.3); A('qlog0', -5.45, .95, 1.1, .10, 1.45); A('qlog0', .85, 2.35, .62, .05, 2.6);
   for (const [n, x, z, s] of [['n1', -5.6, -3.5, .7], ['n3', 6.3, -.9, .8], ['n0', 1.35, -2.85, .30], ['n2', -.9, -2.4, .22]]) A(n, x, z, s, .2, rand() * 6);
   for (let i = 0, n = 0; i < 900 && n < 44; i++) { const x = (rand() * 2 - 1) * 6.4, t = 1.45 + rand() * 1.3, z = t + (rand() - .5) * .3, s = .030 + rand() * rand() * .085; if (abs(x - F.x) < .5) continue; (n % 7 === 3 ? P.stars : P.shells).push({ x, z, s: n % 7 === 3 ? .055 + rand() * .03 : s, yaw: rand() * 6.28 }); n++; } P.shells.push({ x: .35, z: 1.35, s: .17, yaw: 2 });

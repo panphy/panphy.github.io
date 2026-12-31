@@ -2,10 +2,10 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, time, sin, clamp, max, pow, normalize, abs, mx_noise_float, fract, length, cameraPosition, exp, uniform, step } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231p';
-import { bake, DT } from './scene.js?v=20261231p';
-import { basics, stone, plain } from './scene2.js?v=20261231p';
-import { SEA, FORT, down } from './beach.js?v=20261231p';
+import { SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231q';
+import { bake, DT } from './scene.js?v=20261231q';
+import { basics, stone, plain } from './scene2.js?v=20261231q';
+import { SEA, FORT, down } from './beach.js?v=20261231q';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const paint = (c, r = .5, o = {}) => { const q = new THREE.MeshStandardNodeMaterial({ side: o.two ? THREE.DoubleSide : THREE.FrontSide }); q.colorNode = c; q.roughnessNode = float(r); if (o.metal) q.metalnessNode = float(o.metal); return q; }, weave = u => sin(u.x.mul(900)).mul(sin(u.y.mul(900))).mul(.05).add(1);
 const white = vec3(.82, .80, .75), coral = vec3(.78, .105, .055), sea = vec3(.02, .33, .40), sun = vec3(.86, .50, .045); export const CLOTH = [coral, sea, sun];

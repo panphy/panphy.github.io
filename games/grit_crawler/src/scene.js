@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SX, SZ, NX, NZ, WATER, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261231p';
+import { SX, SZ, NX, NZ, WATER, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261231q';
 
 
 export const SUN = new THREE.Vector3(.551, .578, .601).normalize();

@@ -1,7 +1,7 @@
 // The four places. Each one says how its land lies, what the ground is made of, and what people have left there.
-import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20261231p';
-import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20261231p';
-import { fbm, noise, sm, rand, reseed, streamZ } from './world.js?v=20261231p';
+import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20261231q';
+import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20261231q';
+import { fbm, noise, sm, rand, reseed, streamZ } from './world.js?v=20261231q';
 const { abs, hypot, max, min, sin, cos, floor, PI } = Math, D = PI / 180;
 const smax = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return max(a, b) + h * h * k * .25; };
 const dome = (x, z, cx, cz, rx, rz, h, e = .35) => h * sm(1, e, hypot((x - cx) / rx, (z - cz) / rz));
