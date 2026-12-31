@@ -126,7 +126,7 @@ export class Truck {
     let scr = 0; for (const s of this.scrapes) { s.b.at(A, s.p); this.ground.query(A[0], A[1], A[2], O); const d = Math.min(O[0], .016); if (d <= 0) { s.on = 0; continue; } const nx = O[1], ny = O[2], nz = O[3]; s.b.vel(VA, A); const mv = O[7]; if (mv) { mv.vel(VB, A); VA[0] -= VB[0]; VA[1] -= VB[1]; VA[2] -= VB[2]; if (s.on) { s.an[0] += VB[0] * h; s.an[1] += VB[1] * h; s.an[2] += VB[2] * h; } } const vn = VA[0] * nx + VA[1] * ny + VA[2] * nz; let N = 5200 * d - 9 * vn; if (N < 0) N = 0; if (!s.on) { s.on = 1; s.an[0] = A[0]; s.an[1] = A[1]; s.an[2] = A[2]; if (vn < -.25) this.impact = Math.max(this.impact, -vn); } let dx = A[0] - s.an[0], dy = A[1] - s.an[1], dz = A[2] - s.an[2]; const dn = dx * nx + dy * ny + dz * nz; dx -= dn * nx; dy -= dn * ny; dz -= dn * nz; const tx = VA[0] - vn * nx, ty = VA[1] - vn * ny, tz = VA[2] - vn * nz; let fx = -2500 * dx - 5 * tx, fy = -2500 * dy - 5 * ty, fz = -2500 * dz - 5 * tz; const ft = hyp(fx, fy, fz), mx = .34 * N; if (ft > mx) { const q = mx / ft; fx *= q; fy *= q; fz *= q; const l = hyp(dx, dy, dz) || 1, t = Math.min(1, mx / 2500 / l); s.an[0] = A[0] - dx * t; s.an[1] = A[1] - dy * t; s.an[2] = A[2] - dz * t; scr += N * hyp(tx, ty, tz); } s.b.push(A, fx + N * nx, fy + N * ny, fz + N * nz); if (mv) mv.take(A, -fx - N * nx, -fy - N * ny, -fz - N * nz); } this.scrape = this.scrape * .99 + scr * .01;
     // still air and rubber bushings take the edge off
     for (const b of [ch, ...this.ax]) { const q = 1 - .12 * h; b.w[0] *= q; b.w[1] *= q; b.w[2] *= q; b.step(h); }
-    this.ground.move?.(h, ch.p);
+    this.ground.move?.(h, ch.p, ch);
   }
   get speed() { return this.ch.v[0] * this.ch.R[2] + this.ch.v[1] * this.ch.R[5] + this.ch.v[2] * this.ch.R[8]; }
 }

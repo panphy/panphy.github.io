@@ -1,5 +1,5 @@
 // The loose things on the Time Trials maps. Light ones stand where a corner can be cut; heavier ones lie in the way and have to be pushed.
-import { Loose, Rigid, Trail } from './trail.js?v=20261231l';
+import { Loose, Rigid, Trail, Raft } from './trail.js?v=20261231m';
 
 const { abs, hypot, sin, cos, max, min, sqrt, sign, PI } = Math, D = PI / 180;
 /** box: width, height, length. cyl: radius at the foot, radius at the top, height. cg: how high the weight sits. m: kg, beside a truck of 3. */
@@ -56,6 +56,36 @@ class Thing extends Rigid {
   }
 }
 
+/** The surfboard balanced on a boulder: it tips end over end and rocks from side to side, but stays where it is. The end the run comes from hangs down. */
+class Board extends Raft {
+  constructor(w, s) {
+    super({ x: s.x, y: s.y + .030, z: s.z, yaw: s.yaw, a: .23, b: .030, c: .86, up: 0, lim: 0, rest: 0, grip: .80, kind: 6 }); this.w0 = w; this.k = 'board'; this.say = 'hollow'; this.m = 2; this.lo = 0; this.it = {}; this.v = [0, 0, 0]; this.r = .92;
+    const gap = e => { let g = 9; for (const f of [.72, .80, .85]) { const x = s.x + sin(s.yaw) * f * e, z = s.z + cos(s.yaw) * f * e, [up, t] = this.form(f * e / .86, 0); g = min(g, (this.y + up - t - w.height(x, z)) / f); } return g; }; this.hi = gap(1); this.low = -gap(-1); this.reset();
+  }
+  get self() { return 0; }
+  /** at v from tail to nose (-1 to 1) and u across: how far its middle is bent up there, and half its thickness */
+  form(v, u) { const q = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }; return [.055 * q(.45, 1, v) + .012 * q(-.6, -1, v), .030 * (1 - .55 * u * u) * (1 - .7 * v ** 4)]; }
+  reset() { this.pt = [this.low ?? 0, 0]; this.w9 = [0, 0]; this.vy = 0; this.F = [0, 0, 0]; this.turn(); this.asleep = true; this.hit = 0; if (this.v) this.v[1] = 0; }
+  probe(x, y, z, o) {
+    const px = x - this.x, py = y - this.y, pz = z - this.z; if (abs(px) > this.r || abs(py) > .4 || abs(pz) > this.r) return; const R = this.R, lz = R[2] * px + R[5] * py + R[8] * pz, v = lz / this.c, dz = this.c - abs(lz); if (dz <= 0) return; const lx = R[0] * px + R[3] * py + R[6] * pz, W = this.a * (1 - abs(v) ** 2.6) ** .55 * (1 - .10 * v), dx = W - abs(lx); if (dx <= 0) return;
+    const [up, t] = this.form(v, lx / W), ly = R[1] * px + R[4] * py + R[7] * pz - up, dy = t - ly, db = t + ly; if (dy <= 0 || db <= 0) return; let d = dy, i = 1, g = 1; if (dx < d) { d = dx; i = 0; g = sign(lx); } if (db < d && db < t * .8) { d = db; i = 1; g = -1; } if (d <= o[0]) return; o[0] = d; o[1] = R[i] * g; o[2] = R[3 + i] * g; o[3] = R[6 + i] * g; o[4] = this.grip; o[5] = this.kind; o[6] = 0; o[7] = this;
+  }
+  /** Its edge against the body of the truck. The truck feels with points, and a thin edge would slip in between them. */
+  edge(c) {
+    if (hypot(c.p[0] - this.x, c.p[1] - this.y, c.p[2] - this.z) > 1.25) return; const B = this.R, Q = c.R, P = [0, 0, 0], va = [0, 0, 0], vb = [0, 0, 0];
+    for (let i = -20; i <= 20; i++) for (let e = -1; e < 1.1; e += .5) {
+      const v = i / 20.2, lx = e * this.a * (1 - abs(v) ** 2.6) ** .55 * (1 - .10 * v), lz = v * this.c, ly = this.form(v, 1)[0]; P[0] = this.x + B[0] * lx + B[1] * ly + B[2] * lz; P[1] = this.y + B[3] * lx + B[4] * ly + B[5] * lz; P[2] = this.z + B[6] * lx + B[7] * ly + B[8] * lz;
+      const a = P[0] - c.p[0], b = P[1] - c.p[1], d = P[2] - c.p[2], X = Q[0] * a + Q[3] * b + Q[6] * d, Y = Q[1] * a + Q[4] * b + Q[7] * d, Z = Q[2] * a + Q[5] * b + Q[8] * d, cab = Y > .066, w = cab ? .082 : .090, f = cab ? .072 : .240, g = cab ? -.20 : -.236, top = Z < .072 ? .156 : .066;
+      const S = [w - abs(X), min(top - Y, Y + .046), min(f - Z, Z - g)]; if (S[0] <= 0 || S[1] <= 0 || S[2] <= 0) continue; const k = S[0] < S[1] ? S[0] < S[2] ? 0 : 2 : S[1] < S[2] ? 1 : 2, s = k === 0 ? sign(X) : k === 1 ? top - Y < Y + .046 ? 1 : -1 : f - Z < Z - g ? 1 : -1; // the way out of the truck
+      const n = [Q[k] * s, Q[3 + k] * s, Q[6 + k] * s]; c.vel(va, P); this.vel(vb, P); const r = [vb[0] - va[0], vb[1] - va[1], vb[2] - va[2]], vn = r[0] * n[0] + r[1] * n[1] + r[2] * n[2], N = max(0, 5000 * min(S[k], .03) - 12 * vn); if (!N) continue; const t = r.map((x, j) => x - vn * n[j]), l = hypot(...t), m = min(.3 * N, 6 * l) / (l || 1), G = n.map((x, j) => x * N - t[j] * m); this.take(P, 2 * G[0], 2 * G[1], 2 * G[2]); c.push(P, -2 * G[0], -2 * G[1], -2 * G[2]); // the truck takes two steps to each of its own
+    }
+  }
+  run(h) {
+    if (this.w0.body) this.edge(this.w0.body); if (this.asleep && !this.hit) return; this.asleep = false; const F = this.F, w = this.w9, P = this.pt; let A = F[1] - .9 - .55 * w[0], B = F[2] - 5 * P[1] - .20 * w[1]; const stop = (p, v, k, lo, hi) => p > hi ? k * (hi - p) - k * .03 * max(0, v) : p < lo ? k * (lo - p) - k * .03 * min(0, v) : 0;
+    A += stop(P[0], w[0], 700, this.low, this.hi); B += stop(P[1], w[1], 260, -.11, .11); w[0] += A / .20 * h; w[1] += B / .045 * h; P[0] += w[0] * h; P[1] += w[1] * h; F[0] = F[1] = F[2] = 0; this.turn(); this.v[1] = w[0] * .8; if (!this.hit && abs(w[0]) < .004 && abs(w[1]) < .004) { this.quiet = (this.quiet || 0) + h; if (this.quiet > .3) { this.asleep = true; w[0] = w[1] = 0; this.v[1] = 0; } } else this.quiet = 0; this.hit = 0;
+  }
+}
+
 /** Stand a stone on whatever is under it, its weight over the middle. It would not stay there long, but it sleeps until something touches it. */
 function rest(w, q, o) { const P = [0, 0, 0], O = [0, 0, 0, 0, 0, 0, 0, null]; q.p[0] = o.x; q.p[2] = o.z; q.p[1] = w.height(o.x, o.z) + .7; for (let i = 0, in9 = 0; i < 500 && in9 < 3; i++) { q.p[1] -= .002; in9 = 0; for (const p of q.pts) { q.at(P, p.l); w.others(P[0], P[1], P[2], O, q); if (O[0] > (O[6] ? .015 : .001)) { in9++; if (O[7] && !(q.under ||= []).includes(O[7])) q.under.push(O[7]); } } } q.sync(); }
 /** Put a map's loose things in it, let them settle, and have the truck meet them. */
@@ -66,6 +96,7 @@ export function loosen(w) {
     if (KIND[o.k]) { L.push(new Thing(w, o, KIND[o.k])); continue; }
     const it = w.add(o.n, o.x, o.z, o.s, 0, o.yaw); w.items.pop(); const M = w.measure(it.t); it.y = w.height(o.x, o.z) + o.up - M.lo[1] * o.s + .01; const q = new Loose(w, it, o.k === 'log' ? 1.5 * o.s : 28 * o.s ** 3 + .22, M); q.k = o.k; q.rub = .5; q.say = o.k === 'log' ? 'wood' : 'stone'; if (o.stack) { rest(w, q, o); q.asleep = true; } L.push(q);
   }
+  if (w.fun?.surf) L.push(new Board(w, w.fun.surf));
   for (const q of L) { q.sinks = 1; q.at0 = q.p.slice(); } // things settle a little into soft sand
   let t = 0; for (; t < 900 && L.some(q => !q.asleep); t++) for (const q of L) q.run(1 / 600); w.took = t;
   for (const q of L) { q.keep(); q.reset(); }
