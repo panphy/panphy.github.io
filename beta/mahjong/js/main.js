@@ -111,13 +111,15 @@ function drawRound(state) {
   spread();
 }
 // Along the top, a long name pushes what stands after it to the right.
+// The gaps leave room for the portrait of whoever's turn it is, so nothing moves when it grows.
 function spread() {
   const [, left, across] = $('seats').children; const slip = $('round'); if (!across) return;
-  slip.style.left = `${left.offsetLeft + left.offsetWidth + 4 * table.unit}px`;
-  across.style.left = `max(50%, ${slip.offsetLeft + slip.offsetWidth + 6 * table.unit + across.offsetWidth / 2}px)`;
+  slip.style.left = `${left.offsetLeft + left.offsetWidth + 17 * table.unit}px`;
+  across.style.left = `max(50%, ${slip.offsetLeft + slip.offsetWidth + 17 * table.unit + across.offsetWidth / 2}px)`;
 }
 const absent = (seat) => { const person = room?.seats[seat]; return Boolean(person && (!person.here || person.asleep || person.waiting)); }; // the computer plays for them
 
+let grown = null; // whose portrait is the big one
 function drawSeats(state) {
   const acting = state.phase === 'turn' || state.phase === 'flower' ? state.turn : null;
   cast.follow(state, SEATS.map(absent));
@@ -135,6 +137,7 @@ function drawSeats(state) {
   const mine = acting === ME && spots.length ? clockBar() : null; // the player's own runs along the top of the tiles
   if (mine) { const end = spots.at(-1); mine.style.left = `calc(${spots[0].x} * var(--u))`; mine.style.width = `calc(${end.x + end.w - spots[0].x} * var(--u))`; }
   $('seats').replaceChildren(plates[0], plates[3], plates[2], plates[1], mine ?? '');
+  if (acting !== grown) { grown = acting; if (acting !== null && !calm.matches) plates[acting].firstChild.animate({ scale: [.81, 1.05, 1] }, { duration: 260, easing: 'ease-out' }); }
   spread();
 }
 
