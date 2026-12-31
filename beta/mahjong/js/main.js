@@ -6,6 +6,7 @@ import { tooCheap, waiting } from './help.js';
 import { createHome } from './home.js';
 import { HEAP, PILE, WALLS, heapPose, layout, pile } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
+import { MAKES } from './patterns.js';
 import { SERVER, openTable, sit } from './remote.js';
 import { ruleChoices } from './rules.js';
 import * as sound from './sound.js';
@@ -28,17 +29,18 @@ const DAY = 'panphy-mahjong-day'; // the last page of the calendar shown
 const PLAYER = 'panphy-mahjong-player'; const SEATED = 'panphy-mahjong-table'; // who this device is to the table server, and the code of the table it sits at
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing: play on without saving */ } };
-const settings = { language: 'zh', mood: 'auto', sound: true, music: true, oneTap: false, waits: true, name: '', pace: 'normal', rules: {}, ...read(SETTINGS) };
+const settings = { language: 'zh', mood: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, name: '', pace: 'normal', rules: {}, ...read(SETTINGS) };
 settings.rules = { ...DEFAULTS, ...settings.rules };
+if (!MOODS[settings.mood]) settings.mood = 'auto'; if (!MAKES.includes(settings.tiles)) settings.tiles = 'auto'; // names from before
 const keepSettings = () => write(SETTINGS, settings);
-const keepGame = () => write(GAME, game && game.phase !== 'end' ? { version: 1, game, rain, pile: pile.get() } : null);
+const keepGame = () => write(GAME, game && game.phase !== 'end' ? { version: 1, game, pile: pile.get() } : null);
 function savedGame() {
   const saved = read(GAME);
   return saved?.version === 1 && Array.isArray(saved.game?.scores) ? saved : null;
 }
 
 // ---- state ----
-let table = null; let seen = null; let rain = false;
+let table = null; let seen = null;
 let game = null; // the whole game when it runs here
 let link = null; let room = null; let inviting = null; let lobby = null; // the connection to a table with friends, its last state shown, and its sheet before the start
 let run = 0; // goes up when a game is left, which ends the loop that was playing it
@@ -73,18 +75,13 @@ const scene = createHome({ home, room: $('room'), calendar: $('calendar'), choos
 function stir() { scene.move(!home.hidden && !document.hidden, calm.matches); }
 calm.addEventListener('change', stir);
 
-function mood() {
-  if (settings.mood !== 'auto') return settings.mood;
-  if (!seen) return 'morning';
-  if (seen.phase === 'end') return 'photo';
-  return rain ? 'rain' : ROUND_MOODS[seen.round];
-}
+const mood = () => settings.mood !== 'auto' ? settings.mood : seen ? ROUND_MOODS[seen.round] : 'home';
 function paintMood() {
-  const name = MOODS[mood()] ? mood() : 'morning';
-  document.body.dataset.mood = name;
+  const name = mood(); const tiles = settings.tiles === 'auto' ? MOODS[name].tiles : settings.tiles;
+  document.body.dataset.mood = name; document.body.dataset.tiles = tiles;
   document.body.classList.toggle('at-home', !home.hidden);
   document.querySelector('meta[name="theme-color"]').content = home.hidden ? MOODS[name].table : '#7f9b8c';
-  table?.setMood(name);
+  table?.setMood(name); table?.setTiles(tiles);
 }
 
 // Puts the tiles, name tags and hints where `state` (by default what the player sees now) has them.
@@ -118,7 +115,7 @@ function drawSeats(state) {
   });
   const mine = acting === ME && spots.length ? clockBar() : null; // the player's own runs along the top of the tiles
   if (mine) { const end = spots.at(-1); mine.style.left = `calc(${spots[0].x} * var(--u))`; mine.style.width = `calc(${end.x + end.w - spots[0].x} * var(--u))`; }
-  $('seats').replaceChildren(plates[0], plates[3], h('div.far', plates[2], plates[1]), mine ?? '');
+  $('seats').replaceChildren(plates[0], plates[3], plates[2], plates[1], mine ?? '');
   $('round').style.marginLeft = `${Math.max(0, plates[3].firstChild.offsetWidth - 125 * (table.unit))}px`; // clear of a long name
 }
 
@@ -424,7 +421,7 @@ async function playOn() {
     if (game.phase === 'over') {
       await results();
       if (id !== run) return;
-      nextHand(game); rain = game.repeats === 0 && Math.random() < .08; keepGame();
+      nextHand(game); keepGame();
       continue;
     }
     if (game.phase === 'end') { seen = view(game, ME); write(GAME, null); finalScores(); return; }
@@ -447,7 +444,7 @@ async function playOn() {
 
 function begin() {
   game = newGame(settings.rules, Math.floor(Math.random() * 4));
-  rain = false; seen = null; for (const key of table.keys()) table.remove(key);
+  seen = null; for (const key of table.keys()) table.remove(key);
   keepGame(); playOn();
 }
 
@@ -481,7 +478,7 @@ function me() {
 function sitDown(code, { back = false, opened = false } = {}) {
   link?.close();
   const id = ++run; const key = me();
-  game = null; rain = false;
+  game = null;
   const mine = link = sit({
     code, key, name: settings.name, back,
     came: (state) => { if (state.move !== room?.move) hurry = true; }, // the others are past the deal
@@ -508,7 +505,7 @@ async function follow(mine, id, opened) {
       if (opened) mine.send({ type: 'options', options: { ...settings.rules, pace: settings.pace } });
     }
     const news = state.move !== shown; const next = shown !== null && state.move === shown + 1;
-    room = state; rain = state.rain; setPeople(state.names); setClock(state);
+    room = state; setPeople(state.names); setClock(state);
     if (state.stage === 'lobby') {
       if (!play.hidden) toLobby();
       shown = state.move; sent = null;
@@ -643,10 +640,12 @@ function finalScores() {
 function faanSheet(back) {
   sheet(app, [h('h2', t('faanTable')), h('div.faan-table', FAAN_TABLE.map(([n, keys]) => h('div', h('b', n === 10 ? t('limit') : faanCount(n)), h('span', keys.map((k) => h('i', faanName(k)))))))], { label: t('faanTable'), buttons: [lacquer('back', t('back'), { onclick: back })] });
 }
+const tileBack = (set) => { const el = tilePicture(-1); el.dataset.tiles = set; el.setAttribute('aria-hidden', 'true'); return el; };
 function settingsSheet(back) {
   const set = (key, after = () => {}) => (value) => { settings[key] = value; keepSettings(); after(); };
   sheet(app, [h('h2', t('settings')),
     choice(t('mood'), ['auto', ...Object.keys(MOODS)].map((m) => ({ value: m, label: t(m) })), settings.mood, set('mood', paintMood)),
+    choice(t('tiles'), [{ value: 'auto', label: t('withTable') }, ...MAKES.map((m) => ({ value: m, label: [tileBack(m), t(m)] }))], settings.tiles, set('tiles', paintMood)),
     choice(t('tap'), [{ value: false, label: t('twoTaps') }, { value: true, label: t('oneTap') }], settings.oneTap, set('oneTap')),
     choice(t('showWaits'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.waits, set('waits', drawHint)),
     choice(t('sound'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.sound, set('sound', () => sound.setSound(settings.sound))),
@@ -684,7 +683,7 @@ $('menu').addEventListener('click', menuSheet);
 
 // The choices on the calendar.
 function pickHome(name) {
-  if (name === 'resume') { const saved = savedGame(); if (saved) { game = saved.game; rain = Boolean(saved.rain); pile.set(saved.pile); playOn(); } }
+  if (name === 'resume') { const saved = savedGame(); if (saved) { game = saved.game; pile.set(saved.pile); playOn(); } }
   else if (name === 'alone') rulesSheet();
   else if (name === 'faanTable') faanSheet(closeSheet);
   else if (name === 'settings') settingsSheet(closeSheet);
