@@ -20,7 +20,7 @@ const args = process.argv.slice(2);
 const opt = name => { const i = args.indexOf('--' + name); return i < 0 ? null : args[i + 1] ?? ''; };
 const file = name => { const b = fs.readFileSync(new URL('../' + name, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const SHAPES = [file('shapes.bin'), file('shapes2.bin')];
-const LANDS = ['wood', 'canyon', 'snow', 'lava'];
+const LANDS = ['wood', 'canyon', 'snow', 'lava', 'beach', 'garden'];
 const FRAME = .02, STEPS = 24; // 24 physics steps in every 1/50 s
 
 const only = opt('only')?.split(',');
@@ -83,9 +83,9 @@ function solve(world, p, line) {
 function trails() {
   let driven = 0, failed = 0;
   const wanted = opt('trail');
-  POOL.forEach(([seed, soft, order], i) => {
+  POOL.forEach(([seed, soft, order, lands], i) => {
     if (wanted !== null ? seed !== +wanted : i % of !== part) return;
-    const world = new Trail(SHAPES, seed, { soft, order }), said = [];
+    const world = new Trail(SHAPES, seed, { soft, order, lands }), said = [];
     for (const p of world.L) {
       if (only && !only.includes(p.k9)) continue;
       const r = solve(world, p, bestLine(p));
