@@ -1,12 +1,12 @@
 // Sheets for playing with friends: how to play, a name and a code, and the table before the start.
 import { ruleChoices, ruleList } from './rules.js';
 import { t } from './text.js';
-import { closeSheet, h, key, lacquer, sheet } from './ui.js';
+import { closeSheet, h, key, lacquer, piece, qrPicture, sheet } from './ui.js';
 
 const LETTERS = 12; // the longest name the server keeps
 
 export function waysSheet(app, { alone, open, join }) {
-  sheet(app, [], { label: t('start'), name: '.narrow.ways', buttons: [key(t('alone'), { data: { first: '' }, onclick: alone }), key(t('open'), { onclick: open }), key(t('join'), { onclick: join })] });
+  sheet(app, [], { label: t('start'), name: '.narrow', buttons: [lacquer('open', t('open'), { data: { first: '' }, onclick: open }), lacquer('join', t('join'), { onclick: join }), lacquer('alone', t('alone'), { onclick: alone })] });
 }
 
 export function messageSheet(app, text, back = closeSheet) {
@@ -21,50 +21,78 @@ export function whoSheet(app, { joining, name, code = '', back, go }) {
   const press = (digit) => { number.value = digit === null ? number.value.slice(0, -1) : `${number.value}${digit}`.slice(0, 4); check(); };
   const pad = joining ? h('div.pad', [1, 2, 3, 4, 5, null, 6, 7, 8, 9, 0].map((d) => key(d === null ? '⌫' : `${d}`, { 'aria-label': d === null ? t('erase') : `${d}`, onclick: () => press(d) }))) : null;
   const ready = () => who.value.trim() && (!joining || /^\d{4}$/.test(number.value));
-  const send = key(t(joining ? 'sit' : 'open'), { onclick: () => submit() });
+  const word = joining ? 'sit' : 'open'; const send = lacquer(word, t(word), { onclick: () => submit() }); const busy = h('p.hold', { role: 'status' });
   const check = () => { send.disabled = !ready(); };
   function submit() {
     if (!ready() || send.disabled) return;
-    send.disabled = true; send.firstChild.textContent = t('connecting');
+    send.disabled = true; busy.textContent = t('connecting');
     go({ name: who.value.trim(), code: number?.value });
   }
   who.addEventListener('input', check);
   number?.addEventListener('input', () => { number.value = number.value.replace(/\D/g, ''); check(); });
   for (const box of [who, number]) box?.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.isComposing) return; if (ready()) submit(); else if (box === who) number?.focus(); });
   const panel = sheet(app, h('div.who', h('label', h('span', t('name')), who), joining ? h('label', h('span', t('code')), number) : null, pad),
-    { label: t(joining ? 'join' : 'open'), stay: true, name: '.asking', buttons: [lacquer('back', t('back'), { onclick: back }), send] });
+    { label: t(joining ? 'join' : 'open'), stay: true, name: '.asking', buttons: [busy, lacquer('back', t('back'), { onclick: back }), send] });
   check();
   if (!name) who.focus({ preventScroll: true }); else (number ?? send).focus({ preventScroll: true });
   return panel;
 }
 
+// Who has sat down, each with a mug of tea. The host can send somebody away; the key asks first, since they cannot come back.
+function sitters({ you, host, seats }, remove) {
+  const ask = (seat) => (e) => {
+    const word = e.currentTarget.firstChild;
+    if (word.textContent === t('sure')) { remove(seat); return; }
+    word.textContent = t('sure'); setTimeout(() => { word.textContent = t('remove'); }, 3000);
+  };
+  return h('ol.sitters', seats.map((s, i) => h(`li${s ? '' : '.free'}${s && (!s.here || s.asleep) ? '.out' : ''}`, piece('span', 'props', 'mug', { 'aria-hidden': 'true' }), h('span.name', s ? s.name : t('computer')),
+    i === you ? h('i', t('you')) : i === host ? h('i', t('host')) : null,
+    you === host && s && i !== you ? key(t('remove'), { 'aria-label': `${t('remove')} ${s.name}`, data: { id: `out${i}` }, onclick: ask(i) }) : null)));
+}
+const codeLine = (code) => h('h2', `${t('code')} `, h('b.number', { 'aria-label': [...code].join(' ') }, code));
+
+export const linkTo = (code) => `${location.origin}${location.pathname}?table=${code}`;
+
+/* The way to a table for friends: a QR code and a link. During a game it also lists who is at the table; draw(message) keeps that up to date. */
+export function inviteSheet(app, { code, table = null, remove, back }) {
+  const link = linkTo(code); const people = h('div.people'); const said = h('p.hold', { role: 'status' });
+  const copy = async () => { try { await navigator.clipboard.writeText(link); said.textContent = t('copied'); } catch { said.replaceChildren(h('span.link', link)); } };
+  let last = '';
+  const draw = (message) => { const is = JSON.stringify(message.table); if (is !== last) { last = is; people.replaceChildren(sitters(message.table, remove)); } };
+  if (table) draw({ table });
+  // Phones offer WhatsApp and the like; where nothing is offered, the link can be copied.
+  const send = navigator.share ? lacquer('send', t('send'), { data: { first: '' }, onclick: () => navigator.share({ title: t('title'), text: t('come')(code), url: link }).catch(() => {}) }) : null;
+  const panel = sheet(app, h(`div.invite${table ? '.with' : ''}`, qrPicture(link, t('qr')), h('div', codeLine(code), table ? people : h('div.links', send, lacquer('copy', t('copy'), { onclick: copy })))),
+    { label: t('invite'), stay: true, name: '.asking', buttons: [said, table ? send ?? lacquer('copy', t('copy'), { onclick: copy }) : null, lacquer('back', t('back'), { onclick: back })] });
+  return { draw, open: () => panel.box.isConnected };
+}
+
 /* The table before the start. draw(message) shows a state from the server; `sent` sends one back. */
 export function lobbySheet(app, { send, leave, changed }) {
-  const page = h('div.lobby'); const feet = h('div.feet'); let last = ''; let now = null; let ruling = false; let panel = null;
-  const show = () => { ruling = false; panel = sheet(app, page, { label: t('lobby'), stay: true, name: '.waiting', buttons: [feet] }); };
+  const page = h('div.lobby'); const feet = h('div.feet'); let last = ''; let now = null; let over = false; let panel = null;
+  const show = () => { over = false; panel = sheet(app, page, { label: t('lobby'), stay: true, name: '.waiting', buttons: [feet] }); };
+  const back = () => { show(); draw(now); };
+  // Other sheets lie over this one; it is drawn again on the way back.
+  const invite = () => { over = true; inviteSheet(app, { code: now.code, back }); };
   function rules() {
-    ruling = true;
+    over = true;
     const options = { ...now.options };
     sheet(app, [h('h2', t('ruleSet')), ruleChoices(options, (name, value) => { options[name] = value; send({ type: 'options', options: { [name]: value } }); changed(name, value); })],
-      { label: t('ruleSet'), stay: true, buttons: [lacquer('back', t('back'), { onclick: () => { show(); draw(now); } })] });
+      { label: t('ruleSet'), stay: true, buttons: [lacquer('back', t('back'), { onclick: back })] });
   }
   function draw(message) {
     now = message;
-    if (ruling) return;
+    if (over) return;
     const { you, host, seats } = message.table; const mine = you === host;
     const is = JSON.stringify([message.code, message.options, message.table, document.documentElement.lang]);
     if (is === last) return;
     last = is;
     const held = document.activeElement?.dataset?.id;
-    page.replaceChildren(h('h2', `${t('code')} `, h('b.number', { 'aria-label': [...message.code].join(' ') }, message.code)),
-      h('ol.sitters', seats.map((s, i) => h(`li${s ? '' : '.free'}${s && !s.here ? '.out' : ''}`, h('span.name', s ? s.name : t('computer')),
-        i === you ? h('i', t('you')) : i === host ? h('i', t('host')) : null,
-        mine && s && i !== you ? key(t('remove'), { 'aria-label': `${t('remove')} ${s.name}`, data: { id: `out${i}` }, onclick: () => send({ type: 'remove', seat: i }) }) : null))),
-      ruleList(message.options));
+    page.replaceChildren(h('div', h('div.head', codeLine(message.code), lacquer('invite', t('invite'), { data: { id: 'invite' }, onclick: invite })), sitters(message.table, (seat) => send({ type: 'remove', seat }))), ruleList(message.options));
     feet.replaceChildren(lacquer('leave', t('leave'), { data: { id: 'leave' }, onclick: leave }),
-      ...(mine ? [key(t('ruleSet'), { data: { id: 'rules' }, onclick: rules }), lacquer('deal', t('deal'), { data: { id: 'deal' }, onclick: () => send({ type: 'start' }) })] : [h('p.hold', t('waitStart')(seats[host]?.name ?? ''))]));
+      ...(mine ? [lacquer('ruleSet', t('ruleSet'), { data: { id: 'rules' }, onclick: rules }), lacquer('deal', t('deal'), { data: { id: 'deal' }, onclick: () => send({ type: 'start' }) })] : [h('p.hold', t('waitStart')(seats[host]?.name ?? ''))]));
     panel.box.querySelector(`[data-id="${held ?? (mine ? 'deal' : 'leave')}"]`)?.focus({ preventScroll: true });
   }
   show();
-  return { draw, close: () => { if (ruling) closeSheet(); else panel.close(true); } };
+  return { draw, close: () => { if (over) closeSheet(); else panel.close(true); } };
 }

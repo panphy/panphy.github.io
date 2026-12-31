@@ -11,7 +11,8 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/help.js` | The 叫糊 hint |
 | `js/main.js` | The page: runs a game or follows one on the table server, buttons, results, menus, saving |
 | `js/remote.js` | The connection to the table server: comes back after a dropout, and turns the seats so that the player is seat 0 |
-| `js/friends.js` | The sheets for a name, a code and the table before the start |
+| `js/friends.js` | The sheets for a name, a code, an invitation and the table before the start |
+| `js/qr.js` | A QR code for a table's link |
 | `js/rules.js` | The house rules as choices |
 | `js/layout.js` | Where every tile goes; discards are thrown into a pile in the middle |
 | `js/scatter.js` | The places in that pile, none touching, made by `node beta/mahjong/art/scatter.mjs` |
@@ -41,7 +42,7 @@ The second plays whole games between computer players and checks the table after
 
 ## Table server
 
-For up to four people with a four-digit code. It is not deployed yet: `SERVER` in `js/remote.js` finds it only when the page is opened on this computer, and elsewhere 開枱 goes straight to a game against the computer. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
+For up to four people with a four-digit code; `mahjong.html?table=1204` opens the page with the code filled in. It is not deployed yet: `SERVER` in `js/remote.js` finds it only when the page is opened on this computer, and elsewhere 開枱 goes straight to a game against the computer. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
 
 - A dropped player keeps the seat; a computer player moves for them after a few seconds. The game stands still when nobody is awake.
 - Someone who comes late takes over a computer player, with its score, from the next hand.

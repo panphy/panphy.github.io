@@ -1,6 +1,6 @@
 // The page: runs a game against three computer players, or follows one at a table with friends (remote.js), and shows it.
 import { choose } from './bot.js';
-import { lobbySheet, messageSheet, waysSheet, whoSheet } from './friends.js';
+import { inviteSheet, lobbySheet, messageSheet, waysSheet, whoSheet } from './friends.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
 import { HEAP, PILE, WALLS, heapPose, layout, pile } from './layout.js';
@@ -38,7 +38,7 @@ function savedGame() {
 // ---- state ----
 let table = null; let seen = null; let rain = false;
 let game = null; // the whole game when it runs here
-let link = null; let room = null; let lobby = null; // the connection to a table with friends, its last state shown, and its sheet before the start
+let link = null; let room = null; let inviting = null; let lobby = null; // the connection to a table with friends, its last state shown, and its sheet before the start
 let run = 0; // goes up when a game is left, which ends the loop that was playing it
 let lifted = null; let answer = null; let spots = []; let flowersShown = [[], [], [], []];
 
@@ -62,6 +62,7 @@ function resize() {
   Object.assign(play.style, { left: `${keep.left}px`, top: `${keep.top}px`, width: `${table.area.w * u}px`, height: `${table.area.h * u}px` });
   app.style.setProperty('--u', `${u}px`);
   document.body.style.setProperty('--sheet-u', `${Math.max(1, Math.min(1.35, u))}`);
+  document.body.style.setProperty('--sheet-fit', `${Math.min(1.35, u)}`); // for the sheets that must show whole
   if (seen) show({ ms: 0 });
 }
 
@@ -531,7 +532,7 @@ async function follow(mine, id, opened) {
       if (id !== run) return;
       drawSeats(seen);
     } else { seen = state.seen; drawSeats(seen); if (!paper) drawHint(); }
-    notice();
+    notice(); if (inviting?.open()) inviting.draw(state);
     if (state.stage === 'end') { if (paper) paper.refresh(); else finalScores(); } else if (seen.phase === 'over') { if (paper) paper.refresh(); else results(); } else if (seen.actions.length) {
       // Nothing is asked of a player the computer is standing in for, nor twice of one whose answer is on its way.
       if (state.seats[ME].asleep) stopAsking();
@@ -552,9 +553,10 @@ function toLobby() {
 for (const touch of ['pointerdown', 'keydown']) addEventListener(touch, () => { if (link && room?.seats[ME]?.asleep) link.send({ type: 'here' }); });
 
 let asked = 0;
-function ways() {
-  const who = (joining) => whoSheet(app, {
-    joining, name: settings.name,
+function ways() { waysSheet(app, { alone: rulesSheet, open: () => who(false), join: () => who(true) }); }
+function who(joining, code = '') {
+  whoSheet(app, {
+    joining, code, name: settings.name,
     back: () => { asked++; link?.close(); link = null; ways(); },
     go: async ({ name, code }) => {
       settings.name = name; keepSettings();
@@ -564,7 +566,6 @@ function ways() {
       if (reply.code) sitDown(reply.code, { opened: true }); else messageSheet(app, t(`why_${reply.why}`));
     }
   });
-  waysSheet(app, { alone: rulesSheet, open: () => who(false), join: () => who(true) });
 }
 
 // ---- results ----
@@ -659,8 +660,8 @@ function rulesSheet() {
 // Goes over to the other language: a small enamel plate that names it in its own words.
 const languageButton = (name, after) => h(`button.enamel${name}`, english() ? '中文' : 'English', { lang: english() ? 'zh-Hant-HK' : 'en', onclick: () => { settings.language = english() ? 'zh' : 'en'; keepSettings(); speak(); after(); } });
 function menuSheet() {
-  const panel = sheet(app, link ? h('p.at-table', `${t('code')} `, h('b', link.code)) : [], { label: t('menu'), name: '.narrow', buttons: [
-    lacquer('play', t('play'), { data: { first: '' }, onclick: () => panel.close() }), lacquer('faanTable', t('faanTable'), { onclick: () => faanSheet(menuSheet) }),
+  const panel = sheet(app, link ? h('p.at-table', `${t('code')} `, h('b', link.code)) : [], { label: t('menu'), name: link ? '.narrow.pairs' : '.narrow', buttons: [
+    lacquer('play', t('play'), { data: { first: '' }, onclick: () => panel.close() }), link && room ? lacquer('invite', t('invite'), { onclick: () => { inviting = inviteSheet(app, { code: link.code, table: room.table, remove: (seat) => link?.send({ type: 'remove', seat }), back: menuSheet }); } }) : null, lacquer('faanTable', t('faanTable'), { onclick: () => faanSheet(menuSheet) }),
     lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); leave(); } }), languageButton('', () => { menuSheet(); app.querySelector('.sheet .enamel').focus({ preventScroll: true }); })] });
 }
 $('menu').addEventListener('click', menuSheet);
@@ -669,6 +670,7 @@ $('menu').addEventListener('click', menuSheet);
 function drawHome() {
   const saved = savedGame(); const en = english();
   const spot = (name, word, onclick, picture) => h(`button.spot.${name}`, { 'aria-label': t(word), onclick, disabled: !table }, picture ? h('img', { src: `mahjong/img/${picture}.webp`, alt: '', draggable: 'false' }) : null);
+  if (SERVER) new Image().src = `mahjong/img/friends${en ? '-en' : ''}.webp`; // ready for the sheet behind 開枱
   $('homeButtons').replaceChildren(
     spot('start', 'start', SERVER ? ways : rulesSheet, en ? 'start-en' : ''),
     saved ? spot('resume', 'resume', () => { game = saved.game; rain = Boolean(saved.rain); pile.set(saved.pile); playOn(); }, en ? 'resume-en' : '') : h('img.spot.resume', { src: 'mahjong/img/resume-none.webp', alt: '', draggable: 'false' }),
@@ -695,7 +697,12 @@ try {
   table = createTable($('table'));
   addEventListener('resize', resize); visualViewport?.addEventListener('resize', resize);
   resize(); paintMood(); drawHome(); stir(); $('homeNote').replaceChildren();
-  const seat = SERVER && read(SEATED); if (seat?.code) sitDown(seat.code, { back: true }); // the page was loaded again during a game
+  if (SERVER) {
+    const seat = read(SEATED)?.code; const asked = new URLSearchParams(location.search).get('table')?.match(/^\d{4}$/)?.[0]; // from a friend's link
+    if (location.search) history.replaceState(null, '', location.pathname);
+    if (seat && (!asked || asked === seat)) sitDown(seat, { back: true }); // the page was loaded again during a game
+    else if (asked) who(true, asked);
+  }
 } catch (error) {
   console.error(error);
   resize(); stir();
