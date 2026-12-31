@@ -7,7 +7,7 @@ import { ASCII, latinFont, letters, lettersOf } from './fonts.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
 import { createHome } from './home.js';
-import { HEAP, PILE, WALLS, heapPose, layout, pile, setUp } from './layout.js';
+import { HAND, HEAP, PILE, WALLS, heapPose, layout, pile, setUp, wallEnd } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import { MAKES } from './patterns.js';
 import { SERVER, openTable, sit } from './remote.js';
@@ -68,14 +68,11 @@ function inset() {
 let sized = ''; const sizeNow = () => JSON.stringify([innerWidth, innerHeight, devicePixelRatio, inset()]);
 function resize() {
   sized = sizeNow();
-  const w = innerWidth; const h_ = innerHeight;
-  const turned = h_ > w && w < 600; // an upright phone: the table lies on its side
-  const edge = inset();
-  const keep = turned ? { left: edge.top, right: edge.bottom, top: edge.right, bottom: edge.left } : edge;
-  app.classList.toggle('turned', turned);
+  const w = Math.max(innerWidth, innerHeight); const h_ = Math.min(innerWidth, innerHeight); // held upright, the page only asks to be turned (style.css), and the table is ready for that
+  const keep = inset();
   for (const side of ['top', 'right', 'bottom', 'left']) app.style.setProperty(`--p${side[0]}`, `${keep[side]}px`);
-  app.style.width = `${turned ? h_ : w}px`; app.style.height = `${turned ? w : h_}px`;
-  table?.resize(turned ? h_ : w, turned ? w : h_, keep); scene.fit();
+  app.style.width = `${w}px`; app.style.height = `${h_}px`;
+  table?.resize(w, h_, keep); scene.fit();
   if (!table) return;
   const u = table.unit; setUp(table);
   Object.assign(play.style, { left: `${keep.left}px`, top: `${keep.top}px`, width: `${table.area.w * u}px`, height: `${table.area.h * u}px` });
@@ -214,7 +211,8 @@ function shout(seat, word) {
 }
 
 // ---- moves, one after another ----
-const handSpot = (seat) => { // where a tile leaves another player's hand from
+const handSpot = (seat) => { // where a tile leaves a player's hand from, or comes to it
+  if (seat === ME) return table.heldPose(table.area.w / 2, table.area.h - HAND.y, HAND.w);
   const keys = table.keys().filter((k) => k.startsWith(`h${seat}-`));
   const pose = keys.length ? table.poseOf(keys[keys.length - 1]) : null;
   return pose ? { p: pose.p.clone(), q: pose.q.clone(), s: pose.s } : PILE();
@@ -223,7 +221,7 @@ const handSpot = (seat) => { // where a tile leaves another player's hand from
 // What the player saw just before the last tile was drawn, so that a discard is seen to land first.
 function withoutDraw(state, events) {
   const draw = events.find((e) => e.type === 'draw');
-  const flowers = events.filter((e) => e.type === 'flowers' && !e.got.length).flatMap((e) => e.tiles);
+  const flowers = events.filter((e) => e.type === 'flowers').flatMap((e) => e.tiles);
   if (!draw && !flowers.length) return state;
   const copy = structuredClone(state);
   if (draw) {
@@ -231,18 +229,23 @@ function withoutDraw(state, events) {
     if (p.hand) p.hand = p.hand.filter((x) => x !== draw.tile);
     p.count--; copy.drawn = null;
   }
-  copy.wallLeft += flowers.length + (draw ? 1 : 0);
+  const count = flowers.length + (draw ? 1 : 0);
+  copy.wallLeft += count; copy.undone = (state.undone ?? 0) + count - (firstEnd(events) === 'front' ? 1 : 0);
   copy.phase = 'claim';
   return copy;
 }
+// A tile is drawn from the front of the wall. What replaces a flower or completes a kong comes from the back.
+const firstEnd = (events) => (events.some((e) => e.type === 'kong') ? 'back' : events.some((e) => e.type === 'flowers') ? 'front' : events.find((e) => e.type === 'draw')?.end ?? 'front');
+function takeOne(state, end) { const pose = wallEnd(end); state.wallLeft--; if (end === 'back') state.undone--; show({ state }); return pose; }
 
-async function flyFlower(seat, tile) {
+// `from`: where it was drawn, if not from the hand.
+async function flyFlower(seat, tile, from = handSpot(seat)) {
   flowersShown[seat].push(tile);
   if (calm.matches) return;
   const key = `f${tile}`;
   const at = [[150, table.area.h - 95], [table.area.w - 60, 50], [table.area.w / 2 + 240, 50], [60, 50]][seat];
   const middle = table.heldPose(table.area.w / 2, table.area.h / 2 - 30, 52, { face: kindOf(tile) });
-  table.place(key, middle, { from: { ...PILE(), face: kindOf(tile) }, ms: 220 });
+  table.place(key, middle, { from: { ...from, face: kindOf(tile) }, ms: 220 });
   sound.flower(seat);
   await wait(430);
   table.place(key, table.heldPose(at[0], at[1], 12, { face: kindOf(tile) }), { ms: 240 });
@@ -265,16 +268,18 @@ async function present(now, mine, id) {
     if (e.from !== null) { shout(e.seat, e.type); sound.call(e.seat, e.type === 'kong' ? 4 : 3); }
     if (e.seat !== ME) for (const x of now.players[e.seat].melds[e.meld].tiles) if (x !== null && x !== e.tile) from[`t${x}`] = handSpot(e.seat);
   }
+  const has = (type) => mine.some((e) => e.type === type);
+  if ((has('kongCall') && !has('kong')) || (has('flowers') && !draw && !over)) now.undone = 1; // nothing has been drawn for it yet
   seen = now;
-  const before = withoutDraw(now, mine);
+  const before = withoutDraw(now, mine); let end = firstEnd(mine);
   show({ state: before, from, reveal: false });
   if (first.type === 'discard') { sound.discard(first.seat, calm.matches ? 0 : .13); $('say').textContent = `${playerName(first.seat)}: ${tileName(kindOf(first.tile))}`; }
   await wait(first.type === 'discard' ? 430 : first.type === 'draw' ? 0 : 620);
   if (id !== run) return;
-  for (const e of mine) if (e.type === 'flowers') { cast.event(e); for (const tile of e.tiles) { await flyFlower(e.seat, tile); if (id !== run) return; drawSeats(before); } }
+  for (const e of mine) if (e.type === 'flowers') { cast.event(e); for (const tile of e.tiles) { const from = takeOne(before, end); end = 'back'; await flyFlower(e.seat, tile, from); if (id !== run) return; drawSeats(before); } }
   if (draw) {
     const key = draw.tile === null ? `h${draw.seat}-${now.players[draw.seat].count - 1}` : `t${draw.tile}`;
-    show({ from: { [key]: PILE() } });
+    show({ from: { [key]: { ...wallEnd(end), move: { arc: .02, ms: 280 } } } });
     sound.draw(draw.seat);
     if (draw.seat === ME) { $('say').textContent = tileName(kindOf(draw.tile)); }
     await wait(draw.seat === ME ? 120 : 200); if (id !== run) return;
@@ -343,7 +348,8 @@ async function dealHand(now, events, id) {
   await washTiles(id);
   if (id !== run) return;
   // Four tiles at a time go round the table, off the end of the wall.
-  const poses = layout(seen, table, {}); const still = calm.matches || hurry;
+  const dealt = structuredClone(seen); for (const p of dealt.players) { dealt.wallLeft += p.flowers.length; p.flowers = []; } // the flowers have not been replaced yet
+  const poses = layout(dealt, table, {}); const still = calm.matches || hurry;
   const hands = SEATS.map((seat) => [...poses.keys()].filter((key) => (seat === ME ? key.startsWith('t') : key.startsWith(`h${seat}-`))));
   const from = {}; const times = []; let taken = 0;
   for (let round = 0; hands.some((list) => list.length); round++) for (let k = 0; k < 4; k++) {
@@ -352,17 +358,17 @@ async function dealHand(now, events, id) {
     for (const key of four) from[key] = { ...WALLS[taken++], move: { delay, arc: .035 } };
   }
   for (const key of table.keys()) table.remove(key);
-  if (!still) WALLS.forEach((slot, i) => { // the rest of the wall is drawn in to the side, out of the way
-    if (i < taken) return;
-    const away = slot.p.clone(); away[slot.side % 2 ? 'x' : 'y'] *= 1.12; const end = times.length * 78;
-    table.place(`f-wall${i}`, { ...slot, p: away, s: .08 }, { from: slot, ms: 170, delay: end, even: true });
-  });
-  dealing = false; show({ from, ms: 250 });
+  dealing = false; show({ state: dealt, from, ms: 250 });
   sound.deal(times);
   await wait(still ? 0 : times.length * 78 + 165); if (id !== run) return;
-  for (const key of table.keys()) if (key.startsWith('f-wall')) table.remove(key);
   await wait(300);
-  for (const e of events) if (e.type === 'flowers') for (const tile of e.tiles) { if (id !== run) return; await flyFlower(e.seat, tile); if (id !== run) return; drawSeats(seen); }
+  dealt.undone = 0;
+  for (const e of events) if (e.type === 'flowers') for (const tile of e.tiles) {
+    if (id !== run) return;
+    await flyFlower(e.seat, tile); if (id !== run) return;
+    const from = takeOne(dealt, 'back'); if (!calm.matches) { table.place('f-new', handSpot(e.seat), { from, ms: 230, arc: .02 }); await wait(230); table.remove('f-new'); if (id !== run) return; }
+  }
+  show();
 }
 
 // ---- the player's choices ----
@@ -408,7 +414,7 @@ function shake(tile) { $('hand').querySelector(`[data-tile="${tile}"]`)?.animate
 {
   const box = $('hand');
   let down = null;
-  const local = (e) => (app.classList.contains('turned') ? { x: e.clientY, y: -e.clientX } : { x: e.clientX, y: e.clientY });
+  const local = (e) => ({ x: e.clientX, y: e.clientY });
   box.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('button'); if (!b || e.button) return;
     const tile = Number(b.dataset.tile);
