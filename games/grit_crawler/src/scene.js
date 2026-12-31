@@ -1,15 +1,14 @@
 import * as THREE from 'three/webgpu';
-import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, normalMap, attribute, uniform, time, sin, cos, clamp, max, min, pow, dot, normalize, abs, mx_noise_float, instanceIndex, textureLoad, ivec2, atan, fract, floor, length, sqrt, Fn, screenUV, cameraPosition, vertexColor, varying, hash, sign, positionView, equirectUV, positionWorldDirection, luminance, exp, step, select } from 'three/tsl';
+import { texture, uv, vec2, vec3, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, normalMap, attribute, uniform, time, sin, clamp, max, pow, dot, normalize, abs, mx_noise_float, instanceIndex, fract, length, sqrt, Fn, cameraPosition, equirectUV, positionWorldDirection, luminance, exp } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261231o';
-import SHAPES from './shapes.js?v=20261231o';
+import { SX, SZ, NX, NZ, WATER, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261231p';
+
 
 export const SUN = new THREE.Vector3(.551, .578, .601).normalize();
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
-const LAYOUT = { rock: ['a', 'b', 'c'] };
 
 /** Phones get smaller pictures, so they do not run out of memory. */
 const shrink = (t, n) => { const i = t.image, k = n / Math.max(i.width, i.height); if (!n || k >= 1) return t; const c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; return t; };
@@ -60,8 +59,7 @@ export function build(scene, T, world, Q) {
   const sun = new THREE.DirectionalLight(0xffe2b8, 6.2); sun.position.copy(SUN).multiplyScalar(14); scene.add(sun, sun.target); sun.castShadow = true; const sc = sun.shadow.camera; sc.left = -8.2; sc.right = 8.2; sc.top = 6.6; sc.bottom = -6.6; sc.near = 1; sc.far = 30; sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.bias = -.0006; sun.shadow.normalBias = .006; sun.shadow.radius = 2.2; up.sun = sun;
   scene.environment = T.sky; scene.environmentIntensity = .62;
   T.bg.mapping = THREE.UVMapping; T.bg.wrapT = THREE.ClampToEdgeWrapping; const bgc = texture(T.bg, equirectUV(positionWorldDirection.normalize())).rgb; scene.backgroundNode = bgc.mul(bgc).mul(4).mul(.62);
-  scene.fogNode = null; const haze = uniform(new THREE.Color(.50, .52, .36)); 
-  const air = (c) => { const d = positionView.z.negate(); return c; };
+  scene.fogNode = null;
   // ground height as a picture, so rocks can gather soil round their feet
   const hd = new Uint16Array(NX * NZ); for (let i = 0; i < hd.length; i++) hd[i] = THREE.DataUtils.toHalfFloat(world.H[i]); const ht = new DT(hd, NX, NZ, THREE.RedFormat, THREE.HalfFloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true;
   const gUV = positionWorld.xz.add(vec2(SX, SZ)).div(vec2(2 * SX, 2 * SZ)), gH = texture(ht, gUV).r, overG = positionWorld.y.sub(gH), wetLine = smoothstep(WATER + .055, WATER + .008, positionWorld.y.add(mx_noise_float(positionWorld.mul(26)).mul(.012)));

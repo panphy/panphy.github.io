@@ -1,11 +1,11 @@
 // Back Garden: how the ground lies, and what stands on it. How it looks is in scene5.js.
-import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231o';
+import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231p';
 const { abs, hypot, max, min, sin, cos, PI } = Math, mix = (a, b, t) => a + (b - a) * t;
 export const YARD = { x: 6.80, z: 6.00 }, PATIO = -2.25;
 export const HILLS = [[-1.75, -1.0, .20, .11], [-1.15, -.55, .17, .09], [-2.05, -.35, .22, .13], [-1.40, .08, .19, .10], [-2.45, .30, .16, .08], [-.85, .30, .15, .08], [-2.65, -.85, .17, .10]];
 export const PLOT = { x0: -6.2, x1: -3.5, z0: -1.55, z1: 1.35, step: .42 }, POND = { x: 1.75, z: 3.55, a: 1.42, b: .86, y: -.045 }, MUD = { x: .25, z: 1.35, r: .50 }, BED = { x: 3.0, z: -.35, a: .72, b: .46, h: .19 }, POOL = { x: 4.95, z: .95, r: .90, tube: .075, y: .115 }, ROCKS = { x: 5.15, z: 4.35, r: 1.30, h: .56 };
 /** the way over the rockery: only half-buried stones lie on it */
-export const CLIMB = [[4.95, 2.7], [4.90, 3.55], [4.80, 4.25], [5.35, 4.55], [5.95, 4.05], [6.25, 3.2], [6.25, 2.6]], climb = (x, z) => { let d = 9; for (let i = 1; i < CLIMB.length; i++) { const [a, b] = CLIMB[i - 1], [c, e] = CLIMB[i], u = c - a, v = e - b, t = min(1, max(0, ((x - a) * u + (z - b) * v) / (u * u + v * v))); d = min(d, hypot(x - a - u * t, z - b - v * t)); } return d; };
+const CLIMB = [[4.95, 2.7], [4.90, 3.55], [4.80, 4.25], [5.35, 4.55], [5.95, 4.05], [6.25, 3.2], [6.25, 2.6]], climb = (x, z) => { let d = 9; for (let i = 1; i < CLIMB.length; i++) { const [a, b] = CLIMB[i - 1], [c, e] = CLIMB[i], u = c - a, v = e - b, t = min(1, max(0, ((x - a) * u + (z - b) * v) / (u * u + v * v))); d = min(d, hypot(x - a - u * t, z - b - v * t)); } return d; };
 export const rough = (x, z) => sm(.12, -.12, hypot((x + 2.05) / 1.45, (z - 2.75) / 1.05) - 1 + (noise(x * 3, z * 3) - .5) * .3); // where nobody has mown
 export const border = (x, z) => sm(.04, -.04, 4.98 - z + .16 * sin(x * 1.3) + 1.2 * sm(3.2, 4.0, x)) + sm(-6.28, -6.38, x + .12 * sin(z * 1.7)) * sm(1.5, 1.7, z); // the flower border
 const inPond = (x, z) => hypot((x - POND.x) / POND.a, (z - POND.z) / POND.b) + (noise(x * 2.3, z * 2.3 + 5) - .5) * .16, inPlot = (x, z, m = 0) => x > PLOT.x0 - m && x < PLOT.x1 + m && z > PLOT.z0 - m && z < PLOT.z1 + m, inBed = (x, z) => max(abs(x - BED.x) - BED.a, abs(z - BED.z) - BED.b);

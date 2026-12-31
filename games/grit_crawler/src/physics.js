@@ -25,7 +25,7 @@ export class Body {
 }
 
 /** Every number a garage could change later. */
-export const TRUCK = {
+const TRUCK = {
   wheelbase: .324, track: .206, radius: .0595, width: .046, chassisM: 1.95, axleM: .56, ballast: 0,
   spring: 215, damp: 7.5, stop: 5200, travel: .046,            // each shock: N/m, N s/m, bump stop, metres either way
   foam: 150, foamDamp: 1.5, side: 170, grip: 1.12,             // per tire sample
@@ -63,7 +63,7 @@ export class Truck {
     for (const e of [0, 1]) { this.ch.at(this.ax[e].p, this.home[e]); } this.spin = 0; this.diff = [0, 0]; for (const w of this.wheels) { w.on.fill(0); w.dent.fill(0); } for (const q of this.scrapes) q.on = 0; this.steer = 0; this.kick = this.stopT = this.scrape = this.impact = 0; this.astray = [0, 0];
   }
   step(h = STEP) {
-    const k = this.k, ch = this.ch, A = T1, B = T2, VA = T3, VB = T4, n = T5, Wh = this.wheels; this.time += h;
+    const k = this.k, ch = this.ch, A = T1, B = T2, VA = T3, VB = T4, Wh = this.wheels; this.time += h;
     // links: very stiff rods
     for (const l of this.links) { const ax = this.ax[l.e]; ch.at(A, l.a); ax.at(B, l.b); let x = B[0] - A[0], y = B[1] - A[1], z = B[2] - A[2]; const d = hyp(x, y, z); x /= d; y /= d; z /= d; ch.vel(VA, A); ax.vel(VB, B); const v = (VB[0] - VA[0]) * x + (VB[1] - VA[1]) * y + (VB[2] - VA[2]) * z, f = 62000 * (d - l.len) + 42 * v; l.f = f; ch.push(A, f * x, f * y, f * z); ax.push(B, -f * x, -f * y, -f * z); }
     for (const s of this.shocks) { const ax = this.ax[s.e]; ch.at(A, s.a); ax.at(B, s.b); let x = B[0] - A[0], y = B[1] - A[1], z = B[2] - A[2]; const d = hyp(x, y, z); x /= d; y /= d; z /= d; ch.vel(VA, A); ax.vel(VB, B); const v = (VB[0] - VA[0]) * x + (VB[1] - VA[1]) * y + (VB[2] - VA[2]) * z; const c = s.rest - d; let f = -k.spring * Math.max(0, c) + k.damp * v; const lo = s.rest - 2 * k.travel; if (d < lo) f -= k.stop * (lo - d); if (d > s.rest) f += k.stop * (d - s.rest); s.len = d; s.v = v; ch.push(A, f * x, f * y, f * z); ax.push(B, -f * x, -f * y, -f * z); }
@@ -81,7 +81,7 @@ export class Truck {
     // a locked axle wants to go straight on: its wheels cannot turn at different speeds, so the front ones scrub and give up part of the angle
     const want = this.in.steer * k.lock * (this.locked[0] ? .76 : 1) * (this.locked[1] ? .88 : 1), load = Math.min(1, Math.abs(this.kick || 0) / k.servoT), ds = clamp(want - this.steer, -k.servo * h * (1 - .8 * load), k.servo * h * (1 - .8 * load)); this.steer += ds;
     // tires
-    let sum = 0, kick = 0; const Rw = this.wheels, shaft = this.spin; let work = 0;
+    let sum = 0, kick = 0; const Rw = this.wheels, shaft = this.spin;
     for (let i = 0; i < 4; i++) {
       const w = Rw[i], e = i >> 1, ax = this.ax[e], left = (i & 1) ? -1 : 1, st = e ? 0 : this.steer;
       // the inside wheel turns a little more
@@ -89,7 +89,7 @@ export class Truck {
       const kn = T6; ax.at(kn, [left * (k.track / 2 - .012), -.013, 0]); // king pin, below the axle because of the portal gears
       ax.dir(w.axis, [c, 0, -sn]); ax.dir(w.fwd, [sn, 0, c]); ax.dir(w.up, [0, 1, 0]); const C = w.c, X = w.axis, F = w.fwd, U = w.up; C[0] = kn[0] + X[0] * left * .012; C[1] = kn[1] + X[1] * left * .012; C[2] = kn[2] + X[2] * left * .012;
       const om = shaft + (i & 1 ? -1 : 1) * this.diff[e]; w.w = om; this.angle[i] = (this.angle[i] + om * h) % (Math.PI * 2); const co = Math.cos(this.angle[i]), si = Math.sin(this.angle[i]);
-      let tq = 0, soft = 0, Fn = 0, sl = 0, sk = 0, kind = 0, hx = 0, hy = 0, hz = 0; const near = this.ground.near ? this.ground.near(C, k.radius + .02) : true; w.load = 0;
+      let tq = 0, soft = 0, Fn = 0, sl = 0, kind = 0, hx = 0, hy = 0, hz = 0; const near = this.ground.near ? this.ground.near(C, k.radius + .02) : true; w.load = 0;
       if (near) for (let j = 0; j < NS; j++) {
         const a = this.ca[j] * co - this.sa[j] * si, b = this.sa[j] * co + this.ca[j] * si, r = this.sr[j], xo = this.sx[j]; // forward and up parts of the sample; positive spin rolls forward
         const f = b * r, u = a * r; const px = C[0] + X[0] * xo + F[0] * f + U[0] * u, py = C[1] + X[1] * xo + F[1] * f + U[1] * u, pz = C[2] + X[2] * xo + F[2] * f + U[2] * u;
@@ -117,7 +117,6 @@ export class Truck {
       if (th < 0 && shaft > .35) this.stopT = .28; else if (this.stopT > 0) this.stopT = th < 0 ? this.stopT - h : 0;
       if (th === 0) { M = -(lo ? .055 : .012) * shaft; hold = Math.abs(shaft) < .6 ? (lo ? .62 : .12) : lo ? .30 : .075; } else if (this.stopT > 0) { M = 0; hold = Math.min(1, .25 - th * 1.3) * (lo ? 3.6 : 1.5); } else { const s = Math.sign(th); M = s * clamp(g.stall * (Math.abs(th) - s * shaft / g.top), 0, g.stall * (s * shaft < 0 ? .35 + .5 * Math.abs(th) : 1)); hold = lo ? .16 : .05; }
     }
-    this.braking = this.stopT > 0;
     let sp = shaft + (M + sum) / J * h; const fr = hold / J * h; sp = Math.abs(sp) <= fr ? 0 : sp - Math.sign(sp) * fr; const drive = (sp - shaft) * J / h - sum; this.spin = sp; this.motor = M; this.pull = sum;
     // the axles push back against the torque they pass on, and the chassis twists
     for (const e of [0, 1]) { const ax = this.ax[e], T = -drive * .5; const X = T8; ax.dir(X, UX); ax.t[0] += X[0] * T; ax.t[1] += X[1] * T; ax.t[2] += X[2] * T; const l = Rw[e * 2].tq, r = Rw[e * 2 + 1].tq; if (this.locked[e]) this.diff[e] *= .8; else this.diff[e] = (this.diff[e] + (l - r) / .0030 * h) * .9995; }
@@ -130,6 +129,6 @@ export class Truck {
   }
   get speed() { return this.ch.v[0] * this.ch.R[2] + this.ch.v[1] * this.ch.R[5] + this.ch.v[2] * this.ch.R[8]; }
 }
-const UX = [1, 0, 0], UZ = [0, 0, 1], v3 = () => [0, 0, 0], T1 = v3(), T2 = v3(), T3 = v3(), T4 = v3(), T5 = v3(), T6 = v3(), T7 = v3(), T8 = v3(), O = [0, 0, 1, 0, 1, 0, 0, null];
+const UX = [1, 0, 0], UZ = [0, 0, 1], v3 = () => [0, 0, 0], T1 = v3(), T2 = v3(), T3 = v3(), T4 = v3(), T6 = v3(), T7 = v3(), T8 = v3(), O = [0, 0, 1, 0, 1, 0, 0, null];
 const past = (x, a, b) => x < a ? x - a : x > b ? x - b : 0;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;

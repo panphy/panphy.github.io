@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 export const LEAFY = 1;
 const M = new THREE.Matrix4();
 /** The same shape with everything finer than a cell melted together: its corners fall into cells, and a triangle that ends up in one or two of them is gone. Corners from different parts of the picture stay apart. */
-export function melt(g, cell) {
+function melt(g, cell) {
   const A = Object.entries(g.attributes).filter(([, q]) => !q.isInstancedBufferAttribute), P = g.attributes.position, U = g.attributes.uv, T = g.attributes.part, at = new Map(), of = new Int32Array(P.count), first = [], N = [];
   for (let i = 0; i < P.count; i++) { const k = `${Math.round(P.getX(i) / cell)},${Math.round(P.getY(i) / cell)},${Math.round(P.getZ(i) / cell)},${U ? Math.round(U.getX(i) * 14) + '/' + Math.round(U.getY(i) * 14) : ''},${T ? Math.round(T.getX(i) * 3) + '/' + Math.round(T.getY(i) * 3) : ''}`; let n = at.get(k); if (n === undefined) { at.set(k, n = first.length); first.push(i); N.push([0, 0, 0, 0]); } of[i] = n; const s = N[n]; s[0] += P.getX(i); s[1] += P.getY(i); s[2] += P.getZ(i); s[3]++; }
   const ix = [], seen = new Set(), I = g.index, count = I ? I.count : P.count, c = i => of[I ? I.getX(i) : i]; for (let i = 0; i < count; i += 3) { const a = c(i), b = c(i + 1), d = c(i + 2); if (a === b || b === d || a === d) continue; const k = [a, b, d].sort((x, y) => x - y).join(); if (seen.has(k)) continue; seen.add(k); ix.push(a, b, d); }

@@ -1,10 +1,10 @@
 // How the canyon, the frozen creek and the workshop look. The wood has its own file.
 import * as THREE from 'three/webgpu';
-import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, uniform, time, sin, clamp, max, min, pow, dot, normalize, abs, mx_noise_float, fract, floor, length, cameraPosition, cameraViewMatrix, equirectUV, positionWorldDirection, luminance, exp, mod, instancedBufferAttribute, hash, sign, step } from 'three/tsl';
+import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, time, sin, clamp, max, min, pow, normalize, abs, mx_noise_float, fract, length, cameraPosition, cameraViewMatrix, equirectUV, positionWorldDirection, luminance, mod, instancedBufferAttribute } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SX, SZ, NX, NZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231o';
-import { bake, nrm, DT } from './scene.js?v=20261231o';
-const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), M4 = () => new THREE.Matrix4();
+import { SX, SZ, NX, NZ, fbm, rand, reseed } from './world.js?v=20261231p';
+import { bake, nrm, DT } from './scene.js?v=20261231p';
+const V = (x, y, z) => new THREE.Vector3(x, y, z), M4 = () => new THREE.Matrix4();
 const gUV = () => positionWorld.xz.add(vec2(SX, SZ)).div(vec2(2 * SX, 2 * SZ));
 
 export function basics(scene, T, world, Q, o) {
@@ -45,7 +45,7 @@ export function canyon(scene, T, world, Q) {
   const tx = texture(T.ss_n, P.zy.mul(k)).xy.sub(.5), ty = texture(T.ss_n, P.xz.mul(k)).xy.sub(.5), tz = texture(T.ss_n, P.xy.mul(k)).xy.sub(.5), rockN = vec3(0, tx.y, tx.x).mul(W.x).add(vec3(ty.x, 0, ty.y).mul(W.y)).add(vec3(tz.x, tz.y, 0).mul(W.z)).mul(1.5).add(vec3(0, b3.mul(.22), 0).mul(steep)), rs2 = texture(T.rs_n, P.xz.mul(.8)).xy.sub(.5), rg = mx_noise_float(vec3(P.xz.mul(1.1), 6)).mul(.5).add(.6), sandN = vec3(rs2.x.mul(.8).add(rip.mul(.11).mul(rg)).sub(tr.dx.mul(-.9)), 0, rs2.y.mul(.8).add(rip.mul(.07).mul(rg)).sub(tr.dz.mul(-.9))); m.normalNode = K.toView(normalize(N.add(mix(rockN, sandN, s)))); K.ground(m, .72);
   const dust = rs.mul(vec3(1.9, 1.38, 1.0)), mats = {}; for (const n of ['n0', 'n1', 'n2', 'n3', 'n4']) mats[n] = stone(K, T[n], T[n + '_n'], { tint: vec3(1.02, .80, .62), foot: dust, over: dust, lo: .72, hi: 1.15, amt: .5 }); mats.qlog = stone(K, T.qlog, T.qlog_n, { tint: vec3(.95, .88, .80), foot: dust }); K.rock = n => [bake(T.desertG[n][0]), mats[n] || mats.qlog]; { const by = {}; for (const it of world.items) (by[it.n] ||= []).push(it); for (const n in by) { const q9 = inst(bake(T.desertG[n][0]), mats[n] || mats.qlog, by[n].map(it => M4().set(it.R[0] * it.s, it.R[1] * it.s, it.R[2] * it.s, it.x, it.R[3] * it.s, it.R[4] * it.s, it.R[5] * it.s, it.y, it.R[6] * it.s, it.R[7] * it.s, it.R[8] * it.s, it.z, 0, 0, 0, 1)), true); if (q9) q9.name = 'rock'; } }
   { // quiver trees on the skyline
-    const ma = [plain(T, 'qat'), plain(T, 'qal', { side: THREE.DoubleSide })], mb = plain(T, 'qb', { side: THREE.DoubleSide }), A = [], B = []; for (const [x, z, sc, yaw, t] of [[-6.7, 3.0, 1.15, 0, 0], [6.5, 4.6, 1.2, 2, 1], [3.6, 6.2, 1.0, 1, 0], [-3.2, 6.2, 1.25, 4, 1], [-7.2, -1.6, 1.1, 3, 1], [7.3, -.4, 1.1, 5, 0], [.8, 7.1, 1.3, 2.2, 1], [-5.4, -6.2, 1.0, .6, 0], [5.8, -5.6, 1.1, 3.3, 1], [-9.5, 6.2, 1.5, 1, 0], [9.6, 6.6, 1.5, 0, 1]]) (t ? B : A).push(at(x, world.height(x, z) - .06, z, sc, yaw)); T.desertG.qa.forEach((o, i) => inst(bake(o), ma[/leaf/.test(o.material.name) ? 1 : 0], A, true)); T.desertG.qb.forEach(o => inst(bake(o), mb, B, true)); }
+    const ma = [plain(T, 'qat'), plain(T, 'qal', { side: THREE.DoubleSide })], mb = plain(T, 'qb', { side: THREE.DoubleSide }), A = [], B = []; for (const [x, z, sc, yaw, t] of [[-6.7, 3.0, 1.15, 0, 0], [6.5, 4.6, 1.2, 2, 1], [3.6, 6.2, 1.0, 1, 0], [-3.2, 6.2, 1.25, 4, 1], [-7.2, -1.6, 1.1, 3, 1], [7.3, -.4, 1.1, 5, 0], [.8, 7.1, 1.3, 2.2, 1], [-5.4, -6.2, 1.0, .6, 0], [5.8, -5.6, 1.1, 3.3, 1], [-9.5, 6.2, 1.5, 1, 0], [9.6, 6.6, 1.5, 0, 1]]) (t ? B : A).push(at(x, world.height(x, z) - .06, z, sc, yaw)); T.desertG.qa.forEach(o => inst(bake(o), ma[/leaf/.test(o.material.name) ? 1 : 0], A, true)); T.desertG.qb.forEach(o => inst(bake(o), mb, B, true)); }
   reseed(12); { // low bushes in the sand
     const mt = plain(T, 'bush', { side: THREE.DoubleSide, tint: vec3(1.15, 1.02, .72) }), L = [[], [], [], []]; for (let i = 0, n = 0; i < 4000 && n < Q.ferns * .42; i++) { const x = (rand() * 2 - 1) * 8.4, z = (rand() * 2 - 1) * 7.2, h = world.height(x, z), e = .1; if (Math.abs(world.height(x + e, z) - h) > .05 || Math.abs(world.height(x, z + e) - h) > .05 || !world.off(x, z, .22) || fbm(x * .8, z * .8 + 9, 2) < .47) continue; L[rand() * 4 | 0].push(at(x, h - .01, z, .12 + rand() * .17, rand() * 6.28)); n++; } L.forEach((l, i) => inst(bake(T.desertG['bush' + i][0]), mt, l, true)); }
   { // dry grass
@@ -56,7 +56,7 @@ export function canyon(scene, T, world, Q) {
 
 /* ------------------------------------------------ workshop */
 export function shop(scene, T, world, Q) {
-  const K = basics(scene, T, world, Q, { env: .17, back: 0x050505 }), { big, fine, inst, at, add } = K, R = world.map.room, P = positionWorld, oil = K.kind(13);
+  const K = basics(scene, T, world, Q, { env: .17, back: 0x050505 }), { fine, inst, at, add } = K, R = world.map.room, P = positionWorld, oil = K.kind(13);
   const lamp = (x, z, I, sh) => { const l = new THREE.SpotLight(0xffc07a, I, 0, 1.16, .55, 1.55); l.position.set(x, 1.90, z); l.target.position.set(x, 0, z); scene.add(l, l.target); if (sh) { l.castShadow = true; l.shadow.mapSize.set(Q.shadow / 2, Q.shadow / 2); l.shadow.camera.near = .2; l.shadow.camera.far = 7; l.shadow.bias = -.00025; l.shadow.normalBias = .0015; l.shadow.radius = 3; } return l; }; lamp(.35, .1, 17, 1); lamp(3.9, .4, 13, 1);
   for (const [x, z] of [[-4.2, R.z - .22], [1.2, -R.z + .22]]) { const p = new THREE.PointLight(0xffa85c, 2.6, 7, 1.7); p.position.set(x, 1.72, z); scene.add(p); } const moon = new THREE.SpotLight(0x7ea6ff, 26, 0, .62, .8, 1.4); moon.position.set(-R.x + .05, 2.35, -1.4); moon.target.position.set(-1.4, 0, -.7); scene.add(moon, moon.target); if (Q.ao) { moon.castShadow = true; moon.shadow.mapSize.set(1024, 1024); moon.shadow.camera.near = .2; moon.shadow.camera.far = 9; moon.shadow.bias = -.0003; moon.shadow.normalBias = .0015; }
   const dust = vec3(.20, .17, .145); { // concrete, swept but never clean

@@ -1,6 +1,6 @@
 // The woodland hollow: one ground surface and about two hundred scanned rocks, shared by the physics and the picture.
-import SHAPES_A from './shapes.js?v=20261231o'; import SHAPES_B from './shapes2.js?v=20261231o';
-import { MAPS } from './maps.js?v=20261231o';
+import SHAPES_A from './shapes.js?v=20261231p'; import SHAPES_B from './shapes2.js?v=20261231p';
+import { MAPS } from './maps.js?v=20261231p';
 export const SX = 7.5, SZ = 6.5, CELL = .02, NX = Math.round(2 * SX / CELL) + 1, NZ = Math.round(2 * SZ / CELL) + 1, WATER = -.088;
 /** What a wheel can stand on. grip multiplies the tire's own; soft is how much it drags at a rolling wheel. */
 export const KIND = { soil: 1, rock: 2, wood: 3, moss: 4, bed: 5, plastic: 6, snow: 8, ice: 9, sand: 10, slick: 11, floor: 12, oil: 13, track: 14, mud: 15 };
@@ -43,7 +43,7 @@ export class World {
       const share = it.top ? .30 : .12, most = s * (it.top ? .18 : .45); let d = 0; while (d < most && U.filter(g => g - d > .012).length > U.length * share) d += s * .02; it.y -= d;
     }
   }
-  add(n, x, z, s, sink, yaw, tx = 0, tz = 0, y) {
+  add(n, x, z, s, sink, yaw, tx = 0, tz = 0) {
     const t = this.SH.findIndex(q => q.n === n), cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(tx), sx = Math.sin(tx), cz = Math.cos(tz), sz = Math.sin(tz);
     const R = [cy * cz + sy * sx * sz, -cy * sz + sy * sx * cz, sy * cx, cx * sz, cx * cz, -sx, -sy * cz + cy * sx * sz, sy * sz + cy * sx * cz, cy * cx]; // yaw, then lean
     const it = { n, t, x, y: this.seat(x, z, s, n) - sink * s, z, s, R, kind: /^q?log|^s/.test(n) ? 3 : 2 }; this.items.push(it); return it;
@@ -84,7 +84,7 @@ export class World {
     return this.T = { H, clear, run, side, deck, plank };
   }
   timber() {
-    const { H, clear, run, side, deck, plank } = this.tools();
+    const { H, clear, deck, plank } = this.tools();
     reseed(77);
     { // the bridge over the stream, with a ramp at each end
       const x = -2.2, a = -.66, b = .66, y = Math.max(H(x, a), H(x, b)) + .075; deck(x, y, a, x, y, b, .46, .022); for (const [z, s] of [[a, -1], [b, 1]]) { const e = z + s * .40; if (s < 0) deck(x, H(x, e) + .012, e, x, y, z, .62, .022); else deck(x, y, z, x, H(x, e) + .012, e, .62, .022); } for (const z of [a + .04, -.27, .27, b - .04]) for (const s of [-1, 1]) { const g = H(x + s * .19, z); this.boards.push({ x: x + s * .19, y: (g - .06 + y - .02) / 2, z, w: .05, t: y + .04 - g, l: .05, yaw: 0, tilt: 0, post: 1 }); } clear(x, 0, .6, 2.9, 0); clear(x, 1.72, 2.3, .75, 0); this.bridge = { x, a, b, y };
@@ -116,11 +116,13 @@ export class World {
   }
   /** o = [depth, nx, ny, nz, grip, kind, drag, moving thing] at the deepest surface */
   query(x, y, z, o) { o[0] = -1; o[6] = 0; o[7] = null; this.floor(x, y, z, o); this.fixed(x, y, z, o); }
+  /** wet stones and boards are slippery, but only where there is water to wet them */
+  damp(x, y, z) { return y < this.water + .03 && (!this.pond || this.pond(x, z) > -90); }
   /** the ground itself */
   floor(x, y, z, o) {
     const u = (x + SX) / CELL, v = (z + SZ) / CELL; let g, gx, gz;
     if (u >= 0 && v >= 0 && u < NX - 1 && v < NZ - 1) { const i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * NX + i, H = this.H, p = H[k], q = H[k + 1], r = H[k + NX], s = H[k + NX + 1]; g = (p * (1 - a) + q * a) * (1 - b) + (r * (1 - a) + s * a) * b; if (y < g) { gx = ((q - p) * (1 - b) + (s - r) * b) / CELL; gz = ((r - p) * (1 - a) + (s - q) * a) / CELL; } } else { const land = this.land; g = land(x, z); if (y < g) { gx = (land(x + .02, z) - g) / .02; gz = (land(x, z + .02) - g) / .02; } }
-    if (y < g) { const n = 1 / Math.sqrt(1 + gx * gx + gz * gz); o[0] = (g - y) * n; o[1] = -gx * n; o[2] = n; o[3] = -gz * n; if (this.K) { const q = u >= 0 && v >= 0 && u < NX && v < NZ ? this.K[(v | 0) * NX + (u | 0)] : this.map.far; o[4] = GRIP[q]; o[5] = q; o[6] = SOFT[q] || 0; } else { const wet = g < WATER + .012; o[4] = wet ? .74 : .80; o[5] = wet ? 5 : 1; } }
+    if (y < g) { const n = 1 / Math.sqrt(1 + gx * gx + gz * gz); o[0] = (g - y) * n; o[1] = -gx * n; o[2] = n; o[3] = -gz * n; if (this.K) { const q = u >= 0 && v >= 0 && u < NX && v < NZ ? this.K[(v | 0) * NX + (u | 0)] : this.map.far; o[4] = GRIP[q]; o[5] = q; o[6] = SOFT[q] || 0; } else { const wet = g < WATER + .012 && Math.abs(z - streamZ(x)) < 1.7; o[4] = wet ? .74 : .80; o[5] = wet ? 5 : 1; } }
   }
   /** boards, stones and everything else that stays put */
   fixed(x, y, z, o) {
@@ -132,7 +134,7 @@ export class World {
       if (s.cone) { const q = Math.hypot(px, pz); if (py > s.h || py < -.05 || q > .16) continue; const w = .030 + .085 * (1 - py / s.h), d = (py < .025 && Math.max(Math.abs(px), Math.abs(pz)) < .14) ? Math.max(.025 - py, w - q) : w - q; if (d <= 0 || d <= o[0]) continue; const flat = d !== w - q; o[0] = d; o[1] = flat ? 0 : px / (q || 1); o[2] = flat ? 1 : .18; o[3] = flat ? 0 : pz / (q || 1); o[4] = .8; o[5] = 6; o[6] = 0; continue; }
       const R = s.R, lx = R[0] * px + R[3] * py + R[6] * pz, dx = s.a - Math.abs(lx); if (dx <= 0) continue; const ly = R[1] * px + R[4] * py + R[7] * pz, dy = s.b - ly; if (dy <= 0) continue; const lz = R[2] * px + R[5] * py + R[8] * pz, dz = s.c - Math.abs(lz); if (dz <= 0) continue; const db = ly + s.b; if (db <= 0) continue;
       // a thin board pushes up unless the point is clearly at its edge
-      let d = dy, i = 1, g = 1; if (dx < d) { d = dx; i = 0; g = Math.sign(lx); } if (dz < d) { d = dz; i = 2; g = Math.sign(lz); } if (db < d && db < s.b * .5) { d = db; i = 1; g = -1; } if (d <= o[0]) continue; o[0] = d; o[1] = R[i] * g; o[2] = R[3 + i] * g; o[3] = R[6 + i] * g; o[4] = (s.grip || .92) * (y < this.water + .03 ? .8 : 1); o[5] = s.kind; o[6] = 0;
+      let d = dy, i = 1, g = 1; if (dx < d) { d = dx; i = 0; g = Math.sign(lx); } if (dz < d) { d = dz; i = 2; g = Math.sign(lz); } if (db < d && db < s.b * .5) { d = db; i = 1; g = -1; } if (d <= o[0]) continue; o[0] = d; o[1] = R[i] * g; o[2] = R[3 + i] * g; o[3] = R[6 + i] * g; o[4] = (s.grip || .92) * (this.damp(x, y, z) ? .8 : 1); o[5] = s.kind; o[6] = 0;
     }
     const l = this.grid.get(key); if (!l) return;
     for (let c = 0; c < l.length; c++) {
@@ -140,7 +142,7 @@ export class World {
       if (fx < 0 || fy < 0 || fz < 0 || fx >= D[0] - 1 || fy >= D[1] - 1 || fz >= D[2] - 1) continue; const i = fx | 0, j = fy | 0, k = fz | 0, a = fx - i, b = fy - j, e = fz - k, nx = D[0], ny = D[1] * nx, q = S.at + (k * D[1] + j) * nx + i, B = this.bin;
       const c0 = B[q], c1 = B[q + 1], c2 = B[q + nx], c3 = B[q + nx + 1], c4 = B[q + ny], c5 = B[q + ny + 1], c6 = B[q + ny + nx], c7 = B[q + ny + nx + 1], x0 = c0 + (c1 - c0) * a, x1 = c2 + (c3 - c2) * a, x2 = c4 + (c5 - c4) * a, x3 = c6 + (c7 - c6) * a, y0 = x0 + (x1 - x0) * b, y1 = x2 + (x3 - x2) * b, d = (y0 + (y1 - y0) * e) * 8 / 127 * h * it.s;
       if (-d <= o[0] || d >= 0) continue; const dx = ((c1 - c0) * (1 - b) + (c3 - c2) * b) * (1 - e) + ((c5 - c4) * (1 - b) + (c7 - c6) * b) * e, dy = (x1 - x0) * (1 - e) + (x3 - x2) * e, dz = y1 - y0, n = 1 / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
-      o[0] = -d; o[1] = (R[0] * dx + R[1] * dy + R[2] * dz) * n; o[2] = (R[3] * dx + R[4] * dy + R[5] * dz) * n; o[3] = (R[6] * dx + R[7] * dy + R[8] * dz) * n; o[4] = (it.kind === 3 ? .86 : it.g || this.map.rock || 1) * (y < this.water + .03 ? .86 : 1); o[5] = it.kind; o[6] = 0;
+      o[0] = -d; o[1] = (R[0] * dx + R[1] * dy + R[2] * dz) * n; o[2] = (R[3] * dx + R[4] * dy + R[5] * dz) * n; o[3] = (R[6] * dx + R[7] * dy + R[8] * dz) * n; o[4] = (it.kind === 3 ? .86 : it.g || this.map.rock || 1) * (this.damp(x, y, z) ? .86 : 1); o[5] = it.kind; o[6] = 0;
     }
   }
 }
