@@ -56,24 +56,28 @@ export const FAAN_TABLE = [
   [10, ['bigWinds', 'allHonors', 'allTerminals', 'hiddenPongs', 'nineGates', 'fourKongs', 'thirteenOrphans', 'heaven', 'earth', 'man', 'eightFlowers']]
 ];
 const YOU = ['你', 'You'];
-// The computer players are neighbors: a name, and what everyone on the floor calls someone of that age.
+// The computer players are neighbors: a name, and what everyone on the floor calls someone of that age or trade. Some have names of their own kind.
 const NEIGHBORS = [
-  { names: [['陳', 'Chan'], ['李', 'Lee'], ['張', 'Cheung'], ['黃', 'Wong'], ['何', 'Ho'], ['林', 'Lam'], ['梁', 'Leung'], ['吳', 'Ng'], ['劉', 'Lau'], ['周', 'Chow'], ['鄭', 'Cheng'], ['馮', 'Fung']], call: [['師奶', 'Mrs. ', 'sinaai'], ['太', 'Mrs. ', 'taai'], ['生', 'Mr. ', 'saang'], ['伯', 'Uncle ', 'baak']] },
-  { names: [['芳', 'Fong'], ['玲', 'Ling'], ['英', 'Ying'], ['萍', 'Ping'], ['娟', 'Kuen'], ['珍', 'Chun'], ['蓮', 'Lin'], ['琴', 'Kam']], call: [['姐', '', 'ze'], ['姨', 'Auntie ', 'ji']] },
-  { names: [['明', 'Ming'], ['強', 'Keung'], ['輝', 'Fai'], ['添', 'Tim'], ['榮', 'Wing'], ['華', 'Wah'], ['雄', 'Hung'], ['標', 'Biu']], call: [['哥', '', 'go'], ['叔', 'Uncle ', 'suk'], ['伯', 'Uncle ', 'baak']] }
+  { names: [['陳', 'Chan'], ['李', 'Lee'], ['張', 'Cheung'], ['黃', 'Wong'], ['何', 'Ho'], ['林', 'Lam'], ['梁', 'Leung'], ['吳', 'Ng'], ['劉', 'Lau'], ['周', 'Chow'], ['鄭', 'Cheng'], ['馮', 'Fung']], call: [['師奶', 'Mrs. ', 'sinaai'], ['太', 'Mrs. ', 'taai'], ['生', 'Mr. ', 'saang'], ['伯', 'Uncle ', 'baak'], ['師傅', 'Chef ', 'chyu'], ['姑娘', 'Nurse ', 'gunoeng']] },
+  { names: [['芳', 'Fong'], ['玲', 'Ling'], ['英', 'Ying'], ['萍', 'Ping'], ['娟', 'Kuen'], ['珍', 'Chun'], ['蓮', 'Lin'], ['琴', 'Kam']], call: [['姐', '', 'ze'], ['姨', 'Auntie ', 'ji'], ['嬸', 'Auntie ', 'sam']] },
+  { names: [['明', 'Ming'], ['強', 'Keung'], ['輝', 'Fai'], ['添', 'Tim'], ['榮', 'Wing'], ['華', 'Wah'], ['雄', 'Hung'], ['標', 'Biu']], call: [['哥', '', 'go'], ['叔', 'Uncle ', 'suk'], ['伯', 'Uncle ', 'baak']] },
+  { call: [['', '', 'dei', [['阿牛', 'Ah Ngau'], ['阿炳', 'Ah Bing'], ['阿堅', 'Ah Kin'], ['阿成', 'Ah Shing']]], ['', '', 'band', [['Johnny', 'Johnny'], ['Ricky', 'Ricky'], ['Tony', 'Tony'], ['Kenny', 'Kenny']]],
+    ['', '', 'disco', [['Mandy', 'Mandy'], ['Cindy', 'Cindy'], ['Wendy', 'Wendy'], ['Judy', 'Judy']]]] }
 ];
 // These come only when the player asks for them.
 const GUESTS = {
   popo: { names: NEIGHBORS[0].names, call: ['婆婆', 'Granny '] }, zai: { names: NEIGHBORS[2].names, call: ['仔', ''] },
-  neoi: { names: [['玲玲', 'Ling Ling'], ['芳芳', 'Fong Fong'], ['珍珍', 'Chun Chun'], ['萍萍', 'Ping Ping']], call: ['', ''] }
+  neoi: { names: [['玲玲', 'Ling Ling'], ['芳芳', 'Fong Fong'], ['珍珍', 'Chun Chun'], ['萍萍', 'Ping Ping']], call: ['', ''] },
+  bb: { names: [['BB', 'Baby'], ['阿B', 'Ah B'], ['豬豬', 'Chu Chu'], ['豆豆', 'Dau Dau']], call: ['', ''] }
 };
 const FACES = {
   sinaai: ['師奶', 'Mrs. in curlers'], taai: ['太太', 'Mrs. in pearls'], ze: ['姐姐', 'Young woman'], ji: ['阿姨', 'Auntie'], saang: ['先生', 'Man in a tie'], go: ['哥哥', 'Young man'],
-  suk: ['阿叔', 'Uncle with a pencil'], baak: ['阿伯', 'Old uncle'], popo: ['婆婆', 'Granny'], zai: ['細路仔', 'Boy'], neoi: ['細路女', 'Girl']
+  suk: ['阿叔', 'Uncle with a pencil'], baak: ['阿伯', 'Old uncle'], popo: ['婆婆', 'Granny'], zai: ['細路仔', 'Boy'], neoi: ['細路女', 'Girl'],
+  chyu: ['大廚', 'Chef'], gunoeng: ['護士', 'Nurse'], sam: ['阿嬸', 'Auntie in a straw hat'], dei: ['地盤工友', 'Site worker'], band: ['夾 Band 友', 'Band player'], disco: ['的士高女仔', 'Disco girl'], bb: ['BB', 'Baby']
 };
 const WINDS = [['東', 'East'], ['南', 'South'], ['西', 'West'], ['北', 'North']];
 
-export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, YOU, NEIGHBORS, GUESTS, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
+export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, YOU, NEIGHBORS, GUESTS, FACES, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
 
 let lang = 0;
 export const setLanguage = (code) => { lang = code === 'en' ? 1 : 0; };
@@ -86,13 +90,13 @@ export const faanName = (key) => FAAN[key][lang];
 export function neighbors(seed, faces = []) {
   let n = 0x811c9dc5; for (const c of `${seed}`) n = Math.imul(n ^ c.charCodeAt(0), 0x01000193);
   const below = (k) => { n = (n + 0x6d2b79f5) | 0; let x = Math.imul(n ^ (n >>> 15), n | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) % k; };
-  const kinds = [...NEIGHBORS]; for (let i = 2; i; i--) { const j = below(i + 1); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
-  const used = new Set(NEIGHBORS.flatMap((k) => k.call).filter(([, , face]) => faces.includes(face)).map(([zh]) => zh));
-  const left = (list) => list.filter(([zh]) => !used.has(zh)); const pick = (list) => { const free = left(list); const one = free[below(free.length)]; used.add(one[0]); return one; };
-  return [NEIGHBORS[below(3)], ...kinds].map((kind, seat) => {
+  const kinds = [...NEIGHBORS]; for (let i = 3; i; i--) { const j = below(i + 1); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+  const used = new Set(faces); const left = (list) => list.filter(([zh, , face]) => !used.has(face ?? zh));
+  const pick = (list) => { const free = left(list); const one = free[below(free.length)]; used.add(one[2] ?? one[0]); return one; };
+  return kinds.map((kind, seat) => {
     const face = seat ? faces[seat] : null; const own = face && (GUESTS[face] ?? NEIGHBORS.find((k) => k.call.some((c) => c[2] === face)));
     const from = own || (left(kind.call).length ? kind : NEIGHBORS.find((k) => left(k.call).length));
-    const name = pick(from.names); const title = !own ? pick(from.call) : GUESTS[face]?.call ?? own.call.find((c) => c[2] === face);
+    const title = !own ? pick(from.call) : GUESTS[face]?.call ?? own.call.find((c) => c[2] === face); const name = pick(title[3] ?? from.names);
     return [name[0] + title[0], title[1] + name[1], face || title[2]];
   });
 }
