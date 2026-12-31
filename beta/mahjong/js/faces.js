@@ -60,9 +60,9 @@ const PEOPLE = {
   saang: { skin: 'warm', hair: 'black', w: 43, chin: 152, jaw: .7, eye: .9, brow: [5], nose: 'long', bg: '#a9cbe0', glasses: 'square',
     clothes(g) { cel(g, BODY, '#fdf8ea', '#c9c4d4', {}); const tie = P('M92 164H108L112 176L106 214H94L88 176Z'); cel(g, tie, '#b5532f', '#7f3226', { line: 4, dx: 5, dy: 0 }); g.save(); g.clip(tie); line(g, P('M80 190L120 178M80 206L120 194'), 4, '#f0b85a'); g.restore(); line(g, tie, 4); cel(g, P('M74 153L100 168L86 188L62 164ZM126 153L100 168L114 188L138 164Z'), '#fffdf4', '#cfcada', { line: 4, dx: 4, dy: 3 }); const pocket = P('M134 190H158V206H134Z'); line(g, pocket, 3); line(g, P('M150 184V196'), 4.4, '#3462a8'); },
     front(g, c) { cel(g, P('M54 98C46 60 58 30 92 26C130 18 156 44 147 98C143 88 142 78 138 70C118 74 92 70 74 56C72 72 58 80 54 98Z'), ...c); line(g, P('M82 40Q106 56 136 56M92 32Q116 42 138 44'), 3.6, c[2].light); } },
-  baak: { skin: 'tan', hair: 'white', w: 46, chin: 150, jaw: .75, top: 30, eye: .78, brow: [9, '#f1eee6'], nose: 'big', old: 1, bg: '#b9d3a0',
+  baak: { skin: 'tan', hair: 'white', w: 46, chin: 150, jaw: .75, top: 30, eye: .78, brow: [9, '#f1eee6'], nose: 'big', old: 1, bare: 1, bg: '#b9d3a0',
     back(g, c) { mirror(g, () => cel(g, P('M60 76C44 70 36 84 42 94C32 100 36 116 48 116C56 120 62 112 62 104Z'), ...c)); },
-    clothes(g, s) { cel(g, BODY, s[0], s[1], { light: s[2] }); const vest = P('M56 158C60 188 74 196 100 196S140 188 144 158L160 164C164 180 168 196 168 214H32C32 196 36 180 40 164Z'); cel(g, vest, '#fdfaf0', '#c8c5d6', { line: 4.6 }); line(g, P('M62 200V212M84 206V212M116 206V212M138 200V212'), 2.6, '#c8c5d6'); },
+    clothes(g, s) { const skin = P('M14 214C15 176 38 164 70 157Q82 154 82 143V110H118V143Q118 154 130 157C162 164 185 176 186 214Z'); cel(g, skin, s[0], s[1], { light: s[2] }); flat(g, P('M84.500 120H115.500V149Q100 160 84.500 149Z'), s[1]); const vest = P('M56 158C60 188 74 196 100 196S140 188 144 158L160 164C164 180 168 196 168 214H32C32 196 36 180 40 164Z'); cel(g, vest, '#fdfaf0', '#c8c5d6', { line: 4.6 }); line(g, P('M62 200V212M84 206V212M116 206V212M138 200V212'), 2.6, '#c8c5d6'); },
     front(g) { g.lineCap = 'round'; line(g, P('M78 38Q90 32 102 34'), 6, '#fbd9b4'); line(g, P('M82 54Q100 49 118 54M86 63Q100 59 114 63'), 3, '#b56f49'); },
     over(g, x) { g.save(); g.translate(x * 6, 0); cel(g, P('M100 126C92 120 78 122 70 132C82 138 92 136 100 131C108 136 118 138 130 132C122 122 108 120 100 126Z'), '#f4f1ea', '#c4bfcb', { line: 3.8, dx: 2, dy: 3 }); g.restore(); }, mouthY: 6 },
   ze: { skin: 'fair', hair: 'brown', w: 42, chin: 149, jaw: .3, eye: 1.18, lash: 1.2, brow: [4], nose: 'fine', lips: '#ef5a78', bg: '#ffd27a',
@@ -80,7 +80,7 @@ const PEOPLE = {
   suk: { skin: 'tan', hair: 'gray', w: 48, chin: 152, jaw: .95, eye: .85, brow: [8, '#5a566c'], nose: 'big', bg: '#e8c489', old: .5,
     clothes(g) { cel(g, BODY, '#d9803f', '#a4502f', { light: '#f0a566' }); g.save(); g.clip(BODY); line(g, P('M8 196Q100 180 192 196'), 10, '#fff0cf'); g.restore(); line(g, BODY, 5); cel(g, P('M72 152L100 172L84 188L60 164ZM128 152L100 172L116 188L140 164Z'), '#fff0cf', '#d6b394', { line: 4, dx: 4, dy: 3 }); },
     front(g, c) { cel(g, P('M52 88C46 52 58 26 100 24S154 52 148 88C146 74 142 64 136 58Q100 48 64 58C58 64 54 74 52 88Z'), ...c); line(g, P('M76 34V44M88 31V41M100 30V40M112 31V41M124 34V44'), 3.2, c[1]); },
-    over(g, x) { g.save(); g.translate(x * 6, 0); cel(g, P('M100 121C90 115 76 119 72 130C84 128 92 131 100 129C108 131 116 128 128 130C124 119 110 115 100 121Z'), '#5a566c', '#3f3a52', { line: 3.8, dx: 2, dy: 3 }); g.restore(); g.save(); g.translate(152 - x * 4, 84); g.rotate(-.42); const pen = P('M-6 -34H6V24L0 36L-6 24Z'); cel(g, pen, '#ffcf4a', '#dd9426', { line: 3.8, dx: 4, dy: 0 }); flat(g, P('M-4 26L0 34L4 26Z'), INK); cel(g, P('M-6 -34H6V-24H-6Z'), '#ff8fa3', '#cf4f74', { line: 3.8, dx: 4, dy: 0 }); g.restore(); }, mouthY: 6 },
+    over(g, x) { g.save(); g.translate(x * 6, 0); cel(g, P('M100 121C90 115 76 119 72 130C84 128 92 131 100 129C108 131 116 128 128 130C124 119 110 115 100 121Z'), '#5a566c', '#3f3a52', { line: 3.8, dx: 2, dy: 3 }); g.restore(); g.save(); g.translate(152 - x * 4, 78); g.rotate(-.42); g.scale(1, -1); const pen = P('M-6.500 -34H6.500V22L0 42L-6.500 22Z'); cel(g, pen, '#ffcf4a', '#dd9426', { line: 3.8, dx: 4, dy: 0 }); flat(g, P('M-4.600 23.500H4.600L0 38Z'), '#ffe9c4'); line(g, P('M-6 22.500H6'), 2.6); flat(g, P('M-2.800 32H2.800L0 41Z'), INK); cel(g, P('M-6.500 -34H6.500V-24H-6.500Z'), '#ff8fa3', '#cf4f74', { line: 3.8, dx: 4, dy: 0 }); g.restore(); }, mouthY: 6 },
   popo: { skin: 'warm', hair: 'white', w: 45, chin: 146, jaw: .6, eye: .8, brow: [4, '#a9a4b4'], nose: 'button', old: 1, bg: '#d8a7b8', glasses: 'round', cheeks: 1,
     back(g, c) { cel(g, ball(100, 20, 23, 19), ...c); line(g, P('M88 20Q100 10 113 20M92 28Q102 22 110 28'), 3, c[1]); line(g, P('M66 12L134 28'), 6.6); line(g, P('M68 12.500L132 27.500'), 2.6, '#58b38c'); cel(g, P('M48 100C38 60 60 30 100 30S162 60 152 100Z'), ...c); },
     clothes(g) { cel(g, BODY, '#4d5a8c', '#333b68', { light: '#7682b4' }); g.save(); g.clip(BODY); for (const [x, y] of [[36, 190], [62, 178], [70, 202], [138, 176], [162, 194], [126, 202]]) { dot(g, x, y, 5, '#c9cfec'); dot(g, x, y, 2, '#f3c75a'); } g.restore(); line(g, BODY, 5); cel(g, P('M76 150Q100 164 124 150L128 164Q100 180 72 164Z'), '#4d5a8c', '#333b68', { line: 4 }); line(g, P('M102 172Q124 180 134 204'), 3.6, '#f3c75a'); },
@@ -92,29 +92,22 @@ const PEOPLE = {
   neoi: { skin: 'fair', hair: 'brown', w: 47, chin: 148, jaw: .45, eye: 1.25, lash: .8, brow: [4], nose: 'button', bg: '#f7a7bd', cheeks: 1,
     back(g, c) { mirror(g, (s) => { cel(g, P('M52 74C30 52 6 66 10 94C10 112 24 122 30 132C40 120 52 104 52 92Z'), ...c); cel(g, ball(48, 78, 9.500), '#ff5f5f', '#bf2f4a', { light: '#ffa7a0', dx: 3, dy: 3, line: 4 }); }); },
     clothes(g) { cel(g, BODY, '#fffaf0', '#cfcada', {}); const dress = P('M60 158L66 186C52 192 44 202 42 214H158C156 202 148 192 134 186L140 158L126 154L120 182H80L74 154Z'); cel(g, dress, '#4f8fd0', '#2f5fa0', { light: '#86b9ea', line: 4.6 }); cel(g, P('M74 152Q86 166 100 162L90 178Q72 172 66 160ZM126 152Q114 166 100 162L110 178Q128 172 134 160Z'), '#fffdf4', '#cfcada', { line: 4, dx: 3, dy: 3 }); cel(g, ball(100, 168, 6), '#ff5f5f', '#bf2f4a', { dx: 2, dy: 2, line: 3.4 }); },
-    front(g, c) { cel(g, P('M50 92C42 50 62 26 100 26S158 50 150 92C146 84 142 78 140 72C132 78 122 78 116 74C108 80 94 80 86 74C78 80 68 78 60 72C58 78 54 84 50 92Z'), ...c); line(g, P('M66 52Q80 40 102 40'), 4.6, c[2].light); } },
-  maau: { cat: 1, skin: 'cat', hair: 'black', w: 54, chin: 142, jaw: .8, eye: 1.2, brow: [3.6, '#a8541f'], nose: 'cat', bg: '#a7cf9a',
-    back(g, c, s) { mirror(g, () => { cel(g, P('M52 74C42 48 40 26 46 16C62 20 80 34 90 48Z'), s[0], s[1], { light: s[2] }); flat(g, P('M56 56C52 42 52 34 54 30C62 34 70 40 76 48Z'), '#ffb7a2'); }); },
-    clothes(g, s) { cel(g, P('M34 214C34 178 60 158 100 158S166 178 166 214Z'), s[0], s[1], { light: s[2] }); cel(g, P('M66 214C66 188 80 176 100 176S134 188 134 214Z'), '#fff6e4', '#e0bfa4', { line: 0 }); cel(g, P('M56 150Q100 176 144 150L148 163Q100 190 52 163Z'), '#d8402f', '#96283a', { line: 4.4, dx: 3, dy: 4 }); cel(g, ball(100, 180, 10), '#ffd24d', '#d98f22', { light: '#fff0ae', line: 4, dx: 3, dy: 3 }); line(g, P('M92 181H108M100 183V189'), 3); },
-    front(g) { g.lineCap = 'round'; line(g, P('M100 40V58M86 43L89 57M114 43L111 57'), 6.4, '#c8672a'); line(g, P('M46 92L60 95M46 108L60 107M154 92L140 95M154 108L140 107'), 5.4, '#c8672a'); },
-    under(g, x) { g.save(); g.translate(x * 6, 0); cel(g, P('M100 112C86 106 68 114 70 128C72 142 90 142 100 134C110 142 128 142 130 128C132 114 114 106 100 112Z'), '#fff6e4', '#e0bfa4', { line: 0 }); g.restore(); },
-    over(g, x) { g.save(); g.translate(x * 6, 0); line(g, P('M66 120L40 115M66 127L41 130M134 120L160 115M134 127L159 130'), 2.8); g.restore(); }, mouthY: 2 }
+    front(g, c) { cel(g, P('M50 92C42 50 62 26 100 26S158 50 150 92C146 84 142 78 140 72C132 78 122 78 116 74C108 80 94 80 86 74C78 80 68 78 60 72C58 78 54 84 50 92Z'), ...c); line(g, P('M66 52Q80 40 102 40'), 4.6, c[2].light); } }
 };
-SKIN.cat = ['#f6a350', '#d37431', '#ffc98a'];
 export const WHO = Object.keys(PEOPLE);
 const tones = ([base, shade, light]) => [base, shade, { light }];
 
 function eyes(g, who, f) {
-  const size = who.eye; const y = 97; const gap = who.cat ? 23 : 20;
+  const size = who.eye; const y = 97; const gap = 20;
   for (const s of [-1, 1]) {
     const x = 100 + s * gap; g.lineCap = g.lineJoin = 'round';
     if (f.happy > .5) { line(g, P(`M${x - 11 * size} ${y + 3}Q${x} ${y - 13 * size} ${x + 11 * size} ${y + 3}`), 5.4); continue; }
     if (f.tight > .5) { line(g, P(`M${x + s * 10} ${y - 8}L${x - s * 8} ${y}L${x + s * 10} ${y + 7}`), 5); continue; }
     if (f.open < .14) { line(g, P(`M${x - 11 * size} ${y + 1}Q${x} ${y + 9 * size} ${x + 11 * size} ${y + 1}`), 4.8); continue; }
     const rx = 11 * size; const ry = 13.5 * size * Math.min(1.15, f.open); const lid = Math.max(0, 1 - f.open); const shape = P(`M${x - rx} ${y + lid * 4}C${x - rx} ${y - ry * 1.25} ${x + rx} ${y - ry * 1.25} ${x + rx} ${y + lid * 4}C${x + rx} ${y + ry * (1.2 - lid * .1) + lid * 5} ${x - rx} ${y + ry * (1.2 - lid * .1) + lid * 5} ${x - rx} ${y + lid * 4}Z`);
-    flat(g, shape, who.cat ? '#fff3b8' : WHITE); g.save(); g.clip(shape);
+    flat(g, shape, WHITE); g.save(); g.clip(shape);
     const px = x + f.gx * 4.6 * size; const py = y + 1.5 + f.gy * 4 * size; const pr = 6.6 * size * (.35 + .65 * f.pupil);
-    if (who.cat) dot(g, px, py, pr * .72, INK, pr * 1.5); else { dot(g, px, py, pr, INK, pr * 1.28); }
+    dot(g, px, py, pr, INK, pr * 1.28);
     dot(g, px - pr * .32, py - pr * .55, Math.max(1.5, pr * .38), WHITE); g.restore();
     line(g, P(`M${x - rx} ${y + lid * 4}C${x - rx} ${y + ry * 1.2 + lid * 5} ${x + rx} ${y + ry * 1.2 + lid * 5} ${x + rx} ${y + lid * 4}`), 2, '#7a4b52');
     line(g, P(`M${x - rx - 1} ${y + lid * 4 + 1}C${x - rx} ${y - ry * 1.25} ${x + rx} ${y - ry * 1.25} ${x + rx + 1} ${y + lid * 4 + 1}`), 4.6);
@@ -122,13 +115,12 @@ function eyes(g, who, f) {
   }
 }
 function brows(g, who, f) {
-  const [thick, color = null] = who.brow; const y = 97 - 25 * Math.max(.92, who.eye) + f.browY * 5; const gap = who.cat ? 23 : 20; g.lineCap = 'round';
+  const [thick, color = null] = who.brow; const y = 97 - 25 * Math.max(.92, who.eye) + f.browY * 5; const gap = 20; g.lineCap = 'round';
   for (const s of [-1, 1]) { const x = 100 + s * gap; const inner = y + f.browTilt * 6.5; const outer = y - f.browTilt * 4 + 1.5; const p = P(`M${x - s * 10} ${inner}Q${x + s * 2} ${Math.min(inner, outer) - 4} ${x + s * 12} ${outer}`);
     if (color && thick > 6) { line(g, p, thick + 4); line(g, p, thick, color); } else line(g, p, thick, color ?? INK); }
 }
 function nose(g, who) {
   const c = SKIN[who.skin][1]; g.lineCap = 'round';
-  if (who.nose === 'cat') { cel(g, P('M92 110Q100 106 108 110Q106 118 100 119Q94 118 92 110Z'), '#e8705a', '#b8473f', { line: 3, dx: 2, dy: 2 }); return; }
   if (who.nose === 'big') { const p = P('M92 104C86 112 88 121 100 121S114 112 108 104'); flat(g, p, SKIN[who.skin][2]); flat(g, P('M100 121C110 121 113 112 108 104C109 112 106 117 96 120Z'), c); line(g, P('M91 111C88 118 92 121 100 121S112 118 109 111'), 3.4); return; }
   if (who.nose === 'long') { line(g, P('M102 98Q109 110 105 114Q101 117 96 114'), 3.4); return; }
   if (who.nose === 'fine') { line(g, P('M101 108Q106 113 100 115'), 3); return; }
@@ -136,7 +128,6 @@ function nose(g, who) {
 }
 function mouth(g, who, f) {
   const y = 127 + (who.mouthY ?? 0) + (who.nose === 'big' ? 2 : 0); const w = f.mw; const c = f.curve; const o = Math.max(0, f.mo); const L = 100 - w; const R = 100 + w; const lk = -c * 5; const rk = -c * 5 - f.skew * 5; g.lineCap = g.lineJoin = 'round';
-  if (who.cat && o < .12) { line(g, P(`M${100 - w * .9} ${y - 5 - c * 3}Q${100 - w * .45} ${y + 3 + c * 3} 100 ${y - 5}Q${100 + w * .45} ${y + 3 + c * 3} ${100 + w * .9} ${y - 5 - c * 3}M100 ${y - 5}V${y - 9}`), 3.8); return; }
   if (o < .12) { const p = P(`M${L} ${y + lk}Q100 ${y + c * 7.5} ${R} ${y + rk}`); if (who.lips) { line(g, p, 7.4); line(g, P(`M${L + 3} ${y + lk * .8}Q100 ${y + c * 7.5} ${R - 3} ${y + rk * .8}`), 3.6, who.lips); } else line(g, p, 4.4); return; }
   const up = y + lk * .7 - o * 3; const top = y + c * 3 - o * 6; const low = y + o * 23 + c * 4; const p = P(`M${L} ${up}Q100 ${top} ${R} ${y + rk * .7 - o * 3}C${R + 1} ${low - 2} ${100 + w * .5} ${low} 100 ${low}S${L - 1} ${low - 2} ${L} ${up}Z`);
   flat(g, p, '#7a1f33'); g.save(); g.clip(p); dot(g, 100, low + 1, w * .72, '#f0707a', o * 9.5); if (f.teeth > .5) { flat(g, P(`M${L - 2} ${up - 8}H${R + 2}V${y + c * 1.5 - o * 1 + 3}Q100 ${y + c * 6 - o + 3} ${L - 2} ${y + c * 1.5 - o + 3}Z`), WHITE); if (who.gap) flat(g, P(`M101 ${y - 12}h7v22h-7z`), '#7a1f33'); } g.restore();
@@ -165,10 +156,10 @@ export function drawFace(g, name, f, t = 0, { disc = true } = {}) {
   g.save(); g.translate(0, -Math.max(0, f.lift) * .3); who.clothes(g, skin); g.restore();
   g.save(); g.translate(100, 150 - f.lift); g.rotate(f.tilt); g.translate(-100, -150);
   g.save(); g.translate(-x * 2.5, 0); who.back?.(g, hair, skin); g.restore();
-  if (!who.cat) { const neck = P('M84 136V158Q100 172 116 158V136Z'); flat(g, neck, skin[1]); line(g, P('M84 140V158Q100 172 116 158V140'), 4.4); mirror(g, (s) => cel(g, ball(100 - who.w - 1 - x * 3 * s, 104, 9, 12), skin[0], skin[1], { light: skin[2], line: 4.6, dx: 3, dy: 3 })); }
+  if (!who.bare) { const neck = P('M84 136V158Q100 172 116 158V136Z'); flat(g, neck, skin[1]); line(g, P('M84 140V158Q100 172 116 158V140'), 4.4); }
+  mirror(g, (s) => cel(g, ball(100 - who.w - 1 - x * 3 * s, 104, 9, 12), skin[0], skin[1], { light: skin[2], line: 4.6, dx: 3, dy: 3 }));
   const shape = head(who.w, who.top ?? 36, who.chin, who.jaw); cel(g, shape, skin[0], skin[1], { light: skin[2] });
   if (f.gloom > .05) { g.save(); g.clip(shape); g.globalAlpha = f.gloom * .5; flat(g, P('M30 20H170V84Q100 96 30 84Z'), '#6a6fb0'); g.globalAlpha = 1; g.restore(); }
-  who.under?.(g, x);
   g.save(); g.translate(x * 6, f.gy * 1.5);
   const rosy = Math.max(f.blush, who.cheeks ? .45 : 0); if (rosy > .03) { g.globalAlpha = rosy * .75; const cy = 116; for (const s of [-1, 1]) dot(g, 100 + s * (who.w - 13), cy, 10, '#f2705f', 6); g.globalAlpha = 1; }
   if (who.old) { line(g, P('M70 118Q74 124 72 130M130 118Q126 124 128 130'), 2.6 * who.old + .6, skin[1]); line(g, P('M67 108L61 112M133 108L139 112'), 2.4, skin[1]); }

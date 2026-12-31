@@ -65,11 +65,11 @@ const NEIGHBORS = [
 // These come only when the player asks for them.
 const GUESTS = {
   popo: { names: NEIGHBORS[0].names, call: ['婆婆', 'Granny '] }, zai: { names: NEIGHBORS[2].names, call: ['仔', ''] },
-  neoi: { names: [['玲玲', 'Ling Ling'], ['芳芳', 'Fong Fong'], ['珍珍', 'Chun Chun'], ['萍萍', 'Ping Ping']], call: ['', ''] }, maau: { names: [['咪咪', 'Mimi'], ['花花', 'Fa Fa'], ['豆豆', 'Dou Dou']], call: ['', ''] }
+  neoi: { names: [['玲玲', 'Ling Ling'], ['芳芳', 'Fong Fong'], ['珍珍', 'Chun Chun'], ['萍萍', 'Ping Ping']], call: ['', ''] }
 };
 const FACES = {
   sinaai: ['師奶', 'Mrs. in curlers'], taai: ['太太', 'Mrs. in pearls'], ze: ['姐姐', 'Young woman'], ji: ['阿姨', 'Auntie'], saang: ['先生', 'Man in a tie'], go: ['哥哥', 'Young man'],
-  suk: ['阿叔', 'Uncle with a pencil'], baak: ['阿伯', 'Old uncle'], popo: ['婆婆', 'Granny'], zai: ['細路仔', 'Boy'], neoi: ['細路女', 'Girl'], maau: ['貓', 'Cat']
+  suk: ['阿叔', 'Uncle with a pencil'], baak: ['阿伯', 'Old uncle'], popo: ['婆婆', 'Granny'], zai: ['細路仔', 'Boy'], neoi: ['細路女', 'Girl']
 };
 const WINDS = [['東', 'East'], ['南', 'South'], ['西', 'West'], ['北', 'North']];
 

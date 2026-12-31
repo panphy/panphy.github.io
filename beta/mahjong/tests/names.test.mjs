@@ -20,10 +20,10 @@ test('everyone at a table with friends sees the same computer players', () => {
 });
 
 test('a face chosen for a seat brings a name to match, and nobody else has it', () => {
-  const faces = ['sinaai', 'taai', 'saang', 'baak', 'ze', 'ji', 'go', 'suk', 'popo', 'zai', 'neoi', 'maau'];
+  const faces = ['sinaai', 'taai', 'saang', 'baak', 'ze', 'ji', 'go', 'suk', 'popo', 'zai', 'neoi'];
   const calls = { sinaai: '師奶', taai: '太', saang: '生', baak: '伯', ze: '姐', ji: '姨', go: '哥', suk: '叔', popo: '婆婆', zai: '仔' };
   for (let seed = 0; seed < 4000; seed++) {
-    const list = [0, 1, 2, 3].map((i) => (i && (seed >> i) & 1 ? null : faces[(seed * 7 + i * 5 + (seed % 11) * i) % 12]));
+    const list = [0, 1, 2, 3].map((i) => (i && (seed >> i) & 1 ? null : faces[(seed * 7 + i * 5 + (seed % 11) * i) % 11]));
     if (new Set(list.filter(Boolean)).size < list.filter(Boolean).length) continue;
     const four = neighbors(seed, list); assert.deepEqual(four, neighbors(seed, list));
     const sat = [list[0], ...four.slice(1).map((p) => p[2])]; assert.equal(new Set(sat).size, 4, `${seed} ${list}: ${sat}`);

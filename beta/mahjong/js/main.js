@@ -1,6 +1,6 @@
 // The page: runs a game against three computer players, or follows one at a table with friends (remote.js), and shows it.
 import { choose } from './bot.js';
-import { HOME_FACE, createCast, guess, known } from './cast.js';
+import { createCast, guess, known, someFace } from './cast.js';
 import { WHO } from './faces.js';
 import { inviteSheet, lobbySheet, messageSheet, whoSheet } from './friends.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
@@ -31,10 +31,11 @@ const DAY = 'panphy-mahjong-day'; // the last page of the calendar shown
 const PLAYER = 'panphy-mahjong-player'; const SEATED = 'panphy-mahjong-table'; // who this device is to the table server, and the code of the table it sits at
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing: play on without saving */ } };
-const settings = { language: 'zh', mood: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, name: '', face: HOME_FACE, cast: [null, null, null], pace: 'normal', rules: {}, ...read(SETTINGS) };
+const settings = { language: 'zh', mood: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, name: '', face: null, cast: [null, null, null], pace: 'normal', rules: {}, ...read(SETTINGS) };
 settings.rules = { ...DEFAULTS, ...settings.rules };
 if (!MOODS[settings.mood]) settings.mood = 'auto'; if (!MAKES.includes(settings.tiles)) settings.tiles = 'auto'; // names from before
-if (!known(settings.face)) settings.face = HOME_FACE; settings.cast = [0, 1, 2].map((i) => (known(settings.cast?.[i]) ? settings.cast[i] : null));
+settings.cast = [0, 1, 2].map((i) => (known(settings.cast?.[i]) ? settings.cast[i] : null));
+if (!known(settings.face)) { settings.face = someFace(settings.cast); write(SETTINGS, settings); } // a new player starts with any of them
 const keepSettings = () => write(SETTINGS, settings);
 const keepGame = () => write(GAME, game && game.phase !== 'end' ? { version: 1, game, crowd, faces: chosen, pile: pile.get() } : null);
 function savedGame() {
@@ -434,9 +435,16 @@ function toTable() {
   cast.start(); stir(); resize(); paintMood(); notice(); keepAwake();
 }
 
+// The neighbors of this game take their seats. If the player has since taken the face of one of them, somebody else sits there.
+function seatCrowd() {
+  setPeople(null, crowd, chosen);
+  if (![1, 2, 3].some((s) => crowdFace(s) === settings.face)) return;
+  chosen = [settings.face, ...[1, 2, 3].map((s) => (chosen[s] === settings.face ? null : chosen[s] ?? null))]; setPeople(null, crowd, chosen); keepGame();
+}
+
 async function playOn() {
   const id = ++run;
-  setPeople(null, crowd, chosen); clock = null; room = null;
+  clock = null; room = null; seatCrowd();
   toTable();
   if (game.players) { seen = view(game, ME); flowersShown = game.players.map((p) => [...p.flowers]); paintMood(); show({ ms: 0 }); }
   while (id === run) {
@@ -676,12 +684,12 @@ function pickFace(seat, back) {
   const take = (face) => {
     // Two people never have the same face: whoever had it before gets one by chance.
     if (face) settings.cast = settings.cast.map((other, i) => (other === face && i !== seat - 1 ? null : other));
-    if (seat === ME) { settings.face = face; link?.send({ type: 'face', face }); } else { if (!face && !now) nextCrowd = someone(); settings.cast[seat - 1] = face; }
+    if (seat === ME) { settings.face = face; link?.send({ type: 'face', face }); if (game) seatCrowd(); if (seen) { drawSeats(seen); drawRound(seen); } } else { if (!face && !now) nextCrowd = someone(); settings.cast[seat - 1] = face; }
     pleased = seat; done(true);
   };
   const option = (face) => { const picture = face ? cast.portrait(face) : h('span.face.any', { 'aria-hidden': 'true' }, '？'); const name = face ? faceName(face) : t('random');
     return h('button.sitter', { 'aria-label': name, title: name, 'aria-pressed': `${face === now}`, onclick: () => take(face), onpointerenter: () => picture.react?.('smug', 1.2) }, picture, face ? null : h('span', name)); };
-  sheet(app, [h('h2', t('pickFace')), h(`div.cast.all${seat === ME ? '' : '.more'}`, seat === ME ? null : option(null), WHO.map(option))], { label: t('pickFace'), name: '.faces', buttons: [lacquer('back', t('back'), { onclick: () => done(false) })] });
+  sheet(app, [h('h2', t('pickFace')), h('div.cast.all', seat === ME ? null : option(null), WHO.map(option))], { label: t('pickFace'), name: '.faces', buttons: [lacquer('back', t('back'), { onclick: () => done(false) })] });
 }
 const tileBack = (set) => { const el = tilePicture(-1); el.dataset.tiles = set; el.setAttribute('aria-hidden', 'true'); return el; };
 function settingsSheet(back) {
@@ -729,7 +737,7 @@ $('menu').addEventListener('click', menuSheet);
 
 // The choices on the calendar.
 function pickHome(name) {
-  if (name === 'resume') { const saved = savedGame(); if (saved) { game = saved.game; crowd = saved.crowd ?? someone(); chosen = saved.faces ?? []; pile.set(saved.pile); playOn(); } }
+  if (name === 'resume') { const saved = savedGame(); if (saved) { game = saved.game; crowd = saved.crowd ?? someone(); chosen = (saved.faces ?? []).map((face) => (known(face) ? face : null)); pile.set(saved.pile); playOn(); } }
   else if (name === 'alone') rulesSheet();
   else if (name === 'faanTable') faanSheet(closeSheet);
   else if (name === 'settings') settingsSheet(closeSheet);

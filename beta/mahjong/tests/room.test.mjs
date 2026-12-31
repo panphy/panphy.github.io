@@ -237,7 +237,7 @@ test('everyone is told the face a player has chosen, also when it changes', () =
   enter(room, { key: a, name: 'Ann', face: 'popo' }, 0); enter(room, { key: b, name: 'Bo' }, 0); // an older page says nothing of a face
   const faces = () => stateFor(room, 1, [], 0).seats.map((s) => s?.face);
   assert.deepEqual(faces(), ['popo', null, undefined, undefined]);
-  assert.deepEqual(command(room, b, { type: 'face', face: 'maau' }, 1), { events: [], to: 'all' }); assert.equal(faces()[1], 'maau');
-  assert.equal(command(room, b, { type: 'face', face: '<b>' }, 2), null); assert.equal(command(room, b, { type: 'face', face: { a: 1 } }, 2), null); assert.equal(faces()[1], 'maau');
+  assert.deepEqual(command(room, b, { type: 'face', face: 'neoi' }, 1), { events: [], to: 'all' }); assert.equal(faces()[1], 'neoi');
+  assert.equal(command(room, b, { type: 'face', face: '<b>' }, 2), null); assert.equal(command(room, b, { type: 'face', face: { a: 1 } }, 2), null); assert.equal(faces()[1], 'neoi');
   away(room, a, 3); enter(room, { key: a, back: true, face: 'zai' }, 4); assert.equal(faces()[0], 'zai');
 });
