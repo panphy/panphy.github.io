@@ -84,7 +84,8 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:active { 
 
 .hint { position: absolute; right: calc(max(50% - 368 * var(--u), 68 * var(--u))); bottom: calc(92 * var(--u)); max-width: calc(330 * var(--u)); display: flex; align-items: center; gap: calc(6 * var(--u)); padding: calc(4 * var(--u)) calc(10 * var(--u)); font-size: calc(15 * var(--u)); } .hint > b, .toast { font-family: var(--hand); font-weight: 400; -webkit-text-stroke: .025em; }
 .wait { display: flex; align-items: center; gap: calc(2 * var(--u)); } .hint .tile { --w: calc(20 * var(--u)); } .wait.poor { opacity: .42; } .hint i { font-style: normal; font-size: calc(13.5 * var(--u)); font-weight: 700; color: #b3231a; white-space: nowrap; }
-.menu { position: absolute; right: calc(1 * var(--u)); bottom: calc(76 * var(--u)); padding: 0; background: none; border: 0; border-radius: calc(8 * var(--u)); transition: transform .1s; } .menu .piece { --z: calc(.92 * var(--u)); } .menu:active { transform: translateY(2px); }
+/* Between the left player's row and the player's own tiles, where no tile ever lies. */
+.menu { position: absolute; left: calc(50% - 370 * var(--u)); bottom: calc(9 * var(--u)); padding: 0; background: none; border: 0; border-radius: calc(8 * var(--u)); transition: transform .1s; } .menu .piece { --z: calc(.92 * var(--u)); } .menu:active { transform: translateY(2px); }
 
 .shout { position: absolute; pointer-events: none; animation: pop .22s cubic-bezier(.2, 1.5, .5, 1); translate: -50% -50%; } .shout .piece { --z: calc(1.5 * var(--u)); } .shout.big .piece { --z: calc(1.9 * var(--u)); }
 .shout.from0 { left: 50%; top: 58%; } .shout.from1 { left: 80%; top: 42%; } .shout.from2 { left: 50%; top: 26%; } .shout.from3 { left: 20%; top: 42%; }
