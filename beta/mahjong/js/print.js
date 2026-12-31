@@ -33,8 +33,8 @@ export function fontsFor(n, saved) {
   return Promise.all([['900 20px "Chiron Hei HK"', all], ['600 20px "Chiron Hei HK"', all], ['900 20px "Noto Serif HK"', `宜忌${a.animal}`], ['800 20px Archivo', '0'], ['800 20px Besley', 'A']].map(([f, s]) => document.fonts.load(f, s).catch(() => {})));
 }
 
-// k: screen pixels to one of the page's. pen: { name, on } circles a choice, `on` running from 0 to 1.
-export function printed(n, k, { saved = false, pen = null } = {}) {
+// k: screen pixels to one of the page's. pen: { name, on } circles a choice, `on` running from 0 to 1. over: the choice under the mouse, circled in gray until it is pressed.
+export function printed(n, k, { saved = false, pen = null, over = null } = {}) {
   const a = almanac(n); const en = english(); const L = en ? 1 : 0; const spots = choices(saved);
   const make = () => { const el = document.createElement('canvas'); el.width = Math.round(PAGE.w * k); el.height = Math.round(PAGE.h * k); const g = el.getContext('2d'); g.scale(el.width / PAGE.w, el.height / PAGE.h); return [el, g]; };
   const [ink, g] = make(); const tone = a.red ? '#c4241e' : '#127339';
@@ -68,9 +68,10 @@ export function printed(n, k, { saved = false, pen = null } = {}) {
   const [page, p] = make(); p.fillStyle = '#f3f0e6'; p.fillRect(0, 0, PAGE.w, PAGE.h); if (stock[0]) p.drawImage(stock[0], 0, 0, PAGE.w, PAGE.h);
   p.globalAlpha = .07; p.fillStyle = tone; p.font = `800 96px ${DIGIT}`; p.textAlign = 'center'; p.fillText(String(almanac(n + 1).d), 139, 110); // tomorrow shows through the thin paper
   p.globalAlpha = .93; p.globalCompositeOperation = 'multiply'; p.drawImage(ink, 0, 0, PAGE.w, PAGE.h); p.globalAlpha = 1;
-  if (pen && spots[pen.name]) {
-    const [, x, y, w, h] = spots[pen.name]; p.strokeStyle = '#2a4796'; p.lineWidth = 2.6; p.lineCap = 'round'; p.beginPath();
-    for (let i = 0; i <= 60 * pen.on; i++) { const s = i / 60; const q = -1.1 - s * 6.9; const r = 1 + .05 * Math.sin(s * 9) - s * .05; const X = x + w / 2 + Math.cos(q) * (w / 2 - 3.5) * r; const Y = y + h / 2 + Math.sin(q) * (h / 2 - 3) * r; if (i) p.lineTo(X, Y); else p.moveTo(X, Y); } p.stroke();
+  for (const [name, from, to, color] of [[over, over === pen?.name ? pen.on : 0, 1, '#77787c'], [pen?.name, 0, pen?.on, '#2a4796']]) { // the blue takes the place of the gray as it goes round
+    if (!spots[name] || from >= to) continue; const [, x, y, w, h] = spots[name]; const full = (c) => (h > w ? Math.sign(c) * Math.abs(c) ** .7 : c); // squarer round a tall word
+    p.strokeStyle = color; p.lineWidth = 2.6; p.lineCap = 'round'; p.beginPath();
+    for (let i = Math.floor(60 * from); i <= 60 * to; i++) { const s = i / 60; const q = -1.1 - s * 6.9; const r = 1 + .05 * Math.sin(s * 9) - s * .05; const X = x + w / 2 + full(Math.cos(q)) * (w / 2 - 3.5) * r; const Y = y + h / 2 + full(Math.sin(q)) * (h / 2 - 3) * r; p.lineTo(X, Y); } p.stroke();
   }
   return page;
 }
