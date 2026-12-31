@@ -10,6 +10,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MOODS } from './moods.js';
+import { BODY, CLOTHS, MAKES, SHAPES } from './patterns.js';
+import { propsOf } from './props3d.js';
 
 export const TILE = { w: .030, h: .040, d: .0235 };
 // The view was composed on a phone held sideways, 844 × 390: `unit` is the size of one of those pixels now.
@@ -24,7 +26,7 @@ const SOFT = new THREE.Vector3(-.36, .28, .89).normalize();
 const LAMP = new THREE.Vector3(0, .03, .95);
 
 const LIGHTING = /* glsl */`
-  uniform int light; uniform vec3 table, lit, shade, lift, glow, edge, sun, line;
+  uniform int light, cloth, make; uniform vec3 lit, shade, lift, glow, edge, sun, line;
   uniform vec2 glowAt, screen; uniform float glowing, colorful, fade, soft;
   uniform highp sampler2D shadowMap; uniform mat4 shadowMatrix; uniform float shadowTexel;
   const vec3 LUMA = vec3(.3, .59, .11);
@@ -40,6 +42,13 @@ const LIGHTING = /* glsl */`
     }
     return smoothstep(.25, .75, sum / 9.);
   }
+  ${SHAPES}
+  // Outdoors: the shadow of a fishbone television aerial.
+  float aerial(vec3 p) {
+    vec2 q = turned(p.xy - vec2(.06, .02), .42); float d = abs(q.y) - .0050; d = max(d, abs(q.x) - .46);
+    float n = clamp(floor(q.x / .062 + .5), -5., 4.); d = min(d, max(abs(q.x - n * .062) - .0032, abs(q.y) - (.125 + n * .010)));
+    vec2 m = turned(q - vec2(.02, 0.), 1.25); d = min(d, max(abs(m.y) - .0062, -m.x)); float e = fwidth(d) * 1.2 + .0006; return smoothstep(-e, e, d);
+  }
   // The window: an iron grille of upright bars, two rails and a row of ovals.
   float grille(vec3 p) {
     vec3 r = normalize(cross(sun, vec3(0., 0., 1.))), u = cross(r, sun), q = p - vec3(-.02, .04, 0.);
@@ -52,6 +61,7 @@ const LIGHTING = /* glsl */`
     float iron = min(min(bar, rail), oval);
     return smoothstep(-e, e, iron) * (1. - smoothstep(-e, e, frame));
   }
+  float keep = 0.; // how much of its own color a tile keeps in the shade
   vec3 paint(vec3 col, vec3 n, vec3 p, float isTable, float held, float rim) {
     vec2 at = gl_FragCoord.xy / screen; at.y = 1. - at.y;
     float on, hot = 0., deep = 0.;
@@ -59,7 +69,7 @@ const LIGHTING = /* glsl */`
     else if (light == 0) {
       float form = dot(n, sun); hot = smoothstep(.88, .92, form);
       on = smoothstep(.16, .20, form);
-      float open = min(shadowAt(p, n), grille(p)); on *= open; hot *= open;
+      float open = min(shadowAt(p, n), cloth == 4 ? aerial(p) : grille(p)); on *= open; hot *= open;
     } else {
       on = smoothstep(.50, .60, dot(n, normalize(vec3(-.28, -.10, .95)))) * shadowAt(p, n);
       if (light == 1) { float d = length((at - vec2(.5, .44)) / vec2(.49, .72)); on *= 1. - smoothstep(.985, 1., d); deep = smoothstep(1.24, 1.255, d); }
@@ -68,6 +78,7 @@ const LIGHTING = /* glsl */`
     vec3 dark = strong(col, 1.05) * shade + lift, mild = col * (shade * .45 + .55);
     float pale = step(.70, dot(col, LUMA)) * (1. - isTable) * (1. - held) * .40;
     dark = mix(mix(dark, mild, pale), mild, isTable * soft) * (1. - deep * .28);
+    dark = mix(dark, col * mix(shade, dot(shade, LUMA) * vec3(1.16, 1.02, .84), .85) * 1.18 + lift * .4, keep);
     vec3 c = mix(dark, bright, on); c = mix(c, 1. - (1. - c) * .84, hot);
     c = 1. - (1. - c) * (1. - vec3(.38, .37, .32) * rim * (.25 + .75 * on));
     if (held < .5) {
@@ -87,15 +98,14 @@ const TILE_VERTEX = /* glsl */`
 const TILE_FRAGMENT = /* glsl */`
   precision highp float; precision highp int;
   in vec3 vAt, vNormal, vWorld, vShape; flat in vec4 vLook; out vec4 color;
-  uniform sampler2D faces; ${LIGHTING}
+  uniform sampler2D faces; ${LIGHTING}${BODY}
   void main() {
     float kind = vLook.x < 0. ? 44. : vLook.x; vec2 cell = vec2(mod(kind, 9.), floor(kind / 9.));
     vec2 uv = vec2(vAt.x / ${TILE.w} + .5, .5 - vAt.y / ${TILE.h});
     vec2 to = (cell + .03 + .94 * clamp(uv, 0., 1.)) / vec2(9., 5.);
     vec3 face = textureGrad(faces, to, dFdx(uv) * .94 / vec2(9., 5.), dFdy(uv) * .94 / vec2(9., 5.)).rgb;
-    vec3 ivory = vec3(.965, .933, .855);
-    float back = 1. - smoothstep(-fwidth(vAt.z), fwidth(vAt.z), vAt.z + .0028);
-    vec3 c = mix(mix(ivory, face, step(.0105, vAt.z)), vec3(.122, .490, .337), back);
+    keep = make == 0 ? 0. : make == 2 || make == 4 ? .35 : .65;
+    vec3 c = body(make, vAt, normalize(vShape), face);
     vec3 a = abs(normalize(vShape)); float big = max(a.x, max(a.y, a.z));
     float rim = (1. - smoothstep(.90, .97, big)) * step(0., vNormal.z);
     color = vec4(paint(c, normalize(vNormal), vWorld, 0., vLook.y, rim), 1.);
@@ -105,81 +115,41 @@ const PROP_VERTEX = /* glsl */`
   in vec3 tint; out vec3 vNormal, vWorld, vTint;
   void main() { vTint = tint; vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; vNormal = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const PROP_FRAGMENT = /* glsl */`
-  precision highp float; precision highp int; in vec3 vNormal, vWorld, vTint; out vec4 color; ${LIGHTING}
-  void main() { bool t = vTint.r < 0.; color = vec4(paint(t ? table : vTint, normalize(vNormal), vWorld, t ? 1. : 0., 0., 0.), 1.); }`;
+  precision highp float; precision highp int; in vec3 vNormal, vWorld, vTint; out vec4 color; uniform sampler2D painted; ${LIGHTING}
+  void main() { bool t = vTint.r < 0.; color = vec4(paint(t ? texelFetch(painted, ivec2(gl_FragCoord.xy), 0).rgb : vTint, normalize(vNormal), vWorld, t ? 1. : 0., 0., 0.), 1.); }`;
+// The tabletop never moves on the screen, so its pattern is painted once for each table and size, and read back pixel by pixel.
+const CLOTH_FRAGMENT = /* glsl */`
+  precision highp float; precision highp int; in vec3 vWorld; out vec4 color; uniform int cloth; ${SHAPES}${CLOTHS}
+  void main() { color = vec4(tabletop(cloth, vWorld.xy), 1.); }`;
 // Outlines: the same shapes a little larger, seen from inside.
 const outline = (instanced) => /* glsl */`
-  ${instanced ? 'in vec4 look;' : ''} uniform vec2 screen; uniform float width; flat out float vMark;
+  ${instanced ? 'in vec4 look;' : ''} uniform vec2 screen; uniform float width; 
   void main() {
-    ${instanced ? 'mat4 m = modelMatrix * instanceMatrix; vMark = look.z;' : 'mat4 m = modelMatrix; vMark = 0.;'}
+    ${instanced ? 'mat4 m = modelMatrix * instanceMatrix;' : 'mat4 m = modelMatrix;'}
     vec4 a = projectionMatrix * viewMatrix * m * vec4(position, 1.), b = projectionMatrix * viewMatrix * m * vec4(position + normal * .001, 1.);
     vec2 d = (b.xy / b.w - a.xy / a.w) * screen; float l = length(d);
-    a.xy += (l > 1e-6 ? d / l : vec2(0.)) * width * (vMark > .5 ? 3.2 : 1.) * 2. / screen * a.w;
+    a.xy += (l > 1e-6 ? d / l : vec2(0.)) * width * 2. / screen * a.w;
     gl_Position = a;
   }`;
-const OUTLINE_FRAGMENT = 'precision highp float; uniform vec3 line; flat in float vMark; out vec4 color; void main() { color = vec4(vMark > .5 ? vec3(.88, .19, .12) : line, 1.); }';
+const OUTLINE_FRAGMENT = 'precision highp float; uniform vec3 line; out vec4 color; void main() { color = vec4(line, 1.); }';
+// The ring round the latest discard is drawn last, over its neighbors: first the tile's own shape is marked in the stencil, then
+// the ring goes everywhere round it, a little nearer the eye than it is, so that only the tiles in the hand can cover it.
+const ringVertex = (grown) => /* glsl */`
+  in vec4 look; uniform vec2 screen; uniform float width;
+  void main() {
+    if (look.z < .5) { gl_Position = vec4(2., 2., 2., 1.); return; }
+    mat4 m = viewMatrix * modelMatrix * instanceMatrix; vec4 p = m * vec4(position, 1.), a = projectionMatrix * p;
+    ${grown ? 'vec4 b = projectionMatrix * m * vec4(position + normal * .001, 1.); vec2 d = (b.xy / b.w - a.xy / a.w) * screen; float l = length(d); a.xy += (l > 1e-6 ? d / l : vec2(0.)) * width * 6.4 / screen * a.w;' : ''}
+    vec4 near = projectionMatrix * vec4(p.xyz * (1. - .045 / length(p.xyz)), 1.); a.z = near.z / near.w * a.w; gl_Position = a;
+  }`;
+const RING_FRAGMENT = 'precision highp float; out vec4 color; void main() { color = vec4(.88, .19, .12, 1.); }';
 const shadowVertex = (instanced) => /* glsl */`
   ${instanced ? 'in vec4 look;' : ''}
   void main() { ${instanced ? 'if (look.y > .5) { gl_Position = vec4(2., 2., 2., 1.); return; }' : ''}
     gl_Position = projectionMatrix * viewMatrix * modelMatrix * ${instanced ? 'instanceMatrix *' : ''} vec4(position, 1.); }`;
 
-const tinted = (geometry, color) => {
-  const c = color ? [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255) : [-1, 0, 0];
-  const n = geometry.attributes.position.count;
-  geometry.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => c[i % 3]), 3));
-  geometry.deleteAttribute('uv');
-  return geometry.index ? geometry.toNonIndexed() : geometry;
-};
-const lathe = (points, color, segments = 56) => {
-  const g = new THREE.LatheGeometry(points.map(([r, z]) => new THREE.Vector2(r, z)), segments);
-  return tinted(g.rotateX(Math.PI / 2), color);
-};
-// An enamel mug of milk tea and two mandarins, at the back of the table.
-function props() {
-  const R = .041; const NAVY = '#27538f'; const RED = '#cc2a1c'; const WHITE = '#f4f1e6';
-  const mug = [
-    lathe([[0, 0], [.036, 0], [.0395, .0016], [R, .005], [R, .077]], WHITE), lathe([[.0393, .077], [.0391, .006]], '#e9e3d0'),
-    lathe([[.0391, .0762], [.0396, .0792], [.0415, .0804], [.0432, .0790], [.0430, .0766], [.0410, .0757]], NAVY),
-    lathe([[.0392, .0662], [0, .0663]], '#b3652f'), lathe([[.0392, .0664], [.0372, .0665]], '#cf8a4e'),
-    lathe([[R, .0098], [.0417, .0116], [R, .0134]], NAVY), lathe([[R, .0156], [.0415, .0163], [R, .0170]], NAVY)
-  ];
-  for (const [x, y, a, w, h] of [[-.004, .004, .5, .017, .0045], [.012, -.012, -.4, .011, .003], [-.016, -.014, 1.1, .008, .0026]]) mug.push(tinted(new THREE.CircleGeometry(1, 28).scale(w, h, 1).rotateZ(a).translate(x, y, .0666), '#cf8a4e'));
-  const handle = new THREE.CatmullRomCurve3([[.039, .067], [.056, .0685], [.066, .054], [.061, .033], [.039, .023]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
-  mug.push(tinted(new THREE.TubeGeometry(handle, 32, .0050, 14), NAVY).rotateZ(-.42));
-  // Things laid on the mug's round side: angle from the front, height, half width and half height.
-  const onSide = (angle, z, w, h, color) => {
-    const g = new THREE.PlaneGeometry(2 * w, 2 * h, Math.max(1, Math.ceil(w / .0015)), 1); const p = g.attributes.position; const n = g.attributes.normal;
-    for (let i = 0; i < p.count; i++) { const a = angle + p.getX(i) / R; n.setXYZ(i, Math.sin(a), -Math.cos(a), 0); p.setXYZ(i, Math.sin(a) * (R + .0004), -Math.cos(a) * (R + .0004), z + p.getY(i)); }
-    mug.push(tinted(g, color));
-  };
-  // 囍
-  for (const side of [-1, 1]) {
-    const c = .10 + side * .165; const bar = (x, z, w, h) => onSide(c + x / R, .0415 + z, w / 2, h / 2, RED);
-    bar(0, .0125, .0115, .0018); bar(0, .0122, .0018, .0064); bar(0, .0092, .0086, .0016); bar(0, .0062, .0098, .0016); bar(0, .0018, .0098, .0016); bar(-.0041, .0040, .0016, .0044); bar(.0041, .0040, .0016, .0044);
-    bar(-.0026, -.0012, .0016, .0030); bar(.0026, -.0012, .0016, .0030); bar(0, -.0068, .0098, .0016); bar(0, -.0120, .0098, .0016); bar(-.0041, -.0094, .0016, .0052); bar(.0041, -.0094, .0016, .0052);
-  }
-  onSide(.10, .0415 - .0034, .0136, .0009, RED);
-  for (const [a, z, r] of [[-.62, .010, .0022], [.78, .0735, .0018], [.98, .020, .0015]]) onSide(a, z, r, r * .7, '#2d3242');
-  const mandarin = (x, y, r, turn, leaf) => {
-    const g = new THREE.SphereGeometry(r, 72, 48).rotateX(Math.PI / 2); const p = g.attributes.position; const top = r * .80;
-    for (let i = 0; i < p.count; i++) {
-      const X_ = p.getX(i); const Y_ = p.getY(i); const Z_ = p.getZ(i); const a = Math.atan2(Y_, X_); const d = Math.hypot(X_, Y_) / r; const up = Math.max(0, Z_ / r);
-      const k = 1 + .013 * Math.sin(a * 9) * up * d + .012 * Math.sin(a * 2 + 1); p.setXYZ(i, X_ * k, Y_ * k, Z_ * .80 - (Z_ > 0 ? r * .11 * Math.exp(-((d / .22) ** 2)) : 0));
-    }
-    g.computeVertexNormals();
-    const parts = [tinted(g, '#f08a1e'), tinted(new THREE.ConeGeometry(r * .17, r * .07, 5).rotateX(Math.PI / 2).translate(0, 0, top - r * .06), '#4d8a3f'), tinted(new THREE.CylinderGeometry(r * .035, r * .05, r * .26, 8).rotateX(Math.PI / 2).translate(0, 0, top + r * .06), '#6b5a34')];
-    if (leaf) {
-      const l = new THREE.PlaneGeometry(1, 2, 12, 2); const q = l.attributes.position;
-      for (let i = 0; i < q.count; i++) { const t = q.getX(i) + .5; const v = q.getY(i); q.setXYZ(i, r * (.04 + 1.15 * t), r * .30 * v * Math.sin(Math.PI * Math.min(1, t * .95 + .03)) ** .8, top + r * (.14 + .30 * t - .42 * t * t + .10 * Math.abs(v))); }
-      l.computeVertexNormals(); parts.push(tinted(l, '#3f9f5e'));
-    }
-    return parts.map((m) => m.rotateZ(turn).translate(x, y, r * .79)); // resting on the table
-  };
-  return mergeGeometries([...mug.map((g) => g.translate(-.232, .222, 0)), ...mandarin(.236, .232, .031, .5, true), ...mandarin(.299, .220, .029, 2, false)]);
-}
-
 export function createTable(canvas, { onFrame = () => {} } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the shaders already give screen colors
   renderer.autoClear = false;
   const camera = new THREE.PerspectiveCamera(45, 2, .05, 5);
@@ -189,10 +159,10 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
   depth.minFilter = depth.magFilter = THREE.NearestFilter;
   const shadowTarget = new THREE.WebGLRenderTarget(2048, 2048, { depthTexture: depth });
   const shared = {
-    light: { value: 0 }, table: { value: new THREE.Color() }, lit: { value: new THREE.Vector3() }, shade: { value: new THREE.Vector3() },
+    light: { value: 0 }, cloth: { value: 0 }, make: { value: 0 }, lit: { value: new THREE.Vector3() }, shade: { value: new THREE.Vector3() },
     lift: { value: new THREE.Vector3() }, glow: { value: new THREE.Vector3() }, edge: { value: new THREE.Vector3() }, line: { value: new THREE.Vector3() },
     sun: { value: SUN }, glowAt: { value: new THREE.Vector2() }, screen: { value: new THREE.Vector2(1, 1) }, glowing: { value: 0 },
-    colorful: { value: 1 }, fade: { value: 0 }, soft: { value: 0 }, width: { value: 1 },
+    colorful: { value: 1 }, fade: { value: 0 }, soft: { value: 0 }, width: { value: 1 }, painted: { value: null },
     shadowMap: { value: depth }, shadowMatrix: { value: new THREE.Matrix4() }, shadowTexel: { value: 1 / 2048 }, faces: { value: null }
   };
   const material = (vertexShader, fragmentShader, more = {}) => new THREE.ShaderMaterial({ uniforms: shared, vertexShader, fragmentShader, glslVersion: THREE.GLSL3, ...more });
@@ -204,17 +174,25 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
   const tiles = new THREE.InstancedMesh(shape, material(TILE_VERTEX, TILE_FRAGMENT), MAX);
   const lines = new THREE.InstancedMesh(shape, material(outline(true), OUTLINE_FRAGMENT, { side: THREE.BackSide }), MAX);
   lines.instanceMatrix = tiles.instanceMatrix;
-  const objects = props();
-  const ground = tinted(new THREE.PlaneGeometry(6, 6), null);
+  const stencil = { stencilWrite: true, stencilRef: 1, side: THREE.DoubleSide };
+  const rings = [
+    new THREE.InstancedMesh(shape, material(ringVertex(false), RING_FRAGMENT, { ...stencil, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, colorWrite: false, depthWrite: false }), MAX),
+    new THREE.InstancedMesh(shape, material(ringVertex(true), RING_FRAGMENT, { ...stencil, stencilFunc: THREE.NotEqualStencilFunc }), MAX)];
+  rings.forEach((m, i) => { m.instanceMatrix = tiles.instanceMatrix; m.renderOrder = 10 + i; });
+  let objects = propsOf('home');
+  const ground = new THREE.PlaneGeometry(6, 6); ground.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(12).fill(-1), 3));
   const scene = new THREE.Scene();
   const things = new THREE.Mesh(objects, material(PROP_VERTEX, PROP_FRAGMENT, { side: THREE.DoubleSide }));
-  const onTable = [things, new THREE.Mesh(objects, material(outline(false), OUTLINE_FRAGMENT, { side: THREE.BackSide })), tiles, lines];
+  const onTable = [things, new THREE.Mesh(objects, material(outline(false), OUTLINE_FRAGMENT, { side: THREE.BackSide })), tiles, lines, ...rings];
   scene.add(new THREE.Mesh(ground, things.material), ...onTable);
+  const top = new THREE.Scene(); top.add(new THREE.Mesh(ground, material(PROP_VERTEX, CLOTH_FRAGMENT))); top.children[0].frustumCulled = false;
+  const painting = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); shared.painted.value = painting.texture;
+  let unpainted = true; const pixels = new THREE.Vector2();
   const casting = new THREE.Scene();
   const castTiles = new THREE.InstancedMesh(shape, material(shadowVertex(true), nothing), MAX);
   castTiles.instanceMatrix = tiles.instanceMatrix;
   onTable.push(castTiles, new THREE.Mesh(objects, material(shadowVertex(false), nothing, { side: THREE.DoubleSide })));
-  casting.add(onTable[4], onTable[5]);
+  casting.add(...onTable.slice(-2));
   for (const s of [scene, casting]) s.traverse((o) => { o.frustumCulled = false; });
 
   const flat = new THREE.OrthographicCamera(-.52, .52, .34, -.34, .1, 3);
@@ -227,8 +205,10 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
   function setMood(name) {
     const m = MOODS[name];
     const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    shared.cloth.value = m.cloth; unpainted = true;
+    objects = propsOf(name); for (const o of onTable) if (!o.isInstancedMesh) o.geometry = objects;
     shared.light.value = ['sun', 'lamp', 'flat'].indexOf(m.light);
-    shared.table.value.setRGB(...rgb(m.table)); shared.line.value.set(...rgb(m.line));
+    shared.line.value.set(...rgb(m.line));
     for (const k of ['lit', 'shade', 'lift', 'glow', 'edge']) shared[k].value.set(...m[k]);
     shared.glowAt.value.set(...m.at); shared.glowing.value = m.glowing; shared.colorful.value = m.color; shared.fade.value = m.fade; shared.soft.value = m.soft;
     lamp = m.light === 'lamp' ? bulb : flat;
@@ -238,6 +218,8 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
     shared.shadowMatrix.value.multiplyMatrices(lamp.projectionMatrix, lamp.matrixWorldInverse);
     wake();
   }
+
+  function setTiles(name) { shared.make.value = Math.max(0, MAKES.indexOf(name)); wake(); }
 
   function resize(w, h, keep) {
     size = { w, h }; inset = keep;
@@ -253,7 +235,7 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
     camera.setViewOffset(sw, sh, -keep.left, -keep.top - down, w, h);
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     const ratio = Math.min(devicePixelRatio || 1, 3);
-    renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
+    renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); unpainted = true;
     shared.screen.value.set(w * ratio, h * ratio); shared.width.value = Math.max(1, unit * 1.05 * ratio);
     wake();
   }
@@ -309,9 +291,10 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
       look.array.set([tile.now.face, tile.now.held, tile.now.mark, tile.now.dim], i * 4);
       i++;
     }
-    tiles.count = lines.count = castTiles.count = i;
+    for (const m of [tiles, lines, castTiles, ...rings]) m.count = i;
     tiles.instanceMatrix.needsUpdate = true; look.needsUpdate = true;
     if (shared.faces.value) {
+      if (unpainted) { renderer.getDrawingBufferSize(pixels); painting.setSize(pixels.x, pixels.y); renderer.setRenderTarget(painting); renderer.clear(); renderer.render(top, camera); unpainted = false; }
       renderer.setRenderTarget(shadowTarget); renderer.clear(); renderer.render(casting, lamp);
       renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, camera);
     }
@@ -325,10 +308,10 @@ export function createTable(canvas, { onFrame = () => {} } = {}) {
     texture.colorSpace = THREE.NoColorSpace; texture.flipY = false; texture.anisotropy = 8; texture.generateMipmaps = true;
     texture.minFilter = THREE.LinearMipmapLinearFilter; shared.faces.value = texture; wake();
   });
-  canvas.addEventListener('webglcontextrestored', wake);
-  setMood('morning');
+  canvas.addEventListener('webglcontextrestored', () => { unpainted = true; wake(); });
+  setMood('home');
   return {
-    resize, setMood, heldPose, project, place, remove, bare, poseOf, wake,
+    resize, setMood, setTiles, heldPose, project, place, remove, bare, poseOf, wake,
     keys: () => [...held.keys()],
     get unit() { return unit; }, get area() { return area; }, get inset() { return inset; },
     busy: () => { const now = performance.now(); return [...held.values()].some((t) => now < t.t0 + t.ms); },
