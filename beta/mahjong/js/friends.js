@@ -49,7 +49,7 @@ function sitters({ you, host, seats }, remove, portrait) {
 }
 const codeLine = (code) => h('h2', `${t('code')} `, h('b.number', { 'aria-label': [...code].join(' ') }, code));
 
-export const linkTo = (code) => `${location.origin}${location.pathname}?table=${code}`;
+const linkTo = (code) => `${location.origin}${location.pathname}?table=${code}`;
 
 /* The way to a table for friends: a QR code and a link. During a game it also lists who is at the table; draw(message) keeps that up to date. */
 export function inviteSheet(app, { code, table = null, portrait, remove, back }) {

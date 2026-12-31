@@ -17,7 +17,7 @@ import * as music from './music.js';
 import { createWash } from './wash.js';
 import { TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
-import { countKinds, kindOf } from './tiles.js';
+import { kindOf } from './tiles.js';
 import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture } from './ui.js';
 
 const ME = 0; const SEATS = [0, 1, 2, 3];

@@ -27,7 +27,7 @@ export function createHome({ home, room, calendar, choose, seenDay }) {
   let at = { x: 0, y: 0, v: 1 }; let fine = 1; let wide = 1; let high = 1;
   function fit() {
     wide = home.clientWidth; high = home.clientHeight; if (!wide || !high) return; const edge = parseFloat(getComputedStyle(home).getPropertyValue('--pr')) || 0;
-    const tall = wide < high * 1.15; // an upright tablet: the calendar is over the wall, above the title
+    const tall = wide < high * 1.15; // a nearly square window: the calendar is over the wall, above the title
     const u = Math.max(wide / ROOM.w, high / ROOM.h); const spare = high - 390 * u; const top_ = tall ? Math.min(0, (high - ROOM.h * u) / 2) : Math.min(0, Math.max(high - ROOM.h * u, spare * (spare < 0 ? .75 : .5) - ROOM.top * u));
     const lid = (parseFloat(getComputedStyle(home).getPropertyValue('--pt')) || 0) + 10; const v = tall ? Math.min((top_ + 446 * u - lid) / PAD.h, wide * .62 / 306) : Math.min(high * .96 / PAD.h, wide * .345 / 306);
     at = { v, x: wide - Math.max(wide * .033, edge + 8) - PAD.right * v, y: tall ? lid + (top_ + 446 * u - lid - PAD.h * v) / 2 : (high - PAD.h * v) / 2 };

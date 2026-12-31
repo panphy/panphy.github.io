@@ -1,5 +1,5 @@
 /* The day in Hong Kong: solar and lunar date, stems and branches, solar term, and whether it is a general holiday. */
-export const ZONE = 'Asia/Hong_Kong';
+const ZONE = 'Asia/Hong_Kong';
 const STEMS = '甲乙丙丁戊己庚辛壬癸'; const BRANCHES = '子丑寅卯辰巳午未申酉戌亥'; const ANIMALS = '鼠牛虎兔龍蛇馬羊猴雞狗豬';
 const TERMS = ['春分', '清明', '穀雨', '立夏', '小滿', '芒種', '夏至', '小暑', '大暑', '立秋', '處暑', '白露', '秋分', '寒露', '霜降', '立冬', '小雪', '大雪', '冬至', '小寒', '大寒', '立春', '雨水', '驚蟄'];
 // A day is its number since 1 January 1970, as the calendar in Hong Kong counts.
@@ -60,7 +60,7 @@ const DIGITS = '一二三四五六七八九十'; const MONTHS = ['正月', '二�
 const lunarDay = (d) => (d <= 10 ? `初${DIGITS[d - 1]}` : d < 20 ? `十${DIGITS[d - 11]}` : d === 20 ? '二十' : d < 30 ? `廿${DIGITS[d - 21]}` : '三十');
 export function almanac(n) {
   const s = solar(n); const l = lunar(n);
-  const long = l.days === 30; const k = ((n + 17) % 60 + 60) % 60; const yk = ((l.y - 4) % 60 + 60) % 60; const name = holidays(s.y).get(n) ?? null; let next = n + 1; while (!term(next)) next++;
-  return { n, ...s, lunar: l, monthEn: ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'][s.m - 1], monthZh: `${MONTHS[s.m - 1].replace('正', '一')}`, weekEn: ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'][s.week], weekZh: `星期${'日一二三四五六'[s.week]}`,
-    lunarYear: STEMS[yk % 10] + BRANCHES[yk % 12], animal: ANIMALS[yk % 12], lunarMonth: `${l.leap ? '閏' : ''}${MONTHS[l.m - 1]}${long ? '大' : '小'}`, lunarDay: lunarDay(l.d), pillar: STEMS[k % 10] + BRANCHES[k % 12], clash: `${ANIMALS[k % 12]}日沖${ANIMALS[(k + 6) % 12]}`, term: term(n), nextTerm: { name: term(next), in: next - n }, holiday: name, red: s.week === 0 || name !== null };
+  const long = l.days === 30; const k = ((n + 17) % 60 + 60) % 60; const yk = ((l.y - 4) % 60 + 60) % 60; const name = holidays(s.y).get(n) ?? null;
+  return { n, ...s, monthEn: ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'][s.m - 1], monthZh: `${MONTHS[s.m - 1].replace('正', '一')}`, weekEn: ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'][s.week], weekZh: `星期${'日一二三四五六'[s.week]}`,
+    lunarYear: STEMS[yk % 10] + BRANCHES[yk % 12], animal: ANIMALS[yk % 12], lunarMonth: `${l.leap ? '閏' : ''}${MONTHS[l.m - 1]}${long ? '大' : '小'}`, lunarDay: lunarDay(l.d), clash: `${ANIMALS[k % 12]}日沖${ANIMALS[(k + 6) % 12]}`, term: term(n), holiday: name, red: s.week === 0 || name !== null };
 }

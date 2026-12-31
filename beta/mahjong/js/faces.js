@@ -177,7 +177,7 @@ function effects(g, f, t) {
 }
 
 /* Draws one portrait into a 200 x 200 square at the origin of g. f: the numbers of the face; t: seconds. */
-export function drawFace(g, name, f, t = 0, { disc = true } = {}) {
+function drawFace(g, name, f, t = 0, { disc = true } = {}) {
   const who = PEOPLE[name]; const skin = SKIN[who.skin]; const hair = tones(HAIR[who.hair]); const x = f.gx * .8;
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
   if (disc) { const back = ball(100, 106, 90); cel(g, back, who.bg, who.bg, { line: 0 }); g.save(); g.clip(back); g.globalAlpha = .35; g.fillStyle = WHITE; for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(100, 100); g.arc(100, 100, 130, i * TAU / 12, (i + .5) * TAU / 12); g.fill(); } g.restore(); line(g, back, 6);
