@@ -6,7 +6,7 @@ import { h } from './ui.js';
 const WIDE = 212; const TALL = 216; // the part of a portrait's own units that is drawn, with room for stars and sweat
 const AT = [[.2, 1], [1, 0], [.5, 0], [0, 0]]; // where the four portraits are on the screen, for who looks where
 const DOZE = [0, 26000, 38000, 32000]; // how long each computer player waits for the player before dropping off
-export const HOME_FACE = 'maau';
+export const someFace = (taken = []) => { const free = WHO.filter((face) => !taken.includes(face)); return free[Math.floor(Math.random() * free.length)]; };
 export const known = (face) => WHO.includes(face);
 export const guess = (name) => WHO[[...`${name}`].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7) % WHO.length]; // for a friend whose page says nothing of a face
 
@@ -35,7 +35,7 @@ export function createCast({ faceAt, still }) {
   function wake() { if (!frame) frame = requestAnimationFrame(turn); }
   document.addEventListener('visibilitychange', wake); still.addEventListener('change', wake); addEventListener('resize', wake);
 
-  const seats = [0, 1, 2, 3].map(() => add(HOME_FACE)); const moods = ['calm', 'calm', 'calm', 'calm'];
+  const seats = [0, 1, 2, 3].map(() => add(WHO[0])); const moods = ['calm', 'calm', 'calm', 'calm'];
   let ended = false; let ready = false; let last = [{}]; let asking = null; let alone = false;
   const set = (seat, mood) => { moods[seat] = mood; seats[seat].face.set(mood); };
   function doze(now) { if (alone && asking !== null) for (const s of [1, 2, 3]) if (now - asking > DOZE[s] && moods[s] !== 'sleep') { set(s, 'sleep'); seats[s].face.look(null); } }

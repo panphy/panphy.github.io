@@ -22,7 +22,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/props3d.js` | The things on each table, modeled from simple solids |
 | `js/text.js` | All wording, in both languages, and the neighbors whose names the computer players take |
 | `js/home.js`, `js/almanac.js`, `js/print.js`, `js/paper.js`, `js/jokes.js` | The start screen, see below |
-| `js/faces.js` | The twelve portraits, drawn in code. An expression is a set of numbers that ease from one to the next |
+| `js/faces.js` | The eleven portraits, drawn in code. An expression is a set of numbers that ease from one to the next |
 | `js/cast.js` | Whose portrait is where, and what each one makes of the game, from what everyone at the table can see |
 | `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
 | `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
