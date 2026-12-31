@@ -8,14 +8,13 @@
    World units are meters, z is up and the player sits at −y. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MOODS } from './moods.js';
 import { BODY, CLOTHS, MAKES, SHAPES } from './patterns.js';
 import { propsOf } from './props3d.js';
 
 export const TILE = { w: .030, h: .040, d: .0235 };
 // The view was composed on a phone held sideways, 844 × 390: `unit` is the size of one of those pixels now.
-export const BASE = { w: 844, h: 390 };
+const BASE = { w: 844, h: 390 };
 const HALF_WIDTH = Math.tan(Math.PI / 8); // of the view, 45° across
 const LOOK = new THREE.Vector3(0, .030, 0);
 const FAR = .774; const LOW = .974; // how far the eye is from there, and how high it looks down from, in radians

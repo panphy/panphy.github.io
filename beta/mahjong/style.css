@@ -1,13 +1,13 @@
 /* --u is one pixel of the 844 × 390 screen the table was composed on, at the size it is shown now. */
 @font-face { font-family: "Mahjong Hand"; src: url(fonts/hand.ttf?v=6); size-adjust: 110%; font-display: swap; } @font-face { font-family: "Mahjong Hand Names"; src: url(fonts/hand-names.ttf?v=2); size-adjust: 110%; font-display: swap; } /* 隨峰體Plus, cut down to the words of the game, and to common characters in names (loaded only when one is needed): see README.md. At 110% its characters are as tall as those of the other fonts. */
 :root {
-  --ink: #2b2140; --red: #cf2f1f; --navy: #26436b; --u: 1px; --hand: "Mahjong Hand", "Mahjong Hand Names", "Caveat", "Iansui", "Kaiti TC", "BiauKai", "PingFang HK", cursive; --sheet-u: 1; --font: "Chiron GoRound TC", "PingFang HK", "PingFang TC", "Noto Sans HK", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --ink: #2b2140; --u: 1px; --hand: "Mahjong Hand", "Mahjong Hand Names", "Caveat", "Iansui", "Kaiti TC", "BiauKai", "PingFang HK", cursive; --sheet-u: 1; --font: "Chiron GoRound TC", "PingFang HK", "PingFang TC", "Noto Sans HK", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
   --pt: max(env(safe-area-inset-top), env(fullscreen-inset-top, 0px)); --pr: env(safe-area-inset-right); --pb: env(safe-area-inset-bottom); --pl: env(safe-area-inset-left);
 }
-body[data-mood="home"] { --tone: none; --line: #2f5752; --paper: #fdfdf8; --blue: #2f7fa8; --gray: #6f8a86; --table: #9ccfb8; }
-body[data-mood="cafe"] { --tone: none; --line: #2c4a3f; --paper: #fdfefb; --blue: #1f7a5c; --gray: #7b8175; --table: #d9dcd7; }
-body[data-mood="rooftop"] { --tone: brightness(.97) saturate(.88) hue-rotate(-6deg); --line: #2c2850; --paper: #fff3ec; --blue: #3c55a8; --gray: #77709c; --table: #a58d86; }
-body[data-mood="parlor"] { --tone: none; --line: #12302f; --paper: #fdf8ee; --blue: #22679a; --gray: #5a7470; --table: #2f7f6c; }
+body[data-mood="home"] { --tone: none; --line: #2f5752; --table: #9ccfb8; }
+body[data-mood="cafe"] { --tone: none; --line: #2c4a3f; --table: #d9dcd7; }
+body[data-mood="rooftop"] { --tone: brightness(.97) saturate(.88) hue-rotate(-6deg); --line: #2c2850; --table: #a58d86; }
+body[data-mood="parlor"] { --tone: none; --line: #12302f; --table: #2f7f6c; }
 
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
@@ -46,7 +46,7 @@ html[lang|="en"] .upright [lang|="zh"], html:not([lang|="en"]) .upright [lang="e
 
 /* Painted things, each cut from a picture by js/ui.js (piece); --z is the size of one base pixel of the picture. */
 .piece { --z: var(--u); display: block; flex: none; width: calc(var(--w) * var(--z)); height: calc(var(--h) * var(--z)); padding: 0; border: 0; background: no-repeat calc(var(--x) * var(--z) * -1) calc(var(--y) * var(--z) * -1) / calc(var(--sheet) * var(--z)) auto; }
-.of-buttons { background-image: url(img/buttons.webp); } :lang(en) .of-buttons { background-image: url(img/buttons-en.webp); } .of-pieces { background-image: url(img/pieces.webp); } .of-props { background-image: url(img/props.webp); } .of-small { background-image: url(img/small.webp); } .of-friends { background-image: url(img/friends.webp); } :lang(en) .of-friends { background-image: url(img/friends-en.webp); }
+.of-buttons { background-image: url(img/buttons.webp); } :lang(en) .of-buttons { background-image: url(img/buttons-en.webp); } .of-pieces { background-image: url(img/pieces.webp); } .of-props { background-image: url(img/props.webp?v=2); } .of-small { background-image: url(img/small.webp); } .of-friends { background-image: url(img/friends.webp); } :lang(en) .of-friends { background-image: url(img/friends-en.webp); }
 button.piece { transition: transform .08s, filter .12s; } button.piece:focus-visible { border-radius: calc(11 * var(--z)); outline-offset: -3px; box-shadow: none; } button.piece:active { transform: translateY(calc(3 * var(--z))); filter: brightness(.93); }
 @media (hover: hover) { button.piece:hover:not(:active) { filter: brightness(1.08); } }
 
