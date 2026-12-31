@@ -1,8 +1,9 @@
 // The page: runs a game against three computer players, or follows one at a table with friends (remote.js), and shows it.
 import { choose } from './bot.js';
-import { inviteSheet, lobbySheet, messageSheet, waysSheet, whoSheet } from './friends.js';
+import { inviteSheet, lobbySheet, messageSheet, whoSheet } from './friends.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
+import { createHome } from './home.js';
 import { HEAP, PILE, WALLS, heapPose, layout, pile } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import { SERVER, openTable, sit } from './remote.js';
@@ -23,6 +24,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---- kept on this device ----
 const GAME = 'panphy-mahjong-game'; const SETTINGS = 'panphy-mahjong-settings';
+const DAY = 'panphy-mahjong-day'; // the last page of the calendar shown
 const PLAYER = 'panphy-mahjong-player'; const SEATED = 'panphy-mahjong-table'; // who this device is to the table server, and the code of the table it sits at
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing: play on without saving */ } };
@@ -56,7 +58,7 @@ function resize() {
   app.classList.toggle('turned', turned);
   for (const side of ['top', 'right', 'bottom', 'left']) app.style.setProperty(`--p${side[0]}`, `${keep[side]}px`);
   app.style.width = `${turned ? h_ : w}px`; app.style.height = `${turned ? w : h_}px`;
-  table?.resize(turned ? h_ : w, turned ? w : h_, keep);
+  table?.resize(turned ? h_ : w, turned ? w : h_, keep); scene.fit();
   if (!table) return;
   const u = table.unit;
   Object.assign(play.style, { left: `${keep.left}px`, top: `${keep.top}px`, width: `${table.area.w * u}px`, height: `${table.area.h * u}px` });
@@ -67,10 +69,9 @@ function resize() {
 }
 
 // The moving part fades in over the still picture once it plays. If the device will not play it, the picture stays.
-const motion = $('motion');
-motion.addEventListener('playing', () => motion.classList.add('on'));
-function stir() { if (home.hidden || calm.matches || document.hidden) motion.pause(); else motion.play().catch(() => {}); }
-calm.addEventListener('change', () => { if (calm.matches) motion.classList.remove('on'); stir(); });
+const scene = createHome({ home, room: $('room'), calendar: $('calendar'), choose: pickHome, seenDay: { get: () => read(DAY), set: (n) => write(DAY, n) } });
+function stir() { scene.move(!home.hidden && !document.hidden, calm.matches); }
+calm.addEventListener('change', stir);
 
 function mood() {
   if (settings.mood !== 'auto') return settings.mood;
@@ -82,7 +83,7 @@ function paintMood() {
   const name = MOODS[mood()] ? mood() : 'morning';
   document.body.dataset.mood = name;
   document.body.classList.toggle('at-home', !home.hidden);
-  document.querySelector('meta[name="theme-color"]').content = home.hidden ? MOODS[name].table : '#5a5372';
+  document.querySelector('meta[name="theme-color"]').content = home.hidden ? MOODS[name].table : '#7f9b8c';
   table?.setMood(name);
 }
 
@@ -330,10 +331,10 @@ async function dealHand(now, events, id) {
   });
   show({ from, ms: 250 });
   sound.deal(times);
-  await wait(still ? 0 : times.length * 78 + 165);
+  await wait(still ? 0 : times.length * 78 + 165); if (id !== run) return;
   for (const key of table.keys()) if (key.startsWith('f-wall')) table.remove(key);
   await wait(300);
-  for (const e of events) if (e.type === 'flowers') for (const tile of e.tiles) { if (id !== run) return; await flyFlower(e.seat, tile); drawSeats(seen); }
+  for (const e of events) if (e.type === 'flowers') for (const tile of e.tiles) { if (id !== run) return; await flyFlower(e.seat, tile); if (id !== run) return; drawSeats(seen); }
 }
 
 // ---- the player's choices ----
@@ -462,7 +463,7 @@ function toHome() {
   game = null; seen = null; room = null;
   $('toast').hidden = true; $('shout').hidden = true;
   for (const name of ['seats', 'round', 'hand']) $(name).replaceChildren();
-  play.hidden = true; home.hidden = false; music.goTo('home');
+  play.hidden = true; home.hidden = false; scene.clean(); music.goTo('home');
   notice(); paintMood(); drawHome(); stir();
 }
 
@@ -547,17 +548,16 @@ async function follow(mine, id, opened) {
 function toLobby() {
   paper?.close(); closeSheet(); stopAsking(); lifted = null; seen = null; clock = null;
   for (const key of table.keys()) table.remove(key);
-  play.hidden = true; home.hidden = false; music.goTo('home'); notice(); paintMood(); drawHome(); stir();
+  play.hidden = true; home.hidden = false; scene.clean(); music.goTo('home'); notice(); paintMood(); drawHome(); stir();
 }
 
 for (const touch of ['pointerdown', 'keydown']) addEventListener(touch, () => { if (link && room?.seats[ME]?.asleep) link.send({ type: 'here' }); });
 
 let asked = 0;
-function ways() { waysSheet(app, { alone: rulesSheet, open: () => who(false), join: () => who(true) }); }
 function who(joining, code = '') {
   whoSheet(app, {
     joining, code, name: settings.name,
-    back: () => { asked++; link?.close(); link = null; ways(); },
+    back: () => { asked++; link?.close(); link = null; closeSheet(); },
     go: async ({ name, code }) => {
       settings.name = name; keepSettings();
       if (joining) { sitDown(code); return; }
@@ -657,25 +657,36 @@ function rulesSheet() {
     ruleChoices(settings.rules, (name, value) => { settings.rules[name] = value; keepSettings(); })],
   { label: t('rules'), buttons: [lacquer('back', t('back'), { onclick: () => panel.close() }), lacquer('deal', t('deal'), { data: { first: '' }, onclick: () => { panel.close(true); begin(); } })] });
 }
-// Goes over to the other language: a small enamel plate that names it in its own words.
-const languageButton = (name, after) => h(`button.enamel${name}`, english() ? '中文' : 'English', { lang: english() ? 'zh-Hant-HK' : 'en', onclick: () => { settings.language = english() ? 'zh' : 'en'; keepSettings(); speak(); after(); } });
+// Goes over to the other language: a tile with 文 and A on it, which stands on the table in the start screen's picture.
+const languageButton = (name, after) => h(`button.${name}`, { 'aria-label': english() ? '中文' : 'English', title: english() ? '中文' : 'English', lang: english() ? 'zh-Hant-HK' : 'en', onclick: () => { settings.language = english() ? 'zh' : 'en'; keepSettings(); speak(); after(); } });
+// Fills the whole screen, or goes back. Only where the browser can: iPhones do it from the home screen instead.
+const root = document.documentElement; const nameFull = (el) => { const name = t(document.fullscreenElement ? 'full_off' : 'full_on'); el.setAttribute('aria-label', name); el.title = name; return el; };
+function fullButton() {
+  if (!document.fullscreenEnabled) return null;
+  const el = h('button.full', { onclick: () => { (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); } });
+  el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="more" d="M3.2 8.8 3.4 3.5 8.9 3.2M15.2 3.4 20.6 3.2 20.8 8.7M20.7 15.1 20.5 20.7 15.1 20.6M8.8 20.8 3.3 20.5 3.4 15.2"/><path class="less" d="M8.8 3.3 8.9 8.7 3.3 8.9M15.2 3.2 15.1 8.8 20.7 8.8M20.8 15.2 15.2 15.1 15.3 20.7M3.2 15.1 8.8 15.2 8.7 20.8"/></svg>';
+  return nameFull(el);
+}
+document.addEventListener('fullscreenchange', () => document.querySelectorAll('.full').forEach(nameFull));
 function menuSheet() {
   const panel = sheet(app, link ? h('p.at-table', `${t('code')} `, h('b', link.code)) : [], { label: t('menu'), name: link ? '.narrow.pairs' : '.narrow', buttons: [
     lacquer('play', t('play'), { data: { first: '' }, onclick: () => panel.close() }), link && room ? lacquer('invite', t('invite'), { onclick: () => { inviting = inviteSheet(app, { code: link.code, table: room.table, remove: (seat) => link?.send({ type: 'remove', seat }), back: menuSheet }); } }) : null, lacquer('faanTable', t('faanTable'), { onclick: () => faanSheet(menuSheet) }),
-    lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); leave(); } }), languageButton('', () => { menuSheet(); app.querySelector('.sheet .enamel').focus({ preventScroll: true }); })] });
+    lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); leave(); } }), h('div.small', languageButton('language-tile', () => { menuSheet(); app.querySelector('.sheet .language-tile').focus({ preventScroll: true }); }), fullButton())] });
 }
 $('menu').addEventListener('click', menuSheet);
 
-// The buttons are painted in the picture: real ones lie over them, with the words repainted where they differ.
+// The choices on the calendar.
+function pickHome(name) {
+  if (name === 'resume') { const saved = savedGame(); if (saved) { game = saved.game; rain = Boolean(saved.rain); pile.set(saved.pile); playOn(); } }
+  else if (name === 'alone') rulesSheet();
+  else if (name === 'faanTable') faanSheet(closeSheet);
+  else if (name === 'settings') settingsSheet(closeSheet);
+  else if (SERVER) who(name === 'join'); else messageSheet(app, t('why_offline'));
+}
 function drawHome() {
-  const saved = savedGame(); const en = english();
-  const spot = (name, word, onclick, picture) => h(`button.spot.${name}`, { 'aria-label': t(word), onclick, disabled: !table }, picture ? h('img', { src: `mahjong/img/${picture}.webp`, alt: '', draggable: 'false' }) : null);
-  if (SERVER) new Image().src = `mahjong/img/friends${en ? '-en' : ''}.webp`; // ready for the sheet behind 開枱
-  $('homeButtons').replaceChildren(
-    spot('start', 'start', SERVER ? ways : rulesSheet, en ? 'start-en' : ''),
-    saved ? spot('resume', 'resume', () => { game = saved.game; rain = Boolean(saved.rain); pile.set(saved.pile); playOn(); }, en ? 'resume-en' : '') : h('img.spot.resume', { src: 'mahjong/img/resume-none.webp', alt: '', draggable: 'false' }),
-    spot('faans', 'faanTable', () => faanSheet(closeSheet), en ? 'faans-en' : ''), spot('options', 'settings', () => settingsSheet(closeSheet), en ? 'options-en' : ''),
-    languageButton('.spot.language', () => home.querySelector('.language').focus({ preventScroll: true })));
+  scene.draw({ saved: Boolean(savedGame()), live: Boolean(table) });
+  if (SERVER) new Image().src = `mahjong/img/friends${english() ? '-en' : ''}.webp`; // ready for the sheets behind 開枱 and 戥腳
+  $('language').replaceChildren(languageButton('language', () => home.querySelector('.language').focus({ preventScroll: true })), fullButton() ?? []);
 }
 
 function speak() {
@@ -687,7 +698,7 @@ function speak() {
 
 // ---- start ----
 for (const font of ['700 20px "Chiron GoRound TC"', '900 20px "Chiron GoRound TC"', '20px Iansui']) document.fonts.load(font, everyLetter()).catch(() => {}); // ready before the first name tag
-speak(); sound.setSound(settings.sound); music.setMusic(settings.music);
+resize(); speak(); stir(); sound.setSound(settings.sound); music.setMusic(settings.music);
 for (const touch of ['pointerdown', 'click', 'keydown']) addEventListener(touch, sound.wakeSound); // a finger counts only once it is lifted
 document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } else sound.restSound(); });
 let lock = null;

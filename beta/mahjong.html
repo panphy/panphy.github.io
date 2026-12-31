@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#5a5372">
+  <meta name="theme-color" content="#7f9b8c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="robots" content="noindex">
@@ -12,11 +12,12 @@
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;700;900&family=Iansui&display=swap">
-  <link rel="stylesheet" href="mahjong/style.css?v=20261231">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Besley:wght@800&family=Chiron+GoRound+TC:wght@500;700;900&family=Chiron+Hei+HK:wght@600;900&family=Iansui&family=Noto+Serif+HK:wght@900&display=swap">
+  <link rel="stylesheet" href="mahjong/style.css?v=20261231b">
   <link rel="preload" as="image" href="mahjong/img/tiles.webp" crossorigin>
+  <link rel="preload" as="image" href="mahjong/img/home/room.webp">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
-  <script type="module" src="mahjong/js/main.js?v=20261231" onerror="document.getElementById('homeNote').textContent='開不到枱，請檢查網絡再試。 The table did not load. Check your connection and try again.'"></script>
+  <script type="module" src="mahjong/js/main.js?v=20261231b" onerror="document.getElementById('homeNote').textContent='開不到枱，請檢查網絡再試。 The table did not load. Check your connection and try again.'"></script>
 </head>
 
 <body data-mood="morning">
@@ -36,11 +37,9 @@
     </main>
     <section id="home" class="home">
       <h1 class="unseen">打返圈 Hong Kong Mahjong</h1>
-      <div id="corridor" class="corridor">
-        <img class="whole" src="mahjong/img/start.webp" alt="" draggable="false" fetchpriority="high">
-        <video id="motion" class="motion" src="mahjong/img/start.mp4" muted loop playsinline disablepictureinpicture preload="none" aria-hidden="true" tabindex="-1"></video>
-        <div id="homeButtons"></div>
-      </div>
+      <div id="room" class="room" aria-hidden="true"></div>
+      <div id="language"></div>
+      <div id="calendar" class="calendar"></div>
       <div id="homeNote" class="home-note" role="status">擺枱中…</div>
       <footer class="foot"><a href="/">PanPhy Labs</a><span>&copy; PanPhy Labs. All rights reserved.</span></footer>
     </section>

@@ -1,7 +1,7 @@
 /* --u is one pixel of the 844 × 390 screen the table was composed on, at the size it is shown now. */
 :root {
   --ink: #2b2140; --red: #cf2f1f; --navy: #26436b; --u: 1px; --hand: "Iansui", "Kaiti TC", "BiauKai", "PingFang HK", cursive; --sheet-u: 1; --font: "Chiron GoRound TC", "PingFang HK", "PingFang TC", "Noto Sans HK", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
-  --pt: env(safe-area-inset-top); --pr: env(safe-area-inset-right); --pb: env(safe-area-inset-bottom); --pl: env(safe-area-inset-left);
+  --pt: max(env(safe-area-inset-top), env(fullscreen-inset-top, 0px)); --pr: env(safe-area-inset-right); --pb: env(safe-area-inset-bottom); --pl: env(safe-area-inset-left);
 }
 body[data-mood="morning"] { --tone: none; --line: #2f5752; --paper: #fffbe8; --blue: #2f7fa8; --gray: #6f8a86; --table: #9ccfb8; }
 body[data-mood="cafe"] { --tone: none; --line: #2c4a3f; --paper: #fffdf2; --blue: #1f7a5c; --gray: #7b8175; --table: #e9dcb8; }
@@ -18,7 +18,7 @@ body { background: var(--table); color: var(--ink); font-family: var(--font); -w
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid #ffd45c; outline-offset: 2px; box-shadow: 0 0 0 3px var(--line); }
-#inset { position: fixed; visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#inset { position: fixed; visibility: hidden; padding: max(env(safe-area-inset-top), env(fullscreen-inset-top, 0px)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .app { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
@@ -98,27 +98,28 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:active { 
 .notice { position: absolute; left: 50%; bottom: calc(92 * var(--u)); translate: -50% 0; padding: calc(5 * var(--u)) calc(14 * var(--u)); font-family: var(--hand); font-size: calc(17 * var(--u)); white-space: nowrap; -webkit-text-stroke: .025em; pointer-events: none; }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
 
-/* Start screen. The picture is 2532 × 2400 and always covers the screen; .corridor is its middle 2532 × 1170, which holds everything
-   that matters. A phone sees that part, a tablet also more ceiling and floor. The sign and both papers (middle: 61% across) stay in view. */
-body.at-home { background: #5a5372; }
-.home { position: absolute; inset: 0; container-type: size; overflow: hidden; background: #5a5372; }
-.corridor { --w: max(100cqw, 105.5cqh); --h: calc(var(--w) * .46209); --over: calc(100cqh - var(--h)); position: absolute; width: var(--w); height: var(--h); left: calc(-1 * max(0px, min(var(--w) - 100cqw, var(--w) * .6102 - 50cqw))); top: max(var(--over) * .2, var(--over) * .5); }
-.corridor img, .corridor video { position: absolute; display: block; pointer-events: none; }
-.whole { left: 0; top: -52.564%; width: 100%; height: 205.128%; }
-.motion { left: 9.479%; top: 17.094%; width: 90.521%; height: 75.214%; opacity: 0; transition: opacity .5s; } .motion.on { opacity: 1; }
-.spot { position: absolute; padding: 0; background: none; border: 0; border-radius: 3px; } .corridor .spot img { inset: 0; width: 100%; height: 100%; }
-button.spot::before { content: ""; position: absolute; inset: -12px -4px; }
-button.spot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #fff0b0; opacity: 0; transition: opacity .15s; }
-@media (hover: hover) { button.spot:hover::after { opacity: .16; } } button.spot:active::after { opacity: .34; transition: none; }
-.spot.start { left: 54.3444%; top: 27.5214%; width: 5.9242%; height: 36.2393%; } .spot.resume { left: 83.3333%; top: 22.9060%; width: 7.8199%; height: 39.8291%; }
-.spot.faans { left: 32.7804%; top: 58.4615%; width: 8.8468%; height: 12.1368%; } .spot.options { left: 41.9431%; top: 59.3162%; width: 9.4787%; height: 12.9915%; }
-.enamel { padding: 0; border: max(1px, .1em) solid #2b2140; border-radius: .22em; background: #28598c; box-shadow: inset 0 0 0 max(1px, .09em) #f3e6c4; color: #fbf1d6; font-family: inherit; font-weight: 700; line-height: 1; white-space: nowrap; }
-.spot.language { left: 83.95%; top: 14.6%; width: 6.7%; height: 5.7%; font-size: calc(var(--w) * .0137); rotate: -2.5deg; }
-.buttons .enamel { position: relative; justify-self: center; margin: calc(9 * var(--z)) 0 calc(3 * var(--z)); padding: calc(6 * var(--z)) calc(14 * var(--z)); font-size: calc(15 * var(--z)); } .buttons .enamel::before { content: ""; position: absolute; inset: calc(-9 * var(--z)) calc(-20 * var(--z)); }
+/* Start screen. js/home.js sets --u, a base pixel of the room (a picture of 844 × 800 that always covers the screen), --v, one of the
+   calendar, and where both lie. A phone sees the middle of the room, a tablet also more wall and table. */
+body.at-home { background: #7f9b8c; }
+.home { position: absolute; inset: 0; container-type: size; overflow: hidden; background: #7f9b8c; }
+.room { position: absolute; left: 0; top: var(--top); width: calc(844 * var(--u)); height: calc(800 * var(--u)); } .room > * { position: absolute; pointer-events: none; } .wall { inset: 0; width: 100%; height: 100%; }
+.calendar { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; } .calendar.on { opacity: 1; }
+.pad { position: absolute; left: var(--x); top: var(--y); width: calc(330 * var(--v)); height: calc(390 * var(--v)); pointer-events: none; } .pad:not([src]) { visibility: hidden; }
+.pad.back { filter: drop-shadow(calc(3 * var(--v)) calc(4 * var(--v)) calc(3 * var(--v)) #0c1f1a66) drop-shadow(calc(9 * var(--v)) calc(12 * var(--v)) calc(14 * var(--v)) #0c1f1a80); }
+.film { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.spot { position: absolute; left: calc(var(--x) + (29 + var(--l)) * var(--v)); top: calc(var(--y) + (24.5 + var(--t)) * var(--v)); width: calc(var(--w) * var(--v)); height: calc(var(--h) * var(--v)); padding: 0; background: none; border: 0; border-radius: 3px; pointer-events: auto; }
+.spot.faanTable::before, .spot.settings::before { content: ""; position: absolute; inset: 0 0 -10px; }
+.spot::after { content: ""; position: absolute; inset: 1px; border-radius: inherit; background: #2a4796; opacity: 0; transition: opacity .15s; }
+@media (hover: hover) { .spot:hover::after { opacity: .08; } } .spot:active::after { opacity: .16; transition: none; }
+.language { position: absolute; left: calc(445 * var(--u)); top: calc(var(--top) + 485 * var(--u)); width: calc(75 * var(--u)); height: calc(102 * var(--u)); padding: 0; background: none; border: 0; border-radius: calc(7 * var(--u)); }
+.language::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #2a4796; opacity: 0; transition: opacity .15s; } @media (hover: hover) { .language:hover::after { opacity: .10; } } .language:active::after { opacity: .2; transition: none; }
+.small { justify-self: center; display: flex; align-items: center; gap: calc(16 * var(--z)); } .language-tile { width: calc(45 * var(--z)); height: calc(62 * var(--z)); padding: 0; border: 0; background: url(img/language.webp) center / contain no-repeat; } .language-tile:active { filter: brightness(.9); }
+.full { width: 48px; height: 48px; padding: 0; background: none; border: 0; border-radius: 10px; color: #1f3f78; } .full svg { display: block; width: 24px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .full .less, :fullscreen .full .more { display: none; } :fullscreen .full .less { display: inline; }
+#language .full { position: absolute; left: calc(4px + var(--pl)); top: calc(4px + var(--pt)); color: #fff4d8; opacity: .8; } @supports (-webkit-touch-callout: none) { :fullscreen #language .full { display: none; } } /* an iPad draws its own way out there */ #language .full svg { width: 20px; filter: drop-shadow(0 0 1.2px #17382f) drop-shadow(0 0 1.2px #17382f); } @media (hover: hover) { #language .full:hover { opacity: 1; } }
 .home-note { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; gap: 12px; justify-items: center; padding: 16px 20px; max-width: 90%; background: #fffbe8; border: 2px solid var(--line); border-radius: 14px; font-weight: 600; text-align: center; } .home-note:empty { display: none; }
 .home-note { animation: late 1.2s; } @keyframes late { 0%, 99% { opacity: 0; } }
 .home-note .piece { --z: 1px; }
-.foot { position: absolute; left: calc(14px + var(--pl)); bottom: calc(9px + var(--pb)); display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11.5px; font-weight: 600; color: #fff4d8; -webkit-text-stroke: 3px #3a2038; paint-order: stroke fill; } .foot a { color: inherit; }
+.foot { position: absolute; left: calc(14px + var(--pl)); bottom: calc(9px + var(--pb)); display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11.5px; font-weight: 600; color: #fff4d8; -webkit-text-stroke: 3px #17382f; paint-order: stroke fill; } .foot a { color: inherit; }
 @container (min-aspect-ratio: 23 / 10) { .foot { flex-direction: column; } } /* clear of the letter boxes on a short, wide screen */
 
 /* Sheets of squared paper. The paper is a picture whose corners keep their shape while its middle stretches. */
@@ -131,7 +132,7 @@ button.spot::after { content: ""; position: absolute; inset: 0; border-radius: i
 .page > h2 { display: table; margin-bottom: calc(6 * var(--z)); padding: 0 calc(12 * var(--z)) calc(3 * var(--z)) 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 6' preserveAspectRatio='none'%3E%3Cpath d='M1 4C30 1 60 5 99 2' fill='none' stroke='%23c4261a' stroke-width='2.4' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 100% / 100% calc(6 * var(--z)) no-repeat; }
 .buttons { position: relative; display: flex; justify-content: flex-end; flex-wrap: wrap; margin-top: calc(5 * var(--z)); } .buttons .piece { --z: inherit; }
 .sheet-box.narrow { width: auto; padding: calc(26 * var(--z)) calc(34 * var(--z)) calc(28 * var(--z)) calc(46 * var(--z)); } .narrow .buttons { display: grid; margin: 0; }
-.pairs .buttons { grid-template-columns: auto auto; } .pairs .buttons .enamel { align-self: center; }
+.pairs .buttons { grid-template-columns: auto auto; }
 .warn { margin: 0 0 8px; font-weight: 700; color: #b3231a; }
 .setting { display: grid; grid-template-columns: 7.2em 1fr; gap: 0 12px; align-items: start; padding: 3px 0; }
 .setting-name { font-weight: 700; padding-top: calc(17 * var(--z)); } .note { font-size: .86em; line-height: 1.45; margin: 0 0 5px calc(6 * var(--z)); }

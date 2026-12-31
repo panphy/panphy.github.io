@@ -2,9 +2,9 @@
 import { nameOf } from './tiles.js';
 
 const WORDS = {
-  title: ['打返圈', 'Hong Kong Mahjong'], resume: ['繼續上局', 'Continue'], start: ['開枱！', 'Deal!'], deal: ['開枱', 'Start'],
+  title: ['打返圈', 'Hong Kong Mahjong'], resume: ['繼續上局', 'Continue'], deal: ['開枱', 'Start'],
   faanTable: ['番數表', 'Faan table'], settings: ['設定', 'Settings'], rules: ['開枱！', 'New game'], back: ['返回', 'Back'], close: ['關閉', 'Close'],
-  menu: ['選單', 'Menu'], leave: ['返主頁', 'Main menu'], play: ['繼續打', 'Keep playing'], beta: ['PanPhy Labs', 'PanPhy Labs'],
+  menu: ['選單', 'Menu'], full_on: ['全螢幕', 'Full screen'], full_off: ['離開全螢幕', 'Exit full screen'], leave: ['返主頁', 'Main menu'], play: ['繼續打', 'Keep playing'], beta: ['PanPhy Labs', 'PanPhy Labs'],
   you: ['你', 'You'], left: ['餘', 'Left'], tilesLeft: ['隻', ''], dealer: ['莊', 'Dealer'], hand: ['你的牌', 'Your tiles'], points: ['分', 'points'],
   pass: ['過', 'Pass'], chow: ['上', 'Chow'], pong: ['碰', 'Pong'], kong: ['槓', 'Kong'], win: ['食糊', 'Win'], selfWin: ['自摸', 'Win'], flowerWin: ['食糊', 'Win'],
   waiting: ['叫', 'Waiting'], tooCheap: ['未夠番', 'Not enough faan'], draw: ['流局', 'Drawn hand'], next: ['下一局', 'Next hand'], finish: ['睇總分', 'Final scores'], again: ['再打過', 'Play again'],
