@@ -20,7 +20,7 @@ const args = process.argv.slice(2);
 const opt = name => { const i = args.indexOf('--' + name); return i < 0 ? null : args[i + 1] ?? ''; };
 const file = name => { const b = fs.readFileSync(new URL('../' + name, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const SHAPES = [file('shapes.bin'), file('shapes2.bin')];
-const LANDS = ['wood', 'canyon', 'snow', 'lava'];
+const LANDS = ['wood', 'canyon', 'snow', 'lava', 'beach', 'garden'];
 const FRAME = .02, STEPS = 24; // 24 physics steps in every 1/50 s
 
 const only = opt('only')?.split(',');
@@ -28,7 +28,7 @@ const [part, of] = (opt('part') || '0/1').split('/').map(Number);
 const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
 
 /** The best line, as [across, along] points. */
-const bestLine = p => p.K.path || p.K.line(p);
+export const bestLine = p => p.K.path || p.K.line(p);
 /** How far across the line is at a distance along the obstacle. */
 function across(line, v) {
   if (v <= line[0][1]) return line[0][0];
@@ -40,7 +40,7 @@ function across(line, v) {
  * One try at an obstacle. The driver follows the line, presses harder when the truck stops, and backs up when stuck.
  * Returns { ok, why, reverses, time, tilt, won }: won says whether the game would count it.
  */
-function attempt(world, p, line, { throttle = .6, offset = 0, reverses = 8, seconds = 40, locked = false } = {}) {
+export function attempt(world, p, line, { throttle = .6, offset = 0, reverses = 8, seconds = 40, locked = false } = {}) {
   world.tidy();
   const truck = new Truck(world, { grip: 1.25 }), start = p.z0 - .4;
   truck.locked = [locked, locked];
@@ -83,9 +83,9 @@ function solve(world, p, line) {
 function trails() {
   let driven = 0, failed = 0;
   const wanted = opt('trail');
-  POOL.forEach(([seed, soft, order], i) => {
+  POOL.forEach(([seed, soft, order, lands], i) => {
     if (wanted !== null ? seed !== +wanted : i % of !== part) return;
-    const world = new Trail(SHAPES, seed, { soft, order }), said = [];
+    const world = new Trail(SHAPES, seed, { soft, order, lands }), said = [];
     for (const p of world.L) {
       if (only && !only.includes(p.k9)) continue;
       const r = solve(world, p, bestLine(p));
@@ -100,7 +100,7 @@ function trails() {
 }
 
 /** One obstacle by itself on straight ground; k is how hard it is dealt, from 0 to 1. */
-const alone = (kind, land, k, m, seed) => { const world = new Trail(SHAPES, seed, { order: [kind], zone: land, straight: 1, set: () => ({ b: land, k, m }) }); return [world, world.L[0]]; };
+export const alone = (kind, land, k, m, seed) => { const world = new Trail(SHAPES, seed, { order: [kind], zone: land, straight: 1, set: () => ({ b: land, k, m }) }); return [world, world.L[0]]; };
 const kinds = () => Object.keys(KINDS).filter((k, i) => only ? only.includes(k) : i % of === part);
 
 function rate() {
@@ -140,12 +140,12 @@ function round() {
  * High: only one or a few routes work. Mid: needs reversing, steering for grip, or balance. Low: line up and drive.
  * A trail needs three high ones, at most four low ones, and an easier start.
  */
-const HIGH = ['ledge', 'shelf', 'ditch', 'spine', 'ford'], LOW = ['seesaw', 'tippy', 'broken', 'swing', 'raft', 'turn', 'drop', 'pipe', 'tires'];
+const HIGH = ['ledge', 'shelf', 'ditch', 'spine', 'ford', 'hairpin', 'notch', 'stumps', 'twist', 'crate'], LOW = ['seesaw', 'tippy', 'broken', 'swing', 'raft', 'turn', 'drop', 'pipe', 'tires'];
 export const rating = p => HIGH.includes(p.k9) || (p.k9 === 'bog' && LANDS[p.b] === 'snow') ? 'high' : LOW.includes(p.k9) ? 'low' : 'mid';
 function mix() {
   let bad = 0;
-  for (const [seed, , order] of POOL) {
-    const all = deal(seed, order).map(rating), n = r => all.filter(a => a === r).length, ok = n('high') === 3 && n('low') <= 4 && all[0] !== 'high';
+  for (const [seed, , order, lands] of POOL) {
+    const all = deal(seed, order, lands).map(rating), n = r => all.filter(a => a === r).length, ok = n('high') === 4 && n('low') <= 4 && all[0] !== 'high';
     if (!ok) bad++;
     console.log(`trail ${String(seed).padEnd(4)} ${n('high')} high, ${n('mid')} mid, ${n('low')} low, starts ${all[0]}${ok ? '' : '  WRONG MIX'}`);
   }

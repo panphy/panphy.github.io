@@ -4,8 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261231a';
-import SHAPES from './shapes.js?v=20261231a';
+import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261231b';
+import SHAPES from './shapes.js?v=20261231b';
 
 export const SUN = new THREE.Vector3(.551, .578, .601).normalize();
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
@@ -18,11 +18,20 @@ const NEED = {
   all: { tex: two('wood'), glb: ['truck'] },
   wood: { tex: [...two('a', 'b', 'c', 'log', 'stump', 'twig', 'g0', 'g1', 'g2', 'g3', 'bark'), 'g0_h', 'g1_h', 'g3_h', 'bg', 'fern', 'nettle', 'sorrel', 'weed', 'moss'], glb: ['rocks', 'plants'], sky: 'sky.hdr', bin: 'shapes.bin', bg: 'bg' },
   canyon: { tex: [...two('n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'qat', 'qal', 'qb', 'bush', 'ss', 'rs'), 'bg_desert'], glb: ['desert'], sky: 'sky_desert.hdr', bin: 'shapes2.bin', bg: 'bg_desert' },
-  trail: { tex: [...two('a', 'b', 'log', 'g0', 'g1', 'g2', 'bark', 'n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'ss', 'rs', 'bush', 'qat', 'qal', 'firb', 'firt', 'sn', 'tyre'), 'g0_h', 'g1_h', 'fern', 'sorrel', 'moss', 'bg', 'bg_desert', 'bg_snow'], glb: ['rocks', 'plants', 'desert', 'snow', 'shop'], sky: 'sky.hdr', bin: 'shapes.bin', bg: 'bg', more: ['s:sky_desert.hdr', 's:sky_snow.hdr', 'b:shapes2.bin'] },
   beach: { tex: [...two('n0', 'n1', 'n2', 'n3', 'n4', 'qlog', 'sd', 'sw', 'shell', 'buoy'), 'bg_beach'], glb: ['desert', 'beach'], sky: 'sky_beach.hdr', bin: 'shapes2.bin', bg: 'bg_beach' },
   garden: { tex: [...two('a', 'b', 'c', 'log', 'g4', 'g5', 'g6', 'rb', 'gnome', 'spk', 'wcan', 'duck', 'cpot', 'peri', 'gaz', 'dand', 'trow', 'chair', 'glov', 'foot'), 'bg_garden'], glb: ['rocks', 'garden'], sky: 'sky_garden.hdr', bin: 'shapes.bin', bg: 'bg_garden' },
   shop: { tex: two('toolbox', 'chest', 'tyre', 'carton', 'crate1', 'crate2', 'can', 'wrench', 'hammer', 'lamp', 'wlamp', 'barrel', 'cart', 'stool', 'spray', 'books', 'cf', 'pl', 'rb'), glb: ['shop'], sky: 'sky_shop.hdr', bin: 'shapes.bin' },
 };
+/** The long trail crosses four lands, and fetches only what those four need: 0 wood, 1 canyon, 2 snow, 3 lava, 4 beach, 5 garden. */
+const LAND = [
+  { tex: [...two('a', 'b', 'log', 'g0', 'g1', 'g2', 'bark'), 'g0_h', 'g1_h', 'fern', 'sorrel', 'moss', 'bg'], glb: ['plants'], sky: 'sky.hdr' },
+  { tex: [...two('n0', 'n1', 'n2', 'n3', 'n4', 'rs', 'bush', 'qat', 'qal'), 'bg_desert'], glb: [], sky: 'sky_desert.hdr' },
+  { tex: [...two('a', 'b', 'log', 'sn', 'firb', 'firt', 'bark'), 'bg_snow'], glb: ['snow'], sky: 'sky_snow.hdr' },
+  { tex: [...two('a', 'b', 'log', 'rs'), 'bg_desert'], glb: [], sky: 'sky_snow.hdr' },
+  { tex: [...two('n0', 'n1', 'n2', 'n3', 'n4', 'sd', 'sw', 'shell'), 'bg_beach'], glb: ['beach'], sky: 'sky_beach.hdr' },
+  { tex: [...two('a', 'b', 'log', 'g4', 'g5', 'gaz', 'dand', 'gnome', 'cpot'), 'bg_garden'], glb: ['garden'], sky: 'sky_garden.hdr' },
+];
+const crossing = lands => { const L = lands.map(b => LAND[b]), once = k => [...new Set(L.flatMap(l => l[k]))]; return { tex: [...new Set([...two('ss', 'qlog', 'tyre'), ...once('tex')])], glb: ['rocks', 'desert', 'shop', ...once('glb')], sky: L[0].sky, bin: 'shapes.bin', more: ['b:shapes2.bin', ...new Set(L.map(l => 's:' + l.sky))], skies: LAND.map(l => l.sky) }; };
 /** Pictures made for one map only. They go when the map goes. */
 export const OWN = []; export class DT extends THREE.DataTexture { constructor(...a) { super(...a); OWN.push(this); } }
 const HELD = {}, SMALL = new Set('a a_n b b_n bark bark_n bg bg_beach bg_desert bg_garden bg_snow c c_n cf cf_n fern g0 g0_n g1 g1_n g2 g2_n g3 g3_n g4 g4_n g5 g5_n g6 g6_n log n1 n2 rs rs_n sd sd_n ss ss_n stump sw sw_n'.split(' '));
@@ -30,13 +39,13 @@ const HELD = {}, SMALL = new Set('a a_n b b_n bark bark_n bg bg_beach bg_desert 
 const again = async (f, url) => { for (let i = 0; ; i++) try { return await f(i ? `${url}${url.includes('?') ? '&' : '?'}try=${i}` : url); } catch (e) { if (i > 2) throw new Error('could not load ' + url.split('/').pop(), { cause: e }); console.warn('again', url); await new Promise(r => setTimeout(r, 500 * 2 ** i)); } };
 export const forget = () => { for (const k in HELD) { HELD[k].dispose?.(); delete HELD[k]; } };
 /** Fetch what a map needs and has not been fetched before. Small devices let go of the last map's pictures first. */
-export async function load(base, tell, most, id) {
-  const N = NEED[id], tex = [...NEED.all.tex, ...N.tex], glb = [...NEED.all.glb, ...N.glb], want = [...tex.map(f => 't:' + f), ...glb.map(f => 'g:' + f), 's:' + N.sky, 'b:' + N.bin, ...(N.more || [])]; if (most) for (const k in HELD) if (!want.includes(k)) { HELD[k].dispose?.(); delete HELD[k]; }
+export async function load(base, tell, most, id, lands) {
+  const N = lands ? crossing(lands) : NEED[id], tex = [...NEED.all.tex, ...N.tex], glb = [...NEED.all.glb, ...N.glb], want = [...tex.map(f => 't:' + f), ...glb.map(f => 'g:' + f), 's:' + N.sky, 'b:' + N.bin, ...(N.more || [])]; if (most) for (const k in HELD) if (!want.includes(k)) { HELD[k].dispose?.(); delete HELD[k]; }
   let done = 0; const tl = new THREE.TextureLoader(), gl = new GLTFLoader(); gl.setMeshoptDecoder(MeshoptDecoder);
   const get = { t: f => again(u => tl.loadAsync(u), `${base}tex/${most && SMALL.has(f) ? 'small/' : ''}${f}.webp`).then(t => { const bg = f.startsWith('bg'); shrink(t, most && (bg ? 2048 : most)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (!/_[nh]$/.test(f) && !bg) t.colorSpace = THREE.SRGBColorSpace; if (!PLANAR.test(f) && !bg) t.flipY = false; return t; }), g: f => again(u => gl.loadAsync(u), `${base}${f}.glb`).then(g => { const r = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isMesh) { const n = o.parent && o.parent !== g.scene && o.parent.name ? o.parent.name : o.name; (r[n] ||= []).push(o); } }); return r; }), s: f => again(u => new HDRLoader().loadAsync(u), base + f).then(t => { t.mapping = THREE.EquirectangularReflectionMapping; return t; }), b: f => again(u => fetch(u).then(r => { if (!r.ok) throw new Error('missing ' + f); return r.arrayBuffer(); }), base + f) };
   // a few at a time: an iPad runs out of room when it unpacks every picture at once
   const line = [...want], one = async () => { for (let k; (k = line.shift());) { if (!HELD[k]) HELD[k] = await get[k[0]](k.slice(2)); tell(++done / want.length); } };
-  try { await Promise.all(Array.from({ length: most ? 4 : 10 }, one)); } catch (e) { line.length = 0; throw e; } const T = {}; for (const f of tex) T[f] = HELD['t:' + f]; for (const f of glb) T[f + 'G'] = HELD['g:' + f]; T.sky = HELD['s:' + N.sky]; T.shapes = HELD['b:' + N.bin]; T.bg = N.bg && HELD['t:' + N.bg]; T.more = (N.more || []).map(k => HELD[k]); return T;
+  try { await Promise.all(Array.from({ length: most ? 4 : 10 }, one)); } catch (e) { line.length = 0; throw e; } const T = {}; for (const f of tex) T[f] = HELD['t:' + f]; for (const f of glb) T[f + 'G'] = HELD['g:' + f]; T.sky = HELD['s:' + N.sky]; T.shapes = HELD['b:' + N.bin]; if (N.bg) T.bg = HELD['t:' + N.bg]; T.more = (N.more || []).map(k => HELD[k]); T.skies = (N.skies || []).map(k => HELD['s:' + k]); return T;
 }
 /** Plain floats, already in place, whatever way the file stored them. */
 export function bake(o) {
