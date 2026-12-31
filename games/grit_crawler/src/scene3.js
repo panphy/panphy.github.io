@@ -3,8 +3,8 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, normalMap, attribute, uniform, varying, time, sin, clamp, max, min, pow, dot, normalize, abs, mx_noise_float, fract, floor, length, cameraPosition, cameraViewMatrix, equirectUV, positionWorldDirection, luminance, exp, sqrt, mod, instancedBufferAttribute, cross, instanceIndex, step, pmremTexture } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231h'; import { bake, nrm, DT } from './scene.js?v=20261231h'; import { stone, plain } from './scene2.js?v=20261231h'; import { daisy, bush9, gnome } from './scene5.js?v=20261231h'; import { topple } from './topple.js?v=20261231h'; import { Weather } from './weather.js?v=20261231h'; import { parasol, surfboard, CLOTH } from './scene4.js?v=20261231h';
-import { HU, GZ, CELL, W as HALF } from './trail.js?v=20261231h';
+import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231i'; import { bake, nrm, DT } from './scene.js?v=20261231i'; import { stone, plain } from './scene2.js?v=20261231i'; import { daisy, bush9, gnome } from './scene5.js?v=20261231i'; import { topple } from './topple.js?v=20261231i'; import { Weather } from './weather.js?v=20261231i'; import { parasol, surfboard, CLOTH } from './scene4.js?v=20261231i';
+import { HU, GZ, CELL, W as HALF } from './trail.js?v=20261231i';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), SPAN = 9, DIR = V(.57, .60, .56).normalize();
 
 export function trail(scene, T, w, Q, night, rain) {
@@ -201,8 +201,6 @@ export function trail(scene, T, w, Q, night, rain) {
     const here9 = w.land9(ck.s); m.colorNode = mix([vec3(.030, .036, .020), vec3(.040, .060, .048), vec3(.03, .05, .06), vec3(.02, .03, .03), vec3(.010, .070, .072), vec3(.022, .036, .018)][here9], vec3(.42, .42, .36), foam.mul(.5)); m.roughnessNode = float(.045); m.opacityNode = clamp(float(1).sub(exp(deep.mul(-11))).mul(.72).add(fr.mul(.55)).add(foam.mul(.18)), .06, .96).mul(smoothstep(.0, .004, deep)); lit(m, here9); const o = new THREE.Mesh(g, m); o.position.set(ck.x, ck.level, ck.z); o.rotation.y = Math.atan2(ck.tx, ck.tz); o.receiveShadow = true; o.renderOrder = 5; o.frustumCulled = false; scene.add(o); chunk(place(ck.s)).all.push(o);
   }
 
-  { // the pole on the cairn at the end
-    const c = w.cairn, g = new THREE.CylinderGeometry(.006, .008, .62, 10); g.translate(0, .26, 0); const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: .6 })); o.position.set(c.x, c.y, c.z); const fl = new THREE.PlaneGeometry(.26, .15, 12, 1); fl.translate(.137, .485, 0); const mf = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }); mf.colorNode = vec3(.90, .20, .03); mf.roughnessNode = float(.8); mf.positionNode = positionLocal.add(vec3(0, 0, sin(positionGeometry.x.mul(24).sub(time.mul(7))).mul(positionGeometry.x).mul(.11))); const f = new THREE.Mesh(fl, mf); f.position.copy(o.position); f.rotation.y = w.dir(w.end + 2); for (const q of [o, f]) { q.castShadow = q.receiveShadow = true; q.frustumCulled = false; scene.add(q); chunk(place(w.end + 2)).all.push(q); } }
 
   /* ---------- the rain itself: streaks round the camera, and a splash where some of them land */
   const falling = []; if (rain) {

@@ -2,9 +2,9 @@
 // A center line runs from the wood, through a canyon and over a lava field, to the snow: straight through every obstacle, with a bend, a climb or a hairpin between them. s is the way along it, u the way across.
 // It starts with an easy gap to warm up in. There is one way: open ground between the obstacles, and each obstacle in a gap in the lie of the land.
 // Inside an obstacle v runs along it and u across, with the middle of its lane at MID, and it may be mirrored. across() turns the trail's u into the obstacle's.
-import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231h';
-import { Body } from './physics.js?v=20261231h';
-import SHAPES_A from './shapes.js?v=20261231h'; import SHAPES_B from './shapes2.js?v=20261231h';
+import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231i';
+import { Body } from './physics.js?v=20261231i';
+import SHAPES_A from './shapes.js?v=20261231i'; import SHAPES_B from './shapes2.js?v=20261231i';
 const { ceil, abs, hypot, max, min, sin, cos, floor, PI, round, exp, sign, tan, sqrt } = Math, mix = (a, b, k) => a + (b - a) * k;
 export const LEN = 4.2, GAP = 1.6, COUNT = 12, MID = .68, WARM = 4.4, FIRST = -1.7, W = 1.32, HU = 2.2, GZ = -7, CELL = .02, PITCH = LEN + GAP, DONE = 1.35, NU = round(2 * HU / CELL) + 1;
 const WOOD = 0, ROCK = 1, SNOW = 2, LAVA = 3, BEACH = 4, GREEN = 5, ORDER = [WOOD, ROCK, LAVA, SNOW], box = (v, a, b, e = .2) => sm(a - e, a, v) * sm(b + e, b, v), bump = (d, r) => sm(r, 0, abs(d));
@@ -224,11 +224,11 @@ export class Trail extends World {
   row(s) { const L = this.L; let i = 0; while (i < L.length - 1 && s >= L[i + 1].z0) i++; const p = L[i], v = s - p.z0, w = this.mixes(s), g = this.J[i]; this.r = { p, v, on: v > 0 && v < LEN, y: this.lie(s), w, hill: g && g.kind === 'climb' && v > LEN ? sm(0, .25, (v - LEN) / g.l) * sm(1, .75, (v - LEN) / g.l) : 0 }; return this.r; }
   /** the finish: the same timber arch as at the start, turned to face the trail */
   finish(s) { const { H, clear, plank, side } = this.tools(), [x, z] = this.at(s, 0), yaw = this.dir(s); for (const e of [-1, 1]) { const [a, b] = side(x, z, yaw, e * .33), g = H(a, b); plank(a, g + .22, b, .042, .50, .042, yaw, 0, { post: 1, arch: 2 }); plank(a, g + .028, b, .05, .035, .22, yaw, 0, { arch: 2 }); } this.goal = { x, z, y: H(x, z) + .455, yaw }; clear(x, z, .9, .5, yaw); }
-  /** more room round the cairn */
+  /** more room round the finish gate */
   wide(s) { const q = (s - this.end - 1.6) / 1.3; return .62 * exp(-q * q); }
   /** broken lava: blocks standing at all heights, cracked apart */
   crag(d, x, z, k) { const X = x * 1.5, Z = z * 1.5, i = floor(X), j = floor(Z); let a = 9, b = 9, id = 0; for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) { const c = i + p + noise(i + p + .37, j + q + .71) * .9, e = j + q + noise(i + p + 9.3, j + q + 5.9) * .9, r = hypot(X - c, Z - e); if (r < a) { b = a; a = r; id = noise(i + p + 3.1, j + q + 7.7); } else if (r < b) b = r; } return k * (.38 + .62 * id * sm(0, .8, d) + .10 * fbm(x * 3, z * 3, 2) - .22 * sm(.16, .02, b - a)); }
-  /** the last rise behind the cairn */
+  /** the last rise behind the finish gate */
   brow(s) { return s > this.end + 2.7 ? 1.5 * sm(this.end + 2.7, this.end + 7, s) : 0; }
   /** 1 down in the cracks of the lava, 0 on its blocks */
   crack(x, z) { const X = x * 1.5, Z = z * 1.5, i = floor(X), j = floor(Z); let a = 9, b = 9; for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) { const c = i + p + noise(i + p + .37, j + q + .71) * .9, e = j + q + noise(i + p + 9.3, j + q + 5.9) * .9, r = hypot(X - c, Z - e); if (r < a) { b = a; a = r; } else if (r < b) b = r; } return sm(.20, .02, b - a); }
@@ -336,7 +336,7 @@ export class Trail extends World {
   raft(p, u, v) { const y = this.L[p.i].y - CREEK.level + .064; const q = this.hang(p, Raft, u, v, { y, y0: y, a: .205, b: .016, c: .85, k9: 900 - 350 * p.k, m9: 2.4, low: this.L[p.i].y - .050, sort: 'raft' }); q.keep = () => { }; this.ropes = []; for (const s of [-1, 1]) { const at = e => { const [x, z] = this.xz(p, u + s * .30, v + e * 1.04); return [x, this.height(x, z) + .145, z]; }; this.ropes.push([at(-1), at(1)]); } for (const e of [-1, 1]) for (const s of [-1, 1]) { const [X, Z] = this.xz(p, u + s * .30, v + e * 1.04), g = this.height(X, Z); this.boards.push({ x: X, y: g + .05, z: Z, w: .040, t: .24, l: .040, yaw: this.yaw(p, v), tilt: 0, post: 1 }); this.box(X, g + .05, Z, .04, .24, .04, 0, 0, { kind: 3 }); } }
   /** boulders along both sides, thicker where the wood and the snow need a wall */
   banks() { reseed(this.seed + 5); const own = (x, z, u) => abs(this.loc(x, z).u) > abs(u) - .12, shut = s => hypot(s + 3.7) < .9 || abs(s - this.end - 2.0) < .5; for (let s = -5.5; s < this.end + 3; s += .52) for (const e of [-1, 1]) { const u = e * (W + .30 + rand() * .5), S = s + rand() * .3, [x, z] = this.at(S, u), b = this.bio(S, u); if (rand() < (b === 1 ? .62 : b > 3 ? .72 : .30) || shut(S) || !own(x, z, u) || this.bed(x, z) > .3) continue; const L = SETS[b].big, it = this.add(L[rand() * L.length | 0], x, z, .34 + rand() * rand() * .8, .16 + rand() * .1, rand() * 6.28, (rand() - .5) * .4, (rand() - .5) * .4); it.b = b; this.nestle(it); } for (let i = 0; i < 620; i++) { const s = -5.2 + rand() * (this.end + 8), u = (rand() * 2 - 1) * 1.75, [x, z] = this.at(s, u), b = this.bio(s, u), p = this.L.findLast(p => s >= p.z0); if (p && s - p.z0 < LEN && abs(u) < 1.25 && rand() < .75 || shut(s) || !own(x, z, u)) continue; const L = SETS[b].small, it = this.add(L[rand() * L.length | 0], x, z, .035 + rand() * rand() * .09, .16, rand() * 6.28, (rand() - .5) * .8, (rand() - .5) * .8); it.b = b; }
-    { const [x, z] = this.at(this.end + 2.0, 0); let y = this.height(x, z); for (let i = 0; i < 9; i++) { const s = .46 * (1 - i * .085), it = this.add(SETS[this.order[3]].flat[i % SETS[this.order[3]].flat.length], x + (rand() - .5) * .03, z + (rand() - .5) * .03, s, 0, rand() * 6.28); it.y = y - .02; it.b = this.order[3]; const M = this.measure(it.t); y += (M.hi[1] * .72) * s; } this.cairn = { x, y, z }; }
+    for (let i = 0; i < 27; i++) rand(); // a heap of stones stood here before there was a finish gate; the stones laid next keep their places
     this.J.forEach((g, i) => { if (g.kind !== 'climb') return; const p = this.L[i + 1], o = { ...p, z0: this.L[i].z0 + LEN, b: p.b }; for (let k = 0; k < 9; k++) this.top(o, MID + (rand() * 2 - 1) * .95, .45 + (g.l - .9) * (k + rand()) / 9, .17 + rand() * .12, .025 + rand() * .035, 'small'); });
     if (this.creek) { const c = this.creek, land = this.land9(c.s), L = SETS[land]; for (let i = 0; i < 95; i++) { const b = (rand() < .5 ? -1 : 1) * ((c.deep > .3 ? 2.1 : 1.35) + rand() * 6), a = (rand() * 2 - 1) * 1.05 - .28 * sin(b * .8) * sm(1.4, 2.8, abs(b)), big = rand() < .3, l = big ? L.big : L.small, it = this.add(l[rand() * l.length | 0], c.x + c.tx * a + c.tz * b, c.z + c.tz * a - c.tx * b, big ? .20 + rand() * .32 : .06 + rand() * .12, .22, rand() * 6.28, (rand() - .5) * .5, (rand() - .5) * .5); it.b = land; } }
   }
