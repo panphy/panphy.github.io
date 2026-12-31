@@ -709,6 +709,7 @@ function pickFace(seat, back) {
   const option = (face) => { const picture = face ? cast.portrait(face) : h('span.face.any', { 'aria-hidden': 'true' }, '？'); const name = face ? faceName(face) : t('random');
     return h('button.sitter', { 'aria-label': name, title: name, 'aria-pressed': `${face === now}`, onclick: () => take(face), onpointerenter: () => picture.react?.('smug', 1.2) }, picture, face ? null : h('span', name)); };
   sheet(app, [h('h2', t('pickFace')), h('div.cast.all', seat === ME ? null : option(null), WHO.map(option))], { label: t('pickFace'), name: '.faces', buttons: [lacquer('back', t('back'), { onclick: () => done(false) })] });
+  app.querySelector('.cast.all [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
 }
 const tileBack = (set) => { const el = tilePicture(-1); el.dataset.tiles = set; el.setAttribute('aria-hidden', 'true'); return el; };
 function settingsSheet(back) {

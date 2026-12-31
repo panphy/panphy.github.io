@@ -1,4 +1,7 @@
-Copyright (c) 2022, Wang, Li-Yu and Liu, Wei-Chen, with Reserved Font Name "辰宇落雁" and "Chenyuluoyan".
+Copyright cjkFonts (https://cjkfonts.io), The Peak Font Plus (隨峰體Plus), version 1.002
+by Aa Kwan, Jeffrey Xuan, Moonlit Owen and Luke036
+
+hand.ttf and hand-names.ttf hold only some of its characters.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
