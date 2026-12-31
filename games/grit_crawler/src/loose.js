@@ -1,5 +1,5 @@
 // The loose things on the Time Trials maps. Light ones stand where a corner can be cut; heavier ones lie in the way and have to be pushed.
-import { Loose, Rigid, Trail } from './trail.js?v=20261231g';
+import { Loose, Rigid, Trail } from './trail.js?v=20261231h';
 
 const { abs, hypot, sin, cos, max, min, sqrt, sign, PI } = Math, D = PI / 180;
 /** box: width, height, length. cyl: radius at the foot, radius at the top, height. cg: how high the weight sits. m: kg, beside a truck of 3. */
@@ -15,7 +15,7 @@ export const KIND = {
   wcan: { cyl: [.095, .080, .19], cg: .4, m: .30, say: 'clunk' },
   pail: { cyl: [.080, .117, .20], cg: .45, m: .12, say: 'pop' },
   pin: { cyl: [.040, .020, .29], cg: .36, m: .10, say: 'wood' },
-  billet: { cyl: [.078, .078, .21], m: .45, rub: 1, say: 'wood' },
+  billet: { cyl: [.078, .078, .21], m: .45, rub: 1, rings: 5, say: 'wood' },
 };
 /** One thing: kind, x, z, heading, and how high its foot is above the ground. flip turns it upside down, lie puts it on its side. */
 const at = (k, x, z, yaw = 0, up = 0, o = {}) => ({ k, x, z, yaw: yaw * D, up, ...o });
@@ -27,7 +27,7 @@ const pins = (x, z, head) => row(x, z, head, [[0, 0], [-1, 1], [1, 1], [-2, 2], 
 const rocks = L => L.map(([n, x, z, s, yaw = 0, up = 0]) => ({ k: 'rock', n, x, z, s, yaw: yaw * D, up }));
 const log = (n, x, z, s, head) => ({ k: 'log', n, x, z, s, yaw: head * D, up: 0 });
 export const LAYOUT = {
-  wood: () => [...pile('billet', 2.80, -3.45, 185, 3), ...pile('billet', 4.70, -3.50, 235, 2), log('log0', -2.95, 4.50, .85, 84),
+  wood: () => [...pile('billet', 2.80, -3.45, 185, 2), at('billet', 2.47, -3.36, 15), at('billet', 3.10, -3.58, 60), ...pile('billet', 4.70, -3.50, 235, 2), log('log0', -2.95, 4.50, .85, 84),
     ...rocks([['b0', 5.05, -1.30, .24, 20], ['b2', 5.32, -1.42, .22, 130], ['b1', 5.18, -1.68, .26, 250], ['b5', 4.98, -1.02, .19, 80], ['b2', 5.42, -1.12, .18, 310]])],
   canyon: () => [...rocks([['n0', 1.42, -4.72, .30, 20], ['n4', 1.62, -4.45, .30, 100], ['n1', 1.78, -4.78, .32, 220], ['n3', 1.40, -4.98, .28, 60], ['n2', 1.92, -4.46, .24, 10]]), log('qlog0', 5.27, 1.55, .92, 0),
     ...[[3.42, -3.42], [-4.02, 2.42], [1.55, 3.75], [-3.10, -4.05]].flatMap(([x, z], i) => [['n3', .36], ['n1', .27], ['n0', .22], ['n4', .13]].map(([n, s], j) => ({ k: 'rock', n, x, z, s, yaw: i * 1.3 + j * 2.1, up: 0, stack: 1 })))],
@@ -37,15 +37,15 @@ export const LAYOUT = {
   beach: () => [...pins(-.62, 2.32, 119), log('qlog0', 1.42, 3.17, .95, 175), at('pail', 1.20, .55, 40), at('pail', 1.42, -2.72, 100), at('pail', 1.62, -2.86, 10, 0, { flip: 1 }),
     ...rocks([['n0', 2.28, -2.62, .22, 40], ['n3', 2.42, -2.92, .24, 160], ['n1', 2.10, -2.88, .19, 280]])],
   garden: () => [...row(-1.02, 3.22, 252, [-.25, 0, .25].map(d => ['pot', d, 0, 0, { flip: 1 }]).concat([-.125, .125].map(d => ['pot', d, .203, 0, { flip: 1 }]), [['pot', 0, .406, 0, { flip: 1 }]])), at('wcan', 1.65, -2.75, 126), log('log0', -2.80, 3.02, .95, 100),
-    ...row(-2.08, -1.92, 19, [['pot', -.17], ['pot', .02, 0, 30, {}, .06], ['pot', .20]]), ...pile('billet', 5.62, -.10, 220, 2)],
+    ...row(-2.08, -1.92, 19, [['pot', -.29], ['pot', .0, 0, 30, {}, .07], ['pot', .28, 0, 75]]), ...pile('billet', 5.62, -.10, 220, 2)],
 };
 
 class Thing extends Rigid {
   constructor(w, o, K) {
     const B = K.box, C = K.cyl, h = B ? B[1] : C[2], cg = (K.cg ?? .5) * h, m = K.m, r = C && (C[0] + C[1]) / 2; super(m, ...(B ? [m / 12 * (h * h + B[2] ** 2), m / 12 * (B[0] ** 2 + B[2] ** 2), m / 12 * (B[0] ** 2 + h * h)] : [m / 12 * (3 * r * r + h * h), m / 2 * r * r, m / 12 * (3 * r * r + h * h)]));
     this.w0 = w; this.k = o.k; this.it = o; this.say = K.say; this.rub = K.rub; this.lo = -cg; this.hi = h - cg; this.B = B && [B[0] / 2, B[2] / 2]; this.C = C; this.slope = C ? (C[0] - C[1]) / h : 0; this.nn = 1 / hypot(1, this.slope); const P = [];
-    if (B) for (const y of [this.lo, this.hi]) for (const [a, b] of [[1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]]) P.push([a * B[0] / 2, y, b * B[2] / 2]); else { const n = max(C[0], C[1]) > .06 ? 16 : 8; for (const [y, q] of [[this.lo, C[0]], [this.hi, C[1]]]) for (let i = 0; i < n; i++) P.push([cos(i / n * 2 * PI) * q, y, sin(i / n * 2 * PI) * q]); }
-    this.pts = P.map(l => ({ l, on: 0, an: [0, 0, 0] })); this.r = max(...P.map(p => hypot(...p))) + .01; this.still = 0; this.asleep = false; this.hit = 0; this.k9 = 700 + 3200 * m; this.c9 = 3 + 14 * m; if (m < .5) { this.k9 = 9000 * m; this.c9 = 60 * m; }
+    if (B) for (const y of [this.lo, this.hi]) for (const [a, b] of [[1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]]) P.push([a * B[0] / 2, y, b * B[2] / 2]); else { const n = max(C[0], C[1]) > .06 ? 16 : 8; const N = K.rings || 2; for (let j = 0; j < N; j++) { const t = j / (N - 1), q = C[0] + (C[1] - C[0]) * t; for (let i = 0; i < n; i++) P.push([cos(i / n * 2 * PI) * q, this.lo + h * t, sin(i / n * 2 * PI) * q]); } }
+    this.pts = P.map(l => ({ l, on: 0, an: [0, 0, 0] })); this.r = max(...P.map(p => hypot(...p))) + .01; this.still = 0; this.asleep = false; this.hit = 0; this.k9 = 700 + 3200 * m; this.c9 = 3 + 14 * m; if (m < .5) { const e = 2 / (K.rings || 2); this.k9 = 9000 * m * e; this.c9 = 60 * m * e; }
     const a = o.yaw / 2, e = o.lie ? PI / 4 : o.flip ? PI / 2 : 0; this.q = [sin(e) * cos(a), cos(e) * sin(a), -sin(e) * sin(a), cos(e) * cos(a)]; this.rot(); this.p = [o.x, w.height(o.x, o.z) + o.up + (o.lie ? C[0] : o.flip ? this.hi : cg) + .004, o.z];
   }
   sync() { }
@@ -60,7 +60,7 @@ class Thing extends Rigid {
 function rest(w, q, o) { const P = [0, 0, 0], O = [0, 0, 0, 0, 0, 0, 0, null]; q.p[0] = o.x; q.p[2] = o.z; q.p[1] = w.height(o.x, o.z) + .7; for (let i = 0, in9 = 0; i < 500 && in9 < 3; i++) { q.p[1] -= .002; in9 = 0; for (const p of q.pts) { q.at(P, p.l); w.others(P[0], P[1], P[2], O, q); if (O[0] > (O[6] ? .015 : .001)) in9++; } } q.sync(); }
 /** Put a map's loose things in it, let them settle, and have the truck meet them. */
 export function loosen(w) {
-  const T = Trail.prototype, L = w.mov = []; w.around = L; w.tick2 = 0; for (const k of ['query', 'others', 'stoneAt', 'measure', 'move']) w[k] = T[k];
+  const T = Trail.prototype, L = w.mov = []; w.around = L; w.yonder = []; w.tick2 = 0; for (const k of ['query', 'others', 'stoneAt', 'measure', 'move']) w[k] = T[k];
   for (const c of w.cones) L.push(new Thing(w, { ...c, k: 'cone', up: 0 }, KIND.cone));
   for (const o of LAYOUT[w.id]?.() || []) {
     if (KIND[o.k]) { L.push(new Thing(w, o, KIND[o.k])); continue; }

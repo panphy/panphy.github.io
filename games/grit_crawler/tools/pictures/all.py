@@ -70,9 +70,9 @@ def go(k):
         for x,s in((-.19,1),(.19,-1)):box((.36,.44,.045),Matrix.Translation((x,0,.075))@Matrix.Rotation(-s*A,4,'Y'),stone,.008);rock('n1',(x,0,-.02),.17,(0,0,1))
         H=lambda x,y:.1+(math.tan(A)*(x+.19) if x<0 else -math.tan(A)*(x-.19)) if abs(abs(x)-.19)<.19 else nz(x,y);sit(H,-.02,tw=0);rk(('n1',.02,-.36,-.02,.10,2),)
     elif k=='sleepers':
-        st=(-.15,.06,.27);A=.072;h=lambda x,y:sum(A*sm(-.006,.006,x-a) for a in st)+.4*nz(x,y);ground(h,'w')
-        for i,a in enumerate(st):box((.075,.60,.080),Matrix.Translation((a+.012,0,A*(i+1)-.036)),wood,.006)
-        sit(h,.02,tw=0);rk(('b1',-.33,-.20,-.02,.11,1),)
+        T=.42;h=lambda x,y:T*(max(-.40,min(.40,x))+.40)+.4*nz(x,y);ground(h,'w');LG=[(-.33,.10),(-.19,-.13),(-.05,.12),(.09,-.10),(.23,.13),(.37,-.08)]
+        for x,a in LG:box((.062,.56,.060),Matrix.Translation((x,0,h(x,0)+.004))@Matrix.Rotation(a,4,'Z')@Matrix.Rotation(-.22,4,'Y'),wood,.005)
+        H=lambda x,y:max(h(x,y),*(h(a,0)+.036 if abs(x-a+math.tan(t)*y)<.032 else -9 for a,t in LG));sit(H,.03);rk(('b1',-.36,-.34,-.01,.11,1),)
     elif k=='twister':
         h=lambda x,y:.075*math.cos((x)/.162*math.pi/2+0)*0+.062*(1+math.sin(x*9.7)*(1 if y>0 else -1)*sm(0,.07,abs(y)))+.5*nz(x,y);ground(h,'s');sit(h,0)
     elif k=='planks':

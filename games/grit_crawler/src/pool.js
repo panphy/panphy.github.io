@@ -5,7 +5,7 @@ export default [
   [202,{},["seesaw","garden","sleepers","spine","raft","twister","crate","turn","planks","notch","drum","shelf"],[5,1,2,3]],
   [203,{},["bog","keys","crate","roller","turn","ford","drop","garden","ledge","sleepers","seesaw","notch"],[1,4,0,2]],
   [204,{},["logs","scree","spin","shelf","raft","ditch","roller","crate","broken","garden","stumps","swing"],[5,4,0,3]],
-  [205,{},["drum","seesaw","logs","ford","sleepers","notch","turn","dome","stumps","scree","twist","boulder"],[1,4,5,0]],
+  [205,{7: .6},["drum","seesaw","logs","ford","sleepers","notch","turn","dome","stumps","scree","twist","boulder"],[1,4,5,0]],
   [206,{},["spin","pipe","raft","spine","squeeze","tires","ledge","planks","shelf","seesaw","stumps","keys"],[4,0,2,1]],
   [207,{10: .1},["planks","stumps","squeeze","bog","ford","scree","keys","turn","tippy","spine","drum","crate"],[0,5,1,3]],
   [208,{},["squeeze","raft","logs","ditch","roller","notch","tires","sidehill","stumps","keys","spine","slabs"],[4,1,3,2]],
