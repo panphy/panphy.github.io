@@ -2,9 +2,9 @@
 // A center line runs from the wood, through a canyon and over a lava field, to the snow: straight through every obstacle, with a bend, a climb or a hairpin between them. s is the way along it, u the way across.
 // It starts with an easy gap to warm up in. There is one way: open ground between the obstacles, and each obstacle in a gap in the lie of the land.
 // Inside an obstacle v runs along it and u across, with the middle of its lane at MID, and it may be mirrored. across() turns the trail's u into the obstacle's.
-import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231n';
-import { Body } from './physics.js?v=20261231n';
-import SHAPES_A from './shapes.js?v=20261231n'; import SHAPES_B from './shapes2.js?v=20261231n';
+import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231o';
+import { Body } from './physics.js?v=20261231o';
+import SHAPES_A from './shapes.js?v=20261231o'; import SHAPES_B from './shapes2.js?v=20261231o';
 const { ceil, abs, hypot, max, min, sin, cos, floor, PI, round, exp, sign, tan, sqrt } = Math, mix = (a, b, k) => a + (b - a) * k;
 export const LEN = 4.2, GAP = 1.6, COUNT = 12, MID = .68, WARM = 4.4, FIRST = -1.7, W = 1.32, HU = 2.2, GZ = -7, CELL = .02, PITCH = LEN + GAP, DONE = 1.35, NU = round(2 * HU / CELL) + 1;
 const WOOD = 0, ROCK = 1, SNOW = 2, LAVA = 3, BEACH = 4, GREEN = 5, ORDER = [WOOD, ROCK, LAVA, SNOW], box = (v, a, b, e = .2) => sm(a - e, a, v) * sm(b + e, b, v), bump = (d, r) => sm(r, 0, abs(d));
@@ -87,9 +87,9 @@ export function deal(seed, order, lands = ORDER) {
   const n = L.length; return L.map((k, i) => { const b = lands[floor(i * 4 / n)], o = { k9: k, K: KINDS[k], i, z0: FIRST + i * PITCH, y: 0, b, m: rand() < .5 ? -1 : 1, m2: rand() < .5 ? -1 : 1, a: (rand() * 2 - 1), k: .25 + .75 * rand(), g: b === SNOW ? .80 : 1 }; o.t9 = floor(abs(o.a) * 97) % 3; o.E = o.K.edge || (o.K.wide ? [-.40, 1.76] : GULLY.has(k) ? [-.55, 1.91] : [o.K.side?.[0] ?? .14, o.K.side?.[1] ?? 1.24]); o.name = Array.isArray(o.K.name) ? o.K.name[b] : o.K.name; return o; });
 }
 
-/** Every trophy there is. Save codes count on this order, so new ones only ever go on the end. */
+/** Every trophy there is. The sheet of pictures is in this order, so new ones only ever go on the end. */
 export const TROPHIES = ['logs', 'garden', 'roller', 'seesaw', 'ditch', 'ledge', 'sidehill', 'spine', 'scree', 'dome', 'bog0', 'bog1', 'bog2', 'slabs', 'sleepers', 'twister', 'planks', 'squeeze', 'pipe', 'tippy', 'drop', 'tires', 'boulder', 'broken', 'shelf', 'swing', 'spin', 'turn', 'keys', 'twosaw', 'drum', 'ford', 'raft', 'hairpin', 'notch', 'stumps', 'twist', 'crate'];
-/** the ones that can still be won: the Double Seesaw keeps its place in the codes, but is no longer dealt */
+/** the ones that can still be won: the Double Seesaw keeps its place on the sheet, but is no longer dealt */
 export const WINS = TROPHIES.filter(t => t !== 'twosaw');
 export const trophyOf = p => p.k9 === 'bog' ? 'bog' + (p.b === LAVA || p.b === BEACH ? 1 : p.b === GREEN ? 0 : p.b) : p.k9, trophyName = t => { const n = KINDS[t.replace(/\d$/, '')].name; return Array.isArray(n) ? n[+t.slice(-1)] : n; };
 
