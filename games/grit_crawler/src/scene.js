@@ -4,8 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261231c';
-import SHAPES from './shapes.js?v=20261231c';
+import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261231d';
+import SHAPES from './shapes.js?v=20261231d';
 
 export const SUN = new THREE.Vector3(.551, .578, .601).normalize();
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
@@ -144,6 +144,6 @@ export function build(scene, T, world, Q) {
     const m = new THREE.MeshStandardNodeMaterial(); const u = uv().mul(vec2(1, 1.0)); let c = texture(T.bark, u).rgb.mul(vec3(.86, .78, .70)); c = mix(c, mossC, smoothstep(.9, -.1, overG.add(big.mul(.6))).mul(.62)); m.colorNode = c; m.normalNode = nrm(T.bark_n, u, 1.4); m.roughnessNode = float(.9); const L = []; const spots = [[-5.9, .9 + 1.6, .19], [5.6, 4.9, .23], [6.3, -1.9, .20], [-1.6, 5.6, .24], [2.9, 5.7, .17], [-6.6, -3.9, .22]]; for (let i = 0; i < 46; i++) { const a = i / 46 * 6.283 + rand() * .3, r = 1.18 + rand() * 1.25; spots.push([Math.cos(a) * 7.4 * r, Math.sin(a) * 6.4 * r, .12 + rand() * .17]); } for (const [x, z, r] of spots) { if (streamD(x, z) < 1 && Math.abs(x) < 9) continue; const y = rand() * 6.28; e3.set((rand() - .5) * .07, y, (rand() - .5) * .07); q4.setFromEuler(e3); L.push(new THREE.Matrix4().compose(p3.set(x, world.height(x, z) - .05, z), q4, s3.set(r, 1, r))); } inst(g, m, L, true); up.trees = spots; }
   { // the canopy is only ever seen as its shadow
     const s = []; for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; s.push(new THREE.CircleGeometry(.42, 5).translate(Math.cos(a) * .8, Math.sin(a) * .8, 0)); } const g = mergeGeometries(s), m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), L = []; for (let i = 0; i < Q.canopy; i++) { const x = (rand() * 2 - 1) * 9, z = (rand() * 2 - 1) * 8, f = fbm(x * .62 + 11, z * .62 + 3, 3); if (f < .475) continue; const t = 5 + rand() * 3; e3.set(rand() * 6, rand() * 6, rand() * 6); q4.setFromEuler(e3); const r = .05 + rand() * .11; L.push(new THREE.Matrix4().compose(p3.set(x + SUN.x * t, SUN.y * t, z + SUN.z * t), q4, s3.set(r, r, r))); } inst(g, m, L, true); }
-  return { M, up, gH, nrm, soilC, mossC, overG, wetLine, big, fine, cap: c => c, dust: { 1: [[.055, .036, .02, 1], [.42, .34, .22, .13]], 5: [[.055, .036, .02, 1], [.42, .34, .22, .13]] }, haze: [.62, .60, .40], hazeK: .34, exposure: 1.12, mud: [.085, .055, .032], amb: { birds: 1, wind: .035, water: 1 } };
+  return { rock: n => [RG[n], M[n.replace(/\d/, '')]], M, up, gH, nrm, soilC, mossC, overG, wetLine, big, fine, cap: c => c, dust: { 1: [[.055, .036, .02, 1], [.42, .34, .22, .13]], 5: [[.055, .036, .02, 1], [.42, .34, .22, .13]] }, haze: [.62, .60, .40], hazeK: .34, exposure: 1.12, mud: [.085, .055, .032], amb: { birds: 1, wind: .035, water: 1 } };
 }
 import { cameraViewMatrix } from 'three/tsl'; const THREE_VIEW = () => cameraViewMatrix;

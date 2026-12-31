@@ -2,10 +2,10 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, time, sin, cos, clamp, max, min, pow, normalize, abs, mx_noise_float, fract, length, cameraPosition, cameraViewMatrix, exp, uniform, step, exp2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231c';
-import { bake, DT } from './scene.js?v=20261231c';
-import { basics, stone, plain } from './scene2.js?v=20261231c';
-import { SEA, FORT, HOLE, down } from './beach.js?v=20261231c';
+import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231d';
+import { bake, DT } from './scene.js?v=20261231d';
+import { basics, stone, plain } from './scene2.js?v=20261231d';
+import { SEA, FORT, HOLE, down } from './beach.js?v=20261231d';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const paint = (c, r = .5, o = {}) => { const q = new THREE.MeshStandardNodeMaterial({ side: o.two ? THREE.DoubleSide : THREE.FrontSide }); q.colorNode = c; q.roughnessNode = float(r); if (o.metal) q.metalnessNode = float(o.metal); return q; }, weave = u => sin(u.x.mul(900)).mul(sin(u.y.mul(900))).mul(.05).add(1);
 const white = vec3(.82, .80, .75), coral = vec3(.78, .105, .055), sea = vec3(.02, .33, .40), sun = vec3(.86, .50, .045); export const CLOTH = [coral, sea, sun];
@@ -85,8 +85,7 @@ export function beach(scene, T, world, Q) {
   { const b = F.surf, o = surfboard(); o.position.set(b.x, b.y, b.z); o.rotation.set(-b.tilt, b.yaw, 0, 'YXZ'); scene.add(o); }
   { // the beach ball: light enough that the truck never feels it
     const { x, z, r } = F.ball, U = uv(), k = U.x.mul(6), i = k.floor().mod(6), c = mix(mix(mix(white, coral, step(.5, i)), white, step(1.5, i)), mix(mix(sun, white, step(3.5, i)), sea, step(4.5, i)), step(2.5, i)), q = paint(mix(c, white, step(.93, abs(U.y.sub(.5)).mul(2))), .28), o = add(new THREE.SphereGeometry(r, 48, 32), q); Object.assign(K, rolling(world, o, r, [x, H(x, z) + r, z], SEA)); }
-  { // bucket and spade
-    const { x, z } = F.pail, y = H(x, z), L = [[.0, .004], [.078, .004], [.083, .02], [.108, .185], [.119, .188], [.119, .200], [.106, .200], [.080, .02], [0, .014]], o = add(new THREE.LatheGeometry(L.map(q => new THREE.Vector2(...q)), 48), paint(coral, .36, { two: 1 })); o.position.set(x, y - .008, z); o.rotation.x = .04; const hg = new THREE.TorusGeometry(.112, .005, 8, 40, PI), b = add(hg, paint(sun, .4)); b.position.set(x, y + .188, z); b.rotation.set(-1.25, .5, 0, 'YXZ');
+  { // the spade; its bucket is one of the loose things
     const s = F.spade, k = new THREE.Group(), m2 = paint(sun, .4), h = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .42, 12), m2); h.rotation.x = PI / 2; h.position.y = .012; const e = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .11, 12), m2); e.rotation.z = PI / 2; e.position.set(0, .012, -.21); const bl = new THREE.Shape(); bl.moveTo(-.055, 0); bl.lineTo(-.060, .10); bl.quadraticCurveTo(0, .20, .060, .10); bl.lineTo(.055, 0); const c = new THREE.Mesh(new THREE.ExtrudeGeometry(bl, { depth: .008, bevelSize: .003, bevelThickness: .003, bevelSegments: 2 }), m2); c.rotation.x = PI / 2; c.position.set(0, .018, .20); k.add(h, e, c); k.traverse(q => { q.castShadow = q.receiveShadow = true; }); k.position.set(s.x, H(s.x, s.z), s.z); k.rotation.y = s.yaw; scene.add(k); }
   { // the deckchair
     const c = F.chair, G = new THREE.Group(), wd = new THREE.MeshStandardNodeMaterial(); wd.colorNode = texture(T.wood, uv().mul(vec2(.2, 1))).rgb.mul(vec3(1.2, .95, .70)); wd.roughnessNode = float(.6); const bar = (a, b, w = .026) => { const l = a.distanceTo(b), o = new THREE.Mesh(new THREE.BoxGeometry(w, l, w * .8), wd); o.position.copy(a).add(b).multiplyScalar(.5); o.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); o.castShadow = o.receiveShadow = true; G.add(o); }; for (const s of [-1, 1]) { bar(V(s * .27, .0, .40), V(s * .27, .74, -.44)); bar(V(s * .245, .0, -.38), V(s * .245, .36, .40)); bar(V(s * .255, .33, -.02), V(s * .255, .01, -.62)); } for (const [y, z] of [[.74, -.44], [.02, .39], [.36, .40], [.015, -.37], [.02, -.61]]) bar(V(-.28, y, z), V(.28, y, z));

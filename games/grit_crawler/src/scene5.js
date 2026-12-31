@@ -2,11 +2,11 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, time, sin, cos, clamp, max, min, pow, dot, normalize, abs, mx_noise_float, fract, floor, length, cameraPosition, exp, uniform, step, luminance, mod, instancedBufferAttribute } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NX, NZ, SX, SZ, CELL, noise, fbm, sm, rand, reseed } from './world.js?v=20261231c';
-import { bake, DT } from './scene.js?v=20261231c';
-import { basics, stone, plain } from './scene2.js?v=20261231c';
-import { ripples, rolling } from './scene4.js?v=20261231c'; import { topple } from './topple.js?v=20261231c';
-import { YARD, PATIO, HILLS, PLOT, POND, MUD, BED, POOL, ROCKS, rough, border } from './garden.js?v=20261231c';
+import { NX, NZ, SX, SZ, CELL, noise, fbm, sm, rand, reseed } from './world.js?v=20261231d';
+import { bake, DT } from './scene.js?v=20261231d';
+import { basics, stone, plain } from './scene2.js?v=20261231d';
+import { ripples, rolling } from './scene4.js?v=20261231d'; import { topple } from './topple.js?v=20261231d';
+import { YARD, PATIO, HILLS, PLOT, POND, MUD, BED, POOL, ROCKS, rough, border } from './garden.js?v=20261231d';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 /** five daisies on one root. As one list of parts, or as two shapes: the petals, and all the rest */
 export function daisy(raw) {
@@ -77,7 +77,7 @@ export function garden(scene, T, world, Q) {
   /* ---------------- scanned things */
   const put = (n, L, o = {}) => { for (const q of T.gardenG[n]) inst(bake(q), plain(T, o.tex || n, o), L, true); };
   const gnomes = topple(world, F.gnomes.map(([x, z, yaw]) => ({ o: gnome(T, plain(T, 'gnome', { tint: vec3(1.15) }), .60, scene), x, y: H(x, z) - .004, z, yaw, s: .60 })), .599, .150); put('cpot', F.pots.map(([x, z, s, y]) => at(x, H(x, z) - .003, z, s, y)), { side: THREE.DoubleSide, tint: vec3(1.2, 1.1, 1.05) }); { const s = F.pots.map(([x, z, k]) => at(x, H(x, z) + .178 * k, z, k * .108, 0)), g = new THREE.CircleGeometry(1, 24); g.rotateX(-PI / 2); inst(g, paint(soilC, .95), s, false); }
-  put('chair', [at(F.chair[0], .070, F.chair[1], 1, F.chair[2])], { side: THREE.DoubleSide, tint: vec3(1.1) }); put('wcan', [at(F.can[0], H(F.can[0], F.can[1]), F.can[1], 1, F.can[2])], { metal: .75, side: THREE.DoubleSide, tint: vec3(1.4) }); put('glov', [at(BED.x + .57, BED.h + .012, BED.z - .50, .85, 1.9)], { tint: vec3(1.2) }); put('trow', [at(F.spade[0], BED.h + .06, F.spade[1] - .2, 1, .6, -1.0)], { tint: vec3(1.2) });
+  put('chair', [at(F.chair[0], .070, F.chair[1], 1, F.chair[2])], { side: THREE.DoubleSide, tint: vec3(1.1) }); put('glov', [at(BED.x + .57, BED.h + .012, BED.z - .50, .85, 1.9)], { tint: vec3(1.2) }); put('trow', [at(F.spade[0], BED.h + .06, F.spade[1] - .2, 1, .6, -1.0)], { tint: vec3(1.2) });
   { // the sprinkler turns, and throws two arms of water
     const [x, z] = F.spray, y = H(x, z), m = plain(T, 'spk', { tint: vec3(1.2) }); for (const q of T.gardenG.spk) { const o = add(bake(q), m); o.position.set(x, y, z); } const sp = new THREE.Group(); for (const q of T.gardenG.spin) { const o = new THREE.Mesh(bake(q), m); o.castShadow = true; sp.add(o); } sp.position.set(x, y, z); scene.add(sp); K.spin = sp;
     const n = Q.ao ? 1100 : 600, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([Math.random(), i % 2, Math.random(), Math.random()], i * 4); const q = instancedBufferAttribute(new THREE.InstancedBufferAttribute(a, 4)), w = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false }), life = .62, t = fract(time.div(life).add(q.x)).mul(life), when = time.sub(t), ang = when.mul(-2.6).add(q.y.mul(PI)), vel = q.z.mul(.35).add(1.15), out = vel.mul(t).add(.16); w.positionNode = vec3(float(x).add(cos(ang).mul(out)).add(q.w.sub(.5).mul(t).mul(.35)), float(y + .20).add(t.mul(q.w.mul(.5).add(1.55))).sub(t.mul(t).mul(3.0)), float(z).add(sin(ang).mul(out)).add(q.z.sub(.5).mul(t).mul(.35))); w.scaleNode = q.w.mul(.006).add(.005); const d = length(uv().sub(.5)).mul(2); w.colorNode = vec3(.86, .93, 1); w.opacityNode = smoothstep(1, .2, d).mul(.62); const s = new THREE.Sprite(w); s.count = n; s.frustumCulled = false; s.renderOrder = 9; scene.add(s); }

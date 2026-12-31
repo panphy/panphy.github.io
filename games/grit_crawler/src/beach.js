@@ -1,5 +1,5 @@
 // Summer Beach: how the sand lies, and what people have left on it. How it looks is in scene4.js.
-import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231c';
+import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231d';
 const { abs, hypot, max, min, sin, cos, PI } = Math, mix = (a, b, t) => a + (b - a) * t;
 export const SEA = -.10;
 /** how far down the beach a place is: 0 is level sand, 3 is the edge of the water */
@@ -45,7 +45,7 @@ export function place(w) {
   P.chair = { x: -2.75, z: -.55, yaw: 2.55 }; for (const s of [-1, 1]) { const [x, z] = side(P.chair.x, P.chair.z, P.chair.yaw, s * .27); B(x, H(x, z) + .17, z, .05, .36, .86, P.chair.yaw, 0, { kind: 3 }); }
   P.box = { x: -2.62, z: -1.72, yaw: .5 }; { const g = H(P.box.x, P.box.z), [x, z] = run(P.box.x, P.box.z, .5, .19); B(P.box.x, g + .12, P.box.z, .50, .26, .30, .5, 0, { kind: 6, grip: .8 }); B(x, g + .37, z, .50, .28, .05, .5, .35, { kind: 6 }); } // the box, and its open lid
   P.ball = { x: .62, z: -.10, r: .165 }; // it rolls, so it is not one of the fixed things
-  P.pail = { x: 1.20, z: .55 }; ring(P.pail.x, H(P.pail.x, P.pail.z) - .02, P.pail.z, .115, .24, { kind: 6 }); P.spade = { x: 1.02, z: 1.02, yaw: 1.2 }; { const y = H(1.02, 1.02); B(1.02, y + .012, 1.02, .032, .028, .52, 1.2, 0, { kind: 6 }); }
+   P.spade = { x: 1.02, z: 1.02, yaw: 1.2 }; { const y = H(1.02, 1.02); B(1.02, y + .012, 1.02, .032, .028, .52, 1.2, 0, { kind: 6 }); }
   // the way down through the dunes
   { const y0 = H(0, -6.6) + .06, y1 = H(0, -4.35) + .02; deck(0, y0, -6.6, 0, y1, -4.35, .86, .024); }
   // rock pools at one end, driftwood at the other
