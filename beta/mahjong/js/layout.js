@@ -16,6 +16,7 @@ const TURN = [0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => about(Z, a));
 // Discards are thrown into the middle, at any angle and in no order. A tile keeps its place while it lies there. The pile grows
 // from the middle outwards, each tile a little toward whoever threw it.
 const LEAN = [[0, -.35], [.35, 0], [0, .35], [-.35, 0]]; // in parts of the way to the walls
+const RAISED = 1.12; // the latest is held just above the others, and a little larger, until the next one lands
 let places = PLACES; let size = THROWN; // the same places, moved apart on a deeper table
 let thrown = new Map(); // tile → place in PLACES
 export const pile = { get: () => [...thrown], set: (list) => { thrown = new Map(Array.isArray(list) ? list : []); }, clear: () => { thrown = new Map(); } };
@@ -27,7 +28,7 @@ function reach([x, y], at) { // how far from the middle, a little less toward wh
 }
 const inTheWay = ([x, y]) => standing.some(({ p, s, side }) => { // of a wall, or behind it
   const [along, beyond] = [[x - p.x, p.y - y], [y - p.y, x - p.x], [x - p.x, y - p.y], [y - p.y, p.x - x]][side];
-  return (beyond > 0 && Math.abs(along) < .02) || Math.hypot(x - p.x, y - p.y) < TILE.h * (s + size) * .56;
+  return (beyond > 0 && Math.abs(along) < .02) || Math.hypot(x - p.x, y - p.y) < TILE.h * (s + size * RAISED) * .62;
 });
 function placeOf(tile, at) {
   if (thrown.has(tile)) return thrown.get(tile);
@@ -126,7 +127,8 @@ export function layout(seen, table, { lifted = null, reveal = false, peek = fals
     p.discards.forEach((tile) => {
       const [x, y, turn] = places[placeOf(tile, at)];
       const over = tile === last;
-      poses.set(`t${tile}`, { p: new Vector3(x, y, TILE.d * size / 2 + (over ? .003 : 0) + tile * 1e-6), q: about(Z, turn), s: size, face: kindOf(tile), mark: over ? 1 : 0 });
+      const s = over ? size * RAISED : size;
+      poses.set(`t${tile}`, { p: new Vector3(x, y, TILE.d * (s / 2 + (over ? size * 1.02 : 0)) + tile * 1e-6), q: about(Z, turn), s, face: kindOf(tile), mark: over ? 1 : 0 });
     });
     if (at === 0) own(p); else rack(p, seat, at);
   });
