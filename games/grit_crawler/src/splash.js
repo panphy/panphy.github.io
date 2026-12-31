@@ -19,11 +19,13 @@ export class Basin {
   heap(x, z, r, up, foam = 0) { const { nx, nz, H, F, M, cell } = this, R = r * 1.7, i0 = max(1, ceil((x - R - this.x0) / cell)), i1 = min(nx - 2, (x + R - this.x0) / cell), j0 = max(1, ceil((z - R - this.z0) / cell)), j1 = min(nz - 2, (z + R - this.z0) / cell); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * nx + i; if (!M[k]) continue; const dx = this.x0 + i * cell - x, dz = this.z0 + j * cell - z, g = exp(-2.2 * (dx * dx + dz * dz) / (r * r)); H[k] += up * g; if (foam) F[k] = min(1, F[k] + foam * g * (.4 + Math.random() * 1.2)); } this.busy = 1; }
   /** something stands this deep in the water: it lifts the water where it goes, and lets it fall where it was */
   wade(b, x, z, r, deep, foam) { const far = b.on && hypot(x - b.x, z - b.z) > .25; if (b.on && !far && (abs(x - b.x) + abs(z - b.z) + abs(deep - b.d) > 1e-5)) { if (b.d > 0) this.heap(b.x, b.z, r, -b.d); if (deep > 0) this.heap(x, z, r, deep, foam); } else if (foam && deep > 0) this.heap(x, z, r, 0, foam); b.on = 1; b.x = x; b.z = z; b.d = deep; }
+  /** always in steps of the same length: with frames of 16, 16 and 33 ms in turn the waves feed on the change of step, and fill the whole pond */
   tick(dt) {
-    if (!this.busy) return; const { nx, nz, H, V, F, M, cell } = this, n = 2, h = min(dt, .034) / n, c = .17 / (cell * cell) * h, ease = exp(-.75 * h), fade = exp(-1.5 * h * n); let top = 0;
+    if (!this.busy) { this.owed = 0; return; } const h = 1 / 90; this.owed = min((this.owed || 0) + dt, 4.5 * h); const n = this.owed / h | 0; if (!n) return; this.owed -= n * h;
+    const { nx, nz, H, V, F, M, cell } = this, c = .17 / (cell * cell) * h, ease = exp(-.75 * h), fade = exp(-1.5 * h * n); let top = 0;
     for (let s = 0; s < n; s++) {
       for (let j = 1; j < nz - 1; j++) for (let k = j * nx + 1, e = k + nx - 2; k < e; k++) { if (!M[k]) continue; const y = H[k]; V[k] = (V[k] + c * ((M[k - 1] ? H[k - 1] : y) + (M[k + 1] ? H[k + 1] : y) + (M[k - nx] ? H[k - nx] : y) + (M[k + nx] ? H[k + nx] : y) - 4 * y)) * ease; }
-      for (let k = 0; k < H.length; k++) if (M[k]) { let y = (H[k] + V[k] * h) * .9994; if (y > .026) y = .026; else if (y < -.026) y = -.026; H[k] = y; }
+      for (let k = 0; k < H.length; k++) if (M[k]) { let y = (H[k] + V[k] * h) * .9992; if (y > .026) y = .026; else if (y < -.026) y = -.026; H[k] = y; }
     }
     for (let k = 0; k < F.length; k++) { F[k] *= fade; const a = abs(H[k]) + F[k] * .01; if (a > top) top = a; } if (top < 2e-4) { this.still(); return; } this.write();
   }

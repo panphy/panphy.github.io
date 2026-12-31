@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalGeometry, uniform, clamp, max, min, abs, mx_noise_float, mx_fractal_noise_float, textureLoad, ivec2, atan, fract, floor, length, sign, int, Fn, normalWorldGeometry, transformNormalToView } from 'three/tsl';
-import { bake, DT } from './scene.js?v=20261231j';
-import { TIRE } from './physics.js?v=20261231j';
+import { bake, DT } from './scene.js?v=20261231k';
+import { TIRE } from './physics.js?v=20261231k';
 const V = () => new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
 /** Draws the truck from the physics: nothing here is animated by hand. */
 export class Rig {
