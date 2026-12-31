@@ -17,8 +17,10 @@ export const TILE = { w: .030, h: .040, d: .0235 };
 // The view was composed on a phone held sideways, 844 × 390: `unit` is the size of one of those pixels now.
 export const BASE = { w: 844, h: 390 };
 const HALF_WIDTH = Math.tan(Math.PI / 8); // of the view, 45° across
-const EYE = new THREE.Vector3(0, -.405, .640);
 const LOOK = new THREE.Vector3(0, .030, 0);
+const FAR = .774; const LOW = .974; // how far the eye is from there, and how high it looks down from, in radians
+const NEAR_EDGE = new THREE.Vector3(0, -.140, 0); // where the side rows end, always as far above the bottom of the screen as on a phone
+const ACROSS = .156; const RISE = .030; // the row opposite on a phone: its place, and the top of its tiles
 const HELD_DEPTH = .36;
 const MAX = 200;
 const SUN = new THREE.Vector3(-.86, -.30, .40).normalize();
@@ -27,7 +29,7 @@ const LAMP = new THREE.Vector3(0, .03, .95);
 
 const LIGHTING = /* glsl */`
   uniform int light, cloth, make; uniform vec3 lit, shade, lift, glow, edge, sun, line;
-  uniform vec2 glowAt, screen; uniform float glowing, colorful, fade, soft;
+  uniform vec2 glowAt, screen; uniform float glowing, colorful, fade, soft, deep; uniform vec3 facing;
   uniform highp sampler2D shadowMap; uniform mat4 shadowMatrix; uniform float shadowTexel;
   const vec3 LUMA = vec3(.3, .59, .11);
   vec3 strong(vec3 c, float k) { return clamp(mix(vec3(dot(c, LUMA)), c, k), 0., 1.); }
@@ -45,13 +47,13 @@ const LIGHTING = /* glsl */`
   ${SHAPES}
   // Outdoors: the shadow of a fishbone television aerial.
   float aerial(vec3 p) {
-    vec2 q = turned(p.xy - vec2(.06, .02), .42); float d = abs(q.y) - .0050; d = max(d, abs(q.x) - .46);
+    vec2 q = turned((p.xy - vec2(.06, .02 + deep * .5)) / (1. + deep), .42); float d = abs(q.y) - .0050; d = max(d, abs(q.x) - .46);
     float n = clamp(floor(q.x / .062 + .5), -5., 4.); d = min(d, max(abs(q.x - n * .062) - .0032, abs(q.y) - (.125 + n * .010)));
     vec2 m = turned(q - vec2(.02, 0.), 1.25); d = min(d, max(abs(m.y) - .0062, -m.x)); float e = fwidth(d) * 1.2 + .0006; return smoothstep(-e, e, d);
   }
   // The window: an iron grille of upright bars, two rails and a row of ovals.
   float grille(vec3 p) {
-    vec3 r = normalize(cross(sun, vec3(0., 0., 1.))), u = cross(r, sun), q = p - vec3(-.02, .04, 0.);
+    vec3 r = normalize(cross(sun, vec3(0., 0., 1.))), u = cross(r, sun), q = (p - vec3(-.02, .04 + deep * .5, 0.)) / (1. + deep * 1.3);
     vec2 w = vec2(dot(q, r), dot(q, u)); float e = fwidth(w.x) + fwidth(w.y) + .0008;
     float bar = abs(mod(w.x + .0525, .105) - .0525) - .0042;
     float rail = min(abs(w.y - .075), abs(w.y + .075)) - .0042;
@@ -65,7 +67,7 @@ const LIGHTING = /* glsl */`
   vec3 paint(vec3 col, vec3 n, vec3 p, float isTable, float held, float rim) {
     vec2 at = gl_FragCoord.xy / screen; at.y = 1. - at.y;
     float on, hot = 0., deep = 0.;
-    if (held > .5) on = smoothstep(.45, .75, dot(n, vec3(0., -.535, .845)));
+    if (held > .5) on = smoothstep(.45, .75, dot(n, facing));
     else if (light == 0) {
       float form = dot(n, sun); hot = smoothstep(.88, .92, form);
       on = smoothstep(.16, .20, form);
@@ -119,7 +121,7 @@ const PROP_FRAGMENT = /* glsl */`
   void main() { bool t = vTint.r < 0.; color = vec4(paint(t ? texelFetch(painted, ivec2(gl_FragCoord.xy), 0).rgb : vTint, normalize(vNormal), vWorld, t ? 1. : 0., 0., 0.), 1.); }`;
 // The tabletop never moves on the screen, so its pattern is painted once for each table and size, and read back pixel by pixel.
 const CLOTH_FRAGMENT = /* glsl */`
-  precision highp float; precision highp int; in vec3 vWorld; out vec4 color; uniform int cloth; ${SHAPES}${CLOTHS}
+  precision highp float; precision highp int; in vec3 vWorld; out vec4 color; uniform int cloth; uniform float deep; ${SHAPES}${CLOTHS}
   void main() { color = vec4(tabletop(cloth, vWorld.xy), 1.); }`;
 // Outlines: the same shapes a little larger, seen from inside.
 const outline = (instanced) => /* glsl */`
@@ -153,7 +155,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the shaders already give screen colors
   renderer.autoClear = false;
   const camera = new THREE.PerspectiveCamera(45, 2, .05, 5);
-  camera.up.set(0, 0, 1); camera.position.copy(EYE); camera.lookAt(LOOK);
+  camera.up.set(0, 0, 1);
 
   const depth = new THREE.DepthTexture(2048, 2048, THREE.UnsignedIntType);
   depth.minFilter = depth.magFilter = THREE.NearestFilter;
@@ -162,7 +164,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
     light: { value: 0 }, cloth: { value: 0 }, make: { value: 0 }, lit: { value: new THREE.Vector3() }, shade: { value: new THREE.Vector3() },
     lift: { value: new THREE.Vector3() }, glow: { value: new THREE.Vector3() }, edge: { value: new THREE.Vector3() }, line: { value: new THREE.Vector3() },
     sun: { value: SUN }, glowAt: { value: new THREE.Vector2() }, screen: { value: new THREE.Vector2(1, 1) }, glowing: { value: 0 },
-    colorful: { value: 1 }, fade: { value: 0 }, soft: { value: 0 }, width: { value: 1 }, painted: { value: null },
+    colorful: { value: 1 }, fade: { value: 0 }, soft: { value: 0 }, deep: { value: 0 }, facing: { value: new THREE.Vector3() }, width: { value: 1 }, painted: { value: null },
     shadowMap: { value: depth }, shadowMatrix: { value: new THREE.Matrix4() }, shadowTexel: { value: 1 / 2048 }, faces: { value: null }
   };
   const material = (vertexShader, fragmentShader, more = {}) => new THREE.ShaderMaterial({ uniforms: shared, vertexShader, fragmentShader, glslVersion: THREE.GLSL3, ...more });
@@ -198,6 +200,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   const flat = new THREE.OrthographicCamera(-.52, .52, .34, -.34, .1, 3);
   const bulb = new THREE.PerspectiveCamera(66, 1.5, .3, 1.4);
   let lamp = flat;
+  let deep = 0; // how much deeper the table is than on a phone
   let unit = 1; let inset = { left: 0, right: 0, top: 0, bottom: 0 }; let size = { w: 1, h: 1 }; let area = { w: BASE.w, h: BASE.h };
   const held = new Map(); // key → tile
   let frame = 0; let dirty = true;
@@ -211,9 +214,18 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
     shared.line.value.set(...rgb(m.line));
     for (const k of ['lit', 'shade', 'lift', 'glow', 'edge']) shared[k].value.set(...m[k]);
     shared.glowAt.value.set(...m.at); shared.glowing.value = m.glowing; shared.colorful.value = m.color; shared.fade.value = m.fade; shared.soft.value = m.soft;
-    lamp = m.light === 'lamp' ? bulb : flat;
+    mood = m; hangLamp();
+  }
+  // Lights the whole table, however deep it is, and keeps the things on it at its far side.
+  let mood = null; const middle = new THREE.Vector3();
+  function hangLamp() {
+    const m = mood; if (!m) return;
+    lamp = m.light === 'lamp' ? bulb : flat; middle.copy(LOOK); middle.y += deep / 2;
     lamp.up.set(0, m.light === 'lamp' ? 1 : 0, m.light === 'lamp' ? 0 : 1);
-    if (m.light === 'lamp') { lamp.position.copy(LAMP); lamp.lookAt(0, .03, 0); } else { lamp.position.copy(m.light === 'sun' ? SUN : SOFT).multiplyScalar(1.4).add(LOOK); lamp.lookAt(LOOK); }
+    if (m.light === 'lamp') { lamp.position.copy(LAMP); lamp.position.y += deep / 2; } else lamp.position.copy(m.light === 'sun' ? SUN : SOFT).multiplyScalar(1.4).add(middle);
+    lamp.lookAt(middle);
+    flat.right = -(flat.left = -.52 - deep * .5); flat.top = -(flat.bottom = -.34 - deep * .5);
+    for (const o of onTable) if (!o.isInstancedMesh) o.position.y = deep;
     lamp.updateMatrixWorld(); lamp.updateProjectionMatrix();
     shared.shadowMatrix.value.multiplyMatrices(lamp.projectionMatrix, lamp.matrixWorldInverse);
     wake();
@@ -226,14 +238,19 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
     const sw = w - keep.left - keep.right; const sh = h - keep.top - keep.bottom;
     unit = Math.min(sw / BASE.w, sh / BASE.h);
     area = { w: sw / unit, h: sh / unit };
-    // On a taller screen the table sits a little lower than the middle, leaving room above for the mug and fruit;
-    // on an upright tablet it is in the middle.
-    const spare = area.h - BASE.h;
-    const down = (Math.min(spare, 250) * .2 - Math.max(0, spare - 250) * .15) * unit;
+    // The taller the screen, the deeper the table and the steeper the view of it, so that it always reaches from the names at the top
+    // to the player's own tiles.
+    const spare = area.h - BASE.h; const focal = BASE.w / 2 / HALF_WIDTH;
+    const steep = Math.min(.30, spare * .0007); const eye = (a) => camera.position.set(0, -Math.cos(a) * FAR, Math.sin(a) * FAR).add(LOOK);
+    const edge = (a) => { eye(a); camera.lookAt(LOOK); camera.updateMatrixWorld(); const v = NEAR_EDGE.clone().applyMatrix4(camera.matrixWorldInverse); return focal * v.y / v.z; }; // base pixels below the middle
+    const bottom = BASE.h / 2 - edge(LOW); const low = area.h / 2 - bottom - edge(LOW + steep); const down = low * unit;
+    shared.facing.value.set(0, -Math.cos(1.0066 + steep), Math.sin(1.0066 + steep));
+    const up = LOW + steep + Math.atan((Math.min(74, 44.6 + spare) - area.h / 2 - low) / focal); // toward the top of the row opposite
+    deep = shared.deep.value = spare > 0 ? Math.max(0, camera.position.y + (camera.position.z - RISE) / Math.tan(up) - ACROSS) : 0;
     camera.fov = 2 * Math.atan(HALF_WIDTH * area.h / BASE.w) * 180 / Math.PI;
     camera.aspect = sw / sh;
     camera.setViewOffset(sw, sh, -keep.left, -keep.top - down, w, h);
-    camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    camera.updateProjectionMatrix(); camera.updateMatrixWorld(); hangLamp();
     const ratio = Math.min(devicePixelRatio || 1, 3);
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); unpainted = true;
     shared.screen.value.set(w * ratio, h * ratio); shared.width.value = Math.max(1, unit * 1.05 * ratio);
@@ -314,7 +331,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   return {
     resize, setMood, setTiles, heldPose, project, place, remove, bare, poseOf, wake,
     keys: () => [...held.keys()],
-    get unit() { return unit; }, get area() { return area; }, get inset() { return inset; },
+    get unit() { return unit; }, get area() { return area; }, get deep() { return deep; }, get inset() { return inset; },
     busy: () => { const now = performance.now(); return [...held.values()].some((t) => now < t.t0 + t.ms); },
     finish: () => { for (const t of held.values()) t.ms = 0; wake(); }
   };

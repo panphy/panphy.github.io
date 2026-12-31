@@ -44,7 +44,7 @@ Chinese on notebook paper is 辰宇落雁體 ([ChenYuluoyan 2.0 Thin](https://gi
 
 All the modules carry one version in the import map of `mahjong.html`, with `style.css` and `main.js`: raise it everywhere after a change, or a returning player gets old and new files together. `tests/page.test.mjs` checks this.
 
-The page shows only what `view` and `eventsFor` give seat 0, from the game in the page or from the table server. The screen is composed at 844 × 390 (`--u` is one of those pixels); an upright phone gets the table on its side. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
+The page shows only what `view` and `eventsFor` give seat 0, from the game in the page or from the table server. The screen is composed at 844 × 390 (`--u` is one of those pixels); an upright phone gets the table on its side. A taller screen gets a deeper table and a steeper view of it, so the table always reaches from the names to the player's own tiles: `resize` in `table3d.js` works out the depth (`table.deep`), and `layout.js` moves the others' tiles out and spreads the discards (`js/settle.js`) to match. A phone on its side has depth 0. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
 
 `tiles.js`, `score.js`, `game.js`, `bot.js` and `help.js` have no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.
 
