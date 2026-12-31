@@ -1,6 +1,6 @@
 // The woodland hollow: one ground surface and about two hundred scanned rocks, shared by the physics and the picture.
-import SHAPES_A from './shapes.js?v=20261231e'; import SHAPES_B from './shapes2.js?v=20261231e';
-import { MAPS } from './maps.js?v=20261231e';
+import SHAPES_A from './shapes.js?v=20261231f'; import SHAPES_B from './shapes2.js?v=20261231f';
+import { MAPS } from './maps.js?v=20261231f';
 export const SX = 7.5, SZ = 6.5, CELL = .02, NX = Math.round(2 * SX / CELL) + 1, NZ = Math.round(2 * SZ / CELL) + 1, WATER = -.088;
 /** What a wheel can stand on. grip multiplies the tire's own; soft is how much it drags at a rolling wheel. */
 export const KIND = { soil: 1, rock: 2, wood: 3, moss: 4, bed: 5, plastic: 6, snow: 8, ice: 9, sand: 10, slick: 11, floor: 12, oil: 13, track: 14, mud: 15 };

@@ -2,11 +2,11 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, time, sin, cos, clamp, max, min, pow, dot, normalize, abs, mx_noise_float, fract, floor, length, cameraPosition, exp, uniform, step, luminance, mod, instancedBufferAttribute } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NX, NZ, SX, SZ, CELL, noise, fbm, sm, rand, reseed } from './world.js?v=20261231e';
-import { bake, DT } from './scene.js?v=20261231e';
-import { basics, stone, plain } from './scene2.js?v=20261231e';
-import { ripples, rolling } from './scene4.js?v=20261231e'; import { topple } from './topple.js?v=20261231e';
-import { YARD, PATIO, HILLS, PLOT, POND, MUD, BED, POOL, ROCKS, rough, border } from './garden.js?v=20261231e';
+import { NX, NZ, SX, SZ, CELL, noise, fbm, sm, rand, reseed } from './world.js?v=20261231f';
+import { bake, DT } from './scene.js?v=20261231f';
+import { basics, stone, plain } from './scene2.js?v=20261231f';
+import { ripples, rolling } from './scene4.js?v=20261231f'; import { topple } from './topple.js?v=20261231f';
+import { YARD, PATIO, HILLS, PLOT, POND, MUD, BED, POOL, ROCKS, rough, border } from './garden.js?v=20261231f';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 /** five daisies on one root. As one list of parts, or as two shapes: the petals, and all the rest */
 export function daisy(raw) {
