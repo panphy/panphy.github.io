@@ -15,7 +15,9 @@ export function checkTable(game) {
   game.players.forEach((p, seat) => {
     everything.push(...p.hand, ...p.flowers, ...p.discards, ...p.melds.flatMap((m) => m.tiles));
     const size = p.hand.length + p.melds.length * 3;
-    if (game.phase !== 'over') assert.equal(size, game.phase === 'turn' && seat === game.turn || (game.claim?.type === 'rob' && seat === game.claim.from) ? 14 : 13, `seat ${seat} holds ${size}`);
+    // A dealer dealt seven flowers holds all fourteen tiles while choosing.
+    if (game.phase === 'flower' && seat === game.turn) assert.ok(size === 13 || size === 14, `seat ${seat} holds ${size}`);
+    else if (game.phase !== 'over') assert.equal(size, game.phase === 'turn' && seat === game.turn || (game.claim?.type === 'rob' && seat === game.claim.from) ? 14 : 13, `seat ${seat} holds ${size}`);
     for (const m of p.melds) {
       const kinds = m.tiles.map(kindOf);
       if (m.type === 'chow') assert.ok(kinds[1] === kinds[0] + 1 && kinds[2] === kinds[0] + 2);

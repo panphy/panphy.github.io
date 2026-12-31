@@ -22,6 +22,7 @@ const WORDS = {
   dealerStaysOnDraw: ['流局之後', 'After a drawn hand'], passes: ['過莊', 'Deal passes'], stays: ['連莊', 'Dealer stays'],
   liability: ['包自摸', 'Liability'], liabilityNote: ['供人第四組明牌或第三組三元牌，對方自摸時要一家付三家', 'Feed a fourth exposed set, or a third set of dragons, and you pay for all three if that player draws the win.'],
   flowerWins: ['花糊', 'Flower wins'], flowerWinsNote: ['摸到七隻或八隻花就可以食糊', 'Seven or eight flowers win.'],
+  level: ['電腦程度', 'Computer players'], easy: ['新手', 'Beginner'], normal: ['普通', 'Normal'], hard: ['高手', 'Expert'],
   confirmNew: ['上局未打完，重新開枱會取代它。', 'This replaces the game you have not finished.'], loading: ['擺枱中…', 'Setting the table…'], failed: ['開不到枱，請檢查網絡再試。', 'The table did not load. Check your connection and try again.'], retry: ['再試', 'Try again'],
   alone: ['自己打', 'Play alone'], open: ['約朋友', 'Invite friends'], join: ['入枱', 'Join a table'], sit: ['入枱', 'Join'], name: ['你個名', 'Your name'], code: ['枱號', 'Table'], erase: ['刪除', 'Delete'],
   connecting: ['連線中…', 'Connecting…'], lobby: ['等人齊', 'Waiting to start'], computer: ['電腦', 'Computer'], host: ['枱主', 'Host'], remove: ['請走', 'Remove'], ruleSet: ['規則', 'Rules'], invite: ['約朋友', 'Invite friends'], send: ['傳連結', 'Send link'], copy: ['複製連結', 'Copy link'], copied: ['複製咗', 'Copied'], sure: ['確定？', 'Sure?'], qr: ['入枱二維碼', 'QR code to join'],

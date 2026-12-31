@@ -13,7 +13,7 @@
    away, command and tick return null when nothing changed, else { events, to }: who to tell, a list of
    seats or 'all'. tick returns { closed } when the table should be cleared away. A `key` is the secret a device made for itself. It proves who is who, so it never leaves here. */
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, view } from '../js/game.js';
-import { choose } from '../js/bot.js';
+import { LEVELS, choose } from '../js/bot.js';
 import { secureInt } from '../js/tiles.js';
 
 export const PROTOCOL = 1; // raise when an open page could no longer follow the messages
@@ -34,7 +34,7 @@ const SHOW = { deal: 10500, flowers: 600, discard: 500, draw: 250, chow: 650, po
 
 const CHOICES = {
   rounds: [1, 2, 3, 4], minFaan: [1, 3], payment: ['full', 'half'], multipleWins: [true, false],
-  dealerStaysOnDraw: [true, false], liability: [true, false], flowerWins: [true, false], pace: Object.keys(TIMES.pace)
+  dealerStaysOnDraw: [true, false], liability: [true, false], flowerWins: [true, false], level: LEVELS, pace: Object.keys(TIMES.pace)
 };
 const SEATS = [0, 1, 2, 3];
 const empty = () => ({ key: null, name: null });
@@ -253,7 +253,9 @@ export function tick(room, now) {
   const next = askedSeats(room).map((seat) => ({ seat, ...deadline(room, seat) }))
     .filter((d) => d.at !== null).sort((a, b) => a.at - b.at)[0];
   if (next.by === 'clock') room.seats[next.seat].missed++;
-  return play(room, next.seat, next.by === 'clock' ? outOfTime(room.game, next.seat) : choose(view(room.game, next.seat)), now);
+  // Whoever stands in for a person plays normally, whatever the level of the computer players.
+  const level = playing(room, room.seats[next.seat]) ? 'normal' : room.options.level;
+  return play(room, next.seat, next.by === 'clock' ? outOfTime(room.game, next.seat) : choose(view(room.game, next.seat), secureInt, level), now);
 }
 
 // Never throws a win away; otherwise lets the tile go, or puts back the one just drawn.
@@ -261,7 +263,7 @@ function outOfTime(game, seat) {
   const may = actions(game, seat);
   return may.find((a) => a.type === 'win' || a.type === 'flowerWin') ?? may.find((a) => a.type === 'pass')
     ?? may.find((a) => a.type === 'discard' && a.tile === game.drawn)
-    ?? choose({ ...view(game, seat), actions: may.filter((a) => a.type === 'discard') });
+    ?? choose({ ...view(game, seat), actions: may.filter((a) => a.type === 'discard') }, secureInt, 'normal');
 }
 
 // ---- what one player is told ----

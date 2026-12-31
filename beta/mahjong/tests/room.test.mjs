@@ -55,8 +55,10 @@ test('only the host changes the rules or starts, and only to rules that exist', 
   const room = open(['Ann', 'Bo']);
   assert.equal(command(room, key('Bo'), { type: 'start' }, T0), null);
   assert.equal(command(room, key('Bo'), { type: 'options', options: { minFaan: 1 } }, T0), null);
-  command(room, key('Ann'), { type: 'options', options: { minFaan: 1, rounds: 99, __proto__: { a: 1 }, pace: 'none', nonsense: 1 } }, T0);
-  assert.equal(room.options.minFaan, 1); assert.equal(room.options.rounds, 4); assert.equal(room.options.pace, 'none');
+  command(room, key('Ann'), { type: 'options', options: { minFaan: 1, rounds: 99, __proto__: { a: 1 }, pace: 'none', level: 'cheat', nonsense: 1 } }, T0);
+  assert.equal(room.options.minFaan, 1); assert.equal(room.options.rounds, 4); assert.equal(room.options.pace, 'none'); assert.equal(room.options.level, 'normal');
+  command(room, key('Ann'), { type: 'options', options: { level: 'hard' } }, T0);
+  assert.equal(room.options.level, 'hard');
   assert.ok(!('nonsense' in room.options));
   command(room, key('Ann'), { type: 'options', options: null }, T0);
   assert.ok(command(room, key('Ann'), { type: 'start' }, T0));
