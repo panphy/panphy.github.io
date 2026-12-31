@@ -23,7 +23,7 @@ async function init() {
 }
 const hzC = uniform(new THREE.Color()), hzK = uniform(.3), soft = [], wait = ms => new Promise(r => setTimeout(r, ms));
 /** Leave one map and set up another. */
-const saved = () => save.trail?.v === 8 && POOL.some(p => p[0] === save.trail.seed) ? save.trail : null; // a half-driven trail from an older version no longer exists
+const saved = () => save.trail?.v === 9 && POOL.some(p => p[0] === save.trail.seed) ? save.trail : null; // a half-driven trail from an older version no longer exists
 let kinds; /** Deal a trail not driven lately, leaning toward the trophies still missing. */
 const deck = () => { kinds ||= POOL.map(p => deal(p[0], p[2], p[3]).map(trophyOf)); const was = [saved()?.seed, ...(save.dealt || [])]; let best = null, bs = -1; POOL.forEach((p, i) => { if (POOL.length > 1 && was.includes(p[0])) return; const v = kinds[i].reduce((a, t) => a + (save.tro[t] ? 0 : 1), 0) + Math.random() * 3; if (v > bs) { bs = v; best = p; } }); best ||= POOL[0]; save.dealt = [best[0], ...(save.dealt || [])].slice(0, POOL.length >> 1); return best; };
 async function go(id, card) {
@@ -172,7 +172,7 @@ class Trek {
   constructor(s) { s = s || {}; this.j = s.j || 0; this.got = s.got || []; this.won = s.won || []; this.tries = s.tries || 0; this.shown = ''; this.done = false; this.fresh(); }
   get now() { return world.L[this.j]; }
   fresh() { this.lv = -9; this.off = false; this.low = 0; }
-  save() { return { v: 8, seed: world.seed, j: this.j, got: this.got, won: this.won, tries: this.tries }; }
+  save() { return { v: 9, seed: world.seed, j: this.j, got: this.got, won: this.won, tries: this.tries }; }
   store() { save.trail = this.done || !this.j ? null : this.save(); keep(); }
   /** set the truck down just before the obstacle, with everything loose back in its place */
   place() { const o = this.now, s = o ? o.z0 - .55 : world.end - .45, [x, z] = world.at(s, 0); if (o) world.tidy(o); put(x, world.height(x, z) + .3, z, world.dir(s)); IN.th = IN.st = 0; C.snap = 1; this.fresh(); }

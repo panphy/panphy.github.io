@@ -102,6 +102,32 @@ def go(k):
             if 0<i<4:
                 for y in(-.15,.15):box((.032,.032,.22),Matrix.Translation((x,y,-.105)),wood)
         sit(lambda x,y:.026,-.03,tw=0,lift=.003)
+    elif k=='hairpin':
+        h=lambda x,y:.21*sm(.185,.125,abs(y-.115*math.sin(x*8.5+.25)))+nz(x,y);ground(h,'c');sit(lambda x,y:.21+nz(x,y),.03,yaw=.52,steer=-.35,tw=0);V='head';rk(('n1',.26,-.31,-.02,.12,1),('n1',-.20,.33,-.02,.11,2))
+    elif k=='notch':
+        h=lambda x,y:.13*sm(-.34,.30,x)+min(.23,max(0,abs(y+.012*math.sin(x*7))-.018)*1.05)+.035*sm(.10,.02,abs(x-.16*(1 if y>0 else -1)))*sm(.03,.09,abs(y))+.6*nz(x,y);ground(h,'s');sit(h,.03);V='head'
+    elif k=='stumps':
+        h=lambda x,y:nz(x,y)-.13*bx(x,-.30,.30,.03)*bx(y,-.27,.27,.03);ground(h,'w',base=-.22);ST=[(-.27,-.11,.030),(-.20,.115,.0),(.02,-.12,-.010),(.09,.11,.045),(.29,-.10,.020)]
+        for x,y,t in ST:
+            bpy.ops.mesh.primitive_cylinder_add(vertices=44,radius=.122,depth=.20,location=(x,y,t-.10));o=bpy.context.object;o.data.materials.append(log);o.data.materials.append(cut)
+            for p in o.data.polygons:p.material_index=1 if len(p.vertices)>8 else 0
+            o.data.shade_smooth();o.data.set_sharp_from_angle(angle=.6)
+            for r2 in(.76,.48,.22):bpy.ops.mesh.primitive_torus_add(major_radius=.122*r2,minor_radius=.0022,location=(x,y,t+.0008));bpy.context.object.data.materials.append(log)
+        sit(lambda x,y:max([nz(x,y)-.13]+[t for a,b,t in ST if math.hypot(x-a,y-b)<.122]),-.02)
+    elif k=='twist':
+        h=lambda x,y:nz(x,y)-.17*bx(x,-.22,.22,.05);ground(h,'c',base=-.25);A=lambda x:.30*math.sin(x*4.6)
+        for i in range(10):x=-.36+i*.08;box((.070,.44,.022),Matrix.Translation((x,0,.045))@Matrix.Rotation(A(x),4,'X'),wood,.002)
+        for x in(-.12,.12):
+            for y in(-.14,.14):box((.030,.030,.22),Matrix.Translation((x,y,-.085)),wood)
+        sit(lambda x,y:.058+math.tan(A(x))*y,0)
+    elif k=='crate':
+        ground(nz,'w');CR=[(-.17,.02,.085,.05),(.05,-.025,.165,-.06),(.27,.02,.245,.04)]
+        for x,y,t,a in CR:
+            M9=Matrix.Translation((x,y,t/2-.01))@Matrix.Rotation(a,4,'Z');box((.205,.44,t),M9,wood,.002)
+            for sx in(-1,1):
+                for e in(-1,1):box((.026,.030,t+.010),M9@Matrix.Translation((sx*.094,e*.208,.002)),wood,.002)
+                box((.018,.45,.024),M9@Matrix.Translation((sx*.100,0,t/2-.006)),wood,.002)
+        sit(lambda x,y:max([nz(x,y)]+[t-.006 for a,b,t,r in CR if abs(x-a)<.103]),.02,tw=0);rk(('b1',-.33,.27,-.02,.10,1),)
     elif k=='shelf':
         h=lambda x,y:.17*sm(-.135,-.115,y+.01*fn(x,1,6,2))+.24*sm(.15,.19,y+.012*fn(x,2,6,5))+nz(x,y);ground(h,'s');sit(lambda x,y:.17+nz(x,y),.05,tw=0);V='front';rk(('b1',.25,-.30,-.02,.13,1),('b0',-.1,.32,.39,.14,2))
     elif k=='swing':
