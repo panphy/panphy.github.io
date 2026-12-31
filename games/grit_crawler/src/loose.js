@@ -1,7 +1,7 @@
 // The loose things on the Time Trials maps. Light ones stand where a corner can be cut; heavier ones lie in the way and have to be pushed.
-import { Loose, Rigid, Trail, Raft } from './trail.js?v=20261231o';
+import { Loose, Rigid, Trail, Raft } from './trail.js?v=20261231p';
 
-const { abs, hypot, sin, cos, max, min, sqrt, sign, PI } = Math, D = PI / 180;
+const { abs, hypot, sin, cos, max, min, sign, PI } = Math, D = PI / 180;
 /** box: width, height, length. cyl: radius at the foot, radius at the top, height. cg: how high the weight sits. m: kg, beside a truck of 3. */
 export const KIND = {
   cone: { cyl: [.128, .032, .42], cg: .22, m: .22, rub: .75, say: 'pop' },

@@ -1,18 +1,18 @@
 // The things people brought into the wood: boards, a drain, an arch, cones, taped twigs, a mug.
 import * as THREE from 'three/webgpu';
-import { texture, uv, vec2, vec3, float, mix, smoothstep, positionWorld, positionGeometry, normalWorldGeometry, normalWorld, attribute, uniform, clamp, max, abs, dot, mx_noise_float, luminance, fract, normalize, cameraPosition, sin, time, pow } from 'three/tsl';
+import { texture, uv, vec2, vec3, float, mix, smoothstep, positionWorld, positionGeometry, normalWorldGeometry, normalWorld, attribute, uniform, clamp, abs, dot, mx_noise_float, luminance, fract, normalize, cameraPosition, sin, time, pow } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bake, OWN } from './scene.js?v=20261231o'; import { rand, reseed } from './world.js?v=20261231o';
+import { bake, OWN } from './scene.js?v=20261231p'; import { rand, reseed } from './world.js?v=20261231p';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); OWN.push(t); t.anisotropy = 8; return t; };
 
 export class Props {
-  constructor(scene, T, world, kit, rig) {
+  constructor(scene, T, world, kit) {
     this.w = world; this.scene = scene; this.T = T; this.nrm = kit.nrm; const { nrm, soilC, mossC, overG, wetLine, big, fine } = kit, cap = kit.cap; reseed(31); this.archK = uniform(1); this.goalK = uniform(1);
     const add = (g, m, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; scene.add(o); return o; };
     { // boards: each cut from its own piece of the scanned timber, edges knocked off, ends a little darker
       const sets = [[], [], []], m4 = new THREE.Matrix4(); for (const b of world.boards) {
-        const e = Math.min(.0035, b.t * .2), sh = new THREE.Shape(), a = b.w / 2 - e, c = b.t / 2 - e; const across = b.across, L = across ? b.w : b.l, X = across ? b.l : b.w, ha = X / 2 - e; sh.moveTo(-ha, -b.t / 2); sh.lineTo(ha, -b.t / 2); sh.lineTo(X / 2, -c); sh.lineTo(X / 2, c); sh.lineTo(ha, b.t / 2); sh.lineTo(-ha, b.t / 2); sh.lineTo(-X / 2, c); sh.lineTo(-X / 2, -c); sh.closePath(); void a;
+        const e = Math.min(.0035, b.t * .2), sh = new THREE.Shape(), c = b.t / 2 - e; const across = b.across, L = across ? b.w : b.l, X = across ? b.l : b.w, ha = X / 2 - e; sh.moveTo(-ha, -b.t / 2); sh.lineTo(ha, -b.t / 2); sh.lineTo(X / 2, -c); sh.lineTo(X / 2, c); sh.lineTo(ha, b.t / 2); sh.lineTo(-ha, b.t / 2); sh.lineTo(-X / 2, c); sh.lineTo(-X / 2, -c); sh.closePath();
         const g = new THREE.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false, steps: Math.max(1, Math.round(L / .12)) }); g.translate(0, 0, -L / 2); if (across) g.rotateY(Math.PI / 2); const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, n = P.count, tone = new Float32Array(n * 4), u0 = rand(), v0 = rand(), t0 = rand(), k = 1.55, warp = (rand() - .5) * .004;
         for (let i = 0; i < n; i++) { const along = across ? P.getX(i) : P.getZ(i), side = across ? P.getZ(i) : P.getX(i), y = P.getY(i), end = Math.abs(across ? N.getX(i) : N.getZ(i)) > .7, flat = Math.abs(N.getY(i)) > .5; if (end) U.setXY(i, u0 + side * k * 1.5, v0 + y * k * .7); else U.setXY(i, u0 + (flat ? side : y + .3) * k, v0 + along * k); P.setY(i, y + warp * (4 * along * along / (L * L) - 1)); tone[i * 4] = t0; tone[i * 4 + 1] = end ? 1 : 0; tone[i * 4 + 2] = Math.min(Math.abs(L / 2 - Math.abs(along)), .2); tone[i * 4 + 3] = b.post ? 1 : 0; } g.setAttribute('tone', new THREE.BufferAttribute(tone, 4)); if (g.index) g.toNonIndexed();
         const R = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-b.tilt, b.yaw, 0, 'YXZ')); m4.makeTranslation(b.x, b.y, b.z).multiply(R); g.applyMatrix4(m4); sets[b.arch || 0].push(g); }
