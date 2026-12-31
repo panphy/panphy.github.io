@@ -19,6 +19,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/table3d.js` | Draws the table with Three.js |
 | `js/moods.js` | The six color moods, and which round has which |
 | `js/text.js` | All wording, in both languages |
+| `js/home.js`, `js/almanac.js`, `js/print.js`, `js/paper.js`, `js/jokes.js` | The start screen, see below |
 | `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
 | `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
 | `js/music.js`, `audio/` | The tune: an original one, played by instruments made in code, with no recordings |
@@ -27,7 +28,9 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `server/` | The table server for playing with friends, see below |
 | `art/` | The drawings behind `img/`; `node beta/mahjong/art/make.mjs` makes the images again |
 
-The start screen is a picture: `img/start.webp` (2532 × 2400), with `img/start.mp4`, a loop of the part that moves, over its middle 2532 × 1170. The buttons are painted in it, and real ones (`.spot` in `style.css`) lie over them. The other `img/*.webp` pictures repaint those places for English (`-en`) and for when no game is saved (`resume-none`). A device that will not play the video, or asks for less motion, keeps the still picture.
+The start screen is a room with a tear-off calendar floating over it. `js/home.js` lays it out, for a phone or a tablet, and runs it only while it is on screen. `img/home/room.webp` (2532 × 2400) is the room; the middle 390 of its 800 base pixels hold everything that matters. `tv.webp` (40 pictures) and `fan.webp` (33 angles, 3 turns of the blades) move over it. The tile with 文A on it is painted in the room, and the real language button (`.language` in `style.css`) lies over it. The full screen button shows only where the browser offers it, so not on an iPhone; on an iPad the page keeps clear of Safari's own ✕ (`fullscreen-inset-top`).
+
+The calendar shows the real day in Hong Kong: red on Sundays and general holidays, green on others. `js/almanac.js` works out the lunar date, solar terms and holidays itself, because browsers put some lunar months a day off. `js/print.js` prints the page, with the menu under 宜 and jokes from `js/jokes.js`, and `js/paper.js` bends it with WebGL 2. `base00.webp` to `base12.webp` are the pad under it, thinner as the year goes, and `top00.webp` to `top12.webp` the torn stubs. The first look at a new day tears off the page before. A device that asks for less motion gets a still picture. All of it is modeled in Blender, like the other pictures.
 
 The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). The mug and mandarins on the table itself are 3D (`props` in `js/table3d.js`). The lettering on paper is Iansui and the rest Chiron GoRound TC, both open fonts from Google Fonts.
 
@@ -43,7 +46,7 @@ The second plays whole games between computer players and checks the table after
 
 ## Table server
 
-For up to four people with a four-digit code; `mahjong.html?table=1204` opens the page with the code filled in. It runs on Cloudflare's free plan as the Worker `panphy-mahjong`. `SERVER` in `js/remote.js` says which server a page uses: the live one on `panphy.app`, one on this computer when the page is opened here, and none elsewhere, where 開枱 goes straight to a game against the computer. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
+For up to four people with a four-digit code; `mahjong.html?table=1204` opens the page with the code filled in. It runs on Cloudflare's free plan as the Worker `panphy-mahjong`. `SERVER` in `js/remote.js` says which server a page uses: the live one on `panphy.app`, one on this computer when the page is opened here, and none elsewhere, where only 自己打 works. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
 
 - A dropped player keeps the seat; a computer player moves for them after a few seconds. The game stands still when nobody is awake.
 - Someone who comes late takes over a computer player, with its score, from the next hand.
