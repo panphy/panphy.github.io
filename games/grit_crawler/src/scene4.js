@@ -2,10 +2,10 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, time, sin, cos, clamp, max, min, pow, normalize, abs, mx_noise_float, fract, length, cameraPosition, cameraViewMatrix, exp, uniform, step, exp2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231f';
-import { bake, DT } from './scene.js?v=20261231f';
-import { basics, stone, plain } from './scene2.js?v=20261231f';
-import { SEA, FORT, HOLE, down } from './beach.js?v=20261231f';
+import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231g';
+import { bake, DT } from './scene.js?v=20261231g';
+import { basics, stone, plain } from './scene2.js?v=20261231g';
+import { SEA, FORT, HOLE, down } from './beach.js?v=20261231g';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const paint = (c, r = .5, o = {}) => { const q = new THREE.MeshStandardNodeMaterial({ side: o.two ? THREE.DoubleSide : THREE.FrontSide }); q.colorNode = c; q.roughnessNode = float(r); if (o.metal) q.metalnessNode = float(o.metal); return q; }, weave = u => sin(u.x.mul(900)).mul(sin(u.y.mul(900))).mul(.05).add(1);
 const white = vec3(.82, .80, .75), coral = vec3(.78, .105, .055), sea = vec3(.02, .33, .40), sun = vec3(.86, .50, .045); export const CLOTH = [coral, sea, sun];
