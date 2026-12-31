@@ -1,7 +1,7 @@
 # Grit Crawler
 
 The game behind `games/grit_crawler.html`. A small RC truck crawls a trail of twelve obstacles, dealt fresh for every run,
-and wins a trophy for each one it clears. Time Trials are one long course on each of four maps, with flag gates and a
+and wins a trophy for each one it clears. Time Trials are one long course on each of five maps, with flag gates and a
 ghost of the best run. It runs on WebGPU, or WebGL 2 where that is missing, with Three.js from jsDelivr (the version is
 in the page's import map).
 
@@ -13,8 +13,8 @@ in the page's import map).
 | `src/trail.js` | The trail and its obstacles, each in a natural gap that cannot be driven round |
 | `src/pool.js` | The trails a run can deal, all checked to be drivable |
 | `src/trial.js` | A Time Trial: gates in order, 2 seconds for a flag touched, and the recording for the ghost |
-| `src/world.js`, `src/maps.js`, `src/beach.js` | The ground, the four Time Trials maps, and their gates (`COURSES`). Summer Beach's land has its own file |
-| `src/scene.js`, `src/scene2.js`, `src/scene3.js`, `src/scene4.js`, `src/props.js`, `src/see.js` | The scenery and what is drawn |
+| `src/world.js`, `src/maps.js`, `src/beach.js`, `src/garden.js` | The ground, the five Time Trials maps, and their gates (`COURSES`). Summer Beach and Back Garden have files of their own for the land |
+| `src/scene.js`, `src/scene2.js`, `src/scene3.js`, `src/scene4.js`, `src/scene5.js`, `src/props.js`, `src/see.js` | The scenery and what is drawn |
 | `src/sound.js`, `src/badges.js`, `src/credits.js` | Sound and music, trophies, credits |
 | `*.glb`, `tex/`, `*.hdr` | The truck, the scenery, their textures and the skies |
 | `img/`, `snd/` | Menu, loading and trophy pictures, and the music |
@@ -41,5 +41,5 @@ in the page's import map).
 - **Large pictures:** iPads and the lighter graphics use the copies in `tex/small/` (1024 px, backgrounds 2048). When a
   picture there changes, run `tools/small-pictures.py`; the list is `SMALL` in `src/scene.js`.
 - **A new song:** write it in `tools/music/songs.py` or bring your own, put it in `snd/` and name it in `SONGS` (`src/sound.js`), where the Trophy Hunt and the Time Trials each have a list, played in a shuffled order.
-- **Testing:** `?seed=2` deals one fixed trail, `?map=wood`, `canyon`, `shop` or `beach` opens a Time Trials map, `?q=low` uses
+- **Testing:** `?seed=2` deals one fixed trail, `?map=wood`, `canyon`, `shop`, `beach` or `garden` opens a Time Trials map, `?q=low` uses
   the lighter graphics, and `?webgl=1` forces WebGL 2.

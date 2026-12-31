@@ -2,18 +2,31 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, time, sin, cos, clamp, max, min, pow, normalize, abs, mx_noise_float, fract, length, cameraPosition, cameraViewMatrix, exp, uniform, step, exp2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261230p';
-import { bake, DT } from './scene.js?v=20261230p';
-import { basics, stone, plain } from './scene2.js?v=20261230p';
-import { SEA, FORT, HOLE, down } from './beach.js?v=20261230p';
+import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231a';
+import { bake, DT } from './scene.js?v=20261231a';
+import { basics, stone, plain } from './scene2.js?v=20261231a';
+import { SEA, FORT, HOLE, down } from './beach.js?v=20261231a';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 /** small water ripples, made once: slope in red and green, height in blue */
-function ripples() {
+export function ripples() {
   const n = 256, d = new Uint8Array(n * n * 4), hh = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let s = 0; for (let o = 0, f = 4, a = 1; o < 4; o++, f *= 2, a *= .52) { const X = i / n * f, Y = j / n * f, p = Math.floor(X), q = Math.floor(Y), g = (a, b) => noise(((a % f) + f) % f + o * 31, ((b % f) + f) % f + 7); let u = X - p, v = Y - q; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); s += a * ((g(p, q) * (1 - u) + g(p + 1, q) * u) * (1 - v) + (g(p, q + 1) * (1 - u) + g(p + 1, q + 1) * u) * v); } hh[j * n + i] = s; }
   // and, in alpha, how near each spot is to the wall between two bubbles
   const foam = (x, y) => { let a = 9, b = 9; for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const X = Math.floor(x) + p, Y = Math.floor(y) + q, u = ((X % 9) + 9) % 9, v = ((Y % 9) + 9) % 9, l = Math.hypot(X + .12 + .76 * noise(u * 7.31 + .5, v * 3.77 + 40.5) - x, Y + .12 + .76 * noise(u * 5.17 + 90.5, v * 8.21 + .5) - y); if (l < a) { b = a; a = l; } else if (l < b) b = l; } return 1 - Math.min(1, (b - a) * 1.5); };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j * n + i) * 4; d[k] = 128 - (hh[j * n + (i + 1) % n] - hh[j * n + (i + n - 1) % n]) * 900; d[k + 1] = 128 - (hh[((j + 1) % n) * n + i] - hh[((j + n - 1) % n) * n + i]) * 900; d[k + 2] = hh[j * n + i] * 120; d[k + 3] = foam((i + .5) / n * 9, (j + .5) / n * 9) * 255; }
   const t = new DT(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+/** a ball that rolls, bounces and floats, and that the truck can push but never feels */
+export function rolling(world, o, r, home, sea = -99) {
+  const p = o.position, v = V(0, 0, 0), n = V(0, 0, 0), t = V(0, 0, 0), ax = V(0, 0, 0), dq = new THREE.Quaternion(), hit = [0, 0, 1, 0, 1, 0, 0, null], ways = [[0, -1, 0], ...Array.from({ length: 8 }, (_, i) => [Math.cos(i * .785) * .92, -.38, Math.sin(i * .785) * .92])]; let asleep = false;
+    const reset = () => { p.set(...home); o.rotation.set(.7, .4, .5); v.set(0, 0, 0); asleep = false; }; reset();
+    const push = (d, bounce) => { p.addScaledVector(n, d); const s = v.dot(n); if (s < 0) v.addScaledVector(n, -s * (1 + bounce)); };
+    const tick = (dt, truck) => {
+      const c = truck.ch, R = c.R, dx = p.x - c.p[0], dy = p.y - c.p[1], dz = p.z - c.p[2], near = dx * dx + dy * dy + dz * dz < .36; if (near) asleep = false; if (asleep) return;
+      for (let i = 0; i < 4; i++) { const h = dt / 4; v.y -= 8 * h; v.multiplyScalar(Math.exp(-.35 * h)); const under = sea + .02 - (p.y - r); if (under > 0) { v.y += Math.min(under / .06, 2) * 8 * h; v.multiplyScalar(Math.exp(-2.2 * h)); v.z -= .35 * h; } p.addScaledVector(v, h);
+        for (const w of ways) { hit[0] = -1; world.query(p.x + w[0] * r, p.y + w[1] * r, p.z + w[2] * r, hit); if (hit[0] > 0) { n.set(hit[1], hit[2], hit[3]).normalize(); push(Math.min(hit[0], .03), .35); t.copy(v).cross(ax.copy(n)); ax.copy(n).cross(v); const a = ax.length(); if (a > .01) { dq.setFromAxisAngle(ax.divideScalar(a), a / r * h); o.quaternion.premultiply(dq); } const s = v.length(); if (w === ways[0] && s) v.multiplyScalar(Math.max(0, 1 - .9 * h / s)); } } // sand holds a slow ball still
+        if (near) { const X = p.x - c.p[0], Y = p.y - c.p[1], Z = p.z - c.p[2], a = R[0] * X + R[3] * Y + R[6] * Z, b = R[1] * X + R[4] * Y + R[7] * Z, e = R[2] * X + R[5] * Y + R[8] * Z, q = (u, m) => u - Math.max(-m, Math.min(m, u)), A = q(a, .125), B = q(b, .075), E = q(e, .215), l = Math.hypot(A, B, E); if (l < r && l > 1e-4) { n.set((R[0] * A + R[1] * B + R[2] * E) / l, (R[3] * A + R[4] * B + R[5] * E) / l, (R[6] * A + R[7] * B + R[8] * E) / l); p.addScaledVector(n, r - l); const s = v.dot(n) - (c.v[0] * n.x + c.v[1] * n.y + c.v[2] * n.z); if (s < 0) v.addScaledVector(n, -s * 1.7); } } }
+      asleep = !near && v.length() < .02 && p.y - r > sea; };
+  return { reset, tick };
 }
 export function beach(scene, T, world, Q) {
   const K = basics(scene, T, world, Q, { env: .66, bg: 1.45, sun: V(.52, .74, .37).normalize(), sunC: 0xfff1d8, sunI: 7.4, soft: 1.3, side: 8.6, top: 8.2, selfShadow: true }), { big, fine, inst, at, add } = K, P = positionWorld, F = world.fun, tr = K.tracks(), damp = K.kind(18), rt = ripples();
@@ -64,15 +77,7 @@ export function beach(scene, T, world, Q) {
   { // the surfboard
     const s = F.surf, L = 1.72, W = .23, g = new THREE.BoxGeometry(2, 1, 2, 24, 4, 60), a = g.attributes.position; for (let i = 0; i < a.count; i++) { const v = a.getZ(i), u = a.getX(i), y = a.getY(i) * 2, w = W * Math.pow(Math.max(0, 1 - Math.abs(v) ** 2.6), .55) * (1 - .10 * v), t = .030 * (1 - .55 * u * u) * (1 - .7 * v ** 4); a.setXYZ(i, u * w, y * t + .055 * sm(.45, 1, v) + .012 * sm(-.6, -1, v), v * L / 2); } g.computeVertexNormals(); const G = positionGeometry, st = abs(G.x), q = paint(mix(mix(white.mul(1.05), sun, step(.055, st).mul(step(st, .105))), coral, step(st, .040)), .22); q.colorNode = mix(q.colorNode, vec3(.20, .10, .045), step(st, .003)); const o = add(g, q); o.position.set(s.x, s.y, s.z); o.rotation.set(-s.tilt, s.yaw, 0, 'YXZ'); }
   { // the beach ball: light enough that the truck never feels it
-    const { x, z, r } = F.ball, U = uv(), k = U.x.mul(6), i = k.floor().mod(6), c = mix(mix(mix(white, coral, step(.5, i)), white, step(1.5, i)), mix(mix(sun, white, step(3.5, i)), sea, step(4.5, i)), step(2.5, i)), q = paint(mix(c, white, step(.93, abs(U.y.sub(.5)).mul(2))), .28), o = add(new THREE.SphereGeometry(r, 48, 32), q); const p = o.position, v = V(0, 0, 0), n = V(0, 0, 0), t = V(0, 0, 0), ax = V(0, 0, 0), dq = new THREE.Quaternion(), hit = [0, 0, 1, 0, 1, 0, 0, null], ways = [[0, -1, 0], ...Array.from({ length: 8 }, (_, i) => [Math.cos(i * .785) * .92, -.38, Math.sin(i * .785) * .92])]; let asleep = false;
-    K.reset = () => { p.set(x, H(x, z) + r, z); o.rotation.set(.7, .4, .5); v.set(0, 0, 0); asleep = false; }; K.reset();
-    const push = (d, bounce) => { p.addScaledVector(n, d); const s = v.dot(n); if (s < 0) v.addScaledVector(n, -s * (1 + bounce)); };
-    K.tick = (dt, truck) => {
-      const c = truck.ch, R = c.R, dx = p.x - c.p[0], dy = p.y - c.p[1], dz = p.z - c.p[2], near = dx * dx + dy * dy + dz * dz < .36; if (near) asleep = false; if (asleep) return;
-      for (let i = 0; i < 4; i++) { const h = dt / 4; v.y -= 8 * h; v.multiplyScalar(Math.exp(-.35 * h)); const under = SEA + .02 - (p.y - r); if (under > 0) { v.y += Math.min(under / .06, 2) * 8 * h; v.multiplyScalar(Math.exp(-2.2 * h)); v.z -= .35 * h; } p.addScaledVector(v, h);
-        for (const w of ways) { hit[0] = -1; world.query(p.x + w[0] * r, p.y + w[1] * r, p.z + w[2] * r, hit); if (hit[0] > 0) { n.set(hit[1], hit[2], hit[3]).normalize(); push(Math.min(hit[0], .03), .35); t.copy(v).cross(ax.copy(n)); ax.copy(n).cross(v); const a = ax.length(); if (a > .01) { dq.setFromAxisAngle(ax.divideScalar(a), a / r * h); o.quaternion.premultiply(dq); } const s = v.length(); if (w === ways[0] && s) v.multiplyScalar(Math.max(0, 1 - .9 * h / s)); } } // sand holds a slow ball still
-        if (near) { const X = p.x - c.p[0], Y = p.y - c.p[1], Z = p.z - c.p[2], a = R[0] * X + R[3] * Y + R[6] * Z, b = R[1] * X + R[4] * Y + R[7] * Z, e = R[2] * X + R[5] * Y + R[8] * Z, q = (u, m) => u - Math.max(-m, Math.min(m, u)), A = q(a, .125), B = q(b, .075), E = q(e, .215), l = Math.hypot(A, B, E); if (l < r && l > 1e-4) { n.set((R[0] * A + R[1] * B + R[2] * E) / l, (R[3] * A + R[4] * B + R[5] * E) / l, (R[6] * A + R[7] * B + R[8] * E) / l); p.addScaledVector(n, r - l); const s = v.dot(n) - (c.v[0] * n.x + c.v[1] * n.y + c.v[2] * n.z); if (s < 0) v.addScaledVector(n, -s * 1.7); } } }
-      asleep = !near && v.length() < .02 && p.y - r > SEA; }; }
+    const { x, z, r } = F.ball, U = uv(), k = U.x.mul(6), i = k.floor().mod(6), c = mix(mix(mix(white, coral, step(.5, i)), white, step(1.5, i)), mix(mix(sun, white, step(3.5, i)), sea, step(4.5, i)), step(2.5, i)), q = paint(mix(c, white, step(.93, abs(U.y.sub(.5)).mul(2))), .28), o = add(new THREE.SphereGeometry(r, 48, 32), q); Object.assign(K, rolling(world, o, r, [x, H(x, z) + r, z], SEA)); }
   { // bucket and spade
     const { x, z } = F.pail, y = H(x, z), L = [[.0, .004], [.078, .004], [.083, .02], [.108, .185], [.119, .188], [.119, .200], [.106, .200], [.080, .02], [0, .014]], o = add(new THREE.LatheGeometry(L.map(q => new THREE.Vector2(...q)), 48), paint(coral, .36, { two: 1 })); o.position.set(x, y - .008, z); o.rotation.x = .04; const hg = new THREE.TorusGeometry(.112, .005, 8, 40, PI), b = add(hg, paint(sun, .4)); b.position.set(x, y + .188, z); b.rotation.set(-1.25, .5, 0, 'YXZ');
     const s = F.spade, k = new THREE.Group(), m2 = paint(sun, .4), h = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .42, 12), m2); h.rotation.x = PI / 2; h.position.y = .012; const e = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .11, 12), m2); e.rotation.z = PI / 2; e.position.set(0, .012, -.21); const bl = new THREE.Shape(); bl.moveTo(-.055, 0); bl.lineTo(-.060, .10); bl.quadraticCurveTo(0, .20, .060, .10); bl.lineTo(.055, 0); const c = new THREE.Mesh(new THREE.ExtrudeGeometry(bl, { depth: .008, bevelSize: .003, bevelThickness: .003, bevelSegments: 2 }), m2); c.rotation.x = PI / 2; c.position.set(0, .018, .20); k.add(h, e, c); k.traverse(q => { q.castShadow = q.receiveShadow = true; }); k.position.set(s.x, H(s.x, s.z), s.z); k.rotation.y = s.yaw; scene.add(k); }
