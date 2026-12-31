@@ -12,7 +12,9 @@ body[data-mood="photo"] { --tone: sepia(.42) saturate(.72); --line: #54463c; --p
 
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-body { background: var(--table); color: var(--ink); font-family: var(--font); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+/* The game sizes its own writing to the screen. Set on every element: the Claude app and other web views put a larger text size on the page itself. */
+*, ::before, ::after { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important; }
+body { background: var(--table); color: var(--ink); font-family: var(--font); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid #ffd45c; outline-offset: 2px; box-shadow: 0 0 0 3px var(--line); }

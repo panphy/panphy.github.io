@@ -3,17 +3,18 @@
      const wash = createWash({ w, h, box: [left, right, near, far], random });
      wash.step(seconds)   moves everything on and gives back the bumps of that moment, [{ x, y, hard }]
      wash.tiles           [{ x, y, a, up }]   up: 1 lying face up, 0 face down, between while it turns over
+     wash.rest()          the hands slow down and stop
      wash.hands           [{ x, y }] */
 export function createWash({ w, h, box, random, count = 144 }) {
   const [left, right, near, far] = box; const W = w / 2; const H = h / 2; const far2 = 4 * (W * W + H * H);
   const mid = [(left + right) / 2, (near + far) / 2]; const wide = right - left; const deep = far - near;
   const tiles = Array.from({ length: count }, () => ({ x: mid[0] + (random() + random() + random() - 1.5) * wide * .55, y: mid[1] + (random() + random() + random() - 1.5) * deep * .6, a: random() * Math.PI * 2, vx: 0, vy: 0, va: 0, up: random() < .3 ? 1 : 0, turning: false }));
-  // Two palms for each player. Each goes round its own loop, never quite the same way twice.
+  // Two palms for each player. Each goes round its own broad loop in a second and a half to two seconds, never quite the same way twice, and turns a little at the wrist.
   const hands = [[-.16, -.22], [.10, -.24], [.27, -.05], [.24, .16], [.08, .22], [-.13, .24], [-.27, .10], [-.25, -.08]].map(([x, y], i) => ({
-    cx: mid[0] + x * wide, cy: mid[1] + y * deep, rx: wide * (.085 + random() * .03), ry: deep * (.17 + random() * .06),
-    beat: (i % 2 ? 1 : -1) * (5.2 + random() * 2.2), at: random() * Math.PI * 2, sway: 1.3 + random(), x: 0, y: 0, vx: 0, vy: 0, r: .046
+    cx: mid[0] + x * wide, cy: mid[1] + y * deep, rx: wide * (.135 + random() * .035), ry: deep * (.23 + random() * .06),
+    beat: (i % 2 ? 1 : -1) * (3.3 + random() * 1), at: random() * Math.PI * 2, sway: 1 + random() * .7, x: 0, y: 0, vx: 0, vy: 0, turn: 0, r: .050
   }));
-  let time = 0; let calm = 0;
+  let time = 0; let strokes = 0; let calm = false; let pace = 0;
 
   // The shortest way out of an overlap, or null.
   function overlap(p, q) {
@@ -53,7 +54,7 @@ export function createWash({ w, h, box, random, count = 144 }) {
         const closing = (p.vx - q.vx) * o.x + (p.vy - q.vy) * o.y; if (closing <= 0) return;
         const push = closing * .62; p.vx -= o.x * push; p.vy -= o.y * push; q.vx += o.x * push; q.vy += o.y * push;
         const side = (p.vx - q.vx) * -o.y + (p.vy - q.vy) * o.x; // edges catch and spin one another
-        const reach = ((q.x - p.x) * -o.y + (q.y - p.y) * o.x) / cell; p.va += side * 9 - reach * closing * 34; q.va += side * 9 - reach * closing * 34;
+        const reach = ((q.x - p.x) * -o.y + (q.y - p.y) * o.x) / cell; p.va += side * 4 - reach * closing * 14; q.va += side * 4 - reach * closing * 14;
         if (closing > .05) bumps.push({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, hard: closing });
       });
       for (const t of tiles) keepIn(t);
@@ -62,27 +63,28 @@ export function createWash({ w, h, box, random, count = 144 }) {
 
   function step(dt) {
     time += dt; const bumps = [];
+    pace = Math.max(0, Math.min(1, pace + (calm ? -dt / .35 : dt / .3))); strokes += dt * pace * pace * (3 - 2 * pace); // the hands set off and come to rest gently
     for (const g of hands) {
-      const at = g.at + g.beat * time + Math.sin(time * g.sway) * .8; const size = .8 + .28 * Math.sin(time * g.sway * 1.7 + g.at);
+      const at = g.at + g.beat * strokes + Math.sin(strokes * g.sway) * .5; const size = .85 + .22 * Math.sin(strokes * g.sway * 1.7 + g.at);
       const x = g.cx + Math.cos(at) * g.rx * size; const y = g.cy + Math.sin(at) * g.ry * size;
-      g.vx = time > dt ? (x - g.x) / dt : 0; g.vy = time > dt ? (y - g.y) / dt : 0; g.x = x; g.y = y;
+      g.vx = time > dt ? (x - g.x) / dt : 0; g.vy = time > dt ? (y - g.y) / dt : 0; g.x = x; g.y = y; g.turn = Math.cos(at) * .5 * Math.sign(g.beat) * pace;
     }
     for (const t of tiles) {
       let held = 0;
-      if (!calm) for (const g of hands) {
+      if (pace) for (const g of hands) {
         const d = Math.hypot(t.x - g.x, t.y - g.y); if (d > g.r) continue;
-        const grip = Math.min(1, (1 - (d / g.r) ** 2) * 70 * dt); held = 1; // a palm lying on the tile drags it along
-        t.vx += (g.vx - t.vx) * grip; t.vy += (g.vy - t.vy) * grip;
-        if (t.up === 1 && !t.turning && random() < dt * 5) t.turning = true;
+        const grip = Math.min(1, (1 - (d / g.r) ** 4) * 70 * dt); held = 1; // a palm carries every tile under it as one raft, turning with the hand
+        t.vx += (g.vx - g.turn * (t.y - g.y) - t.vx) * grip; t.vy += (g.vy + g.turn * (t.x - g.x) - t.vy) * grip; t.va += (g.turn - t.va) * grip;
+        if (t.up === 1 && !t.turning && random() < dt * 3) t.turning = true;
       }
       const v = Math.hypot(t.vx, t.vy); const slow = Math.max(0, 1 - (held ? .6 : 2.6) * dt / Math.max(v, 1e-6)); // the board takes the same speed off every moment
-      t.vx *= slow; t.vy *= slow; const spin = Math.max(0, 1 - 60 * dt / Math.max(Math.abs(t.va), 1e-6)); t.va = Math.max(-14, Math.min(14, t.va * spin));
+      t.vx *= slow; t.vy *= slow; const spin = Math.max(0, 1 - 45 * dt / Math.max(Math.abs(t.va), 1e-6)); t.va = Math.max(-5, Math.min(5, t.va * spin));
       t.x += t.vx * dt; t.y += t.vy * dt; t.a += t.va * dt;
       if (t.turning) { t.up = Math.max(0, t.up - dt / .16); if (!t.up) t.turning = false; }
     }
-    separate(5, bumps);
+    separate(14, bumps);
     return bumps;
   }
   separate(260, null);
-  return { tiles, hands, step, rest: () => { calm = 1; } };
+  return { tiles, hands, step, rest: () => { calm = true; } };
 }

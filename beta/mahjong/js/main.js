@@ -250,7 +250,8 @@ async function washTiles(id) {
   const put = () => wash.tiles.forEach((t, i) => table.place(`w${i}`, heapPose(t, i), { ms: 0 }));
   put();
   let before = performance.now(); const start = before;
-  while (performance.now() - start < 2600 && !hurry) {
+  while (performance.now() - start < 3300 && !hurry) {
+    if (performance.now() - start > 2850) wash.rest();
     await new Promise(requestAnimationFrame);
     if (id !== run) { rub.stop(); return; }
     const now = performance.now(); const steps = Math.min(3, Math.max(1, Math.round((now - before) / 16.7))); before = now;
