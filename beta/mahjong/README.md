@@ -14,7 +14,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/friends.js` | The sheets for a name, a code, an invitation and the table before the start |
 | `js/qr.js`, `js/qrtile.js` | A QR code for a table's link, and its picture as a mahjong tile, with every module kept. After a change to it, scan it with real phones |
 | `js/rules.js` | The house rules as choices |
-| `js/layout.js` | Where every tile goes: the walls, the hands, and the discards in a pile in the middle of the walls. `WALLS` is in the order tiles are drawn; what replaces a flower or completes a kong comes off its end, and `undone` in a state counts those not taken yet |
+| `js/layout.js` | Where every tile goes: the walls, the hands, and the discards in a pile in the middle of the walls, the latest raised above the rest. `WALLS` is in the order tiles are drawn; what replaces a flower or completes a kong comes off its end, and `undone` in a state counts those not taken yet |
 | `js/scatter.js` | The places in that pile, none touching, made by `node beta/mahjong/art/scatter.mjs` |
 | `js/table3d.js` | Draws the table with Three.js |
 | `js/moods.js` | The four tables: light, colors, and which tiles and round each goes with |

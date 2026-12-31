@@ -168,6 +168,7 @@ body.at-home { background: #7f9b8c; }
 .choices label { position: relative; display: block; cursor: pointer; } .choices input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .choices label > span, .key span { display: grid; place-items: center; height: calc(54 * var(--z)); min-width: calc(60 * var(--z)); padding: 0 calc(17.5 * var(--z)) calc(5 * var(--z)) calc(15.5 * var(--z)); border: 0 solid transparent; border-image: url(img/key.webp) 0 72 0 60 fill / 0 calc(16.2 * var(--z)) 0 calc(13.5 * var(--z)); font-weight: 700; color: #3b2a22; white-space: nowrap; }
 .choices label > span:has(.tile) { grid-auto-flow: column; gap: calc(9 * var(--z)); } .choices .tile { --w: calc(22 * var(--z)); }
+.choices:has(.tile) label > span { height: calc(66 * var(--z)); padding-bottom: calc(9 * var(--z)); }
 .choices input:checked + span { border-image-source: url(img/key-on.webp); color: #fff2cf; } .choices input:focus-visible + span { outline: 3px solid #e08a00; outline-offset: -3px; border-radius: 12px; }
 .faan-table > div { display: grid; grid-template-columns: 4.4em 1fr; gap: 10px; padding: calc(6 * var(--z)) 0; border-top: 1px solid #1d3a7855; }
 .faan-table b { color: #c4261a; font-weight: 900; } .faan-table span { display: flex; flex-wrap: wrap; gap: 4px 16px; font-weight: 700; } .faan-table i { font-style: normal; }

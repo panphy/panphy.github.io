@@ -141,7 +141,7 @@ const ringVertex = (grown) => /* glsl */`
   void main() {
     if (look.z < .5) { gl_Position = vec4(2., 2., 2., 1.); return; }
     mat4 m = viewMatrix * modelMatrix * instanceMatrix; vec4 p = m * vec4(position, 1.), a = projectionMatrix * p;
-    ${grown ? 'vec4 b = projectionMatrix * m * vec4(position + normal * .001, 1.); vec2 d = (b.xy / b.w - a.xy / a.w) * screen; float l = length(d); a.xy += (l > 1e-6 ? d / l : vec2(0.)) * width * 6.4 / screen * a.w;' : ''}
+    ${grown ? 'vec4 b = projectionMatrix * m * vec4(position + normal * .001, 1.); vec2 d = (b.xy / b.w - a.xy / a.w) * screen; float l = length(d); a.xy += (l > 1e-6 ? d / l : vec2(0.)) * width * 3.6 / screen * a.w;' : ''}
     vec4 near = projectionMatrix * vec4(p.xyz * (1. - .045 / length(p.xyz)), 1.); a.z = near.z / near.w * a.w; gl_Position = a;
   }`;
 const RING_FRAGMENT = 'precision highp float; out vec4 color; void main() { color = vec4(.88, .19, .12, 1.); }';
