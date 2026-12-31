@@ -63,9 +63,6 @@ export class Sound {
   }
   /** small signals: a gate cleared, a penalty, the end of a run */
   good() { this.hit('pop', .3, .8); }
-  bad() { this.blip(190, .22, .13, 120, 'sawtooth'); }
-  fin() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.blip(f, .4, .07, undefined, 'triangle'), i * 120)); }
-  click() { this.blip(1500, .03, .05); }
   blip(f, t, g, f2 = f, type = 'square') { const a = this.ac; if (!a) return; const o = a.createOscillator(), v = a.createGain(), n = a.currentTime; o.type = type; o.frequency.setValueAtTime(f, n); o.frequency.exponentialRampToValueAtTime(f2, n + t); v.gain.setValueAtTime(g, n); v.gain.exponentialRampToValueAtTime(.0005, n + t); o.connect(v); v.connect(this.out); o.start(n); o.stop(n + t); }
   bird() { const f = 2600 + Math.random() * 2200, k = 2 + Math.random() * 5 | 0, g = .006 + Math.random() * .012, up = Math.random() < .5 ? 1.25 : .8; for (let i = 0; i < k; i++) setTimeout(() => this.blip(f * (1 + (i % 2) * .12), .07 + Math.random() * .06, g, f * up, 'sine'), i * (95 + Math.random() * 60)); }
   cricket() { const f = 4100 + Math.random() * 500, k = 3 + Math.random() * 4 | 0; for (let i = 0; i < k; i++) setTimeout(() => this.blip(f, .028, .0045, f, 'sine'), i * 62); }

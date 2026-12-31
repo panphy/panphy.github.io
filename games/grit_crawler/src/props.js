@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, float, mix, smoothstep, positionWorld, positionGeometry, normalWorldGeometry, normalWorld, attribute, uniform, clamp, max, abs, dot, mx_noise_float, luminance, fract, normalize, cameraPosition, sin, time, pow } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bake, OWN } from './scene.js?v=20261231i'; import { rand, reseed } from './world.js?v=20261231i';
+import { bake, OWN } from './scene.js?v=20261231j'; import { rand, reseed } from './world.js?v=20261231j';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); OWN.push(t); t.anisotropy = 8; return t; };
 
@@ -45,8 +45,9 @@ export class Props {
   top(x, z, up = .7) { const o = [0, 0, 1, 0, 1, 0], g = this.w.height(x, z); for (let y = g + up; y > g; y -= .008) { this.w.query(x, y, z, o); if (o[0] > 0) return y; } return g; }
   /** Put out the flags of a timed run, or clear them away. */
   race(run) {
-    for (const c of this.canes) { this.scene.remove(c.o); c.m.dispose(); } for (const t of this.numbers || []) t.dispose(); this.canes = []; this.numbers = []; this.tape.visible = false; this.scene.remove(this.tape); this.pose(null); if (!run) return; this.scene.add(this.tape);
-    const cloth = (n, back, ink) => { const t = canvas(236, 156, (x, w, h) => { x.fillStyle = back; x.fillRect(0, 0, w, h); x.fillStyle = ink; x.font = '400 104px Bowlby,"Arial Black",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, w / 2, h / 2 + 6); }); t.colorSpace = THREE.SRGBColorSpace; this.numbers.push(t); return t; }; let T = null, was = 0;
+    if (run && this.canes.length === run.flags.length) { run.flags.forEach((f, i) => { const c = this.canes[i]; f.y = c.f.y; c.f = f; c.fall = 0; c.s = -1; c.o.quaternion.identity(); c.o.visible = true; }); this.pose(null); this.mark(run); return; } // the same course again: the flags are still there
+    for (const c of this.canes) c.o.visible = false; this.tape.visible = false; if (!run) { this.pose(null); return; } this.pose(null); this.scene.add(this.tape);
+    const cloth = (n, back, ink) => { const t = canvas(236, 156, (x, w, h) => { x.fillStyle = back; x.fillRect(0, 0, w, h); x.fillStyle = ink; x.font = '400 104px Bowlby,"Arial Black",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, w / 2, h / 2 + 6); }); t.colorSpace = THREE.SRGBColorSpace; return t; }; let T = null, was = 0;
     for (const f of run.flags) { if (f.i !== was) { was = f.i; T = [cloth(f.i, '#fdf8ea', '#22303a'), cloth(f.i, '#f0560f', '#ffffff'), cloth(f.i, '#6f8f52', '#ffffff')]; } f.y = this.top(f.x, f.z); const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ map: T[0], roughness: .8 }), a = new THREE.Mesh(this.caneG, this.caneM), b = new THREE.Mesh(this.flagG, m); for (const q of [a, b]) { q.castShadow = q.receiveShadow = true; g.add(q); } g.position.set(f.x, f.y - .003, f.z); this.scene.add(g); this.canes.push({ o: g, b, m, T, f, fall: 0, s: -1 }); }
     this.mark(run);
   }

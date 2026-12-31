@@ -4,8 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261231i';
-import SHAPES from './shapes.js?v=20261231i';
+import { World, SX, SZ, NX, NZ, WATER, land, streamZ, streamD, noise, fbm, sm, rand, reseed } from './world.js?v=20261231j';
+import SHAPES from './shapes.js?v=20261231j';
 
 export const SUN = new THREE.Vector3(.551, .578, .601).normalize();
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
@@ -34,13 +34,13 @@ const LAND = [
 const crossing = lands => { const L = lands.map(b => LAND[b]), once = k => [...new Set(L.flatMap(l => l[k]))]; return { tex: [...new Set([...two('ss', 'qlog', 'tyre'), ...once('tex')])], glb: ['rocks', 'desert', 'shop', ...once('glb')], sky: L[0].sky, bin: 'shapes.bin', more: ['b:shapes2.bin', ...new Set(L.map(l => 's:' + l.sky))], skies: LAND.map(l => l.sky) }; };
 /** Pictures made for one map only. They go when the map goes. */
 export const OWN = []; export class DT extends THREE.DataTexture { constructor(...a) { super(...a); OWN.push(this); } }
-const HELD = {}, SMALL = new Set('a a_n b b_n bark bark_n bg bg_beach bg_desert bg_garden bg_snow c c_n cf cf_n fern g0 g0_n g1 g1_n g2 g2_n g3 g3_n g4 g4_n g5 g5_n g6 g6_n log n1 n2 rs rs_n sd sd_n ss ss_n stump sw sw_n'.split(' '));
+let kept = []; const HELD = {}, SMALL = new Set('a a_n b b_n bark bark_n bg bg_beach bg_desert bg_garden bg_snow c c_n cf cf_n fern g0 g0_n g1 g1_n g2 g2_n g3 g3_n g4 g4_n g5 g5_n g6 g6_n log n1 n2 rs rs_n sd sd_n ss ss_n stump sw sw_n'.split(' '));
 /** Try again before giving up: one lost picture out of a hundred should not stop the game. */
 const again = async (f, url) => { for (let i = 0; ; i++) try { return await f(i ? `${url}${url.includes('?') ? '&' : '?'}try=${i}` : url); } catch (e) { if (i > 2) throw new Error('could not load ' + url.split('/').pop(), { cause: e }); console.warn('again', url); await new Promise(r => setTimeout(r, 500 * 2 ** i)); } };
 export const forget = () => { for (const k in HELD) { HELD[k].dispose?.(); delete HELD[k]; } };
 /** Fetch what a map needs and has not been fetched before. Small devices let go of the last map's pictures first. */
 export async function load(base, tell, most, id, lands) {
-  const N = lands ? crossing(lands) : NEED[id], tex = [...NEED.all.tex, ...N.tex], glb = [...NEED.all.glb, ...N.glb], want = [...tex.map(f => 't:' + f), ...glb.map(f => 'g:' + f), 's:' + N.sky, 'b:' + N.bin, ...(N.more || [])]; if (most) for (const k in HELD) if (!want.includes(k)) { HELD[k].dispose?.(); delete HELD[k]; }
+  const N = lands ? crossing(lands) : NEED[id], tex = [...NEED.all.tex, ...N.tex], glb = [...NEED.all.glb, ...N.glb], want = [...tex.map(f => 't:' + f), ...glb.map(f => 'g:' + f), 's:' + N.sky, 'b:' + N.bin, ...(N.more || [])]; for (const k in HELD) if (!want.includes(k) && (most || !kept.includes(k))) { HELD[k].dispose?.(); delete HELD[k]; } kept = want; // a computer keeps the last map as well, so going back to it is quick; all of them together would fill its graphics memory
   let done = 0; const tl = new THREE.TextureLoader(), gl = new GLTFLoader(); gl.setMeshoptDecoder(MeshoptDecoder);
   const get = { t: f => again(u => tl.loadAsync(u), `${base}tex/${most && SMALL.has(f) ? 'small/' : ''}${f}.webp`).then(t => { const bg = f.startsWith('bg'); shrink(t, most && (bg ? 2048 : most)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (!/_[nh]$/.test(f) && !bg) t.colorSpace = THREE.SRGBColorSpace; if (!PLANAR.test(f) && !bg) t.flipY = false; return t; }), g: f => again(u => gl.loadAsync(u), `${base}${f}.glb`).then(g => { const r = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isMesh) { const n = o.parent && o.parent !== g.scene && o.parent.name ? o.parent.name : o.name; (r[n] ||= []).push(o); } }); return r; }), s: f => again(u => new HDRLoader().loadAsync(u), base + f).then(t => { t.mapping = THREE.EquirectangularReflectionMapping; return t; }), b: f => again(u => fetch(u).then(r => { if (!r.ok) throw new Error('missing ' + f); return r.arrayBuffer(); }), base + f) };
   // a few at a time: an iPad runs out of room when it unpacks every picture at once

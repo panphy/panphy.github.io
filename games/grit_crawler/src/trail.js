@@ -2,9 +2,9 @@
 // A center line runs from the wood, through a canyon and over a lava field, to the snow: straight through every obstacle, with a bend, a climb or a hairpin between them. s is the way along it, u the way across.
 // It starts with an easy gap to warm up in. There is one way: open ground between the obstacles, and each obstacle in a gap in the lie of the land.
 // Inside an obstacle v runs along it and u across, with the middle of its lane at MID, and it may be mirrored. across() turns the trail's u into the obstacle's.
-import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231i';
-import { Body } from './physics.js?v=20261231i';
-import SHAPES_A from './shapes.js?v=20261231i'; import SHAPES_B from './shapes2.js?v=20261231i';
+import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231j';
+import { Body } from './physics.js?v=20261231j';
+import SHAPES_A from './shapes.js?v=20261231j'; import SHAPES_B from './shapes2.js?v=20261231j';
 const { ceil, abs, hypot, max, min, sin, cos, floor, PI, round, exp, sign, tan, sqrt } = Math, mix = (a, b, k) => a + (b - a) * k;
 export const LEN = 4.2, GAP = 1.6, COUNT = 12, MID = .68, WARM = 4.4, FIRST = -1.7, W = 1.32, HU = 2.2, GZ = -7, CELL = .02, PITCH = LEN + GAP, DONE = 1.35, NU = round(2 * HU / CELL) + 1;
 const WOOD = 0, ROCK = 1, SNOW = 2, LAVA = 3, BEACH = 4, GREEN = 5, ORDER = [WOOD, ROCK, LAVA, SNOW], box = (v, a, b, e = .2) => sm(a - e, a, v) * sm(b + e, b, v), bump = (d, r) => sm(r, 0, abs(d));
@@ -317,9 +317,9 @@ export class Trail extends World {
   broken(p, u) { const q = this.tools(), rim = this.L[p.i].y; let v = 1.04, i = 0; const L = [.40, .30, .34, .28, .36], gap = .060 + .016 * p.k; for (const l of L) { const a = v, b = v + l, [x, z] = this.xz(p, u + (i % 2 ? .015 : -.015) * p.m2, (a + b) / 2), yaw = this.yaw(p, (a + b) / 2), y = rim + .012 + (i % 2 ? .014 + .014 * p.k : 0), tilt = (rand() - .5) * .05; for (const s of [-1, 0, 1]) this.boards.push({ x: x + cos(yaw) * s * .160, y: y + (rand() - .5) * .003, z: z - sin(yaw) * s * .160, w: .156, t: .028, l: l - rand() * .012, yaw, tilt }); this.box(x, y, z, .478, .028, l, yaw, tilt, { kind: 3, grip: p.b === SNOW ? .74 : .92 }); if (i && i < L.length - 1 || i === 1) this.posts(p, x, y - .015, z, yaw, .18); void q; v = b + gap; i++; } }
   /** a sawn-off tree stump standing in the dip, its top near the level of the trail */
   stump(p, u, v, r, up) { const [x, z] = this.xz(p, u, v), y = this.L[p.i].y + up, lo = this.height(x, z) - .04, h = y - lo; this.stumps.push({ x, y, z, r, h, yaw: rand() * 6.28, b: p.b }); this.solids.push({ ring: 1, x, y: lo, z, ro: r, ri: -1, h, r: r + .03, grip: p.b === SNOW ? .76 : .92, kind: 3, a: 1, c: 1 }); }
-  /** a crate let into the ground, its top at a height */
   /** a sleeper let into a bank: how far it stands out of it, and how far it leans */
   rung(p, u, v, l, turn, proud, lean) { const [x, z] = this.xz(p, u, v), yaw = this.yaw(p, v) + PI / 2 + turn * p.m; this.tools().plank(x, this.height(x, z) + proud - .036, z, .085, .075, l, yaw, lean); this.solids.at(-1).grip = p.b === SNOW ? .74 : .92; }
+  /** a crate let into the ground, its top at a height */
   crate(p, u, v, top, turn) { const [x, z] = this.xz(p, u, v), yaw = this.yaw(p, v) + turn, y0 = this.L[p.i].y - .06, h = this.L[p.i].y + top - y0; this.crates.push({ x, y: y0 + h / 2, z, w: .58, t: h, l: .50, yaw, b: p.b }); this.box(x, y0 + h / 2, z, .58, h, .50, yaw, 0, { kind: 3, grip: p.b === SNOW ? .76 : .92 }); }
   /** a bridge of boards that lean one way and then the other */
   twisted(p) { const rim = this.L[p.i].y, n = 15, l = .146; for (let i = 0; i < n; i++) { const v = 1.02 + (i + .5) * l, u = BENT(p, v), [x, z] = this.xz(p, u, v), yaw = this.yaw(p, v), lean = TWIST(p, v) * p.m, y = rim + .012 + .05 * sm(0, .3, v - 1) * sm(0, .3, 3.2 - v); this.boards.push({ x, y, z, w: l - .010, t: .028, l: .46, yaw: yaw + PI / 2, tilt: lean }); this.box(x, y, z, l - .004, .028, .46, yaw + PI / 2, lean, { kind: 3, grip: p.b === SNOW ? .74 : .92 }); if (i % 4 === 2) this.posts(p, x, y - .015, z, yaw, .15); } }
@@ -342,7 +342,7 @@ export class Trail extends World {
   }
   /** called after every step of the truck; loose things take one step to the truck's two */
   move(h, at) { if (!(this.tick2++ % 120)) this.gather(at); if (this.tick2 & 1) return; const m = this.around; for (let i = 0; i < m.length; i++) m[i].run(h * 2); if (!(this.tick2 & 3)) { const f = this.yonder; for (let i = 0; i < f.length; i++) f[i].run(h * 4); } }
-  gather(at) { if (this.pipes.length > 1) this.pipe = this.pipes.reduce((a, b) => hypot(a.x - at[0], a.z - at[2]) < hypot(b.x - at[0], b.z - at[2]) ? a : b); const far = m => hypot(m.p[0] - at[0], m.p[2] - at[2]); this.around = this.mov.filter(m => far(m) < 2.7); /* what moves by itself is moving long before anyone gets to it */ this.yonder = this.mov.filter(m => m.self && far(m) >= 2.7 && far(m) < 30); const c = this.creek; this.water = c && hypot(at[0] - c.x, at[2] - c.z) < 5 ? c.level : -99; }
+  gather(at) { if (this.pipes.length > 1) this.pipe = this.pipes.reduce((a, b) => hypot(a.x - at[0], a.z - at[2]) < hypot(b.x - at[0], b.z - at[2]) ? a : b); const far = m => hypot(m.p[0] - at[0], m.p[2] - at[2]); this.around = this.mov.filter(m => far(m) < (m.asleep || m.self ? 2.7 : 7)); /* what is still rolling rolls on */ /* what moves by itself is moving long before anyone gets to it */ this.yonder = this.mov.filter(m => m.self && far(m) >= 2.7 && far(m) < 30); const c = this.creek; this.water = c && hypot(at[0] - c.x, at[2] - c.z) < 5 ? c.level : -99; }
   /** put one obstacle's loose things back */
   tidy(p) { for (const m of this.mov) if (!p || m.lp === p) m.reset(); }
 }

@@ -60,7 +60,7 @@ export class Truck {
   }
   reset(x, y, z, yaw) {
     const s = Math.sin(yaw / 2), c = Math.cos(yaw / 2); for (const b of [this.ch, ...this.ax]) { b.q = [0, s, 0, c]; b.v = [0, 0, 0]; b.w = [0, 0, 0]; b.rot(); } this.ch.p = [x, y, z];
-    for (const e of [0, 1]) { this.ch.at(this.ax[e].p, this.home[e]); } this.spin = 0; this.diff = [0, 0]; for (const w of this.wheels) { w.on.fill(0); w.dent.fill(0); } for (const q of this.scrapes) q.on = 0; this.steer = 0;
+    for (const e of [0, 1]) { this.ch.at(this.ax[e].p, this.home[e]); } this.spin = 0; this.diff = [0, 0]; for (const w of this.wheels) { w.on.fill(0); w.dent.fill(0); } for (const q of this.scrapes) q.on = 0; this.steer = 0; this.kick = this.stopT = this.scrape = this.impact = 0; this.astray = [0, 0];
   }
   step(h = STEP) {
     const k = this.k, ch = this.ch, A = T1, B = T2, VA = T3, VB = T4, n = T5, Wh = this.wheels; this.time += h;
