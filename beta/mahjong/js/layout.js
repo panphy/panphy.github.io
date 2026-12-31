@@ -27,12 +27,14 @@ function placeOf(tile, at) {
   thrown.set(tile, best);
   return best;
 }
-// The others' hands with their exposed sets first; gap is a part of a step.
+// The others' hands with their exposed sets first; gap is a part of a step. The side rows close in a little toward the player
+// to stay on the screen, and their tiles turn with the row so that they stand edge to edge.
+const CLOSE = .1226; const SIDE = [.0207 * Math.sin(CLOSE), -.0207 * Math.cos(CLOSE)];
 const RACK = [
   null,
-  { s: .68, x: .2990, y: .1340, step: [-.0026, -.0211], gap: .19 },
-  { s: .75, x: .1300, y: .1560, step: [-.0232, 0], gap: .2 },
-  { s: .68, x: -.2990, y: .1340, step: [.0026, -.0211], gap: .19 }
+  { s: .68, x: .2990, y: .1310, step: [-SIDE[0], SIDE[1]], gap: .19, turn: -CLOSE },
+  { s: .75, x: .1300, y: .1560, step: [-.0232, 0], gap: .2, turn: 0 },
+  { s: .68, x: -.2990, y: .1310, step: SIDE, gap: .19, turn: CLOSE }
 ];
 export const PILE = () => ({ p: new Vector3(0, .062, .02), q: OVER.clone(), s: .5 });
 
@@ -66,7 +68,7 @@ export function layout(seen, table, { lifted = null, reveal = false, peek = fals
 
   function rack(p, seat, at) {
     const r = RACK[at]; let x = r.x; let y = r.y;
-    const q = TURN[at];
+    const q = about(Z, r.turn).multiply(TURN[at]);
     const lay = (key, face, { up = 0, stand = false, back = false } = {}) => poses.set(key, {
       p: new Vector3(x, y, (stand ? TILE.h / 2 : TILE.d / 2 + up * TILE.d) * r.s),
       q: stand ? q.clone().multiply(UP) : back ? q.clone().multiply(OVER) : q.clone(), s: r.s, face
