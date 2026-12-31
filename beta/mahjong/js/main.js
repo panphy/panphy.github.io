@@ -657,21 +657,28 @@ function rulesSheet() {
     ruleChoices(settings.rules, (name, value) => { settings.rules[name] = value; keepSettings(); })],
   { label: t('rules'), buttons: [lacquer('back', t('back'), { onclick: () => panel.close() }), lacquer('deal', t('deal'), { data: { first: '' }, onclick: () => { panel.close(true); begin(); } })] });
 }
-// Goes over to the other language: a tile with 文 and A on it, which stands on the table in the start screen's picture.
-const languageButton = (name, after) => h(`button.${name}`, { 'aria-label': english() ? '中文' : 'English', title: english() ? '中文' : 'English', lang: english() ? 'zh-Hant-HK' : 'en', onclick: () => { settings.language = english() ? 'zh' : 'en'; keepSettings(); speak(); after(); } });
+// Goes over to the other language. On the start screen it is a tile with 文 and A on it, standing on the table in the picture; in the menu, a button like the rest.
+const languageSwitch = (after) => ({ 'aria-label': english() ? '中文' : 'English', title: english() ? '中文' : 'English', lang: english() ? 'zh-Hant-HK' : 'en', onclick: () => { settings.language = english() ? 'zh' : 'en'; keepSettings(); speak(); after(); } });
 // Fills the whole screen, or goes back. Only where the browser can: iPhones do it from the home screen instead.
-const root = document.documentElement; const nameFull = (el) => { const name = t(document.fullscreenElement ? 'full_off' : 'full_on'); el.setAttribute('aria-label', name); el.title = name; return el; };
+const root = document.documentElement; const nameFull = (el) => { el.classList.toggle('filled', Boolean(document.fullscreenElement)); const name = t(document.fullscreenElement ? 'full_off' : 'full_on'); el.setAttribute('aria-label', name); el.title = name; return el; };
+const switchFull = { onclick: () => { (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); } };
 function fullButton() {
   if (!document.fullscreenEnabled) return null;
-  const el = h('button.wide', { onclick: () => { (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); } });
+  const el = h('button.wide', switchFull);
   el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="more" d="M3.2 8.8 3.4 3.5 8.9 3.2M15.2 3.4 20.6 3.2 20.8 8.7M20.7 15.1 20.5 20.7 15.1 20.6M8.8 20.8 3.3 20.5 3.4 15.2"/><path class="less" d="M8.8 3.3 8.9 8.7 3.3 8.9M15.2 3.2 15.1 8.8 20.7 8.8M20.8 15.2 15.2 15.1 15.3 20.7M3.2 15.1 8.8 15.2 8.7 20.8"/></svg>';
   return nameFull(el);
 }
-document.addEventListener('fullscreenchange', () => document.querySelectorAll('.wide').forEach(nameFull));
+// The menu's last two choices share the room of one; where there is no full screen, the language has it all.
+function menuPair() {
+  const language = (name) => { const el = piece('button', 'small', name, languageSwitch(() => { menuSheet(); app.querySelector('.sheet .tongue').focus({ preventScroll: true }); })); el.classList.add('tongue'); return el; };
+  if (!document.fullscreenEnabled) return language('languageWide');
+  const full = piece('button', 'small', 'full', switchFull); full.classList.add('fills'); return h('div.pair', language('language'), nameFull(full));
+}
+document.addEventListener('fullscreenchange', () => document.querySelectorAll('.wide, .fills').forEach(nameFull));
 function menuSheet() {
   const panel = sheet(app, link ? h('p.at-table', `${t('code')} `, h('b', link.code)) : [], { label: t('menu'), name: link ? '.narrow.pairs' : '.narrow', buttons: [
     lacquer('play', t('play'), { data: { first: '' }, onclick: () => panel.close() }), link && room ? lacquer('invite', t('invite'), { onclick: () => { inviting = inviteSheet(app, { code: link.code, table: room.table, remove: (seat) => link?.send({ type: 'remove', seat }), back: menuSheet }); } }) : null, lacquer('faanTable', t('faanTable'), { onclick: () => faanSheet(menuSheet) }),
-    lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); leave(); } }), h('div.small', languageButton('language-tile', () => { menuSheet(); app.querySelector('.sheet .language-tile').focus({ preventScroll: true }); }), fullButton())] });
+    lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), menuPair(), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); leave(); } })] });
 }
 $('menu').addEventListener('click', menuSheet);
 
@@ -686,13 +693,13 @@ function pickHome(name) {
 function drawHome() {
   scene.draw({ saved: Boolean(savedGame()), live: Boolean(table) });
   if (SERVER) new Image().src = `mahjong/img/friends${english() ? '-en' : ''}.webp`; // ready for the sheets behind 開枱 and 戥腳
-  $('language').replaceChildren(languageButton('language', () => home.querySelector('.language').focus({ preventScroll: true })), fullButton() ?? []);
+  $('language').replaceChildren(h('button.language', languageSwitch(() => home.querySelector('.language').focus({ preventScroll: true }))), fullButton() ?? []);
 }
 
 function speak() {
   setLanguage(settings.language);
   document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK';
-  $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'pieces', 'gear'));
+  $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'small', 'calendar'));
   if (home.hidden) { if (seen) show({ ms: 0 }); if (answer) drawCalls(seen.actions); notice(); } else drawHome();
 }
 
