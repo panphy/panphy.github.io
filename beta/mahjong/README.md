@@ -1,6 +1,6 @@
 # 打返圈 (Hong Kong Mahjong)
 
-A Hong Kong mahjong game against three computer players, or with up to three friends once the table server is running, in Traditional Chinese or English, for phones, tablets and computers. The page is `../mahjong.html`. Points only, never money.
+A Hong Kong mahjong game against three computer players, or with up to three friends, in Traditional Chinese or English, for phones, tablets and computers. The page is `../mahjong.html`. Points only, never money.
 
 | File | What it does |
 | --- | --- |
