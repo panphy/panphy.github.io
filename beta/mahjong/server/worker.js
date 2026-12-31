@@ -3,7 +3,7 @@
      POST /tables            opens a table: { code }
      GET  /tables/1204       a WebSocket to it
 
-   The first message must be { type: 'hello', protocol, key, name }. Later ones: act, ready, leave, remove,
+   The first message must be { type: 'hello', protocol, key, name, back }. Later ones: act, ready, leave, remove,
    options, start, again (room.js), or 'here' to show somebody is awake. The text "ping" is answered "pong"
    without waking the table; a page that has sent none for a while is treated as gone.
    The free plan allows 100,000 saved rows a day and bills time only while something runs, so there are
@@ -92,9 +92,9 @@ export class Table extends DurableObject {
     await this.settle();
   }
 
-  async hello(ws, { protocol, key, name }, now) {
+  async hello(ws, { protocol, key, name, back }, now) {
     if (protocol !== PROTOCOL) { this.refuse(ws, 'version'); return; }
-    const { seat, error } = enter(this.room, { key, name }, now);
+    const { seat, error } = enter(this.room, { key, name, back }, now);
     if (error) { this.refuse(ws, error); return; }
     // The same person on a newer page, such as after a reload.
     for (const old of this.socketsOf(key)) { old.serializeAttachment({ key: null }); old.close(CLOSE.replaced, 'replaced'); }

@@ -22,7 +22,20 @@ const WORDS = {
   dealerStaysOnDraw: ['流局之後', 'After a drawn hand'], passes: ['過莊', 'Deal passes'], stays: ['連莊', 'Dealer stays'],
   liability: ['包自摸', 'Liability'], liabilityNote: ['供人第四組明牌或第三組三元牌，對方自摸時要一家付三家', 'Feed a fourth exposed set, or a third set of dragons, and you pay for all three if that player draws the win.'],
   flowerWins: ['花糊', 'Flower wins'], flowerWinsNote: ['摸到七隻或八隻花就可以食糊', 'Seven or eight flowers win.'],
-  confirmNew: ['上局未打完，重新開枱會取代它。', 'This replaces the game you have not finished.'], loading: ['擺枱中…', 'Setting the table…'], failed: ['開不到枱，請檢查網絡再試。', 'The table did not load. Check your connection and try again.'], retry: ['再試', 'Try again']
+  confirmNew: ['上局未打完，重新開枱會取代它。', 'This replaces the game you have not finished.'], loading: ['擺枱中…', 'Setting the table…'], failed: ['開不到枱，請檢查網絡再試。', 'The table did not load. Check your connection and try again.'], retry: ['再試', 'Try again'],
+  alone: ['自己打', 'Play alone'], open: ['約朋友', 'Invite friends'], join: ['入枱', 'Join a table'], sit: ['入枱', 'Join'], name: ['你個名', 'Your name'], code: ['枱號', 'Table'], erase: ['刪除', 'Delete'],
+  connecting: ['連線中…', 'Connecting…'], lobby: ['等人齊', 'Waiting to start'], computer: ['電腦', 'Computer'], host: ['枱主', 'Host'], remove: ['請走', 'Remove'], ruleSet: ['規則', 'Rules'],
+  pace: ['限時', 'Time limit'], pace_normal: ['正常', 'Normal'], pace_slow: ['慢慢打', 'Slow'], pace_none: ['不限時', 'None'],
+  pace_normalNote: ['出牌 20 秒，上、碰、槓、食糊 8 秒', '20 seconds to discard, 8 to claim a tile.'], pace_slowNote: ['出牌 45 秒，上、碰、槓、食糊 20 秒', '45 seconds to discard, 20 to claim a tile.'],
+  lost: ['斷咗線，重新連線中…', 'Connection lost. Reconnecting…'], asleep: ['電腦幫緊你打，撳一下自己打返', 'The computer is playing for you. Tap to take over.'], nextTime: ['下一局開始入座', 'You join from the next hand'], out: ['電腦代打', 'Computer playing'],
+  why_none: ['搵唔到呢張枱，請檢查枱號', 'No table has this code.'], why_full: ['呢張枱已經夠人', 'This table is full.'], why_over: ['呢場已經打完', 'This game is over.'], why_removed: ['枱主請咗你離開', 'The host removed you from the table.'],
+  why_closed: ['太耐冇人，張枱已經收咗', 'Nobody was playing, so the table was cleared away.'], why_version: ['遊戲已更新，請重新載入呢一頁', 'The game has been updated. Reload this page.'], why_replaced: ['你已經喺另一個畫面開咗呢張枱', 'This table is open on another page.'],
+  why_busy: ['而家開唔到枱，請等一分鐘再試', 'No table can be opened now. Try again in a minute.'], why_offline: ['連唔到線，請檢查網絡再試', 'Could not connect. Check your connection and try again.']
+};
+// With a name or names in them.
+const LINES = {
+  waitStart: [(name) => `等 ${name} 開枱`, (name) => `Waiting for ${name} to start`],
+  waitNext: [(names) => `等 ${names.join('、')}`, (names) => `Waiting for ${names.join(', ')}`]
 };
 const FAAN = {
   allChows: ['平糊', 'All chows'], selfDraw: ['自摸', 'Self-draw'], concealed: ['門前清', 'Fully concealed'], noFlowers: ['無花', 'No flowers'], ownFlower: ['正花', 'Own flower'],
@@ -39,16 +52,20 @@ export const FAAN_TABLE = [
   [10, ['bigWinds', 'allHonors', 'allTerminals', 'hiddenPongs', 'nineGates', 'fourKongs', 'thirteenOrphans', 'heaven', 'earth', 'man', 'eightFlowers']]
 ];
 const PLAYERS = [['你', 'You'], ['陳師奶', 'Mrs. Chan'], ['添伯', 'Uncle Tim'], ['明哥', 'Ming']];
+const COMPUTERS = [['芳姐', 'Fong'], ...PLAYERS.slice(1)]; // at a table with friends, by the number of the seat
 const WINDS = [['東', 'East'], ['南', 'South'], ['西', 'West'], ['北', 'North']];
 
-export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, PLAYERS, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
+export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, PLAYERS, COMPUTERS, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
 
 let lang = 0;
 export const setLanguage = (code) => { lang = code === 'en' ? 1 : 0; };
 export const english = () => lang === 1;
-export const t = (key) => WORDS[key][lang];
+export const t = (key) => (WORDS[key] ?? LINES[key])[lang];
 export const faanName = (key) => FAAN[key][lang];
-export const playerName = (seat) => PLAYERS[seat][lang];
+// Who sits where at a table with friends: a name, or the number of a computer player. null: a game against the computer.
+let people = null;
+export const setPeople = (list) => { people = list; };
+export const playerName = (seat) => (!people || seat === 0 ? PLAYERS[seat][lang] : typeof people[seat] === 'number' ? COMPUTERS[people[seat]][lang] : people[seat]);
 export const windName = (wind) => WINDS[wind][lang];
 export const roundName = (round) => (lang ? `${WINDS[round][1]} round` : `${WINDS[round][0]}風圈`);
 export const dealerLine = (round, seat, repeats) => (lang

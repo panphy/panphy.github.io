@@ -30,6 +30,9 @@ export function piece(tag, sheet, name, ...rest) {
 // A lacquer button with its word painted on it.
 export const lacquer = (name, label, more) => piece('button', 'buttons', name, { 'aria-label': label, ...more });
 
+// A key like those in the settings, for words that are not painted.
+export const key = (label, more) => h('button.key', more, h('span', label));
+
 export const brush = (word) => h('span.brush', { 'aria-hidden': 'true', data: { word } });
 export function tilePicture(kind, name = '.tile') {
   const el = h(`span${name}`, { role: 'img', 'aria-label': kind < 0 ? '' : tileName(kind) });

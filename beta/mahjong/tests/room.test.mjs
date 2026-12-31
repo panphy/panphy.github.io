@@ -221,3 +221,11 @@ test('leaving and being removed free the seat; the removed cannot return', () =>
   assert.deepEqual(tick(room, T0 + TIMES.vacant), { closed: true });
 });
 
+
+test('a page that comes back is let in only while it still has its seat', () => {
+  const room = open(['Ann', 'Bo']);
+  assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo', back: true }, T0), { seat: 1 });
+  command(room, key('Bo'), { type: 'leave' }, T0);
+  assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo', back: true }, T0), { error: 'none' }, 'the code may be other people\'s now');
+  assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo' }, T0), { seat: 1 });
+});

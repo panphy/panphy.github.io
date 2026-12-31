@@ -1,6 +1,6 @@
 # 打返圈 (Hong Kong Mahjong)
 
-A Hong Kong mahjong game against three computer players, in Traditional Chinese or English, for phones, tablets and computers. The page is `../mahjong.html`. Points only, never money.
+A Hong Kong mahjong game against three computer players, or with up to three friends once the table server is running, in Traditional Chinese or English, for phones, tablets and computers. The page is `../mahjong.html`. Points only, never money.
 
 | File | What it does |
 | --- | --- |
@@ -9,7 +9,10 @@ A Hong Kong mahjong game against three computer players, in Traditional Chinese 
 | `js/game.js` | One table: dealing, calls, payment, the deal passing on. Its header lists the functions |
 | `js/bot.js` | The computer player. It is given only what a person in its seat could see |
 | `js/help.js` | The 叫糊 hint |
-| `js/main.js` | The page: runs a game, buttons, results, menus, saving |
+| `js/main.js` | The page: runs a game or follows one on the table server, buttons, results, menus, saving |
+| `js/remote.js` | The connection to the table server: comes back after a dropout, and turns the seats so that the player is seat 0 |
+| `js/friends.js` | The sheets for a name, a code and the table before the start |
+| `js/rules.js` | The house rules as choices |
 | `js/layout.js` | Where every tile goes; discards are thrown into a pile in the middle |
 | `js/scatter.js` | The places in that pile, none touching, made by `node beta/mahjong/art/scatter.mjs` |
 | `js/table3d.js` | Draws the table with Three.js |
@@ -27,7 +30,7 @@ The start screen is a picture: `img/start.webp` (2532 × 2400), with `img/start.
 
 The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). The mug and mandarins on the table itself are 3D (`props` in `js/table3d.js`). The lettering on paper is Iansui and the rest Chiron GoRound TC, both open fonts from Google Fonts.
 
-The page shows only what `view` and `eventsFor` give seat 0. The screen is composed at 844 × 390 (`--u` is one of those pixels); an upright phone gets the table on its side. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
+The page shows only what `view` and `eventsFor` give seat 0, from the game in the page or from the table server. The screen is composed at 844 × 390 (`--u` is one of those pixels); an upright phone gets the table on its side. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
 
 `tiles.js`, `score.js`, `game.js`, `bot.js` and `help.js` have no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.
 
@@ -38,7 +41,7 @@ The second plays whole games between computer players and checks the table after
 
 ## Table server
 
-For up to four people with a four-digit code. It is not deployed yet and the page does not use it yet. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
+For up to four people with a four-digit code. It is not deployed yet: `SERVER` in `js/remote.js` finds it only when the page is opened on this computer, and elsewhere 開枱 goes straight to a game against the computer. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
 
 - A dropped player keeps the seat; a computer player moves for them after a few seconds. The game stands still when nobody is awake.
 - Someone who comes late takes over a computer player, with its score, from the next hand.
@@ -46,7 +49,9 @@ For up to four people with a four-digit code. It is not deployed yet and the pag
 
 To run it on this computer, with Wrangler installed in `.tmp/`:
 
-    npx wrangler dev -c beta/mahjong/server/wrangler.jsonc --var "ORIGINS:http://localhost:8000"
+    npx wrangler dev -c beta/mahjong/server/wrangler.jsonc --port 8791 --var "ORIGINS:http://localhost:8000"
+
+Then open `http://localhost:8000/beta/mahjong.html`; each player needs a separate browser profile, because a browser has one seat.
 
 ## Rules
 

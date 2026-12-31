@@ -4,7 +4,7 @@
 
    A room is one plain object that survives JSON.
      const room = newRoom(code, now)
-     enter(room, { key, name }, now)       sits down or comes back: { seat } or { error }
+     enter(room, { key, name, back }, now) sits down or comes back: { seat } or { error }. `back`: only to a seat still held
      away(room, key, now)                  the connection dropped; the seat is kept
      command(room, key, message, now)      what a player asked for
      dueAt(room, now)                      when tick should next be called, or null
@@ -72,11 +72,12 @@ function resume(room, now) {
   if (!room.seats.some(awake)) room.since = Math.max(room.since, now);
 }
 
-export function enter(room, { key, name }, now) {
+export function enter(room, { key, name, back }, now) {
   if (typeof key !== 'string' || !/^[\w-]{16,64}$/.test(key)) return { error: 'key' };
   if (room.removed.includes(key)) return { error: 'removed' };
   let seat = seatOf(room, key);
   if (seat < 0) {
+    if (back) return { error: 'none' }; // the code may have gone to other people since
     if (room.stage === 'end') return { error: 'over' };
     const tidy = cleanName(name);
     if (!tidy) return { error: 'name' };

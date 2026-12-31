@@ -1,14 +1,17 @@
-// The page: runs a game against three computer players and shows it on the table.
+// The page: runs a game against three computer players, or follows one at a table with friends (remote.js), and shows it.
 import { choose } from './bot.js';
+import { lobbySheet, messageSheet, waysSheet, whoSheet } from './friends.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
 import { HEAP, PILE, WALLS, heapPose, layout, pile } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
+import { SERVER, openTable, sit } from './remote.js';
+import { ruleChoices } from './rules.js';
 import * as sound from './sound.js';
 import * as music from './music.js';
 import { createWash } from './wash.js';
 import { TILE, createTable } from './table3d.js';
-import { FAAN_TABLE, count, dealerLine, english, everyLetter, faanCount, faanName, playerName, roundName, setLanguage, t, tileName, windName } from './text.js';
+import { FAAN_TABLE, count, dealerLine, english, everyLetter, faanCount, faanName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
 import { countKinds, kindOf } from './tiles.js';
 import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture } from './ui.js';
 
@@ -20,9 +23,10 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---- kept on this device ----
 const GAME = 'panphy-mahjong-game'; const SETTINGS = 'panphy-mahjong-settings';
+const PLAYER = 'panphy-mahjong-player'; const SEATED = 'panphy-mahjong-table'; // who this device is to the table server, and the code of the table it sits at
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing: play on without saving */ } };
-const settings = { language: 'zh', mood: 'auto', sound: true, music: true, oneTap: false, waits: true, rules: {}, ...read(SETTINGS) };
+const settings = { language: 'zh', mood: 'auto', sound: true, music: true, oneTap: false, waits: true, name: '', pace: 'normal', rules: {}, ...read(SETTINGS) };
 settings.rules = { ...DEFAULTS, ...settings.rules };
 const keepSettings = () => write(SETTINGS, settings);
 const keepGame = () => write(GAME, game && game.phase !== 'end' ? { version: 1, game, rain, pile: pile.get() } : null);
@@ -32,7 +36,9 @@ function savedGame() {
 }
 
 // ---- state ----
-let table = null; let game = null; let seen = null; let rain = false;
+let table = null; let seen = null; let rain = false;
+let game = null; // the whole game when it runs here
+let link = null; let room = null; let lobby = null; // the connection to a table with friends, its last state shown, and its sheet before the start
 let run = 0; // goes up when a game is left, which ends the loop that was playing it
 let lifted = null; let answer = null; let spots = []; let flowersShown = [[], [], [], []];
 
@@ -67,9 +73,9 @@ calm.addEventListener('change', () => { if (calm.matches) motion.classList.remov
 
 function mood() {
   if (settings.mood !== 'auto') return settings.mood;
-  if (!game) return 'morning';
-  if (game.phase === 'end') return 'photo';
-  return rain ? 'rain' : ROUND_MOODS[game.round];
+  if (!seen) return 'morning';
+  if (seen.phase === 'end') return 'photo';
+  return rain ? 'rain' : ROUND_MOODS[seen.round];
 }
 function paintMood() {
   const name = MOODS[mood()] ? mood() : 'morning';
@@ -97,9 +103,10 @@ function drawRound(state) {
 function drawSeats(state) {
   const acting = state.phase === 'turn' || state.phase === 'flower' ? state.turn : null;
   const plates = SEATS.map((seat) => {
-    const wind = seatWind(state, seat); const score = state.scores[seat];
+    const wind = seatWind(state, seat); const score = state.scores[seat]; const person = room?.seats[seat];
+    const out = person && (!person.here || person.asleep || person.waiting); // the computer plays for them
     return h(`div.seat.seat${seat}`,
-      h(`div.tag${acting === seat ? '.now' : ''}`,
+      h(`div.tag${acting === seat ? '.now' : ''}${out ? '.out' : ''}`, out ? { title: t('out') } : null, acting === seat && seat !== ME ? clockBar() : null,
         piece('span', 'pieces', `wind${wind}${seat === state.dealer ? 'd' : ''}`, { role: 'img', 'aria-label': `${windName(wind)}${seat === state.dealer ? `, ${t('dealer')}` : ''}` }),
         h('span.name', playerName(seat)), h(`span.score${score < 0 ? '.minus' : ''}`, score > 0 ? `+${score}` : `${score}`.replace('-', '−'))),
       h('div.flowers', flowersShown[seat].map((f) => {
@@ -107,7 +114,10 @@ function drawSeats(state) {
         return h(`span.flower${(kind - 34) % 4 === wind ? '.own' : ''}${kind > 37 ? '.red' : ''}`, { title: tileName(kind) }, english() ? `${((kind - 34) % 4) + 1}` : brush(`flower${kind - 34}`));
       })));
   });
-  $('seats').replaceChildren(plates[0], plates[3], h('div.far', plates[2], plates[1]));
+  const mine = acting === ME && spots.length ? clockBar() : null; // the player's own runs along the top of the tiles
+  if (mine) { const end = spots.at(-1); mine.style.left = `calc(${spots[0].x} * var(--u))`; mine.style.width = `calc(${end.x + end.w - spots[0].x} * var(--u))`; }
+  $('seats').replaceChildren(plates[0], plates[3], h('div.far', plates[2], plates[1]), mine ?? '');
+  $('round').style.marginLeft = `${Math.max(0, plates[3].firstChild.offsetWidth - 125 * (table.unit))}px`; // clear of a long name
 }
 
 // Invisible buttons lie over the player's tiles, so they work by touch, mouse, keyboard and screen reader.
@@ -123,6 +133,25 @@ function drawHand(state) {
     b.setAttribute('aria-label', tileName(kindOf(s.tile))); b.setAttribute('aria-pressed', String(s.tile === lifted));
     if (box.children[i] !== b) box.insertBefore(b, box.children[i] ?? null);
   });
+}
+
+// Time running out: a bar over the last ten seconds, for whoever is thinking.
+let clock = null;
+function clockBar() {
+  if (!clock) return null;
+  return h('i.clock', { 'aria-hidden': 'true', style: `animation-duration:${clock.span}ms;animation-delay:${Math.round(clock.at - clock.span - performance.now())}ms` });
+}
+function setClock(state) {
+  if (state?.left === null || state?.left === undefined) { clock = null; return; }
+  const at = state.at + state.left;
+  if (!clock || Math.abs(clock.at - at) > 400) clock = { at, span: Math.max(1000, Math.min(10000, at - performance.now())) };
+}
+
+// One line that stays: the connection is lost, or the computer is playing for the player.
+function notice() {
+  const el = $('notice'); const me = room?.seats[ME];
+  const text = !link || play.hidden ? '' : link.lost ? t('lost') : me?.waiting ? t('nextTime') : me?.asleep ? t('asleep') : '';
+  el.hidden = !text; if (el.textContent !== text) el.textContent = text;
 }
 
 function drawHint() {
@@ -193,9 +222,8 @@ async function flyFlower(seat, tile) {
   table.remove(key);
 }
 
-async function present(events, id) {
-  const now = view(game, ME);
-  const mine = eventsFor(events, ME);
+// `now` is what the player sees after `mine`, the events they may know of.
+async function present(now, mine, id) {
   const over = mine.some((e) => e.type === 'over');
   const draw = mine.find((e) => e.type === 'draw');
   const first = mine[0];
@@ -227,14 +255,13 @@ async function present(events, id) {
 }
 
 async function handOver(id) {
-  const { winners } = game.result;
+  const { winners, from, tile } = seen.result;
   if (winners.length) {
-    for (const w of winners) { shout(w.seat, game.result.from === null && game.result.tile !== null ? 'selfWin' : 'win'); }
+    for (const w of winners) { shout(w.seat, from === null && tile !== null ? 'selfWin' : 'win'); }
     sound.slam(winners[0].seat); music.win();
   } else shout(ME, 'draw');
   await wait(500);
   if (id !== run) return;
-  seen = view(game, ME);
   show({ ms: 420 });
   if (winners.length) for (const w of winners) sound.reveal(w.seat); else for (const s of SEATS) sound.reveal(s, .45);
   await wait(1300);
@@ -275,14 +302,14 @@ async function washTiles(id) {
   for (let k = 0; k < 19 && !hurry; k++) { await wait(90); if (id !== run) return; }
 }
 
-async function dealHand(id) {
-  const events = deal(game);
+async function dealHand(now, events, id) {
   flowersShown = [[], [], [], []]; pile.clear();
   lifted = null;
-  seen = view(game, ME);
+  seen = now;
   for (const key of table.keys()) table.remove(key);
+  $('seats').replaceChildren(); $('round').replaceChildren(); $('hand').replaceChildren(); $('hint').hidden = true;
   paintMood();
-  toast(dealerLine(game.round, game.dealer, game.repeats), -1, 1900);
+  toast(dealerLine(seen.round, seen.dealer, seen.repeats), -1, 1900);
   await washTiles(id);
   if (id !== run) return;
   // Four tiles at a time go round the table, off the end of the wall.
@@ -290,7 +317,7 @@ async function dealHand(id) {
   const hands = SEATS.map((seat) => [...poses.keys()].filter((key) => (seat === ME ? key.startsWith('t') : key.startsWith(`h${seat}-`))));
   const from = {}; const times = []; let taken = 0;
   for (let round = 0; hands.some((list) => list.length); round++) for (let k = 0; k < 4; k++) {
-    const seat = (game.dealer + k) % 4; const four = hands[seat].splice(0, 4); if (!four.length) continue;
+    const seat = (seen.dealer + k) % 4; const four = hands[seat].splice(0, 4); if (!four.length) continue;
     const delay = still ? 0 : 60 + times.length * 78; times.push({ at: (delay + (still ? 0 : 200)) / 1000, seat, count: four.length });
     for (const key of four) from[key] = { ...WALLS[taken++], move: { delay, arc: .035 } };
   }
@@ -311,12 +338,14 @@ async function dealHand(id) {
 // ---- the player's choices ----
 function askPlayer() {
   return new Promise((done) => {
-    answer = (action) => { answer = null; $('calls').replaceChildren(); $('hint').hidden = true; done(action); };
-    drawCalls(actions(game, ME));
+    answer = (action) => { stopAsking(); done(action); };
+    drawCalls(seen.actions);
     drawHint();
     if (seen.phase === 'turn' && seen.drawn !== null && tooCheap(seen)) toast(t('tooCheap'));
   });
 }
+
+function stopAsking() { answer = null; $('calls').replaceChildren(); $('hint').hidden = true; }
 
 function drawCalls(list) {
   const box = $('calls');
@@ -324,7 +353,7 @@ function drawCalls(list) {
   const order = ['pass', 'chow', 'pong', 'kong', 'win', 'flowerWin'];
   const word = (type) => (type === 'win' && seen.phase === 'turn' ? 'selfWin' : type);
   const button = (type, onclick) => lacquer(type === 'flowerWin' ? 'win' : word(type), t(word(type)), { onclick });
-  const main = () => box.replaceChildren(...order.filter((x) => kinds.includes(x)).map((type) => {
+  const main = () => box.replaceChildren(seen.phase === 'turn' || !kinds.length ? '' : clockBar() ?? '', ...order.filter((x) => kinds.includes(x)).map((type) => {
     const options = list.filter((a) => a.type === type);
     return button(type, () => { if (options.length === 1) answer(options[0]); else pick(type, options); });
   }));
@@ -334,12 +363,12 @@ function drawCalls(list) {
       const tiles = type === 'chow' ? [...a.tiles, seen.last.tile].sort((x, y) => x - y).map(kindOf) : [a.kind];
       return h('button.tray', { 'aria-label': `${t(type)} ${tiles.map(tileName).join(' ')}`, onclick: () => answer(a) }, tiles.map((k) => tilePicture(k)));
     }));
-    box.children[1].focus({ preventScroll: true });
+    box.querySelector('.tray').focus({ preventScroll: true });
   };
   main();
 }
 
-const mayDiscard = (tile) => (answer && seen.phase === 'turn' ? actions(game, ME).find((a) => a.type === 'discard' && a.tile === tile) : null);
+const mayDiscard = (tile) => (answer && seen.phase === 'turn' ? seen.actions.find((a) => a.type === 'discard' && a.tile === tile) : null);
 function lift(tile) { if (lifted === tile) return; lifted = tile; sound.lift(); show({ ms: 110 }); }
 function throwTile(tile) { const action = mayDiscard(tile); if (action) { lifted = null; answer(action); } else if (answer && seen.phase === 'turn') { lift(tile); shake(tile); } }
 function shake(tile) { $('hand').querySelector(`[data-tile="${tile}"]`)?.animate([{ transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'none' }], 160); }
@@ -377,21 +406,26 @@ function shake(tile) { $('hand').querySelector(`[data-tile="${tile}"]`)?.animate
   });
 }
 
-// ---- playing ----
+// ---- playing against the computer ----
+function toTable() {
+  home.hidden = true; play.hidden = false; music.goTo('table');
+  stir(); resize(); paintMood(); notice(); keepAwake();
+}
+
 async function playOn() {
   const id = ++run;
-  home.hidden = true; play.hidden = false; music.goTo('table');
-  stir(); resize(); paintMood();
-  if (game.players) { seen = view(game, ME); flowersShown = game.players.map((p) => [...p.flowers]); show({ ms: 0 }); }
+  setPeople(null); clock = null; room = null;
+  toTable();
+  if (game.players) { seen = view(game, ME); flowersShown = game.players.map((p) => [...p.flowers]); paintMood(); show({ ms: 0 }); }
   while (id === run) {
-    if (game.phase === 'idle') { await dealHand(id); if (id === run) keepGame(); continue; }
+    if (game.phase === 'idle') { const events = deal(game); await dealHand(view(game, ME), eventsFor(events, ME), id); if (id === run) keepGame(); continue; }
     if (game.phase === 'over') {
-      await results(id);
+      await results();
       if (id !== run) return;
       nextHand(game); rain = game.repeats === 0 && Math.random() < .08; keepGame();
       continue;
     }
-    if (game.phase === 'end') { finalScores(); return; }
+    if (game.phase === 'end') { seen = view(game, ME); write(GAME, null); finalScores(); return; }
     const asked = SEATS.filter((s) => actions(game, s).length);
     const bot = asked.find((s) => s !== ME);
     let seat = ME; let action;
@@ -405,7 +439,7 @@ async function playOn() {
     if (id !== run) return;
     const events = act(game, seat, action);
     keepGame();
-    if (events.length) await present(events, id);
+    if (events.length) await present(view(game, ME), eventsFor(events, ME), id);
   }
 }
 
@@ -416,29 +450,138 @@ function begin() {
 }
 
 function leave() {
-  run++; answer = null; lifted = null; sound.hush();
-  $('calls').replaceChildren(); $('hint').hidden = true;
+  if (link) { link.send({ type: 'leave' }); link.close(); link = null; write(SEATED, null); }
+  toHome();
+}
+
+// Clears the table and goes back to the start screen, whatever was going on.
+function toHome() {
+  run++; stopAsking(); lifted = null; sound.hush(); paper?.close(); clock = null;
   for (const key of table.keys()) table.remove(key);
-  game = null; seen = null;
+  game = null; seen = null; room = null;
+  $('toast').hidden = true; $('shout').hidden = true;
+  for (const name of ['seats', 'round', 'hand']) $(name).replaceChildren();
   play.hidden = true; home.hidden = false; music.goTo('home');
-  paintMood(); drawHome(); stir();
+  notice(); paintMood(); drawHome(); stir();
+}
+
+// ---- at a table with friends ----
+function me() {
+  let { key } = read(PLAYER) ?? {};
+  if (!/^[\w-]{16,64}$/.test(key ?? '')) {
+    key = [...crypto.getRandomValues(new Uint8Array(18))].map((n) => n.toString(16).padStart(2, '0')).join('');
+    write(PLAYER, { key });
+  }
+  return key;
+}
+
+// `back`: to a seat this device already has, such as after the page was loaded again.
+function sitDown(code, { back = false, opened = false } = {}) {
+  link?.close();
+  const id = ++run; const key = me();
+  game = null; rain = false;
+  const mine = link = sit({
+    code, key, name: settings.name, back,
+    came: (state) => { if (state.move !== room?.move) hurry = true; }, // the others are past the deal
+    lost: (yes) => { mine.lost = yes; if (yes) stopAsking(); notice(); },
+    ended: (why) => {
+      if (why !== 'replaced') write(SEATED, null);
+      link = null; lobby = null;
+      if (play.hidden) { run++; room = null; } else toHome();
+      if (why !== 'none') messageSheet(app, t(`why_${why}`));
+      else if (mine.sat) messageSheet(app, t('why_closed'));
+      else if (!back) messageSheet(app, t('why_none')); // otherwise the game ended while this page was closed
+    }
+  });
+  follow(mine, id, opened);
+}
+
+async function follow(mine, id, opened) {
+  let shown = null; let sent = null; let first = true;
+  while (id === run) {
+    const state = await mine.next();
+    if (id !== run) return;
+    if (first) {
+      first = false; mine.sat = true; write(SEATED, { code: mine.code }); keepAwake();
+      if (opened) mine.send({ type: 'options', options: { ...settings.rules, pace: settings.pace } });
+    }
+    const news = state.move !== shown; const next = shown !== null && state.move === shown + 1;
+    room = state; rain = state.rain; setPeople(state.names); setClock(state);
+    if (state.stage === 'lobby') {
+      if (!play.hidden) toLobby();
+      shown = state.move; sent = null;
+      lobby ??= lobbySheet(app, { send: mine.send, leave: () => { lobby.close(); lobby = null; leave(); }, changed: (name, value) => { if (name === 'pace') settings.pace = value; else settings.rules[name] = value; keepSettings(); } });
+      lobby.draw(state);
+      continue;
+    }
+    if (lobby) { lobby.close(); lobby = null; }
+    if (play.hidden) { closeSheet(); toTable(); }
+    if (news) { stopAsking(); paper?.close(); sent = null; }
+    shown = state.move;
+    if (!state.seen) { seen = null; notice(); continue; }
+    if (news) {
+      const { events } = state;
+      if (events[0]?.type === 'deal' && !mine.waiting()) await dealHand(state.seen, events, id);
+      else if (events.length && next && seen && mine.waiting() < 3 && !document.hidden) await present(state.seen, events, id);
+      else {
+        seen = state.seen; flowersShown = seen.players.map((p) => [...p.flowers]);
+        if (lifted !== null && !seen.players[ME].hand.includes(lifted)) lifted = null;
+        paintMood(); show({ ms: 0 });
+      }
+      if (id !== run) return;
+      drawSeats(seen);
+    } else { seen = state.seen; drawSeats(seen); if (!paper) drawHint(); }
+    notice();
+    if (state.stage === 'end') { if (paper) paper.refresh(); else finalScores(); } else if (seen.phase === 'over') { if (paper) paper.refresh(); else results(); } else if (seen.actions.length) {
+      // Nothing is asked of a player the computer is standing in for, nor twice of one whose answer is on its way.
+      if (state.seats[ME].asleep) stopAsking();
+      else if (!answer && sent !== state.move && !mine.waiting() && !mine.lost) {
+        askPlayer().then((action) => { if (mine.send({ type: 'act', move: state.move, action })) sent = state.move; });
+      }
+    } else stopAsking();
+  }
+}
+
+// The same people again, before another game.
+function toLobby() {
+  paper?.close(); closeSheet(); stopAsking(); lifted = null; seen = null; clock = null;
+  for (const key of table.keys()) table.remove(key);
+  play.hidden = true; home.hidden = false; music.goTo('home'); notice(); paintMood(); drawHome(); stir();
+}
+
+for (const touch of ['pointerdown', 'keydown']) addEventListener(touch, () => { if (link && room?.seats[ME]?.asleep) link.send({ type: 'here' }); });
+
+let asked = 0;
+function ways() {
+  const who = (joining) => whoSheet(app, {
+    joining, name: settings.name,
+    back: () => { asked++; link?.close(); link = null; ways(); },
+    go: async ({ name, code }) => {
+      settings.name = name; keepSettings();
+      if (joining) { sitDown(code); return; }
+      const mine = ++asked; const reply = await openTable();
+      if (mine !== asked) return; // gone back in the meantime
+      if (reply.code) sitDown(reply.code, { opened: true }); else messageSheet(app, t(`why_${reply.why}`));
+    }
+  });
+  waysSheet(app, { alone: rulesSheet, open: () => who(false), join: () => who(true) });
 }
 
 // ---- results ----
 const signed = (n) => (n > 0 ? `+${n}` : `${n}`.replace('-', '−'));
 const scoreRows = (change) => h('table.scores',
   h('thead', h('tr', h('td'), h('th', { scope: 'col' }, t('thisHand')), h('th', { scope: 'col' }, t('total')))),
-  h('tbody', SEATS.map((s) => h('tr', h('th', { scope: 'row' }, h(`i.ring${s === game.dealer ? '.dealer' : ''}`, { role: 'img', 'aria-label': `${windName(seatWind(game, s))}${s === game.dealer ? `, ${t('dealer')}` : ''}` }, windName(seatWind(game, s))[0]), playerName(s)),
-    h(`td${change[s] < 0 ? '.minus' : change[s] > 0 ? '.plus' : ''}`, change[s] ? signed(change[s]) : '0'), h(`td${game.scores[s] < 0 ? '.minus' : ''}`, signed(game.scores[s]))))));
+  h('tbody', SEATS.map((s) => h('tr', h('th', { scope: 'row' }, h(`i.ring${s === seen.dealer ? '.dealer' : ''}`, { role: 'img', 'aria-label': `${windName(seatWind(seen, s))}${s === seen.dealer ? `, ${t('dealer')}` : ''}` }, windName(seatWind(seen, s))[0]), h('span.name', playerName(s))),
+    h(`td${change[s] < 0 ? '.minus' : change[s] > 0 ? '.plus' : ''}`, change[s] ? signed(change[s]) : '0'), h(`td${seen.scores[s] < 0 ? '.minus' : ''}`, signed(seen.scores[s]))))));
 
 // A ring drawn round the winning tile in red pencil.
 const ring = () => { const el = h('span.pen', { 'aria-hidden': 'true' }); el.innerHTML = '<svg viewBox="0 0 100 120" preserveAspectRatio="none"><path d="M80 14C58 1 24 4 11 34-1 66 10 104 42 113c32 8 53-20 51-57C92 26 72 6 44 9 36 10 30 13 25 17"/></svg>'; return el; };
 function winnerBlock(w) {
-  const p = game.players[w.seat]; const { tile, from } = game.result;
+  const p = seen.players[w.seat]; const { tile, from } = seen.result;
   const rest = p.hand.slice(); if (from === null && tile !== null && !w.items.some(([k]) => /Flowers$/.test(k) && k !== 'noFlowers')) rest.splice(rest.indexOf(tile), 1);
   const flowerWin = tile === null && w.items.some(([k]) => k === 'sevenFlowers' || k === 'eightFlowers');
   return h('div.winner',
-    h('div.top', h('h2', h('span', playerName(w.seat)), h('b', english() ? (w.seat === ME ? 'win!' : 'wins!') : `${from === null && !flowerWin ? t('selfWin') : t('win')}！`), from === null ? null : h('small', `${english() ? 'from ' : ''}${playerName(from)}${english() ? '' : '出銃'}`)),
+    h('div.top', h('h2', h('span.name', playerName(w.seat)), h('b', english() ? (w.seat === ME ? 'win!' : 'wins!') : `${from === null && !flowerWin ? t('selfWin') : t('win')}！`), from === null ? null : h('small', `${english() ? 'from ' : ''}${playerName(from)}${english() ? '' : '出銃'}`)),
       p.flowers.length ? h('span.set.small', p.flowers.map((x) => pictureOf(x))) : null),
     h(`div.shown${p.melds.flatMap((m) => m.tiles).length + rest.length > 15 ? '.full' : ''}`, p.melds.map((m) => h('span.set', m.tiles.map((x) => pictureOf(x)))), h('span.set', rest.map((x) => pictureOf(x))),
       tile === null ? null : h('span.set.won', pictureOf(tile), ring())),
@@ -450,33 +593,49 @@ function winnerBlock(w) {
 const desk = (on) => { table.bare(on); play.classList.toggle('under', on); };
 const around = () => ['mug', 'pencil', 'fruita', 'fruitb', 'diea', 'dieb'].map((name) => { const el = piece('span', 'props', name, { 'aria-hidden': 'true' }); el.classList.add(name); return el; });
 
-function results(id) {
+// What lies on the desk now: close() takes it away, refresh() is for news from the table server.
+let paper = null;
+
+// Resolves when the player goes on. At a table with friends it says so to the others, and waits for them.
+function results() {
   return new Promise((done) => {
-    const { winners, change } = game.result;
-    const last = nextHand(structuredClone(game)).phase === 'end';
-    let away = null;
-    const open = () => {
-      away?.remove(); away = null; desk(true);
-      const close = () => { panel.close(true); desk(false); };
-      const panel = sheet(app, [winners.length ? winners.map(winnerBlock) : h('div.winner', h('div.top', h('h2', h('b', t('draw'))))), h(`div.tally${[...change, ...game.scores].some((n) => Math.abs(n) > 999) ? '.thousands' : ''}`, scoreRows(change)), h(`span.stamp${!winners.length ? '.none' : game.result.from === null && game.result.tile !== null ? '.self' : ''}`, { 'aria-hidden': 'true' })], {
-        label: t('result'), name: `.desk${winners.length > 1 ? '.many' : ''}`, stay: true, around: around(),
-        buttons: [lacquer('table', t('table'), { onclick: () => { close(); away = lacquer('result', t('result'), { onclick: open }); away.classList.add('peek'); play.append(away); } }),
-          lacquer(last ? 'finish' : 'next', last ? t('finish') : t('next'), { data: { first: '' }, onclick: () => { close(); done(); } })]
-      });
+    const { winners, change, from, tile } = seen.result; const state = seen;
+    const last = nextHand(structuredClone(seen)).phase === 'end';
+    let away = null; let panel = null; const feet = h('div.feet');
+    const put = () => { panel?.close(true); panel = null; desk(false); };
+    const go = lacquer(last ? 'finish' : 'next', last ? t('finish') : t('next'), { data: { first: '' }, onclick: () => { if (link) link.send({ type: 'ready', move: room.move }); else { self.close(); done(); } } });
+    const look = lacquer('table', t('table'), { onclick: () => { put(); away = lacquer('result', t('result'), { onclick: open }); away.classList.add('peek'); play.append(away); } });
+    const fill = () => {
+      const late = link ? SEATS.filter((s) => { const p = room.seats[s]; return p && p.here && !p.asleep && !p.waiting && !p.ready; }) : [];
+      const waits = link && room.seats[ME].ready;
+      feet.replaceChildren(waits ? h('p.hold', { role: 'status' }, late.length ? t('waitNext')(late.map(playerName)) : '') : '', look, waits ? '' : h('span.timed', go, clockBar()));
     };
-    results.cancel = () => { away?.remove(); };
-    if (id === run) open();
+    const open = () => {
+      away?.remove(); away = null; desk(true); fill();
+      panel = sheet(app, [winners.length ? winners.map(winnerBlock) : h('div.winner', h('div.top', h('h2', h('b', t('draw'))))), h(`div.tally${[...change, ...state.scores].some((n) => Math.abs(n) > 999) ? '.thousands' : ''}`, scoreRows(change)), h(`span.stamp${!winners.length ? '.none' : from === null && tile !== null ? '.self' : ''}`, { 'aria-hidden': 'true' })],
+        { label: t('result'), name: `.desk${winners.length > 1 ? '.many' : ''}`, stay: true, around: around(), buttons: [feet] });
+    };
+    const self = paper = { close: () => { away?.remove(); if (panel) put(); if (paper === self) paper = null; }, refresh: fill };
+    open();
   });
 }
 
 function finalScores() {
-  paintMood(); write(GAME, null); desk(true);
-  const order = SEATS.slice().sort((a, b) => game.scores[b] - game.scores[a]);
-  const top = Math.max(...game.scores.map(Math.abs), 1);
-  const close = () => { panel.close(true); desk(false); };
+  paintMood(); desk(true);
+  const { scores } = seen;
+  const order = SEATS.slice().sort((a, b) => scores[b] - scores[a]);
+  const top = Math.max(...scores.map(Math.abs), 1); const feet = h('div.feet');
+  const fill = () => {
+    const mayStart = !link || room.host === ME;
+    feet.replaceChildren(mayStart ? '' : h('p.hold', t('waitStart')(playerName(room.host))), lacquer('leave', t('leave'), { onclick: goHome }),
+      mayStart ? lacquer('again', t('again'), { data: { first: '' }, onclick: () => { if (link) link.send({ type: 'again' }); else { self.close(); begin(); } } }) : '');
+  };
+  const goHome = () => { self.close(); leave(); };
+  const self = paper = { close: () => { panel.close(true); desk(false); if (paper === self) paper = null; }, refresh: fill };
+  fill();
   const panel = sheet(app, h('div.final', h('h2', h('b', t('finalScores'))),
-    h('ol', order.map((s) => h(`li${s === ME ? '.me' : ''}`, h('span.name', playerName(s)), h('span.bar', h('i', { style: `width:${Math.abs(game.scores[s]) / top * 100}%`, class: game.scores[s] < 0 ? 'minus' : '' })), h(`b${game.scores[s] < 0 ? '.minus' : ''}`, signed(game.scores[s])))))),
-  { label: t('finalScores'), name: '.desk', stay: true, around: around(), buttons: [lacquer('leave', t('leave'), { onclick: () => { close(); leave(); } }), lacquer('again', t('again'), { data: { first: '' }, onclick: () => { close(); begin(); } })] });
+    h('ol', order.map((s) => h(`li${s === ME ? '.me' : ''}`, h('span.name', playerName(s)), h('span.bar', h('i', { style: `width:${Math.abs(scores[s]) / top * 100}%`, class: scores[s] < 0 ? 'minus' : '' })), h(`b${scores[s] < 0 ? '.minus' : ''}`, signed(scores[s])))))),
+  { label: t('finalScores'), name: '.desk', stay: true, around: around(), buttons: [feet] });
 }
 
 // ---- menus ----
@@ -493,25 +652,16 @@ function settingsSheet(back) {
     choice(t('music'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.music, set('music', () => music.setMusic(settings.music)))], { label: t('settings'), buttons: [lacquer('back', t('back'), { onclick: back })] });
 }
 function rulesSheet() {
-  const r = settings.rules;
-  const rule = (key) => (value) => { r[key] = value; keepSettings(); };
-  const yes = (note) => [{ value: true, label: t('on'), note }, { value: false, label: t('off') }];
   const panel = sheet(app, [h('h2', t('rules')), savedGame() ? h('p.warn', t('confirmNew')) : null,
-    choice(t('rounds'), [1, 2, 4].map((n) => ({ value: n, label: t(`rounds${n}`) })), r.rounds, rule('rounds')),
-    choice(t('minFaan'), [{ value: 3, label: t('faan3') }, { value: 1, label: t('faan1') }], r.minFaan, rule('minFaan')),
-    choice(t('payment'), [{ value: 'full', label: t('full'), note: t('fullNote') }, { value: 'half', label: t('half'), note: t('halfNote') }], r.payment, rule('payment')),
-    choice(t('multipleWins'), [{ value: false, label: t('single'), note: t('singleNote') }, { value: true, label: t('several'), note: t('severalNote') }], r.multipleWins, rule('multipleWins')),
-    choice(t('dealerStaysOnDraw'), [{ value: false, label: t('passes') }, { value: true, label: t('stays') }], r.dealerStaysOnDraw, rule('dealerStaysOnDraw')),
-    choice(t('liability'), yes(t('liabilityNote')), r.liability, rule('liability')),
-    choice(t('flowerWins'), yes(t('flowerWinsNote')), r.flowerWins, rule('flowerWins'))],
+    ruleChoices(settings.rules, (name, value) => { settings.rules[name] = value; keepSettings(); })],
   { label: t('rules'), buttons: [lacquer('back', t('back'), { onclick: () => panel.close() }), lacquer('deal', t('deal'), { data: { first: '' }, onclick: () => { panel.close(true); begin(); } })] });
 }
 // Goes over to the other language: a small enamel plate that names it in its own words.
 const languageButton = (name, after) => h(`button.enamel${name}`, english() ? '中文' : 'English', { lang: english() ? 'zh-Hant-HK' : 'en', onclick: () => { settings.language = english() ? 'zh' : 'en'; keepSettings(); speak(); after(); } });
 function menuSheet() {
-  const panel = sheet(app, [], { label: t('menu'), name: '.narrow', buttons: [
+  const panel = sheet(app, link ? h('p.at-table', `${t('code')} `, h('b', link.code)) : [], { label: t('menu'), name: '.narrow', buttons: [
     lacquer('play', t('play'), { data: { first: '' }, onclick: () => panel.close() }), lacquer('faanTable', t('faanTable'), { onclick: () => faanSheet(menuSheet) }),
-    lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); results.cancel?.(); leave(); } }), languageButton('', () => { menuSheet(); app.querySelector('.sheet .enamel').focus({ preventScroll: true }); })] });
+    lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); leave(); } }), languageButton('', () => { menuSheet(); app.querySelector('.sheet .enamel').focus({ preventScroll: true }); })] });
 }
 $('menu').addEventListener('click', menuSheet);
 
@@ -520,7 +670,7 @@ function drawHome() {
   const saved = savedGame(); const en = english();
   const spot = (name, word, onclick, picture) => h(`button.spot.${name}`, { 'aria-label': t(word), onclick, disabled: !table }, picture ? h('img', { src: `mahjong/img/${picture}.webp`, alt: '', draggable: 'false' }) : null);
   $('homeButtons').replaceChildren(
-    spot('start', 'start', rulesSheet, en ? 'start-en' : ''),
+    spot('start', 'start', SERVER ? ways : rulesSheet, en ? 'start-en' : ''),
     saved ? spot('resume', 'resume', () => { game = saved.game; rain = Boolean(saved.rain); pile.set(saved.pile); playOn(); }, en ? 'resume-en' : '') : h('img.spot.resume', { src: 'mahjong/img/resume-none.webp', alt: '', draggable: 'false' }),
     spot('faans', 'faanTable', () => faanSheet(closeSheet), en ? 'faans-en' : ''), spot('options', 'settings', () => settingsSheet(closeSheet), en ? 'options-en' : ''),
     languageButton('.spot.language', () => home.querySelector('.language').focus({ preventScroll: true })));
@@ -530,7 +680,7 @@ function speak() {
   setLanguage(settings.language);
   document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK';
   $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'pieces', english() ? 'noteen' : 'notezh'));
-  if (home.hidden) { if (seen) show({ ms: 0 }); if (answer) drawCalls(actions(game, ME)); } else drawHome();
+  if (home.hidden) { if (seen) show({ ms: 0 }); if (answer) drawCalls(seen.actions); notice(); } else drawHome();
 }
 
 // ---- start ----
@@ -539,12 +689,13 @@ speak(); sound.setSound(settings.sound); music.setMusic(settings.music);
 for (const touch of ['pointerdown', 'click', 'keydown']) addEventListener(touch, sound.wakeSound); // a finger counts only once it is lifted
 document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } else sound.restSound(); });
 let lock = null;
-async function keepAwake() { if (play.hidden || (lock && !lock.released)) return; try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not offered here */ } }
+async function keepAwake() { if ((play.hidden && !link) || (lock && !lock.released)) return; try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not offered here */ } }
 play.addEventListener('pointerdown', keepAwake);
 try {
   table = createTable($('table'));
   addEventListener('resize', resize); visualViewport?.addEventListener('resize', resize);
   resize(); paintMood(); drawHome(); stir(); $('homeNote').replaceChildren();
+  const seat = SERVER && read(SEATED); if (seat?.code) sitDown(seat.code, { back: true }); // the page was loaded again during a game
 } catch (error) {
   console.error(error);
   resize(); stir();
