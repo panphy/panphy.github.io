@@ -47,12 +47,12 @@ export const CLOTHS = /* glsl */`
     c = mix(c, base * .86, cut(rings - .085) * .75); c = mix(c, base * 1.07, cut(.36 - rings) * .5); return c;
   }
   vec3 felt(vec2 p) {
-    float d = box(p - vec2(0., .025), vec2(.352, .178), .020);
+    p.y -= deep * .5; float far = .178 + deep * .5, d = box(p - vec2(0., .025), vec2(.352, far), .020); // deeper on a taller screen
     vec3 green = vec3(.180, .520, .400) * (1. + .05 * (step(.62, cloud(p * 60.)) - step(cloud(p * 60. + 40.), .36)));
     green = mix(green, vec3(.140, .425, .335), cut(abs(d + .014) - .0011)); // the seam
-    vec2 q = p - vec2(0., .025); bool upright = abs(q.x) - .352 > abs(q.y) - .178;
+    vec2 q = p - vec2(0., .025); bool upright = abs(q.x) - .352 > abs(q.y) - far;
     vec3 wood = timber(upright ? q.yx : q, vec3(.500, .300, .215), upright ? 2. + step(0., q.x) : step(0., q.y));
-    wood = mix(wood, vec3(.40, .19, .10), cut(abs((abs(q.x) - .352) - (abs(q.y) - .178)) * .7 - .0008)); // mitered corners
+    wood = mix(wood, vec3(.40, .19, .10), cut(abs((abs(q.x) - .352) - (abs(q.y) - far)) * .7 - .0008)); // mitered corners
     wood = mix(wood, vec3(.690, .465, .345), cut(abs(d - .006) - .0014)); wood = mix(wood, vec3(.33, .15, .08), cut(d - .0028));
     return mix(wood, green, cut(d));
   }

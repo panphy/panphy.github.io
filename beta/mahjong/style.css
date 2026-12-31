@@ -17,6 +17,7 @@ body { background: var(--table); color: var(--ink); font-family: var(--font); -w
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid #ffd45c; outline-offset: 2px; box-shadow: 0 0 0 3px var(--line); }
+.by-hand :focus-visible { outline: none !important; box-shadow: none !important; } /* only the keyboard needs to see where it is */
 #inset { position: fixed; visibility: hidden; padding: max(env(safe-area-inset-top), env(fullscreen-inset-top, 0px)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

@@ -1,6 +1,7 @@
 /* Where every tile goes for what one player sees (game.js, view). Distances on the table are in meters; the
    player's own tiles are placed on the screen, in base pixels (844 across). */
 import { Quaternion, Vector3 } from 'three';
+import { settle } from './settle.js';
 import { PLACES, THROWN } from './scatter.js';
 import { TILE } from './table3d.js';
 import { kindOf } from './tiles.js';
@@ -15,6 +16,7 @@ const TURN = [0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => about(Z, a));
 // Discards are thrown into the middle, at any angle and in no order. A tile keeps its place while it lies there. The pile grows
 // from the middle outwards, each tile a little toward whoever threw it.
 const LEAN = [[0, -.05], [.09, 0], [0, .05], [-.09, 0]];
+let places = PLACES; let size = THROWN; // the same places, moved apart on a deeper table
 let thrown = new Map(); // tile → place in PLACES
 export const pile = { get: () => [...thrown], set: (list) => { thrown = new Map(Array.isArray(list) ? list : []); }, clear: () => { thrown = new Map(); } };
 function placeOf(tile, at) {
@@ -27,31 +29,49 @@ function placeOf(tile, at) {
   thrown.set(tile, best);
   return best;
 }
-// The others' hands with their exposed sets first; gap is a part of a step. The side rows close in a little toward the player
-// to stay on the screen, and their tiles turn with the row so that they stand edge to edge.
-const CLOSE = .1226; const SIDE = [.0207 * Math.sin(CLOSE), -.0207 * Math.cos(CLOSE)];
-const RACK = [
-  null,
-  { s: .68, x: .2990, y: .1310, step: [-SIDE[0], SIDE[1]], gap: .19, turn: -CLOSE },
-  { s: .75, x: .1300, y: .1560, step: [-.0232, 0], gap: .2, turn: 0 },
-  { s: .68, x: -.2990, y: .1310, step: SIDE, gap: .19, turn: CLOSE }
-];
-export const PILE = () => ({ p: new Vector3(0, .062, .02), q: OVER.clone(), s: .5 });
+// A taller screen has a deeper table (table.deep, in meters): the others sit farther out, and their tiles and the discards are larger.
+const larger = (deep) => 1 + Math.min(.32, deep * .6);
+// The others' hands with their exposed sets first; gap is a part of a step. The side rows follow the sides of the screen, so they
+// close in a little toward the player, and their tiles turn with the row so that they stand edge to edge.
+const ROW = { far: .1310, near: -.1441, out: [366.7, 399.8] }; // on a phone: from where to where, and how far out on the screen
+function racks(table) {
+  const { deep } = table; const g = larger(deep); const long = ROW.far - ROW.near; const far = ROW.far + deep - (deep - long * (g - 1)) * .5;
+  const near = far - long * g; const middle = table.project(new Vector3(0, 0, 0)).x; const wider = (g - 1) * 14;
+  const at = (y, out) => (out - wider) / (table.project(new Vector3(1e-3, y, 0)).x - middle) * 1e-3;
+  const x = at(far, ROW.out[0]); const close = Math.atan2(x - at(near, ROW.out[1]), far - near); const step = [.0207 * g * Math.sin(close), -.0207 * g * Math.cos(close)];
+  return [null,
+    { s: .68 * g, x, y: far, step: [-step[0], step[1]], gap: .19, turn: -close },
+    { s: .75 * g, x: .1300 * g, y: .1560 + deep, step: [-.0232 * g, 0], gap: .2, turn: 0 },
+    { s: .68 * g, x: -x, y: far, step, gap: .19, turn: close }];
+}
+export const PILE = () => ({ p: new Vector3(0, .062 + depth / 2, .02), q: OVER.clone(), s: .5 });
 
 // Washing: a heap wider than the pile of discards, and then the four walls, each eighteen long and two high.
-export const HEAP = { s: .66, box: [-.29, .29, -.115, .195] };
+export const HEAP = { s: .66, box: [-.29, .29, -.115, .195] }; export const WALLS = [];
 export const heapPose = (t, i) => ({ // up: 1 face up, 0 face down, turning over between
   p: new Vector3(t.x, t.y, TILE.d * HEAP.s / 2 + Math.sin(Math.PI * t.up) * .013 + i * 2e-6), q: about(Z, t.a).multiply(about(Y, Math.PI * (1 - t.up))), s: HEAP.s, face: kindOf(i)
 });
-const WALL = { s: .60, x: .1880, near: -.112, far: .196 };
-export const WALLS = [0, 1, 2, 3].flatMap((side) => Array.from({ length: 36 }, (_, i) => {
-  const along = ((i >> 1) - 8.5) * .0182; const up = 1 - i % 2; const middle = (WALL.near + WALL.far) / 2; // the upper tile of each pair is taken first
-  const [x, y] = [[-along, WALL.near], [WALL.x, middle - along], [along, WALL.far], [-WALL.x, middle + along]][side];
-  return { side, up, p: new Vector3(x, y, TILE.d * WALL.s * (.5 + up)), q: TURN[side].clone().multiply(OVER), s: WALL.s, face: -1 };
-}));
+const WALL = { s: .60, x: .1880, near: -.112, far: .196 }; let depth = null;
+export function setUp(table) { // for a table this deep
+  const { deep } = table;
+  if (deep === depth) return;
+  depth = deep; const g = larger(deep); HEAP.s = .66 * g;
+  const within = (near, far, most) => { const half = Math.min(far + deep - near, Math.max(most, far - near)) / 2; const mid = (near + far + deep) / 2; return [mid - half, mid + half]; }; // in the middle of it, and no deeper than `most`
+  HEAP.box.splice(2, 2, ...within(-.115, .195, .40 * g)); const [near, far] = within(WALL.near, WALL.far, .37 * g); const middle = (near + far) / 2;
+  WALLS.splice(0, Infinity, ...[0, 1, 2, 3].flatMap((side) => Array.from({ length: 36 }, (_, i) => {
+    const along = ((i >> 1) - 8.5) * .0182 * g; const up = 1 - i % 2; // the upper tile of each pair is taken first
+    const [x, y] = [[-along, near], [WALL.x * g, middle - along], [along, far], [-WALL.x * g, middle + along]][side];
+    return { side, up, p: new Vector3(x, y, TILE.d * WALL.s * g * (.5 + up)), q: TURN[side].clone().multiply(OVER), s: WALL.s * g, face: -1 };
+  })));
+  if (!deep) { places = PLACES; size = THROWN; return; }
+  const rows = racks(table)[1]; const slope = Math.tan(-rows.turn); const k = 1 + Math.min(.5, deep * .7); size = THROWN * k; const [low, high] = within(-.026, .139, .165 * k * k * 1.5);
+  const half = Math.min(rows.x - (rows.y - high) * slope, rows.x - (rows.y - low) * slope) - .0117 * k; // between the rows at the sides
+  places = settle(PLACES.map(([x, y, a]) => ({ x: x / .268 * half, y: low + (y + .026) / .165 * (high - low), a })), { w: TILE.w * size, h: TILE.h * size, box: [-half, half, low, high] }).t.map((p) => [p.x, p.y, p.a]);
+}
+setUp({ deep: 0 });
 
 export function layout(seen, table, { lifted = null, reveal = false, peek = false } = {}) {
-  const poses = new Map();
+  const poses = new Map(); const rows = racks(table);
   const place = (seat) => (seat - seen.seat + 4) % 4;
   const lying = new Set(seen.players.flatMap((p) => p.discards));
   for (const tile of thrown.keys()) if (!lying.has(tile)) thrown.delete(tile);
@@ -59,15 +79,15 @@ export function layout(seen, table, { lifted = null, reveal = false, peek = fals
   seen.players.forEach((p, seat) => {
     const at = place(seat);
     p.discards.forEach((tile) => {
-      const [x, y, turn] = PLACES[placeOf(tile, at)];
+      const [x, y, turn] = places[placeOf(tile, at)];
       const over = tile === last;
-      poses.set(`t${tile}`, { p: new Vector3(x, y, TILE.d * THROWN / 2 + (over ? .003 : 0) + tile * 1e-6), q: about(Z, turn), s: THROWN, face: kindOf(tile), mark: over ? 1 : 0 });
+      poses.set(`t${tile}`, { p: new Vector3(x, y, TILE.d * size / 2 + (over ? .003 : 0) + tile * 1e-6), q: about(Z, turn), s: size, face: kindOf(tile), mark: over ? 1 : 0 });
     });
     if (at === 0) own(p); else rack(p, seat, at);
   });
 
   function rack(p, seat, at) {
-    const r = RACK[at]; let x = r.x; let y = r.y;
+    const r = rows[at]; let x = r.x; let y = r.y;
     const q = about(Z, r.turn).multiply(TURN[at]);
     const lay = (key, face, { up = 0, stand = false, back = false } = {}) => poses.set(key, {
       p: new Vector3(x, y, (stand ? TILE.h / 2 : TILE.d / 2 + up * TILE.d) * r.s),

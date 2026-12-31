@@ -7,7 +7,7 @@ import { ASCII, latinFont, letters, lettersOf } from './fonts.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
 import { createHome } from './home.js';
-import { HEAP, PILE, WALLS, heapPose, layout, pile } from './layout.js';
+import { HEAP, PILE, WALLS, heapPose, layout, pile, setUp } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import { MAKES } from './patterns.js';
 import { SERVER, openTable, sit } from './remote.js';
@@ -77,7 +77,7 @@ function resize() {
   app.style.width = `${turned ? h_ : w}px`; app.style.height = `${turned ? w : h_}px`;
   table?.resize(turned ? h_ : w, turned ? w : h_, keep); scene.fit();
   if (!table) return;
-  const u = table.unit;
+  const u = table.unit; setUp(table);
   Object.assign(play.style, { left: `${keep.left}px`, top: `${keep.top}px`, width: `${table.area.w * u}px`, height: `${table.area.h * u}px` });
   app.style.setProperty('--u', `${u}px`); play.classList.toggle('low', table.area.h < 440);
   document.body.style.setProperty('--sheet-u', `${Math.max(1, Math.min(1.35, u))}`);
@@ -772,6 +772,7 @@ function speak() {
 // ---- start ----
 letters('Chiron GoRound TC', everyLetter() + ASCII); lettersOf([settings.name]); latinFont('600 20px Caveat'); document.fonts.load('20px "Mahjong Hand"', everyLetter()).catch(() => {}); // ready before the first name tag
 resize(); speak(); stir(); sound.setSound(settings.sound); music.setMusic(settings.music);
+for (const [type, by] of [['pointerdown', true], ['keydown', false]]) addEventListener(type, () => document.documentElement.classList.toggle('by-hand', by), true);
 const wakeSound = () => { if (settings.sound || settings.music) sound.wakeSound(); else sound.restSound(); };
 for (const touch of ['pointerdown', 'click', 'keydown']) addEventListener(touch, wakeSound); // a finger counts only once it is lifted
 document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { wakeSound(); table?.wake(); keepAwake(); } else sound.restSound(); });
