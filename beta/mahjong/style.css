@@ -1,5 +1,5 @@
 /* --u is one pixel of the 844 × 390 screen the table was composed on, at the size it is shown now. */
-@font-face { font-family: "Mahjong Hand"; src: url(fonts/hand.ttf); font-display: swap; } @font-face { font-family: "Mahjong Hand Names"; src: url(fonts/hand-names.ttf); font-display: swap; } /* 辰宇落雁體, cut down to the words of the game, and to common characters in names (loaded only when one is needed): see README.md */
+@font-face { font-family: "Mahjong Hand"; src: url(fonts/hand.ttf); size-adjust: 130%; font-display: swap; } @font-face { font-family: "Mahjong Hand Names"; src: url(fonts/hand-names.ttf); size-adjust: 130%; font-display: swap; } /* 辰宇落雁體, cut down to the words of the game, and to common characters in names (loaded only when one is needed): see README.md. Its characters are small in their boxes; at 130% they are as tall as those of the other fonts. */
 :root {
   --ink: #2b2140; --red: #cf2f1f; --navy: #26436b; --u: 1px; --hand: "Mahjong Hand", "Mahjong Hand Names", "Caveat", "Iansui", "Kaiti TC", "BiauKai", "PingFang HK", cursive; --sheet-u: 1; --font: "Chiron GoRound TC", "PingFang HK", "PingFang TC", "Noto Sans HK", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
   --pt: max(env(safe-area-inset-top), env(fullscreen-inset-top, 0px)); --pr: env(safe-area-inset-right); --pb: env(safe-area-inset-bottom); --pl: env(safe-area-inset-left);
@@ -126,7 +126,7 @@ body.at-home { background: #7f9b8c; }
 :lang(en) { --hand: "Caveat", "Mahjong Hand", "Mahjong Hand Names", "Iansui", cursive; } /* Caveat is small for its size; font-size-adjust gives a font standing in for it the same height */
 .sheet-box:lang(en) { font-family: var(--hand); font-size-adjust: 0.3621875; font-size: calc(21 * var(--z)); font-weight: 600; line-height: 1.2; } .sheet-box:lang(en) :is(.choices, .key) { font-family: var(--font); font-size-adjust: none; font-size: calc(15.5 * var(--z)); }
 .sheet:lang(en) h2, .sheet:lang(en) h2 b { font-size: calc(36 * var(--z)); font-weight: 700; -webkit-text-stroke: 0; } .slip:lang(en) { font-size: calc(18 * var(--u)); font-weight: 600; } .hint > b:lang(en), .toast:lang(en), .notice:lang(en) { font-size: calc(21 * var(--u)); font-weight: 600; -webkit-text-stroke: 0; }
-.sheet-box:not(:lang(en)) { font-family: var(--hand); font-size: calc(20 * var(--z)); font-synthesis: none; -webkit-text-stroke: .045em; } .sheet-box:not(:lang(en)) :is(.choices, .key) { font-family: var(--font); font-size: calc(15.5 * var(--z)); -webkit-text-stroke: 0; }
+.sheet-box:not(:lang(en)) { font-family: var(--hand); font-size: calc(19 * var(--z)); font-synthesis: none; -webkit-text-stroke: .045em; } .sheet-box:not(:lang(en)) :is(.choices, .key) { font-family: var(--font); font-size: calc(15.5 * var(--z)); -webkit-text-stroke: 0; }
 /* Sheets of squared paper. The paper is a picture whose corners keep their shape while its middle stretches. */
 .sheet { position: absolute; inset: 0; z-index: 5; display: flex; background: #120d2673; padding: calc(4px + var(--pt)) calc(8px + var(--pr)) calc(4px + var(--pb)) calc(8px + var(--pl)); }
 .sheet-box { --z: calc(1px * var(--sheet-u)); position: relative; margin: auto; width: 100%; max-width: calc(690 * var(--z)); max-height: 100%; display: flex; flex-direction: column; padding: calc(24 * var(--z)) calc(32 * var(--z)) calc(26 * var(--z)) calc(46 * var(--z)); border: 0 solid transparent; border-image: url(img/paper.webp) 54 180 180 54 fill / calc(18 * var(--z)) calc(60 * var(--z)) calc(60 * var(--z)) calc(18 * var(--z)); font-size: calc(15.5 * var(--z)); font-weight: 500; color: #1d2f58; }
@@ -140,7 +140,8 @@ body.at-home { background: #7f9b8c; }
 .pairs .buttons { grid-template-columns: auto auto; }
 .warn { margin: 0 0 8px; font-weight: 700; color: #b3231a; }
 .setting { display: grid; grid-template-columns: 7.2em 1fr; gap: 0 12px; align-items: start; padding: 3px 0; }
-.setting-name { font-weight: 700; padding-top: calc(17 * var(--z)); } .note { font-size: .92em; line-height: 1.45; margin: 0 0 5px calc(6 * var(--z)); }
+.setting:not(:lang(en)) { grid-template-columns: 5.6em 1fr; }
+.setting-name { font-weight: 700; padding-top: calc(17 * var(--z)); } .setting-name:not(:lang(en)) { padding-top: calc(12.5 * var(--z)); } .note { text-wrap: balance; font-size: .92em; line-height: 1.45; margin: 0 0 5px calc(6 * var(--z)); }
 .choices { display: flex; flex-wrap: wrap; }
 .choices label { position: relative; display: block; cursor: pointer; } .choices input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .choices span, .key span { display: grid; place-items: center; height: calc(54 * var(--z)); min-width: calc(60 * var(--z)); padding: 0 calc(17.5 * var(--z)) calc(5 * var(--z)) calc(15.5 * var(--z)); border: 0 solid transparent; border-image: url(img/key.webp) 0 72 0 60 fill / 0 calc(16.2 * var(--z)) 0 calc(13.5 * var(--z)); font-weight: 700; color: #3b2a22; white-space: nowrap; }
@@ -162,7 +163,7 @@ body.at-home { background: #7f9b8c; }
 .timed { position: relative; } .timed .clock { left: calc(14 * var(--z)); right: calc(14 * var(--z)); bottom: calc(3 * var(--z)); height: calc(4 * var(--z)); }
 
 /* The score sheet, composed at 844 × 390 like the table, lies on the bare table with things around it. */
-.sheet:has(.desk) { background: none; padding: 0; } .sheet-box.desk { --z: min(var(--u), 1.9px); flex: none; width: calc(690 * var(--z)); max-width: none; height: calc(384 * var(--z)); max-height: none; padding: 0; font-family: var(--hand); font-size: calc(23 * var(--z)); -webkit-text-stroke: .02em; } .sheet-box.desk:lang(en) { font-size: calc(28 * var(--z)); -webkit-text-stroke: 0; } .desk:lang(en) :is(th, td, .faan b, .sum b) { font-weight: inherit; } .sheet-box.desk:not(:lang(en)) { font-size: calc(25.5 * var(--z)); -webkit-text-stroke: .035em; } .sheet:not(:lang(en)) h2, .sheet:not(:lang(en)) h2 b { -webkit-text-stroke: .04em; }
+.sheet:has(.desk) { background: none; padding: 0; } .sheet-box.desk { --z: min(var(--u), 1.9px); flex: none; width: calc(690 * var(--z)); max-width: none; height: calc(384 * var(--z)); max-height: none; padding: 0; font-family: var(--hand); font-size: calc(23 * var(--z)); -webkit-text-stroke: .02em; } .sheet-box.desk:lang(en) { font-size: calc(28 * var(--z)); -webkit-text-stroke: 0; } .desk:lang(en) :is(th, td, .faan b, .sum b) { font-weight: inherit; } .sheet-box.desk:not(:lang(en)) { font-size: calc(23.5 * var(--z)); -webkit-text-stroke: .035em; } .sheet:not(:lang(en)) h2, .sheet:not(:lang(en)) h2 b { -webkit-text-stroke: .04em; }
 .desk .page { position: absolute; inset: calc(15 * var(--z)) calc(24 * var(--z)) calc(24 * var(--z)) calc(46 * var(--z)); padding-top: calc(5 * var(--z)); overflow-x: hidden; }
 .desk .buttons { position: absolute; right: calc(26 * var(--z)); bottom: calc(20 * var(--z)); margin: 0; }
 .of-props { --z: inherit; position: absolute; pointer-events: none; z-index: 1; filter: var(--tone); }
