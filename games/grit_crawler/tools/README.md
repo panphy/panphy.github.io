@@ -21,7 +21,7 @@ about an hour, so use `--only` with the obstacles you changed, and `--part` to s
 
 - The driver knows each best line but does not think, so a pass means "possible", not "fun".
 - `--rate` compares an obstacle on its best line with a blind drive. A good one is reliable on the line and poor blind.
-- `--mix` checks that every trail has three high obstacles, at most three low ones, and an easier start. The
+- `--mix` checks that every trail has four high obstacles, at most three low ones, and an easier start. The
   ratings are `HIGH` and `LOW` in `drive.mjs`; change them there when an obstacle changes.
 - `--round` shows whether an obstacle can be passed off to one side. It takes about 20 minutes.
 
