@@ -2,9 +2,9 @@
 // A center line runs from the wood, through a canyon and over a lava field, to the snow: straight through every obstacle, with a bend, a climb or a hairpin between them. s is the way along it, u the way across.
 // It starts with an easy gap to warm up in. There is one way: open ground between the obstacles, and each obstacle in a gap in the lie of the land.
 // Inside an obstacle v runs along it and u across, with the middle of its lane at MID, and it may be mirrored. across() turns the trail's u into the obstacle's.
-import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231c';
-import { Body } from './physics.js?v=20261231c';
-import SHAPES_A from './shapes.js?v=20261231c'; import SHAPES_B from './shapes2.js?v=20261231c';
+import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231d';
+import { Body } from './physics.js?v=20261231d';
+import SHAPES_A from './shapes.js?v=20261231d'; import SHAPES_B from './shapes2.js?v=20261231d';
 const { ceil, abs, hypot, max, min, sin, cos, floor, PI, round, exp, sign, tan, sqrt } = Math, mix = (a, b, k) => a + (b - a) * k;
 export const LEN = 4.2, GAP = 1.6, COUNT = 12, MID = .68, WARM = 4.4, FIRST = -1.7, W = 1.32, HU = 2.2, GZ = -7, CELL = .02, PITCH = LEN + GAP, DONE = 1.35, NU = round(2 * HU / CELL) + 1;
 const WOOD = 0, ROCK = 1, SNOW = 2, LAVA = 3, BEACH = 4, GREEN = 5, ORDER = [WOOD, ROCK, LAVA, SNOW], box = (v, a, b, e = .2) => sm(a - e, a, v) * sm(b + e, b, v), bump = (d, r) => sm(r, 0, abs(d));
@@ -91,27 +91,30 @@ export const trophyOf = p => p.k9 === 'bog' ? 'bog' + (p.b === LAVA || p.b === B
 
 /* ---------- things that move */
 const vec = () => [0, 0, 0], Q8 = [0, 0, 1, 0, 1, 0, 0, null], VA = vec(), VB = vec(), PP = vec();
+/** Whatever lies loose. It touches the ground at the points in pts; the kind of thing says where those are, and what is inside it. */
+export class Rigid extends Body {
+  keep() { this.home = [this.p.slice(), this.q.slice()]; }
+  reset() { this.p = this.home[0].slice(); this.q = this.home[1].slice(); this.v = vec(); this.w = vec(); this.f = vec(); this.t = vec(); this.rot(); for (const q of this.pts) q.on = 0; this.asleep = true; this.still = 1; this.sync(); }
+  take(P, x, y, z) { this.push(P, x * .5, y * .5, z * .5); this.hit = 1; } // called on both halves of its own, longer step
+  run(h) {
+    if (this.asleep && !this.hit) return; if (this.hit) this.asleep = false; const k = this.k9 || 900 + 700 * this.m, c = this.c9 || 7 * this.m, ks = k * .7, rub = this.rub || .62;
+    for (const q of this.pts) {
+      this.at(PP, q.l); this.w0.others(PP[0], PP[1], PP[2], Q8, this); const d = Q8[0] - (this.sinks && Q8[6] ? .015 : 0); if (d <= 0) { q.on = 0; continue; } const nx = Q8[1], ny = Q8[2], nz = Q8[3], mv = Q8[7]; this.vel(VA, PP); if (mv) { mv.vel(VB, PP); VA[0] -= VB[0]; VA[1] -= VB[1]; VA[2] -= VB[2]; if (q.on) for (let i = 0; i < 3; i++) q.an[i] += VB[i] * h; } const vn = VA[0] * nx + VA[1] * ny + VA[2] * nz; let N = k * min(d, .03) - c * vn; if (N < 0) N = 0; if (!q.on) { q.on = 1; q.an[0] = PP[0]; q.an[1] = PP[1]; q.an[2] = PP[2]; }
+      let dx = PP[0] - q.an[0], dy = PP[1] - q.an[1], dz = PP[2] - q.an[2]; const dn = dx * nx + dy * ny + dz * nz; dx -= dn * nx; dy -= dn * ny; dz -= dn * nz; let fx = -ks * dx - c * .4 * (VA[0] - vn * nx), fy = -ks * dy - c * .4 * (VA[1] - vn * ny), fz = -ks * dz - c * .4 * (VA[2] - vn * nz); const ft = hypot(fx, fy, fz), mx = rub * N; if (ft > mx) { const g = ft > 0 ? mx / ft : 0; fx *= g; fy *= g; fz *= g; const l = hypot(dx, dy, dz) || 1, t = min(1, mx / ks / l); q.an[0] = PP[0] - dx * t; q.an[1] = PP[1] - dy * t; q.an[2] = PP[2] - dz * t; }
+      this.push(PP, fx + N * nx, fy + N * ny, fz + N * nz); if (mv) mv.take(PP, -2 * (fx + N * nx), -2 * (fy + N * ny), -2 * (fz + N * nz));
+    }
+    for (let i = 0; i < 3; i++) { this.w[i] *= 1 - 1.6 * h; this.v[i] *= 1 - .3 * h; } this.step(h); this.sync(); const e = hypot(...this.v) + hypot(...this.w) * .1; this.still = e < .02 && !this.hit ? this.still + h : 0; this.hit = 0; if (this.still > .35) { this.asleep = true; this.v = vec(); this.w = vec(); }
+  }
+}
 /** A stone or a log lying loose. It touches the ground at the points in pts. */
-class Loose extends Body {
+export class Loose extends Rigid {
   constructor(w, it, m, S) { // S: body-frame measurements from the scan
     const s = it.s; super(m, ...S.I.map(v => v * m * s * s)); this.w0 = w; this.it = it; this.c = S.c.map(v => v * s); this.pts = S.pts.map(p => ({ l: p.map((v, i) => (v - S.c[i]) * s), on: 0, an: vec() })); this.r = max(...this.pts.map(p => hypot(...p.l))) + .01; this.home = null; this.still = 0; this.asleep = false; this.hit = 0; it.g = 0; it.loose = 1;
     // Body turns by a quaternion, the stone was set by a matrix
     const R = it.R, t = R[0] + R[4] + R[8]; let q; if (t > 0) { const k = sqrt(t + 1) * 2; q = [(R[7] - R[5]) / k, (R[2] - R[6]) / k, (R[3] - R[1]) / k, k / 4]; } else if (R[0] > R[4] && R[0] > R[8]) { const k = sqrt(1 + R[0] - R[4] - R[8]) * 2; q = [k / 4, (R[1] + R[3]) / k, (R[2] + R[6]) / k, (R[7] - R[5]) / k]; } else if (R[4] > R[8]) { const k = sqrt(1 + R[4] - R[0] - R[8]) * 2; q = [(R[1] + R[3]) / k, k / 4, (R[5] + R[7]) / k, (R[2] - R[6]) / k]; } else { const k = sqrt(1 + R[8] - R[0] - R[4]) * 2; q = [(R[2] + R[6]) / k, (R[5] + R[7]) / k, k / 4, (R[3] - R[1]) / k]; } this.q = q; this.rot(); this.dir(PP, this.c); this.p = [it.x + PP[0], it.y + PP[1], it.z + PP[2]]; this.sync();
   }
-  keep() { this.home = [this.p.slice(), this.q.slice()]; }
-  reset() { this.p = this.home[0].slice(); this.q = this.home[1].slice(); this.v = vec(); this.w = vec(); this.f = vec(); this.t = vec(); this.rot(); for (const q of this.pts) q.on = 0; this.asleep = true; this.still = 1; this.sync(); }
   sync() { const it = this.it; it.R = this.R; this.dir(PP, this.c); it.x = this.p[0] - PP[0]; it.y = this.p[1] - PP[1]; it.z = this.p[2] - PP[2]; }
-  take(P, x, y, z) { this.push(P, x * .5, y * .5, z * .5); this.hit = 1; } // called on both halves of its own, longer step
   probe(x, y, z, o) { const p = this.p; if (abs(x - p[0]) > this.r || abs(y - p[1]) > this.r || abs(z - p[2]) > this.r) return; if (this.w0.stoneAt(this.it, x, y, z, o)) o[7] = this; }
-  run(h) {
-    if (this.asleep && !this.hit) return; if (this.hit) this.asleep = false; const k = 900 + 700 * this.m, c = 7 * this.m, ks = k * .7;
-    for (const q of this.pts) {
-      this.at(PP, q.l); this.w0.others(PP[0], PP[1], PP[2], Q8, this); const d = Q8[0]; if (d <= 0) { q.on = 0; continue; } const nx = Q8[1], ny = Q8[2], nz = Q8[3], mv = Q8[7]; this.vel(VA, PP); if (mv) { mv.vel(VB, PP); VA[0] -= VB[0]; VA[1] -= VB[1]; VA[2] -= VB[2]; if (q.on) for (let i = 0; i < 3; i++) q.an[i] += VB[i] * h; } const vn = VA[0] * nx + VA[1] * ny + VA[2] * nz; let N = k * min(d, .03) - c * vn; if (N < 0) N = 0; if (!q.on) { q.on = 1; q.an[0] = PP[0]; q.an[1] = PP[1]; q.an[2] = PP[2]; }
-      let dx = PP[0] - q.an[0], dy = PP[1] - q.an[1], dz = PP[2] - q.an[2]; const dn = dx * nx + dy * ny + dz * nz; dx -= dn * nx; dy -= dn * ny; dz -= dn * nz; let fx = -ks * dx - c * .4 * (VA[0] - vn * nx), fy = -ks * dy - c * .4 * (VA[1] - vn * ny), fz = -ks * dz - c * .4 * (VA[2] - vn * nz); const ft = hypot(fx, fy, fz), mx = .62 * N; if (ft > mx) { const g = ft > 0 ? mx / ft : 0; fx *= g; fy *= g; fz *= g; const l = hypot(dx, dy, dz) || 1, t = min(1, mx / ks / l); q.an[0] = PP[0] - dx * t; q.an[1] = PP[1] - dy * t; q.an[2] = PP[2] - dz * t; }
-      this.push(PP, fx + N * nx, fy + N * ny, fz + N * nz); if (mv) mv.take(PP, -2 * (fx + N * nx), -2 * (fy + N * ny), -2 * (fz + N * nz));
-    }
-    for (let i = 0; i < 3; i++) { this.w[i] *= 1 - 1.6 * h; this.v[i] *= 1 - .3 * h; } this.step(h); this.sync(); const e = hypot(...this.v) + hypot(...this.w) * .1; this.still = e < .02 && !this.hit ? this.still + h : 0; this.hit = 0; if (this.still > .35) { this.asleep = true; this.v = vec(); this.w = vec(); }
-  }
 }
 /** A board or slab that can only tip about one line through its middle. */
 class Hinge {

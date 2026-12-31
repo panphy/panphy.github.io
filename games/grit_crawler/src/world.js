@@ -1,6 +1,6 @@
 // The woodland hollow: one ground surface and about two hundred scanned rocks, shared by the physics and the picture.
-import SHAPES_A from './shapes.js?v=20261231c'; import SHAPES_B from './shapes2.js?v=20261231c';
-import { MAPS } from './maps.js?v=20261231c';
+import SHAPES_A from './shapes.js?v=20261231d'; import SHAPES_B from './shapes2.js?v=20261231d';
+import { MAPS } from './maps.js?v=20261231d';
 export const SX = 7.5, SZ = 6.5, CELL = .02, NX = Math.round(2 * SX / CELL) + 1, NZ = Math.round(2 * SZ / CELL) + 1, WATER = -.088;
 /** What a wheel can stand on. grip multiplies the tire's own; soft is how much it drags at a rolling wheel. */
 export const KIND = { soil: 1, rock: 2, wood: 3, moss: 4, bed: 5, plastic: 6, snow: 8, ice: 9, sand: 10, slick: 11, floor: 12, oil: 13, track: 14, mud: 15 };
@@ -93,7 +93,7 @@ export class World {
       const z = -2.72, a = -1.42, b = -3.12, ya = H(a, z), yb = H(b, z), l = Math.hypot(a - b, ya - yb), t = .030; for (const s of [-1, 1]) plank((a + b) / 2, (ya + yb) / 2 + t * .5 + .004, z + s * .104, .105, t, l, -Math.PI / 2, Math.atan2(yb - ya, a - b)); clear((a + b) / 2, z, .4, l + .5, Math.PI / 2);
     }
     this.pallet(2.05, -1.28, .80); this.drain(-1.0, -1.80, 105 / 57.2958); clear(-1.9, -1.6, 1.1, 1.0, 0); clear(.2, -2.1, .8, .9, 0);
-    this.start(); this.setCones([[.62, -3.18, .4], [-.62, -1.42, 1.1], [1.62, 1.92, 2.2], [-1.05, 2.12, .3]]);
+    this.start(); this.setCones([[.62, -3.18, .4], [-.62, -1.42, 1.1], [.70, -.10, 2.2], [-.50, 1.30, .3]]);
   }
   /** a plank bridge across a creek, with a flared ramp at each end */
   span(x, a, b) {
@@ -112,7 +112,7 @@ export class World {
     const { H, clear, deck, plank } = this.tools(); const z0 = -4.12, z1 = -3.30, y = Math.max(H(0, z0), H(0, z1), H(.2, -3.7), H(-.2, -3.7)) + .022; deck(0, y, z0, 0, y, z1, .56, .024); const z = -3.02; this.arch = { x: 0, z, w: .66, h: .46 }; for (const s of [-1, 1]) { const x = s * .33, g = H(x, z); plank(x, g + .22, z, .042, .50, .042, 0, 0, { post: 1, arch: 1 }); plank(x, g + .028, z, .05, .035, .22, 0, 0, { arch: 1 }); } this.arch.y = H(0, z) + .455; clear(0, z, .9, .5, 0); clear(0, -3.7, .7, 1.1, 0);
     }
   setCones(L) {
-    const { H, clear } = this.tools(); this.cones = L.map(([x, z, yaw]) => { const c = { x, z, y: H(x, z), yaw, h: .42, cone: 1, r: .2, a: .14, c: .14, kind: 7 }; this.solids.push(c); clear(x, z, .3, .3, 0); return c; });
+    const { H, clear } = this.tools(); this.cones = L.map(([x, z, yaw]) => { const c = { x, z, y: H(x, z), yaw, h: .42, r: .2 }; clear(x, z, .3, .3, 0); return c; });
   }
   /** o = [depth, nx, ny, nz, grip, kind, drag, moving thing] at the deepest surface */
   query(x, y, z, o) { o[0] = -1; o[6] = 0; o[7] = null; this.floor(x, y, z, o); this.fixed(x, y, z, o); }

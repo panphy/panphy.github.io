@@ -1,7 +1,7 @@
 // The four places. Each one says how its land lies, what the ground is made of, and what people have left there.
-import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20261231c';
-import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20261231c';
-import { fbm, noise, sm, rand, reseed, streamD } from './world.js?v=20261231c';
+import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20261231d';
+import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20261231d';
+import { fbm, noise, sm, rand, reseed, streamD } from './world.js?v=20261231d';
 const { abs, hypot, max, min, sin, cos, floor, PI } = Math, D = PI / 180;
 const smax = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return max(a, b) + h * h * k * .25; };
 const dome = (x, z, cx, cz, rx, rz, h, e = .35) => h * sm(1, e, hypot((x - cx) / rx, (z - cz) / rz));
@@ -60,16 +60,16 @@ const place = {
     w.drain(-2.0, 3.70, 90 * D);
     // things that were here already
     const solid = (n, x, z, yaw, a, t, l, o) => { M(n, x, 0, z, yaw); B(x, t / 2, z, a, t, l, yaw, 0, o); };
-    solid('chest', 1.35, -.2, .5 + PI, .66, .42, .30); solid('toolbox', -1.05, .75, -.6, .40, .20, .26); solid('carton', -2.55, 1.1, .4, .37, .33, .50); solid('carton', -2.25, 1.62, 1.5, .37, .33, .50); solid('can', 2.45, .55, .9, .34, .46, .16); solid('crate2', 2.25, 1.9, 1.35, .52, .40, 1.14); solid('cart', 1.2, -4.15, 0, 1.25, .9, .7); M('spray', 1.0, .35, -4.05, .4); M('hammer', -1.55, 0, -.55, .9); B(-1.55, .012, -.55, .05, .022, .29, .9); M('wrench', 1.9, 0, -1.55, 2.2); B(1.9, .015, -1.55, .06, .03, .38, 2.2);
-    const cyl = (n, x, z, ro, h) => { M(n, x, 0, z, rand() * 6); w.solids.push({ ring: 1, x, y: 0, z, ro, ri: -1, h, r: ro + .05, grip: .8, a: 1, c: 1 }); }; cyl('barrel', 5.05, 4.15, .31, .92); cyl('barrel', 4.35, 4.3, .31, .92); cyl('barrel', -5.1, -4.2, .31, .92); cyl('stool', -.75, 4.3, .17, .88); cyl('stool', 2.9, -4.2, .17, .88);
-    for (const [x, y, z] of [[-1.7, 0, -1.35], [.95, 0, 1.55], [5.1, 0, -3.9], [5.1, .165, -3.9], [5.12, .33, -3.88], [4.45, 0, -4.2]]) { M('tyre', x, y, z, rand() * 6); w.solids.push({ ring: 1, x, y, z, ro: .30, ri: .175, h: .165, r: .34, grip: 1.05 }); }
+    solid('chest', 1.35, -.2, .5 + PI, .66, .42, .30); solid('crate2', 2.25, 1.9, 1.35, .52, .40, 1.14); solid('cart', 1.2, -4.15, 0, 1.25, .9, .7); M('spray', 1.0, .35, -4.05, .4); M('hammer', -1.55, 0, -.55, .9); B(-1.55, .012, -.55, .05, .022, .29, .9); M('wrench', 1.9, 0, -1.55, 2.2); B(1.9, .015, -1.55, .06, .03, .38, 2.2);
+    const cyl = (n, x, z, ro, h) => { M(n, x, 0, z, rand() * 6); w.solids.push({ ring: 1, x, y: 0, z, ro, ri: -1, h, r: ro + .05, grip: .8, a: 1, c: 1 }); }; cyl('barrel', 5.05, 4.15, .31, .92); cyl('barrel', 4.35, 4.3, .31, .92); cyl('barrel', -5.1, -4.2, .31, .92);
+    for (const [x, y, z] of [[5.1, 0, -3.9], [5.1, .165, -3.9], [5.12, .33, -3.88]]) { M('tyre', x, y, z, rand() * 6); w.solids.push({ ring: 1, x, y, z, ro: .30, ri: .175, h: .165, r: .34, grip: 1.05 }); }
     // the bench along the back wall: you drive under it
     { const y = .86; for (const x of [-5.2, -2.95, -.2, 2.2]) for (const z of [4.25]) void z, plank(x, y / 2, 4.62, .09, y, .09); for (const q of [-.2, 0, .2]) plank(-1.5, y + .02, 4.42 + q, .195, .04, 7.6, PI / 2); plank(-1.5, .22, 4.55, .30, .025, 7.4, PI / 2); M('toolbox', -3.3, y + .04, 4.42, .2); M('can', -.9, y + .04, 4.45, .3); M('books', .3, y + .04, 4.4, .5); M('spray', -2.4, y + .04, 4.35, 1); }
     for (const [x, z] of [[-1.9, -2.72], [-2.75, -2.12], [-3.35, -3.0]]) w.cone0 = [x, z]; w.setCones([[.62, -3.18, .4], [-1.45, -2.95, .4], [-2.05, -2.05, 1.1], [-2.95, -3.15, 2], [1.0, .55, .7]]);
     M('lamp', .35, 1.78, .1, 0); M('lamp', 3.9, 1.78, .4, 1); M('wlamp', -4.2, 1.55, Z - .08, PI); M('wlamp', 1.2, 1.55, -Z + .08, 0); // lumber leaning on the wall, a stack of pallets, more tires and boxes
     for (let i = 0; i < 6; i++) { const z = -.3 + i * .21 + rand() * .05, l = 1.7 + rand() * .7, a = 1.30 + rand() * .07; w.boards.push({ x: X - .06 - Math.cos(a) * l / 2, y: Math.sin(a) * l / 2, z, w: .10 + rand() * .06, t: .024, l, yaw: PI / 2, tilt: a }); } B(X - .22, .5, .25, .5, 1, 1.5);
     for (let k = 0; k < 5; k++) { const y = .144 * k, a = 1.57 + (rand() - .5) * .10; for (let j = 0; j < 7; j++) w.boards.push({ x: 4.85 + Math.sin(a) * 0 + (j - 3) * .165, y: y + .133, z: -2.55, w: .125, t: .020, l: .80, yaw: a - 1.57, tilt: 0 }); for (const s of [-1, 0, 1]) w.boards.push({ x: 4.85, y: y + .062, z: -2.55 + s * .34, w: .09, t: .12, l: 1.15, yaw: a, tilt: 0 }); } B(4.85, .36, -2.55, 1.2, .72, .82);
-    solid('carton', -5.2, 3.3, .1, .37, .33, .50); M('carton', -5.22, .335, 3.28, .5); solid('carton', 3.3, 4.35, .3, .37, .33, .50); solid('crate1', -4.0, -4.35, .05, .81, .34, .40); w.off = () => false;
+    solid('crate1', -4.0, -4.35, .05, .81, .34, .40); w.off = () => false;
   },
 };
 

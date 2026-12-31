@@ -1,5 +1,5 @@
 // Back Garden: how the ground lies, and what stands on it. How it looks is in scene5.js.
-import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231c';
+import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231d';
 const { abs, hypot, max, min, sin, cos, PI } = Math, mix = (a, b, t) => a + (b - a) * t;
 export const YARD = { x: 6.80, z: 6.00 }, PATIO = -2.25;
 export const HILLS = [[-1.75, -1.0, .20, .11], [-1.15, -.55, .17, .09], [-2.05, -.35, .22, .13], [-1.40, .08, .19, .10], [-2.45, .30, .16, .08], [-.85, .30, .15, .08], [-2.65, -.85, .17, .10]];
@@ -46,7 +46,7 @@ export function place(w) {
   // pots on the patio, gnomes in the grass
   for (const [x, z, s] of [[-2.0, -2.95, 1.15], [-3.05, -3.55, 1.25], [-4.1, -2.95, 1.1], [2.75, -4.9, 1.5], [3.35, -5.2, 1.1], [-1.25, -5.35, 1.4], [5.9, -3.1, 1.6], [6.2, -3.75, 1.2]]) { P.pots.push([x, z, s, rand() * 6]); ring(x, H(x, z), z, .125 * s, .215 * s); }
   for (const [x, z, yaw] of [[-3.55, 2.35, 2.2], [-4.25, 3.35, 2.6], [-3.35, 3.95, 3.0], [2.45, 2.35, -2.6]]) { P.gnomes.push([x, z, yaw]); }
-  P.chair = [-5.1, -4.55, .7]; for (const s of [-1, 1]) for (const q of [-1, 1]) { const [x, z] = side(...run(-5.1, -4.55, .7, q * .24), .7, s * .24); ring(x, .07, z, .035, .42); } P.can = [1.65, -2.75, 2.2]; ring(1.65, H(1.65, -2.75), -2.75, .10, .20); P.ball = [.75, -.55]; P.spade = [3.42, .27];
+  P.chair = [-5.1, -4.55, .7]; for (const s of [-1, 1]) for (const q of [-1, 1]) { const [x, z] = side(...run(-5.1, -4.55, .7, q * .24), .7, s * .24); ring(x, .07, z, .035, .42); } P.ball = [.75, -.55]; P.spade = [3.42, .27];
   // the hose, from the tap on the wall to the sprinkler
   { const K = [[2.0, -5.9], [2.05, -5.2], [1.5, -4.6], [2.3, -4.0], [2.2, -3.1], [1.2, -2.5], [1.35, -1.7], [2.05, -1.1], [1.75, -.35], [.95, .05], [1.35, .75], [.85, 1.2], [.42, 1.22]], c = (a, b, d, e, t) => .5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t); for (let i = 0; i < K.length - 1; i++) for (let k = 0; k < 10; k++) { const q = j => K[max(0, min(K.length - 1, i + j))], t = k / 10; P.hose.push([c(q(-1)[0], q(0)[0], q(1)[0], q(2)[0], t), c(q(-1)[1], q(0)[1], q(1)[1], q(2)[1], t)]); } P.hose.push(K.at(-1)); for (let i = 1; i < P.hose.length; i++) { const [a, b] = P.hose[i - 1], [x, z] = P.hose[i], l = hypot(x - a, z - b); B((a + x) / 2, (H(a, b) + H(x, z)) / 2 + .010, (b + z) / 2, .020, .022, l + .01, Math.atan2(x - a, z - b)); } }
   P.spray = [MUD.x, MUD.z]; ring(MUD.x, H(MUD.x, MUD.z), MUD.z, .09, .15);

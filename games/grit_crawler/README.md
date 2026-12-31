@@ -15,7 +15,8 @@ in the page's import map).
 | `src/trial.js` | A Time Trial: gates in order, 2 seconds for a flag touched, and the recording for the ghost |
 | `src/world.js`, `src/maps.js`, `src/beach.js`, `src/garden.js` | The ground, the five Time Trials maps, and their gates (`COURSES`). Summer Beach and Back Garden have files of their own for the land |
 | `src/scene.js`, `src/scene2.js`, `src/scene3.js`, `src/scene4.js`, `src/scene5.js`, `src/props.js`, `src/see.js` | The scenery and what is drawn |
-| `src/topple.js` | Things the truck can knock over: the gnomes |
+| `src/loose.js`, `src/things.js` | The loose things on the Time Trials maps (cones, boxes, firewood, stones): where they lie (`LAYOUT`), what they weigh (`KIND`), and how they are drawn |
+| `src/topple.js` | The gnomes, which fall over but never slow the truck |
 | `src/sound.js`, `src/badges.js`, `src/credits.js` | Sound and music, trophies, credits |
 | `*.glb`, `tex/`, `*.hdr` | The truck, the scenery, their textures and the skies |
 | `img/`, `snd/` | Menu, loading and trophy pictures, and the music |

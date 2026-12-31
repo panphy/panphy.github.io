@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import { World } from '../src/world.js';
 import { Truck } from '../src/physics.js';
 import { COURSES, START } from '../src/maps.js';
+import { loosen } from '../src/loose.js';
 import { Trial, pack, unpack, poseAt, posts } from '../src/trial.js';
 
 const args = process.argv.slice(2);
@@ -105,7 +106,7 @@ if (import.meta.main ?? process.argv[1].endsWith('course.mjs')) {
   let failed = 0; const from = +opt('from', 0);
   for (const [id, course] of Object.entries(COURSES)) {
     if (opt('map') && opt('map') !== id) continue;
-    const world = new World(file(id === 'canyon' || id === 'beach' ? 'shapes2.bin' : 'shapes.bin'), id), cost = survey(world, course); let ok = 0;
+    const world = loosen(new World(file(id === 'canyon' || id === 'beach' ? 'shapes2.bin' : 'shapes.bin'), id)), cost = survey(world, course); let ok = 0;
     let long = 0, p = START; for (const g of course.gates) { long += Math.hypot(g[0] - p[0], g[1] - p[1]); p = g; }
     console.log(`${id}: ${course.gates.length - 2} gates, ${long.toFixed(0)} m from gate to gate`);
     for (const t of (opt('speed') || '.45,.55,.65').split(',').map(Number)) {
