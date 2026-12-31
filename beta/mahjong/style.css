@@ -52,10 +52,14 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 
 /* The portraits: js/cast.js draws them, wider than the round picture itself, for stars and sweat around it. */
 .face { display: block; flex: none; width: var(--f); height: calc(var(--f) * 1.019); }
-.seat { --f: calc(63 * var(--u)); } .seat > .face { position: absolute; top: calc(-3 * var(--u)); transition: scale .18s; transform-origin: 50% 60%; } .seat.acting > .face { scale: 1.08; } .tag, .flowers { position: relative; }
+.seat { --f: calc(63 * var(--u)); } .seat > .face { position: absolute; top: calc(-3 * var(--u)); transform-origin: 0 0; } .seat1 > .face, .seat2 > .face { transform-origin: 100% 0; } .tag, .flowers { position: relative; }
 .seat3, .seat2, .seat0 { padding-left: calc(56 * var(--u)); } .seat3 > .face, .seat2 > .face, .seat0 > .face { left: calc(-3 * var(--u)); } .seat1 { padding-right: calc(56 * var(--u)); } .seat1 > .face { right: calc(-3 * var(--u)); }
 .low .seat2 { --f: calc(48 * var(--u)); padding-left: calc(43 * var(--u)); } /* on a short screen the tiles across the table come right under it */
-.seat0 > .face { top: auto; bottom: calc(-4 * var(--u)); }
+.seat0 > .face { top: auto; bottom: calc(-4 * var(--u)); transform-origin: 100% 100%; }
+/* Whoever's turn it is gets a bigger portrait. It grows where there is room: at the sides the name moves over, and nothing else does. */
+.seat.acting { --f: calc(78 * var(--u)); } .low .seat2.acting { --f: calc(60 * var(--u)); } .seat.acting > .face { top: calc(-9 * var(--u)); } .seat0.acting > .face { top: auto; }
+.seat0.acting > .face, .seat2.acting > .face { left: calc(-18 * var(--u)); } .low .seat2.acting > .face { left: calc(-15 * var(--u)); }
+.seat3.acting > :not(.face) { translate: calc(14 * var(--u)) 0; } .seat1.acting > :not(.face) { translate: calc(-14 * var(--u)) 0; }
 
 /* Name plates: painted enamel, stretched in the middle to fit the name */
 .seat { position: absolute; display: flex; flex-direction: column; gap: calc(1 * var(--u)); }
