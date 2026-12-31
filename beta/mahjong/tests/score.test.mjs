@@ -90,6 +90,9 @@ test('坎坎糊: a discard may only complete the pair', () => {
   assert.equal(score('111m444p777s北北北55p', plain).faan, 10);
   assert.equal(items(score('55p444p777s北北北111m', plain)).allPongs, 3); // the last pong came from a discard
   assert.equal(score('55p444p777s北北北111m', { ...plain, self: true }).faan, 10);
+  // 暗槓 is one of the four, 明槓 is not.
+  assert.ok(items(score('55p444p777s111m', { ...plain, self: true, melds: [kong('9m', true)] })).hiddenPongs);
+  assert.equal(items(score('55p444p777s111m', { ...plain, self: true, melds: [kong('9m')] })).hiddenPongs, undefined);
 });
 
 test('九子連環: any shape when self-drawn, all nine waits on a discard', () => {

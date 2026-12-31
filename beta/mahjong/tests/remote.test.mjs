@@ -113,6 +113,14 @@ test('someone seated never gives up; someone who never got in does', (t) => {
   assert.deepEqual(other.log, ['lost', 'offline']); assert.equal(other.made.length, 4);
 });
 
+test('a page out of sight does not come back until it is looked at', (t) => {
+  const page = Object.assign(new EventTarget(), { hidden: true }); globalThis.document = page; t.after(() => { delete globalThis.document; });
+  const { made, link } = setup(t, { back: true }); made[0].open(); made[0].say(lobby(1));
+  made[0].cut(); t.mock.timers.tick(600000); assert.equal(made.length, 1);
+  page.hidden = false; page.dispatchEvent(new Event('visibilitychange')); assert.equal(made.length, 2);
+  link.close();
+});
+
 test('a refusal, or the same person on another page, ends it', (t) => {
   for (const [what, why] of [[(s) => s.say({ type: 'refused', why: 'full' }), 'full'], [(s) => s.cut(4002), 'replaced']]) {
     const { made, log } = setup(t); made[0].open(); what(made[0]); t.mock.timers.tick(60000);

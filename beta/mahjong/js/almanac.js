@@ -53,7 +53,7 @@ export function holidays(y) {
   const e = easter(y); const newYear = find(1, 1); const list = [[first, '元旦'], [newYear, '年初一'], [newYear + 1, '年初二'], [newYear + 2, '年初三'], [ching, '清明節'], [e - 2, '耶穌受難節'], [e - 1, '受難節翌日'], [e + 1, '復活節'], [day(y, 5, 1), '勞動節'], [find(4, 8), '佛誕'], [find(5, 5), '端午節'], [day(y, 7, 1), '回歸紀念日'], [find(8, 15) + 1, '中秋節翌日'], [day(y, 10, 1), '國慶日'], [find(9, 9), '重陽節'], [day(y, 12, 25), '聖誕節'], [day(y, 12, 26), '聖誕節翌日']];
   const sunday = (n) => solar(n).week === 0; const late = [];
   for (const [n, name] of list) if (sunday(n) || out.has(n)) late.push([n, name]); else out.set(n, name);
-  for (const [n, name] of late) { let k = n; while (sunday(k) || out.has(k)) k++; out.set(k, name === '年初一' || name === '年初二' || name === '年初三' ? '年初四' : /翌日$/.test(name) ? name : `${name}翌日`); if (sunday(n) && !out.has(n)) out.set(n, name); }
+  for (const [n, name] of late) { let k = n; while (sunday(k) || out.has(k)) k++; out.set(k, name === '年初一' || name === '年初二' || name === '年初三' ? '年初四' : name === '中秋節翌日' ? '中秋節後第二日' : /翌日$/.test(name) ? name : `${name}翌日`); if (sunday(n) && !out.has(n)) out.set(n, name); }
   years.set(y, out); return out;
 }
 const DIGITS = '一二三四五六七八九十'; const MONTHS = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];

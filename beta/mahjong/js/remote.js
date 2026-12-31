@@ -89,9 +89,10 @@ export function sit({ code, key, name, face = () => null, back = false, server =
     const old = ws; ws = null; try { old?.close(); } catch { /* already closed */ }
     if (!down) { down = true; lost(true); }
     if (++failed >= TRIES && !seated) { finish('offline'); return; }
-    timer = setTimeout(open, AGAIN[Math.min(failed, AGAIN.length) - 1] * (.8 + Math.random() * .4));
+    timer = setTimeout(() => { if (!globalThis.document?.hidden) open(); }, AGAIN[Math.min(failed, AGAIN.length) - 1] * (.8 + Math.random() * .4));
   }
-  // A phone that wakes up, or finds its network again, does not wait for its turn.
+  // A phone that wakes up, or finds its network again, does not wait for its turn. A page out of sight waits for this, or a
+  // forgotten tab would come back again and again and keep its friends waiting.
   function wake() {
     if (over || globalThis.document?.hidden) return;
     if (!ws) { failed = 0; open(); } else if (ws.readyState === 1 && !pinged) { pinged = performance.now(); ws.send('ping'); }

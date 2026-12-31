@@ -14,7 +14,9 @@ import { PROTOCOL, away, command, dueAt, enter, newRoom, stateFor, tick } from '
 
 const SILENT = 35000;  // pages ping every 10 s
 const CHECK = 20000;   // how often silence is looked for while a person is awaited
-const SOCKETS = 12;    // open connections to one table
+const HELLO = 10000;   // how long a new connection has to say who it is
+const SOCKETS = 8;     // connections to one table that have not said so yet
+const SAVES = 20; const SAVED = 4000; // changes of face or options that one connection may make in a row, and how long until one more
 const CODE = /^\/tables\/(\d{4})$/;
 export const CLOSE = { refused: 4001, replaced: 4002, closed: 4003, noisy: 4008 };
 
@@ -66,8 +68,12 @@ export class Table extends DurableObject {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     if (!this.room) this.refuse(server, 'none');
-    else if (this.ctx.getWebSockets().length > SOCKETS) this.refuse(server, 'full');
-    else server.serializeAttachment({ key: null, at: Date.now() });
+    else {
+      // Whoever has not said who they are makes room first, so that nobody can fill the table with idle connections.
+      const open = this.ctx.getWebSockets().map((ws) => [ws, ws.deserializeAttachment()]).filter(([, held]) => held?.at && !held.key).sort((a, b) => a[1].at - b[1].at);
+      for (const [ws] of open.slice(0, Math.max(0, open.length + 1 - SOCKETS))) this.refuse(ws, 'full');
+      server.serializeAttachment({ key: null, at: Date.now() });
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -78,8 +84,14 @@ export class Table extends DurableObject {
     let message;
     try { message = JSON.parse(data); } catch { return; }
     if (message === null || typeof message !== 'object') return;
-    const { key } = ws.deserializeAttachment() ?? {};
+    const held = ws.deserializeAttachment() ?? {}; const { key } = held;
     if (!key) { if (message.type === 'hello') await this.hello(ws, message, now); return; }
+    // Each of these is saved, and the day's share of saved rows is for playing.
+    if (message.type === 'face' || message.type === 'options') {
+      const spent = Math.max(0, (held.spent ?? 0) - (now - (held.last ?? now)) / SAVED);
+      if (spent > SAVES - 1) { this.tell(ws, key, [], now); return; }
+      ws.serializeAttachment({ ...held, spent: spent + 1, last: now });
+    }
     const done = command(this.room, key, message, now);
     if (!done) {
       // A page that acted on something already past gets the table as it is now.
@@ -159,7 +171,7 @@ export class Table extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       const held = ws.deserializeAttachment();
       const heard = Math.max(held?.at ?? 0, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0);
-      if (!held?.at || now - heard < SILENT) continue;
+      if (!held?.at || (held.key ? now - heard < SILENT : now - held.at < HELLO)) continue;
       ws.serializeAttachment({ key: null });
       ws.close(CLOSE.closed, 'silent');
       const done = held.key && away(this.room, held.key, now);

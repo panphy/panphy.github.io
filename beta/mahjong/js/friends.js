@@ -24,7 +24,8 @@ export function whoSheet(app, { joining, name, code = '', face, back, go }) {
     send.disabled = true; busy.textContent = t('connecting');
     go({ name: who.value.trim(), code: number?.value });
   }
-  who.addEventListener('input', check);
+  const trim = () => { const letters = [...who.value]; if (letters.length > LETTERS) who.value = letters.slice(0, LETTERS).join(''); check(); };
+  who.addEventListener('input', (e) => { if (e.isComposing) check(); else trim(); }); who.addEventListener('compositionend', trim); trim();
   number?.addEventListener('input', () => { number.value = number.value.replace(/\D/g, ''); check(); });
   for (const box of [who, number]) box?.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.isComposing) return; if (ready()) submit(); else if (box === who) number?.focus(); });
   const portrait = face(() => ({ name: who.value, code: number?.value }));
@@ -68,7 +69,7 @@ export function inviteSheet(app, { code, table = null, portrait, remove, back })
 export function lobbySheet(app, { send, leave, portrait, changed }) {
   const page = h('div.lobby'); const feet = h('div.feet'); let last = ''; let now = null; let over = false; let panel = null;
   const show = () => { over = false; panel = sheet(app, page, { label: t('lobby'), stay: true, name: '.waiting', buttons: [feet] }); };
-  const back = () => { show(); draw(now); };
+  const back = () => { last = ''; show(); draw(now); }; // drawn anew, as portraits stop once they are off the page
   // Other sheets lie over this one; it is drawn again on the way back.
   const invite = () => { over = true; inviteSheet(app, { code: now.code, back }); };
   function rules() {

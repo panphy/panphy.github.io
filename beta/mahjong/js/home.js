@@ -50,7 +50,7 @@ export function createHome({ home, room, calendar, choose, seenDay }) {
     await Promise.race([Promise.all([paperReady, fonts, ...pictures.map((i) => i.decode().catch(() => {}))]), new Promise((done) => { setTimeout(done, 2500); })]); if (wanted !== n) return; const old = shown; shown = n;
     back.src = pictures[0].src; front.src = pictures[1].src; date.textContent = spoken(n); pen = null;
     if (old !== null && top && going) { falling.push({ tex: top, from: clock, way: falling.length % 2 ? 1 : -1 }); top = null; }
-    print(); calendar.classList.add('on'); fonts.then(() => { if (shown === n) print(); }); if (n === today()) seenDay.set(n);
+    print(); calendar.classList.add('on'); fontsFor(n, saved).then(() => { if (shown === n) print(); }); if (n === today()) seenDay.set(n);
   }
   let timer = 0; const midnight = () => { clearTimeout(timer); timer = setTimeout(() => { check(); midnight(); }, untilMidnight() + 500); };
   function check() { const n = today(); if (!holding && wanted !== n && !home.hidden) turn(n); }
@@ -78,10 +78,10 @@ export function createHome({ home, room, calendar, choose, seenDay }) {
     const q = swing(t) * (FAN.turns - 1); const i = Math.min(FAN.turns - 2, Math.floor(q)); const row = Math.floor(t * 15) % 3; const { width: w, height } = fan;
     f.globalCompositeOperation = 'copy'; f.globalAlpha = 1; f.drawImage(head, i * w, row * height, w, height, 0, 0, w, height); f.globalCompositeOperation = 'source-atop'; f.globalAlpha = q - i; f.drawImage(head, (i + 1) * w, row * height, w, height, 0, 0, w, height);
   }
-  let drawn = 0;
+  let drawn = 0; let fluttered = 0;
   function step(ms) {
-    going = requestAnimationFrame(step); const t = ms / 1000 + 3; if (ready && ms - drawn > 32) { drawn = ms; television(t); blow(t); }
-    const x = Math.min(1, Math.max(0, (swing(t - .35) - .5) / .42)); flutter(t, x * x * (3 - 2 * x));
+    going = requestAnimationFrame(step); const t = ms / 1000 + 3; const due = ms - drawn > 32; if (due) { drawn = ms; if (ready) { television(t); blow(t); } }
+    const x = Math.min(1, Math.max(0, (swing(t - .35) - .5) / .42)); if (due || falling.length || pen?.on < 1 || ms - fluttered > 15 && Math.max(air, x) > .02) if (!home.inert || falling.length || pen?.on < 1) { fluttered = ms; flutter(t, x * x * (3 - 2 * x)); } // thirty pictures a second while the paper hangs still, sixty at most, and none under an open sheet
   }
 
   new MutationObserver(() => { if (!home.inert && pen) clean(); }).observe(home, { attributeFilter: ['inert'] }); // as the sheet that it opened closes

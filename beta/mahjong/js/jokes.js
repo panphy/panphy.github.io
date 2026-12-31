@@ -15,11 +15,12 @@ export const DAYS = {
   年初二: ['開年飯食飽先開枱', 'Lunar New Year: eat first, then play'], 年初三: ['今日唔拜年，喺屋企打牌', 'No visits today. Mahjong at home.'],
   聖誕節: ['交換禮物，又係毛巾', 'Christmas: another towel. How lovely.'], 聖誕節翌日: ['火雞仲未食完', 'Boxing Day: still eating that turkey'],
   中秋節翌日: ['月餅仲有成盒', 'Mid-Autumn: a whole box of mooncakes left'], 端午節: ['食咗三隻糭，坐低先', 'Dragon Boat Festival: three dumplings in'],
+  中秋節後第二日: ['月餅仲有半盒', 'Mid-Autumn: half a box of mooncakes left'],
   勞動節: ['今日邊個都唔使洗碗', 'Labor Day: nobody washes up']
 };
 export const DONT = [['詐糊', 'False wins'], ['遲到', 'Being late'], ['拗番數', 'Arguing faan'], ['掛住睇戲', 'Watching TV'], ['臨時甩底', 'Backing out'], ['扮晒高手', 'Showing off'], ['催人出牌', 'Rushing people'], ['發脾氣', 'Sulking']];
 export const GOOD = [['近風扇', 'by the fan'], ['對住電視', 'facing the TV'], ['近零食', 'by the snacks'], ['近窗口', 'by the window']];
 export const BAD = [['近廁所', 'by the toilet'], ['對正廚房', 'by the kitchen'], ['電話隔籬', 'by the phone'], ['凳腳唔平', 'wobbly stool']];
-const NAMES = { 元旦: 'New Year’s Day', 年初一: 'Lunar New Year’s Day', 年初二: 'Second day of Lunar New Year', 年初三: 'Third day of Lunar New Year', 年初四: 'Fourth day of Lunar New Year', 清明節: 'Ching Ming Festival', 耶穌受難節: 'Good Friday', 受難節翌日: 'The day after Good Friday', 復活節: 'Easter Monday', 勞動節: 'Labor Day', 佛誕: 'The Birthday of the Buddha', 端午節: 'Dragon Boat Festival', 回歸紀念日: 'HKSAR Establishment Day', 中秋節翌日: 'The day after Mid-Autumn Festival', 國慶日: 'National Day', 重陽節: 'Chung Yeung Festival', 聖誕節: 'Christmas Day', 聖誕節翌日: 'Boxing Day' };
+const NAMES = { 元旦: 'New Year’s Day', 年初一: 'Lunar New Year’s Day', 年初二: 'Second day of Lunar New Year', 年初三: 'Third day of Lunar New Year', 年初四: 'Fourth day of Lunar New Year', 清明節: 'Ching Ming Festival', 耶穌受難節: 'Good Friday', 受難節翌日: 'The day after Good Friday', 復活節: 'Easter Monday', 勞動節: 'Labor Day', 佛誕: 'The Birthday of the Buddha', 端午節: 'Dragon Boat Festival', 回歸紀念日: 'HKSAR Establishment Day', 中秋節翌日: 'The day after Mid-Autumn Festival', 中秋節後第二日: 'Second day after Mid-Autumn Festival', 國慶日: 'National Day', 重陽節: 'Chung Yeung Festival', 聖誕節: 'Christmas Day', 聖誕節翌日: 'Boxing Day' };
 export const holidayName = (name) => NAMES[name] ?? `The day after ${NAMES[name.replace(/翌日$/, '')] ?? 'a holiday'}`;
 export const ANIMAL = { 鼠: 'Rat', 牛: 'Ox', 虎: 'Tiger', 兔: 'Rabbit', 龍: 'Dragon', 蛇: 'Snake', 馬: 'Horse', 羊: 'Goat', 猴: 'Monkey', 雞: 'Rooster', 狗: 'Dog', 豬: 'Pig' };

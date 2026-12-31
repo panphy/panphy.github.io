@@ -3,6 +3,7 @@ import { choose } from './bot.js';
 import { createCast, guess, known, someFace } from './cast.js';
 import { WHO } from './faces.js';
 import { inviteSheet, lobbySheet, messageSheet, whoSheet } from './friends.js';
+import { ASCII, latinFont, letters, lettersOf } from './fonts.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
 import { createHome } from './home.js';
@@ -37,6 +38,7 @@ if (!MOODS[settings.mood]) settings.mood = 'auto'; if (!MAKES.includes(settings.
 settings.cast = [0, 1, 2].map((i) => (known(settings.cast?.[i]) ? settings.cast[i] : null));
 if (!known(settings.face)) { settings.face = someFace(settings.cast); write(SETTINGS, settings); } // a new player starts with any of them
 const keepSettings = () => write(SETTINGS, settings);
+setLanguage(settings.language); // before the calendar is printed
 const keepGame = () => write(GAME, game && game.phase !== 'end' ? { version: 1, game, crowd, faces: chosen, pile: pile.get() } : null);
 function savedGame() {
   const saved = read(GAME);
@@ -63,7 +65,9 @@ function inset() {
   const s = getComputedStyle(probe);
   return Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, parseFloat(s[`padding-${side}`]) || 0]));
 }
+let sized = ''; const sizeNow = () => JSON.stringify([innerWidth, innerHeight, devicePixelRatio, inset()]);
 function resize() {
+  sized = sizeNow();
   const w = innerWidth; const h_ = innerHeight;
   const turned = h_ > w && w < 600; // an upright phone: the table lies on its side
   const edge = inset();
@@ -78,7 +82,7 @@ function resize() {
   app.style.setProperty('--u', `${u}px`); play.classList.toggle('low', table.area.h < 440);
   document.body.style.setProperty('--sheet-u', `${Math.max(1, Math.min(1.35, u))}`);
   document.body.style.setProperty('--sheet-fit', `${Math.min(1.35, u)}`); // for the sheets that must show whole
-  if (seen) show({ ms: 0 });
+  if (seen && !dealing) show({ ms: 0 });
 }
 
 // The moving part fades in over the still picture once it plays. If the device will not play it, the picture stays.
@@ -119,6 +123,7 @@ function spread() {
 }
 const absent = (seat) => { const person = room?.seats[seat]; return Boolean(person && (!person.here || person.asleep || person.waiting)); }; // the computer plays for them
 
+let dealing = false; // the tiles are being washed: nobody has a hand to show yet
 let grown = null; // whose portrait is the big one
 function drawSeats(state) {
   const acting = state.phase === 'turn' || state.phase === 'flower' ? state.turn : null;
@@ -272,7 +277,7 @@ async function present(now, mine, id) {
     show({ from: { [key]: PILE() } });
     sound.draw(draw.seat);
     if (draw.seat === ME) { $('say').textContent = tileName(kindOf(draw.tile)); }
-    await wait(draw.seat === ME ? 120 : 200);
+    await wait(draw.seat === ME ? 120 : 200); if (id !== run) return;
   }
   if (over) await handOver(id);
   else show();
@@ -329,7 +334,7 @@ async function washTiles(id) {
 
 async function dealHand(now, events, id) {
   flowersShown = [[], [], [], []]; pile.clear(); cast.start();
-  lifted = null;
+  lifted = null; dealing = true;
   seen = now;
   for (const key of table.keys()) table.remove(key);
   $('seats').replaceChildren(); $('round').replaceChildren(); $('hand').replaceChildren(); $('hint').hidden = true;
@@ -352,7 +357,7 @@ async function dealHand(now, events, id) {
     const away = slot.p.clone(); away[slot.side % 2 ? 'x' : 'y'] *= 1.12; const end = times.length * 78;
     table.place(`f-wall${i}`, { ...slot, p: away, s: .08 }, { from: slot, ms: 170, delay: end, even: true });
   });
-  show({ from, ms: 250 });
+  dealing = false; show({ from, ms: 250 });
   sound.deal(times);
   await wait(still ? 0 : times.length * 78 + 165); if (id !== run) return;
   for (const key of table.keys()) if (key.startsWith('f-wall')) table.remove(key);
@@ -385,7 +390,7 @@ function drawCalls(list) {
   }));
   // Several ways to 上 or 槓: show each as its tiles.
   const pick = (type, options) => {
-    box.replaceChildren(button('pass', main), ...options.map((a) => {
+    box.replaceChildren(seen.phase === 'turn' ? '' : clockBar() ?? '', lacquer('back', t('back'), { onclick: main }), ...options.map((a) => {
       const tiles = type === 'chow' ? [...a.tiles, seen.last.tile].sort((x, y) => x - y).map(kindOf) : [a.kind];
       return h('button.tray', { 'aria-label': `${t(type)} ${tiles.map(tileName).join(' ')}`, onclick: () => answer(a) }, tiles.map((k) => tilePicture(k)));
     }));
@@ -447,7 +452,7 @@ function seatCrowd() {
 
 async function playOn() {
   const id = ++run;
-  clock = null; room = null; seatCrowd();
+  clock = null; room = null; dealing = false; seatCrowd();
   toTable();
   if (game.players) { seen = view(game, ME); flowersShown = game.players.map((p) => [...p.flowers]); paintMood(); show({ ms: 0 }); }
   while (id === run) {
@@ -476,7 +481,11 @@ async function playOn() {
   }
 }
 
+// Playing alone after all: the seat at a table with friends stays kept for a while, but this page no longer goes back to it.
+function hangUp() { if (!link) return; link.close(); link = null; lobby = null; write(SEATED, null); $('homeNote').replaceChildren(); }
+
 function begin() {
+  hangUp();
   game = newGame(settings.rules, Math.floor(Math.random() * 4)); crowd = nextCrowd; nextCrowd = someone(); chosen = wanted();
   seen = null; for (const key of table.keys()) table.remove(key);
   keepGame(); playOn();
@@ -494,8 +503,8 @@ function toHome() {
   game = null; seen = null; room = null;
   $('toast').hidden = true; $('shout').hidden = true;
   for (const name of ['seats', 'round', 'hand']) $(name).replaceChildren();
-  play.hidden = true; home.hidden = false; scene.clean(); music.goTo('home');
-  notice(); paintMood(); drawHome(); stir();
+  play.hidden = true; home.hidden = false; dealing = false; scene.clean(); music.goTo('home');
+  notice(); paintMood(); drawHome(); stir(); if (!link) letSleep();
 }
 
 // ---- at a table with friends ----
@@ -516,40 +525,41 @@ function sitDown(code, { back = false, opened = false } = {}) {
   const mine = link = sit({
     code, key, name: settings.name, face: () => settings.face, back,
     came: (state) => { if (state.move !== room?.move) hurry = true; }, // the others are past the deal
-    lost: (yes) => { mine.lost = yes; if (yes) stopAsking(); notice(); },
+    lost: (yes) => { mine.lost = yes; if (yes) { stopAsking(); mine.sent = null; } notice(); }, // a move on its way then may never have arrived
     ended: (why) => {
       if (why !== 'replaced') write(SEATED, null);
-      link = null; lobby = null;
+      link = null; lobby = null; $('homeNote').replaceChildren();
       if (play.hidden) { run++; room = null; } else toHome();
       if (why !== 'none') messageSheet(app, t(`why_${why}`));
       else if (mine.sat) messageSheet(app, t('why_closed'));
       else if (!back) messageSheet(app, t('why_none')); // otherwise the game ended while this page was closed
     }
   });
+  $('homeNote').replaceChildren(back ? t('connecting') : '');
   follow(mine, id, opened);
 }
 
 async function follow(mine, id, opened) {
-  let shown = null; let sent = null; let first = true;
+  let shown = null; let first = true;
   while (id === run) {
     const state = await mine.next();
     if (id !== run) return;
     if (first) {
-      first = false; mine.sat = true; write(SEATED, { code: mine.code }); keepAwake();
+      first = false; mine.sat = true; $('homeNote').replaceChildren(); write(SEATED, { code: mine.code }); keepAwake();
       if (opened) mine.send({ type: 'options', options: { ...settings.rules, pace: settings.pace } });
     }
     const news = state.move !== shown; const next = shown !== null && state.move === shown + 1;
-    room = state; setPeople(state.names, mine.code); setClock(state);
+    room = state; setPeople(state.names, mine.code); lettersOf(state.names); setClock(state);
     if (state.stage === 'lobby') {
       if (!play.hidden) toLobby();
-      shown = state.move; sent = null;
+      shown = state.move; mine.sent = null;
       lobby ??= lobbySheet(app, { send: mine.send, leave: () => { lobby.close(); lobby = null; leave(); }, portrait: sitter, changed: (name, value) => { if (name === 'pace') settings.pace = value; else settings.rules[name] = value; keepSettings(); } });
       lobby.draw(state);
       continue;
     }
     if (lobby) { lobby.close(); lobby = null; }
     if (play.hidden) { closeSheet(); toTable(); }
-    if (news) { stopAsking(); paper?.close(); sent = null; }
+    if (news) { stopAsking(); paper?.close(); mine.sent = null; }
     shown = state.move;
     if (!state.seen) { seen = null; notice(); continue; }
     if (news) {
@@ -568,8 +578,8 @@ async function follow(mine, id, opened) {
     if (state.stage === 'end') { if (paper) paper.refresh(); else finalScores(); } else if (seen.phase === 'over') { if (paper) paper.refresh(); else results(); } else if (seen.actions.length) {
       // Nothing is asked of a player the computer is standing in for, nor twice of one whose answer is on its way.
       if (state.seats[ME].asleep) stopAsking();
-      else if (!answer && sent !== state.move && !mine.waiting() && !mine.lost) {
-        askPlayer().then((action) => { if (mine.send({ type: 'act', move: state.move, action })) sent = state.move; });
+      else if (!answer && mine.sent !== state.move && !mine.waiting() && !mine.lost) {
+        askPlayer().then((action) => { if (mine.send({ type: 'act', move: state.move, action })) mine.sent = state.move; });
       }
     } else stopAsking();
   }
@@ -579,7 +589,7 @@ async function follow(mine, id, opened) {
 function toLobby() {
   paper?.close(); closeSheet(); stopAsking(); lifted = null; seen = null; clock = null;
   for (const key of table.keys()) table.remove(key);
-  play.hidden = true; home.hidden = false; scene.clean(); music.goTo('home'); notice(); paintMood(); drawHome(); stir();
+  play.hidden = true; home.hidden = false; dealing = false; scene.clean(); music.goTo('home'); notice(); paintMood(); drawHome(); stir();
 }
 
 for (const touch of ['pointerdown', 'keydown']) addEventListener(touch, () => { if (link && room?.seats[ME]?.asleep) link.send({ type: 'here' }); });
@@ -614,7 +624,7 @@ function winnerBlock(w) {
   const rest = p.hand.slice(); if (from === null && tile !== null && !w.items.some(([k]) => /Flowers$/.test(k) && k !== 'noFlowers')) rest.splice(rest.indexOf(tile), 1);
   const flowerWin = tile === null && w.items.some(([k]) => k === 'sevenFlowers' || k === 'eightFlowers');
   return h('div.winner',
-    h('div.top', h('h2', cast.portrait(faceAt(w.seat), 'win'), h('span.name', playerName(w.seat)), h('b', english() ? (w.seat === ME ? 'win!' : 'wins!') : `${from === null && !flowerWin ? t('selfWin') : t('win')}！`), from === null ? null : h('small', `${english() ? 'from ' : ''}${playerName(from)}${english() ? '' : '出銃'}`, cast.portrait(faceAt(from), 'cry'))),
+    h('div.top', h('h2', cast.portrait(faceAt(w.seat), 'win'), h('span.name', playerName(w.seat)), h('b', english() ? (w.seat === ME ? 'win!' : 'wins!') : `${from === null && !flowerWin ? t('selfWin') : t('win')}！`), from === null ? null : h('small', english() ? `from ${from === ME ? 'you' : playerName(from)}` : `${playerName(from)}出銃`, cast.portrait(faceAt(from), 'cry'))),
       p.flowers.length ? h('span.set.small', p.flowers.map((x) => pictureOf(x))) : null),
     h(`div.shown${p.melds.flatMap((m) => m.tiles).length + rest.length > 15 ? '.full' : ''}`, p.melds.map((m) => h('span.set', m.tiles.map((x) => pictureOf(x)))), h('span.set', rest.map((x) => pictureOf(x))),
       tile === null ? null : h('span.set.won', pictureOf(tile), ring())),
@@ -623,7 +633,7 @@ function winnerBlock(w) {
 }
 
 // The score sheet lies on the bare table, with things from the table around it.
-const desk = (on) => { table.bare(on); play.classList.toggle('under', on); };
+const desk = (on) => { cast.cover(on); table.bare(on); play.classList.toggle('under', on); };
 const around = () => ['mug', 'pencil', 'fruita', 'fruitb', 'diea', 'dieb'].map((name) => { const el = piece('span', 'props', name, { 'aria-hidden': 'true' }); el.classList.add(name); return el; });
 
 // What lies on the desk now: close() takes it away, refresh() is for news from the table server.
@@ -687,7 +697,7 @@ function pickFace(seat, back) {
   const take = (face) => {
     // Two people never have the same face: whoever had it before gets one by chance.
     if (face) settings.cast = settings.cast.map((other, i) => (other === face && i !== seat - 1 ? null : other));
-    if (seat === ME) { settings.face = face; link?.send({ type: 'face', face }); if (game) seatCrowd(); if (seen) { drawSeats(seen); drawRound(seen); } } else { if (!face && !now) nextCrowd = someone(); settings.cast[seat - 1] = face; }
+    if (seat === ME) { settings.face = face; link?.send({ type: 'face', face }); if (game) seatCrowd(); if (seen && !dealing) { drawSeats(seen); drawRound(seen); } } else { if (!face && !now) nextCrowd = someone(); settings.cast[seat - 1] = face; }
     pleased = seat; done(true);
   };
   const option = (face) => { const picture = face ? cast.portrait(face) : h('span.face.any', { 'aria-hidden': 'true' }, '？'); const name = face ? faceName(face) : t('random');
@@ -703,8 +713,8 @@ function settingsSheet(back) {
     choice(t('tiles'), [{ value: 'auto', label: t('withTable') }, ...MAKES.map((m) => ({ value: m, label: [tileBack(m), t(m)] }))], settings.tiles, set('tiles', paintMood)),
     choice(t('tap'), [{ value: false, label: t('twoTaps') }, { value: true, label: t('oneTap') }], settings.oneTap, set('oneTap')),
     choice(t('showWaits'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.waits, set('waits', drawHint)),
-    choice(t('sound'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.sound, set('sound', () => sound.setSound(settings.sound))),
-    choice(t('music'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.music, set('music', () => music.setMusic(settings.music)))], { label: t('settings'), buttons: [lacquer('back', t('back'), { onclick: back })] });
+    choice(t('sound'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.sound, set('sound', () => { sound.setSound(settings.sound); wakeSound(); })),
+    choice(t('music'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.music, set('music', () => { music.setMusic(settings.music); wakeSound(); }))], { label: t('settings'), buttons: [lacquer('back', t('back'), { onclick: back })] });
 }
 function rulesSheet() {
   setPeople(null, nextCrowd, wanted());
@@ -740,7 +750,7 @@ $('menu').addEventListener('click', menuSheet);
 
 // The choices on the calendar.
 function pickHome(name) {
-  if (name === 'resume') { const saved = savedGame(); if (saved) { game = saved.game; crowd = saved.crowd ?? someone(); chosen = (saved.faces ?? []).map((face) => (known(face) ? face : null)); pile.set(saved.pile); playOn(); } }
+  if (name === 'resume') { const saved = savedGame(); if (saved) { hangUp(); game = saved.game; crowd = saved.crowd ?? someone(); chosen = (saved.faces ?? []).map((face) => (known(face) ? face : null)); pile.set(saved.pile); playOn(); } }
   else if (name === 'alone') rulesSheet();
   else if (name === 'faanTable') faanSheet(closeSheet);
   else if (name === 'settings') settingsSheet(closeSheet);
@@ -748,7 +758,7 @@ function pickHome(name) {
 }
 function drawHome() {
   scene.draw({ saved: Boolean(savedGame()), live: Boolean(table) });
-  if (SERVER) new Image().src = `mahjong/img/friends${english() ? '-en' : ''}.webp`; // ready for the sheets behind 開枱 and 戥腳
+  if (SERVER) Object.assign(new Image(), { fetchPriority: 'low', src: `mahjong/img/friends${english() ? '-en' : ''}.webp` }); // ready for the sheets behind 開枱 and 戥腳
   $('language').replaceChildren(h('button.language', languageSwitch(() => home.querySelector('.language').focus({ preventScroll: true }))), fullButton() ?? []);
 }
 
@@ -756,20 +766,25 @@ function speak() {
   setLanguage(settings.language);
   document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK';
   $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'small', 'calendar'));
-  if (home.hidden) { if (seen) show({ ms: 0 }); if (answer) drawCalls(seen.actions); notice(); } else drawHome();
+  if (home.hidden) { if (seen && !dealing) show({ ms: 0 }); if (answer) drawCalls(seen.actions); notice(); } else drawHome();
 }
 
 // ---- start ----
-for (const font of ['700 20px "Chiron GoRound TC"', '900 20px "Chiron GoRound TC"', '20px "Mahjong Hand"', '600 20px Caveat', '20px Iansui']) document.fonts.load(font, everyLetter()).catch(() => {}); // ready before the first name tag
+letters('Chiron GoRound TC', everyLetter() + ASCII); lettersOf([settings.name]); latinFont('600 20px Caveat'); document.fonts.load('20px "Mahjong Hand"', everyLetter()).catch(() => {}); // ready before the first name tag
 resize(); speak(); stir(); sound.setSound(settings.sound); music.setMusic(settings.music);
-for (const touch of ['pointerdown', 'click', 'keydown']) addEventListener(touch, sound.wakeSound); // a finger counts only once it is lifted
-document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } else sound.restSound(); });
-let lock = null;
-async function keepAwake() { if ((play.hidden && !link) || (lock && !lock.released)) return; try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not offered here */ } }
+const wakeSound = () => { if (settings.sound || settings.music) sound.wakeSound(); else sound.restSound(); };
+for (const touch of ['pointerdown', 'click', 'keydown']) addEventListener(touch, wakeSound); // a finger counts only once it is lifted
+document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { wakeSound(); table?.wake(); keepAwake(); } else sound.restSound(); });
+let lock = null; let locking = false; const mayStayOn = () => !play.hidden || Boolean(link);
+async function keepAwake() {
+  if (!mayStayOn() || locking || (lock && !lock.released)) return;
+  locking = true; try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not offered here */ } locking = false; if (!mayStayOn()) letSleep();
+}
+function letSleep() { lock?.release()?.catch(() => {}); lock = null; }
 play.addEventListener('pointerdown', keepAwake);
 try {
-  table = createTable($('table'));
-  addEventListener('resize', resize); visualViewport?.addEventListener('resize', resize);
+  table = createTable($('table'), { onFail: () => sheet(app, h('p.message', t('failed')), { label: t('failed'), name: '.narrow', stay: true, buttons: [lacquer('retry', t('retry'), { onclick: () => location.reload() })] }) });
+  const resized = () => { if (sizeNow() !== sized) resize(); }; addEventListener('resize', resized); visualViewport?.addEventListener('resize', resized);
   resize(); paintMood(); drawHome(); stir(); $('homeNote').replaceChildren();
   if (SERVER) {
     const seat = read(SEATED)?.code; const asked = new URLSearchParams(location.search).get('table')?.match(/^\d{4}$/)?.[0]; // from a friend's link

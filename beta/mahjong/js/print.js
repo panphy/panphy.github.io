@@ -1,6 +1,7 @@
 // Prints one day of the start screen's calendar on a sheet of paper, 272 × 336 of its own pixels.
 import { almanac } from './almanac.js';
 import { ANIMAL, BAD, DAYS, DONT, GOOD, JOKES, holidayName } from './jokes.js';
+import { ASCII, latinFont, letters } from './fonts.js';
 import { english, t } from './text.js';
 
 export const PAGE = { w: 272, h: 336 };
@@ -24,13 +25,12 @@ export function spoken(n) { // the day in words, for screen readers
   const name = (s) => s[0] + s.slice(1).toLowerCase(); return `${name(a.weekEn)}, ${name(a.monthEn)} ${a.d}, ${a.y}${a.holiday ? `, ${holidayName(a.holiday)}` : ''}`;
 }
 
-const picture = (src) => new Promise((done) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = `mahjong/img/home/${src}.webp`; });
-let stock = [null, null]; export const paperReady = Promise.all([picture('sheet'), picture('ink')]).then((r) => { stock = r; });
-// The letters of one day only: a whole Chinese font is large.
+const picture = (src, v = '') => new Promise((done) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = `mahjong/img/home/${src}.webp${v}`; });
+let stock = [null, null]; export const paperReady = Promise.all([picture('sheet'), picture('ink', '?v=2')]).then((r) => { stock = r; });
 export function fontsFor(n, saved) {
   const a = almanac(n); const L = english() ? 1 : 0; const words = Object.values(choices(saved)).map((c) => c[0]).join('');
-  const all = [words, a.monthZh, a.weekZh, a.lunarYear, a.lunarMonth, a.lunarDay, a.clash, a.holiday, a.term, '年宜忌吉衰位', (DAYS[a.holiday] ?? pick(JOKES, a.n))[L], pick(DONT, a.n)[L], pick(GOOD, a.n)[L], pick(BAD, a.n)[L], 'Best Worst day'].join('');
-  return Promise.all([['900 20px "Chiron Hei HK"', all], ['600 20px "Chiron Hei HK"', all], ['900 20px "Noto Serif HK"', `宜忌${a.animal}`], ['800 20px Archivo', '0'], ['800 20px Besley', 'A']].map(([f, s]) => document.fonts.load(f, s).catch(() => {})));
+  const all = [words, a.monthZh, a.weekZh, a.lunarYear, a.lunarMonth, a.lunarDay, a.clash, a.holiday, a.term, '年宜忌吉衰位', (DAYS[a.holiday] ?? pick(JOKES, a.n))[L], pick(DONT, a.n)[L], pick(GOOD, a.n)[L], pick(BAD, a.n)[L], L ? `${ASCII}’“”–—` : ''].join('');
+  return Promise.all([letters('Chiron Hei HK', all), letters('Noto Serif HK', `宜忌${a.animal}`), ...['Archivo', 'Besley'].map((f) => latinFont(`800 20px ${f}`))]);
 }
 
 // k: screen pixels to one of the page's. pen: { name, on } circles a choice, `on` running from 0 to 1. over: the choice under the mouse, circled in gray until it is pressed.

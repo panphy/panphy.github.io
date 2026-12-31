@@ -21,8 +21,11 @@ function shapeOf(counts, from, size) {
   if (known) return known;
   const c = counts.slice(from, from + size);
   const best = [[-1, -1, -1, -1, -1], [-1, -1, -1, -1, -1]];
+  const been = new Set(); // different ways of taking tiles out often leave the same ones
   const walk = (i, sets, parts, pair) => {
     while (i < size && !c[i]) i++;
+    let at = 0; for (let j = i; j < size; j++) at = at * 5 + c[j];
+    at = ((at * 5 + sets) * 5 + parts) * 2 + pair; if (been.has(at)) return; been.add(at);
     if (i === size) { if (parts > best[pair][sets]) best[pair][sets] = parts; return; }
     const take = (list, ds, dp, dPair) => { for (const j of list) c[j]--; walk(i, sets + ds, parts + dp, pair + dPair); for (const j of list) c[j]++; };
     if (c[i] >= 3 && sets < 4) take([i, i, i], 1, 0, 0);

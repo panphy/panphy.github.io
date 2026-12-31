@@ -128,7 +128,7 @@ function scoreFor(game, seat, source) {
   let first = null;
   if (!game.anyMeld) {
     if (source.self && p.turns === 1 && !p.discards.length) first = seat === game.dealer ? 'heaven' : 'man';
-    else if (!source.self && game.discarded === 1 && seat !== game.dealer) first = 'earth';
+    else if (!source.self && !source.robbed && game.discarded === 1 && seat !== game.dealer) first = 'earth';
   }
   return scoreHand({
     hand, melds: p.melds.map(meldInfo), flowers: p.flowers.map(kindOf),
@@ -304,7 +304,7 @@ function takeTile(game, seat, action, claim, events) {
 // if that player then draws the winning tile. A later one replaces an earlier one.
 function noteLiability(game, seat, from) {
   if (!game.options.liability) return;
-  const { melds } = game.players[seat];
+  const melds = game.players[seat].melds.filter((m) => !m.concealed); // a concealed kong lies face down
   const dragons = melds.filter((m) => kindOf(m.tiles[0]) >= RED);
   if (melds.length === 4 || (dragons.length === 3 && dragons.includes(melds.at(-1)))) game.players[seat].liable = from;
 }

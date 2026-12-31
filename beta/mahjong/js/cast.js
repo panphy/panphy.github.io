@@ -27,14 +27,17 @@ export function createCast({ faceAt, still }) {
     if (dt < .03 && !still.matches) { frame = requestAnimationFrame(turn); return; } // thirty pictures a second are plenty
     before = now; doze(now); let any = false;
     for (const it of all) {
+      if (covered && seats.includes(it)) continue;
       if (!it.el.isConnected) { if (!seats.includes(it)) all.delete(it); continue; }
-      any = true; if (still.matches) it.face.settle(); else it.face.step(dt); paint(it);
+      any = true; if (still.matches) it.face.settle(); else it.face.step(dt); if (it.stale || it.face.moved || still.matches) paint(it);
     }
     if (any && !still.matches && !document.hidden) frame = requestAnimationFrame(turn);
   }
   function wake() { if (!frame) frame = requestAnimationFrame(turn); }
-  document.addEventListener('visibilitychange', wake); still.addEventListener('change', wake); addEventListener('resize', wake);
+  const again = () => { for (const it of all) it.stale = true; wake(); };
+  document.addEventListener('visibilitychange', wake); still.addEventListener('change', again); addEventListener('resize', again);
 
+  let covered = false; // the score sheet lies over the table
   const seats = [0, 1, 2, 3].map(() => add(WHO[0])); const moods = ['calm', 'calm', 'calm', 'calm'];
   let ended = false; let ready = false; let last = [{}]; let asking = null; let alone = false;
   const set = (seat, mood) => { moods[seat] = mood; seats[seat].face.set(mood); };
@@ -44,6 +47,7 @@ export function createCast({ faceAt, still }) {
     seat: (seat) => { const it = seats[seat]; it.face.name = faceAt(seat); wake(); return it.el; },
     // One more portrait, for a sheet: it keeps moving for as long as it is on the page.
     portrait(name, mood = 'calm', label = null) { const it = add(name, label); it.face.set(mood); it.face.settle(); it.el.react = (what, s) => { it.face.react(what, s); wake(); }; return it.el; },
+    cover(yes) { covered = yes; wake(); },
     start() { last = [{}]; ended = false; ready = false; asking = null; for (const s of [0, 1, 2, 3]) set(s, 'calm'); },
     ready(yes) { if (ready !== yes) { ready = yes; this.follow(...last); } },
     // The player is being waited for. The others nod off after a while, but only in a game against the computer.
