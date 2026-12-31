@@ -18,3 +18,16 @@ test('everyone at a table with friends sees the same computer players', () => {
   setPeople(['Bo', 3, 'Ann', 1], '1204'); assert.deepEqual([1, 2, 3].map(playerName), [four[3], 'Ann', four[1]]);
   setPeople(null, 7); assert.deepEqual([0, 1, 2, 3].map(playerName), ['你', ...neighbors(7).slice(1).map((p) => p[0])]);
 });
+
+test('a face chosen for a seat brings a name to match, and nobody else has it', () => {
+  const faces = ['sinaai', 'taai', 'saang', 'baak', 'ze', 'ji', 'go', 'suk', 'popo', 'zai', 'neoi', 'maau'];
+  const calls = { sinaai: '師奶', taai: '太', saang: '生', baak: '伯', ze: '姐', ji: '姨', go: '哥', suk: '叔', popo: '婆婆', zai: '仔' };
+  for (let seed = 0; seed < 4000; seed++) {
+    const list = [0, 1, 2, 3].map((i) => (i && (seed >> i) & 1 ? null : faces[(seed * 7 + i * 5 + (seed % 11) * i) % 12]));
+    if (new Set(list.filter(Boolean)).size < list.filter(Boolean).length) continue;
+    const four = neighbors(seed, list); assert.deepEqual(four, neighbors(seed, list));
+    const sat = [list[0], ...four.slice(1).map((p) => p[2])]; assert.equal(new Set(sat).size, 4, `${seed} ${list}: ${sat}`);
+    for (const s of [1, 2, 3]) { if (list[s]) assert.equal(four[s][2], list[s]); assert.ok(four[s][0].endsWith(calls[four[s][2]] ?? '') && !/undefined/.test(four[s])); }
+    assert.equal(new Set(four.slice(1).map((p) => p[0])).size, 3);
+  }
+});

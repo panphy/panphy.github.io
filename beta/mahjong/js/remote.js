@@ -46,7 +46,7 @@ export async function openTable() {
      close()       hangs up without a word
    lost(true) is called when the connection drops and lost(false) when it is back, came() when a state arrives and
    ended(why) once, when there is no way back in. */
-export function sit({ code, key, name, back = false, server = SERVER, Socket = globalThis.WebSocket, came = () => {}, lost = () => {}, ended = () => {} }) {
+export function sit({ code, key, name, face = () => null, back = false, server = SERVER, Socket = globalThis.WebSocket, came = () => {}, lost = () => {}, ended = () => {} }) {
   const queue = []; let taker = null; let ws = null; let over = false; let seated = back; let failed = 0; let down = false;
   let timer = 0; let pinger = 0; let pinged = 0;
   const finish = (why) => { if (over) return; close(); ended(why); };
@@ -55,7 +55,7 @@ export function sit({ code, key, name, back = false, server = SERVER, Socket = g
     clearTimeout(timer);
     const mine = ws = new Socket(`${server.replace(/^http/, 'ws')}/tables/${code}`);
     timer = setTimeout(() => { if (mine === ws) drop(); }, PATIENCE);
-    mine.onopen = () => { if (mine === ws) { clearTimeout(timer); mine.send(JSON.stringify({ type: 'hello', protocol: PROTOCOL, key, name, back: seated })); beat(); } };
+    mine.onopen = () => { if (mine === ws) { clearTimeout(timer); mine.send(JSON.stringify({ type: 'hello', protocol: PROTOCOL, key, name, face: face(), back: seated })); beat(); } };
     mine.onmessage = ({ data }) => {
       if (mine !== ws) return;
       pinged = 0;

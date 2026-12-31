@@ -10,7 +10,7 @@ export function messageSheet(app, text, back = closeSheet) {
 }
 
 /* Asks for a name, and for a code when joining. go({ name, code }) is called with both. */
-export function whoSheet(app, { joining, name, code = '', back, go }) {
+export function whoSheet(app, { joining, name, code = '', face, back, go }) {
   const who = h('input.line', { type: 'text', maxlength: LETTERS * 2, autocomplete: 'nickname', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: joining ? 'next' : 'go', value: name });
   // inputmode none: the keys below are for fingers, and a phone's own keyboard would cover them.
   const number = joining ? h('input.line.code', { type: 'text', inputmode: 'none', autocomplete: 'off', maxlength: 4, value: code }) : null;
@@ -27,21 +27,22 @@ export function whoSheet(app, { joining, name, code = '', back, go }) {
   who.addEventListener('input', check);
   number?.addEventListener('input', () => { number.value = number.value.replace(/\D/g, ''); check(); });
   for (const box of [who, number]) box?.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.isComposing) return; if (ready()) submit(); else if (box === who) number?.focus(); });
-  const panel = sheet(app, h('div.who', h('label', h('span', t('name')), who), joining ? h('label', h('span', t('code')), number) : null, pad),
+  const portrait = face(() => ({ name: who.value, code: number?.value }));
+  const panel = sheet(app, h('div.asker', portrait, h('div.who', h('label', h('span', t('name')), who), joining ? h('label', h('span', t('code')), number) : null, pad)),
     { label: t(joining ? 'join' : 'open'), stay: true, name: '.asking', buttons: [busy, lacquer('back', t('back'), { onclick: back }), send] });
   check();
   if (!name) who.focus({ preventScroll: true }); else (number ?? send).focus({ preventScroll: true });
   return panel;
 }
 
-// Who has sat down, each with a mug of tea. The host can send somebody away; the key asks first, since they cannot come back.
-function sitters({ you, host, seats }, remove) {
+// Who has sat down; a mug of tea keeps the place of a computer player. The host can send somebody away; the key asks first, since they cannot come back.
+function sitters({ you, host, seats }, remove, portrait) {
   const ask = (seat) => (e) => {
     const word = e.currentTarget.firstChild;
     if (word.textContent === t('sure')) { remove(seat); return; }
     word.textContent = t('sure'); setTimeout(() => { word.textContent = t('remove'); }, 3000);
   };
-  return h('ol.sitters', seats.map((s, i) => h(`li${s ? '' : '.free'}${s && (!s.here || s.asleep) ? '.out' : ''}`, piece('span', 'props', 'mug', { 'aria-hidden': 'true' }), h('span.name', s ? s.name : t('computer')),
+  return h('ol.sitters', seats.map((s, i) => h(`li${s ? '' : '.free'}${s && (!s.here || s.asleep) ? '.out' : ''}`, s ? portrait(s, i === you) : piece('span', 'props', 'mug', { 'aria-hidden': 'true' }), h('span.name', s ? s.name : t('computer')),
     i === you ? h('i', t('you')) : i === host ? h('i', t('host')) : null,
     you === host && s && i !== you ? key(t('remove'), { 'aria-label': `${t('remove')} ${s.name}`, data: { id: `out${i}` }, onclick: ask(i) }) : null)));
 }
@@ -50,11 +51,11 @@ const codeLine = (code) => h('h2', `${t('code')} `, h('b.number', { 'aria-label'
 export const linkTo = (code) => `${location.origin}${location.pathname}?table=${code}`;
 
 /* The way to a table for friends: a QR code and a link. During a game it also lists who is at the table; draw(message) keeps that up to date. */
-export function inviteSheet(app, { code, table = null, remove, back }) {
+export function inviteSheet(app, { code, table = null, portrait, remove, back }) {
   const link = linkTo(code); const people = h('div.people'); const said = h('p.hold', { role: 'status' });
   const copy = async () => { try { await navigator.clipboard.writeText(link); said.textContent = t('copied'); } catch { said.replaceChildren(h('span.link', link)); } };
   let last = '';
-  const draw = (message) => { const is = JSON.stringify(message.table); if (is !== last) { last = is; people.replaceChildren(sitters(message.table, remove)); } };
+  const draw = (message) => { const is = JSON.stringify(message.table); if (is !== last) { last = is; people.replaceChildren(sitters(message.table, remove, portrait)); } };
   if (table) draw({ table });
   // Phones offer WhatsApp and the like; where nothing is offered, the link can be copied.
   const send = navigator.share ? lacquer('send', t('send'), { data: { first: '' }, onclick: () => navigator.share({ title: t('title'), text: t('come')(code), url: link }).catch(() => {}) }) : null;
@@ -64,7 +65,7 @@ export function inviteSheet(app, { code, table = null, remove, back }) {
 }
 
 /* The table before the start. draw(message) shows a state from the server; `sent` sends one back. */
-export function lobbySheet(app, { send, leave, changed }) {
+export function lobbySheet(app, { send, leave, portrait, changed }) {
   const page = h('div.lobby'); const feet = h('div.feet'); let last = ''; let now = null; let over = false; let panel = null;
   const show = () => { over = false; panel = sheet(app, page, { label: t('lobby'), stay: true, name: '.waiting', buttons: [feet] }); };
   const back = () => { show(); draw(now); };
@@ -84,7 +85,7 @@ export function lobbySheet(app, { send, leave, changed }) {
     if (is === last) return;
     last = is;
     const held = document.activeElement?.dataset?.id;
-    page.replaceChildren(h('div', h('div.head', codeLine(message.code), lacquer('invite', t('invite'), { data: { id: 'invite' }, onclick: invite })), sitters(message.table, (seat) => send({ type: 'remove', seat }))), ruleList(message.options));
+    page.replaceChildren(h('div', h('div.head', codeLine(message.code), lacquer('invite', t('invite'), { data: { id: 'invite' }, onclick: invite })), sitters(message.table, (seat) => send({ type: 'remove', seat }), portrait)), ruleList(message.options));
     feet.replaceChildren(lacquer('leave', t('leave'), { data: { id: 'leave' }, onclick: leave }),
       ...(mine ? [lacquer('ruleSet', t('ruleSet'), { data: { id: 'rules' }, onclick: rules }), lacquer('deal', t('deal'), { data: { id: 'deal' }, onclick: () => send({ type: 'start' }) })] : [h('p.hold', t('waitStart')(seats[host]?.name ?? ''))]));
     panel.box.querySelector(`[data-id="${held ?? (mine ? 'deal' : 'leave')}"]`)?.focus({ preventScroll: true });

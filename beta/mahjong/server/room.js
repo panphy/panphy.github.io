@@ -4,7 +4,7 @@
 
    A room is one plain object that survives JSON.
      const room = newRoom(code, now)
-     enter(room, { key, name, back }, now) sits down or comes back: { seat } or { error }. `back`: only to a seat still held
+     enter(room, { key, name, face, back }, now) sits down or comes back: { seat } or { error }. `back`: only to a seat still held
      away(room, key, now)                  the connection dropped; the seat is kept
      command(room, key, message, now)      what a player asked for
      dueAt(room, now)                      when tick should next be called, or null
@@ -51,6 +51,9 @@ export function cleanName(name) {
   return [...text].slice(0, 12).join('');
 }
 
+// The page decides what the faces are; here one is only a short word that the others are told.
+const isFace = (face) => typeof face === 'string' && /^[a-z]{2,12}$/.test(face);
+
 // ---- who is at the table ----
 
 const person = (seat) => seat.key !== null;
@@ -72,7 +75,7 @@ function resume(room, now) {
   if (!room.seats.some(awake)) room.since = Math.max(room.since, now);
 }
 
-export function enter(room, { key, name, back }, now) {
+export function enter(room, { key, name, face, back }, now) {
   if (typeof key !== 'string' || !/^[\w-]{16,64}$/.test(key)) return { error: 'key' };
   if (room.removed.includes(key)) return { error: 'removed' };
   let seat = seatOf(room, key);
@@ -86,6 +89,7 @@ export function enter(room, { key, name, back }, now) {
     room.seats[seat] = { key, name: tidy, joined: room.joined++, from: room.stage === 'play' ? room.game.hands + 1 : 0 };
   }
   resume(room, now);
+  if (isFace(face)) room.seats[seat].face = face;
   Object.assign(room.seats[seat], { away: null, missed: 0, ready: room.seats[seat].ready ?? false });
   room.active = now;
   setHost(room, now);
@@ -131,6 +135,10 @@ function obey(room, seat, me, message, now) {
     case 'ready':
       if (room.stage !== 'play' || room.game.phase !== 'over' || me.ready || !playing(room, me) || message.move !== room.move) return null;
       me.ready = true;
+      return { events: [], to: 'all' };
+    case 'face':
+      if (!isFace(message.face) || message.face === me.face) return null;
+      me.face = message.face;
       return { events: [], to: 'all' };
     case 'leave': return leaveSeat(room, seat, now);
     case 'remove': {
@@ -284,7 +292,7 @@ export function stateFor(room, seat, events, now) {
   return {
     type: 'state', protocol: PROTOCOL, code, stage, options, move, rain, you: seat, host: hostSeat(room, now),
     seats: room.seats.map((s) => (person(s)
-      ? { name: s.name, here: s.away === null, asleep: s.missed >= TIMES.asleep, ready: Boolean(s.ready), waiting: !playing(room, s) }
+      ? { name: s.name, face: s.face ?? null, here: s.away === null, asleep: s.missed >= TIMES.asleep, ready: Boolean(s.ready), waiting: !playing(room, s) }
       : null)),
     seen, events: seen ? eventsFor(events, seat) : [], left
   };
