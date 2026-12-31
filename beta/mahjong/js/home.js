@@ -7,8 +7,8 @@ import { h } from './ui.js';
 
 const ROOM = { w: 844, h: 800, top: 205 }; // everything that matters is within the 390 below `top`
 const PAD = { w: 330, h: 390, left: 12, right: 318, x: 29, y: 24.5 }; // the red card's edges, and where the page lies on it
-const TV = { x: 70, y: 18, w: 160, h: 142, k: 2 }; const FAN = { x: 262, y: 0, w: 136, h: 146, k: 1.5, turns: 33 }; const TAU = Math.PI * 2;
-const img = (src) => { const i = new Image(); i.src = `mahjong/img/home/${src}.webp`; i.alt = ''; i.draggable = false; return i; };
+const TV = { x: 70, y: 18, w: 160, h: 142, k: 2 }; const FAN = { x: 262, y: 0, w: 144, h: 146, k: 1.5, turns: 33 }; const TAU = Math.PI * 2;
+const img = (src, v = '') => { const i = new Image(); i.src = `mahjong/img/home/${src}.webp${v}`; i.alt = ''; i.draggable = false; return i; };
 const swing = (t) => .5 - .5 * Math.cos(t * TAU / 11); // where the fan's head points: 0 the television, 1 the calendar
 
 /* room, calendar: the elements to fill. choose(name): called when a choice is pressed. seenDay: { get, set }, the last day shown on this device. */
@@ -16,7 +16,7 @@ export function createHome({ home, room, calendar, choose, seenDay }) {
   const place = (el, r) => { for (const [p, v] of [['left', r.x], ['top', r.y + ROOM.top], ['width', r.w], ['height', r.h]]) el.style[p] = `calc(${v} * var(--u))`; el.width = r.w * r.k; el.height = r.h * r.k; return el; };
   const wall = img('room'); wall.className = 'wall'; wall.fetchPriority = 'high'; const tv = place(h('canvas'), TV); const fan = place(h('canvas'), FAN); room.replaceChildren(wall, fan, tv);
   const back = h('img.leaves.back', { alt: '', draggable: 'false' }); const film = h('canvas.film'); const front = h('img.leaves', { alt: '', draggable: 'false' }); const spots = h('div.spots'); const date = h('p.unseen'); calendar.replaceChildren(back, film, front, date, spots);
-  const boat = img('tv'); const head = img('fan'); const c = tv.getContext('2d'); const f = fan.getContext('2d'); let ready = false;
+  const boat = img('tv'); const head = img('fan', '?v=2'); const c = tv.getContext('2d'); const f = fan.getContext('2d'); let ready = false;
   Promise.all([boat.decode(), head.decode()]).then(() => { ready = true; television(3); blow(3); }).catch(() => {});
 
   let sheets = null; let flat = null; const start = () => { sheets = flat ? null : paper(film); if (!sheets) flat ??= film.getContext('2d'); }; start();
@@ -36,11 +36,11 @@ export function createHome({ home, room, calendar, choose, seenDay }) {
   }
 
   // ---- the page ----
-  let shown = null; let wanted = null; let saved = false; let live = false; let pen = null; let clock = 0; let going = 0; let still = false; let top = null; let under = null; const falling = [];
+  let shown = null; let wanted = null; let saved = false; let live = false; let pen = null; let over = null; let clock = 0; let going = 0; let still = false; let top = null; let under = null; const falling = [];
   const last = (n) => { const a = almanac(n); return a.m === 12 && a.d === 31; };
   const level = (n) => { const { y } = almanac(n); const end = day(y, 12, 31); return String(Math.ceil(12 * (end - n) / (end - day(y, 1, 1)))).padStart(2, '0'); }; // the pad is thinner as the year goes
   function print() {
-    if (shown === null) return; const page = printed(shown, fine, { saved, pen });
+    if (shown === null) return; const page = printed(shown, fine, { saved, pen, over });
     if (sheets) { top = sheets.load(page, top ?? undefined); if (last(shown)) { if (under) sheets.drop(under); under = null; } else under = sheets.load(printed(shown + 1, fine, { saved }), under ?? undefined); }
     else if (flat) { const k = film.width / wide; flat.clearRect(0, 0, film.width, film.height); flat.drawImage(page, (at.x + PAD.x * at.v) * k, (at.y + PAD.y * at.v) * k); }
     if (!going) flutter(clock, 0);
@@ -61,7 +61,7 @@ export function createHome({ home, room, calendar, choose, seenDay }) {
   let air = 0;
   function flutter(t, breeze) {
     clock = t; if (!sheets) return; sheets.clear(); if (!top) return; air += (breeze - air) * .06; const puff = air * (.72 + .28 * Math.sin(t * 2.3) * Math.sin(t * .9 + 1)); const spot = { x: at.x / at.v + PAD.x, y: at.y / at.v + PAD.y, ...PAGE };
-    if (pen && pen.on < 1) { pen.on = Math.min(1, pen.on + .08); sheets.load(printed(shown, fine, { saved, pen }), top); }
+    if (pen && pen.on < 1) { pen.on = Math.min(1, pen.on + .08); sheets.load(printed(shown, fine, { saved, pen, over }), top); }
     if (under) sheets.draw(under, { ...spot, x: spot.x - .8, y: spot.y + .8, bend: .02 + .05 * puff, rest: .4, t: t - .22, wind: .02 + .22 * puff, shadow: .8 });
     sheets.draw(top, { ...spot, bend: .03 + .15 * puff, rest: 1, t, wind: .06 + .80 * puff });
     for (const p of [...falling]) { // peeled up from the bottom, torn off, then carried away
@@ -84,12 +84,14 @@ export function createHome({ home, room, calendar, choose, seenDay }) {
     const x = Math.min(1, Math.max(0, (swing(t - .35) - .5) / .42)); flutter(t, x * x * (3 - 2 * x));
   }
 
+  new MutationObserver(() => { if (!home.inert && pen) clean(); }).observe(home, { attributeFilter: ['inert'] }); // as the sheet that it opened closes
   return {
     fit,
     /* The choices: with or without a game to go on with, in the language of the moment. */
     draw(state) {
       ({ saved, live } = state); const n = shown;
-      spots.replaceChildren(...Object.entries(choices(saved)).map(([name, [word, x, y, w, h_]]) => h(`button.spot.${name}`, { 'aria-label': word, disabled: !live, style: `--l:${x};--t:${y};--w:${w};--h:${h_}`, onclick: () => press(name) })));
+      over = null; const up = (y) => 15 * (y / PAGE.h) ** 2; // the paper curls up toward its lower edge, and the choices with it
+      spots.replaceChildren(...Object.entries(choices(saved)).map(([name, [word, x, y, w, h_]]) => h(`button.spot.${name}`, { 'aria-label': word, disabled: !live, style: `--l:${x};--t:${y - up(y)};--w:${w};--h:${h_ - up(y + h_) + up(y)}`, onclick: () => press(name), onpointerenter: (e) => { if (e.pointerType !== 'touch' && live) point(name); }, onpointerleave: () => { if (over === name) point(null); } })));
       if (n !== null) { date.textContent = spoken(n); fontsFor(n, saved).then(() => { if (shown === n) print(); }); }
     },
     /* Runs only while the start screen is to be seen. */
@@ -97,9 +99,11 @@ export function createHome({ home, room, calendar, choose, seenDay }) {
       still = calm; const run = on && !calm; if (run && !going) going = requestAnimationFrame(step); else if (!run && going) { cancelAnimationFrame(going); going = 0; for (const p of falling.splice(0)) sheets?.drop(p.tex); flutter(clock, 0); }
       if (on) { if (home.clientWidth !== wide || home.clientHeight !== high) fit(); check(); midnight(); }
     },
-    clean() { if (pen) { pen = null; print(); } } // rubs the circle out
+    clean
   };
 
+  function clean() { if (pen || over) { pen = over = null; print(); } } // rubs the circle out
+  function point(name) { if (over !== name) { over = name; if (!pen) print(); } }
   // A pen circles the choice, then it opens.
   function press(name) {
     pen = { name, on: still || !sheets ? 1 : 0 }; if (pen.on) { print(); choose(name); } else setTimeout(() => choose(name), 240);
