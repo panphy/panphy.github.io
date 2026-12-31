@@ -2,11 +2,11 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, time, sin, cos, clamp, max, min, pow, dot, normalize, abs, mx_noise_float, fract, floor, length, cameraPosition, exp, uniform, step, luminance, mod, instancedBufferAttribute } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NX, NZ, SX, SZ, CELL, noise, fbm, sm, rand, reseed } from './world.js?v=20261231b';
-import { bake, DT } from './scene.js?v=20261231b';
-import { basics, stone, plain } from './scene2.js?v=20261231b';
-import { ripples, rolling } from './scene4.js?v=20261231b';
-import { YARD, PATIO, HILLS, PLOT, POND, MUD, BED, POOL, ROCKS, rough, border } from './garden.js?v=20261231b';
+import { NX, NZ, SX, SZ, CELL, noise, fbm, sm, rand, reseed } from './world.js?v=20261231c';
+import { bake, DT } from './scene.js?v=20261231c';
+import { basics, stone, plain } from './scene2.js?v=20261231c';
+import { ripples, rolling } from './scene4.js?v=20261231c'; import { topple } from './topple.js?v=20261231c';
+import { YARD, PATIO, HILLS, PLOT, POND, MUD, BED, POOL, ROCKS, rough, border } from './garden.js?v=20261231c';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 /** five daisies on one root. As one list of parts, or as two shapes: the petals, and all the rest */
 export function daisy(raw) {
@@ -20,6 +20,8 @@ export function bush9(n) {
   for (let i = 0; i < n; i++) { const u = rand() * 1.75 - .75, a = rand() * 6.283, k = Math.sqrt(Math.max(0, 1 - u * u)), g = new THREE.PlaneGeometry(.9, 1, 2, 2).toNonIndexed(), p = g.attributes.position; for (let j = 0; j < p.count; j++) { const t = p.getY(j) + .5, s = p.getX(j) / .45, w = .45 * Math.sin(PI * Math.pow(Math.max(.02, Math.min(.98, t)), .8)); p.setXYZ(j, s * w, Math.abs(s) * w * .35 - .25 * t * t, t); } g.computeVertexNormals(); d.set(Math.cos(a) * k, u, Math.sin(a) * k); q.setFromUnitVectors(V(0, 1, 0), d); q2.setFromAxisAngle(V(0, 1, 0), rand() * 6.283); q.multiply(q2); q2.setFromAxisAngle(V(1, 0, 0), -.3 - rand() * .7); q.multiply(q2); const R = .92 + rand() * .10, s = (.12 + rand() * .06) * fat; g.applyMatrix4(M.compose(V(d.x * R, d.y * R * .92, d.z * R), q, V(s, s, s))); tag(g, .75 + rand() * .35); }
   return mergeGeometries(gs);
 }
+/** a gnome on his feet, his own man, so that he can fall over */
+export function gnome(T, m, s, scene) { const o = new THREE.Mesh(bake(T.gardenG.gnome[0]), m); o.scale.setScalar(s); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o); return o; }
 export function garden(scene, T, world, Q) {
   const SUN = V(-.56, .76, -.30).normalize(), K = basics(scene, T, world, Q, { env: .48, bg: 1.12, sun: SUN, sunC: 0xfff0d6, sunI: 7.4, soft: 1.4, side: 8.4, top: 7.8, selfShadow: true }), { big, fine, inst, at, add } = K, P = positionWorld, N = normalWorldGeometry, F = world.fun, tr = K.tracks(), rt = ripples(), H = (x, z) => world.height(x, z), soilK = K.kind(19), mudK = K.kind(15), wetK = K.kind(5);
   const paint = (c, r = .5, o = {}) => { const q = new THREE.MeshStandardNodeMaterial({ side: o.two ? THREE.DoubleSide : THREE.FrontSide }); q.colorNode = c; q.roughnessNode = float(r); return q; };
@@ -74,7 +76,7 @@ export function garden(scene, T, world, Q) {
     const L = F.hose.map(([x, z]) => V(x, H(x, z) + .012, z)); L.unshift(V(2.0, .52, -YARD.z + .09), V(2.0, .40, -YARD.z + .11)); add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(L), 620, .0115, 8), paint(mix(vec3(.02, .24, .07), vec3(.72, .60, .06), step(.86, fract(uv().y.mul(2)))), .38)); }
   /* ---------------- scanned things */
   const put = (n, L, o = {}) => { for (const q of T.gardenG[n]) inst(bake(q), plain(T, o.tex || n, o), L, true); };
-  put('gnome', F.gnomes.map(([x, z, yaw]) => at(x, H(x, z) - .008, z, .60, yaw)), { tint: vec3(1.15) }); put('cpot', F.pots.map(([x, z, s, y]) => at(x, H(x, z) - .003, z, s, y)), { side: THREE.DoubleSide, tint: vec3(1.2, 1.1, 1.05) }); { const s = F.pots.map(([x, z, k]) => at(x, H(x, z) + .178 * k, z, k * .108, 0)), g = new THREE.CircleGeometry(1, 24); g.rotateX(-PI / 2); inst(g, paint(soilC, .95), s, false); }
+  const gnomes = topple(world, F.gnomes.map(([x, z, yaw]) => ({ o: gnome(T, plain(T, 'gnome', { tint: vec3(1.15) }), .60, scene), x, y: H(x, z) - .004, z, yaw, s: .60 })), .599, .150); put('cpot', F.pots.map(([x, z, s, y]) => at(x, H(x, z) - .003, z, s, y)), { side: THREE.DoubleSide, tint: vec3(1.2, 1.1, 1.05) }); { const s = F.pots.map(([x, z, k]) => at(x, H(x, z) + .178 * k, z, k * .108, 0)), g = new THREE.CircleGeometry(1, 24); g.rotateX(-PI / 2); inst(g, paint(soilC, .95), s, false); }
   put('chair', [at(F.chair[0], .070, F.chair[1], 1, F.chair[2])], { side: THREE.DoubleSide, tint: vec3(1.1) }); put('wcan', [at(F.can[0], H(F.can[0], F.can[1]), F.can[1], 1, F.can[2])], { metal: .75, side: THREE.DoubleSide, tint: vec3(1.4) }); put('glov', [at(BED.x + .57, BED.h + .012, BED.z - .50, .85, 1.9)], { tint: vec3(1.2) }); put('trow', [at(F.spade[0], BED.h + .06, F.spade[1] - .2, 1, .6, -1.0)], { tint: vec3(1.2) });
   { // the sprinkler turns, and throws two arms of water
     const [x, z] = F.spray, y = H(x, z), m = plain(T, 'spk', { tint: vec3(1.2) }); for (const q of T.gardenG.spk) { const o = add(bake(q), m); o.position.set(x, y, z); } const sp = new THREE.Group(); for (const q of T.gardenG.spin) { const o = new THREE.Mesh(bake(q), m); o.castShadow = true; sp.add(o); } sp.position.set(x, y, z); scene.add(sp); K.spin = sp;
@@ -82,5 +84,5 @@ export function garden(scene, T, world, Q) {
   { // bricks set on edge along the border
     const g = new THREE.BoxGeometry(.102, .10, .065), m = new THREE.MeshStandardNodeMaterial(); m.colorNode = vec3(1).mul(mx_noise_float(P.mul(40)).mul(.3).add(1)); m.roughnessNode = float(.92); inst(g, m, F.edge.map(([x, z, r]) => at(x, H(x, z) + .012 + r * .05, z, 1, r)), true, F.edge.map((_, i) => new THREE.Color().setHSL(.028 + (i * 7 % 5) * .004, .52, .24 + (i * 11 % 6) * .022))); }
   const foot = new THREE.Mesh(bake(T.gardenG.foot[0]).scale(.11, .11, .11), plain(T, 'foot', { tint: vec3(1.15) })); foot.castShadow = foot.receiveShadow = true; foot.frustumCulled = false; scene.add(foot); const roll = rolling(world, foot, .11, [F.ball[0], H(...F.ball) + .11, F.ball[1]], -99);
-  return Object.assign(K, { reset: roll.reset, tick: (dt, truck) => { roll.tick(dt, truck); K.spin.rotation.y += 2.6 * dt; const t = performance.now() / 1000; K.duck.position.y = POOL.y - .035 + .006 * Math.sin(t * 1.7); K.duck.rotation.set(.04 * Math.sin(t * 1.3), 2.4 + .25 * Math.sin(t * .31), .05 * Math.sin(t * 1.1)); }, soilC, mossC: lawnC, paint: tr.paint, flush: tr.flush, trackKinds: { 15: 1, 19: 1, 20: .5, 21: .28 }, dust: { 19: [[.12, .065, .03, 1], [.30, .22, .15, .10]], 15: [[.06, .035, .018, 1], null], 21: [[.16, .24, .05, .9], null], 20: [[.18, .28, .06, .9], null] }, haze: [.60, .76, .86], hazeK: .05, exposure: .84, mud: [.17, .095, .045], amb: { birds: 1.2, wind: .028, water: 0 }, room: { x: YARD.x - .05, z: YARD.z - .05 } });
+  return Object.assign(K, { gnomes, reset: () => { roll.reset(); gnomes.reset(); }, tick: (dt, truck) => { roll.tick(dt, truck); K.bonk = gnomes.tick(dt, truck); K.spin.rotation.y += 2.6 * dt; const t = performance.now() / 1000; K.duck.position.y = POOL.y - .035 + .006 * Math.sin(t * 1.7); K.duck.rotation.set(.04 * Math.sin(t * 1.3), 2.4 + .25 * Math.sin(t * .31), .05 * Math.sin(t * 1.1)); }, soilC, mossC: lawnC, paint: tr.paint, flush: tr.flush, trackKinds: { 15: 1, 19: 1, 20: .5, 21: .28 }, dust: { 19: [[.12, .065, .03, 1], [.30, .22, .15, .10]], 15: [[.06, .035, .018, 1], null], 21: [[.16, .24, .05, .9], null], 20: [[.18, .28, .06, .9], null] }, haze: [.60, .76, .86], hazeK: .05, exposure: .84, mud: [.17, .095, .045], amb: { birds: 1.2, wind: .028, water: 0 }, room: { x: YARD.x - .05, z: YARD.z - .05 } });
 }
