@@ -1,0 +1,16 @@
+{
+  // The mahjong table server. README.md in beta/mahjong/ says how to run it.
+  "name": "panphy-mahjong",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "Table" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Table"] }],
+  // Pages that may connect, separated by spaces.
+  "vars": { "ORIGINS": "https://panphy.app" },
+  // For each visitor's address, a minute.
+  "ratelimits": [
+    { "name": "OPENING", "namespace_id": "1204", "simple": { "limit": 5, "period": 60 } },
+    { "name": "JOINING", "namespace_id": "1205", "simple": { "limit": 20, "period": 60 } }
+  ]
+}

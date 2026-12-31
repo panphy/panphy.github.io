@@ -20,6 +20,7 @@ A Hong Kong mahjong game against three computer players, in Traditional Chinese 
 | `js/music.js`, `audio/` | The tune: an original one, played by instruments made in code, with no recordings |
 | `js/wash.js` | Washing the tiles: they collide, and palms press, drag them across and lift; each hard bump is also heard |
 | `js/pieces.js` | Where each button, disc, cube, notepad and object is in its picture |
+| `server/` | The table server for playing with friends, see below |
 | `art/` | The drawings behind `img/`; `node beta/mahjong/art/make.mjs` makes the images again |
 
 The start screen is a picture: `img/start.webp` (2532 × 2400), with `img/start.mp4`, a loop of the part that moves, over its middle 2532 × 1170. The buttons are painted in it, and real ones (`.spot` in `style.css`) lie over them. The other `img/*.webp` pictures repaint those places for English (`-en`) and for when no game is saved (`resume-none`). A device that will not play the video, or asks for less motion, keeps the still picture.
@@ -34,6 +35,18 @@ The page shows only what `view` and `eventsFor` give seat 0. The screen is compo
     node beta/mahjong/tests/simulate.mjs 100 1 '{"minFaan":1}'
 
 The second plays whole games between computer players and checks the table after every move. Pull request checks do not run tests in `beta/`, so run both after a change.
+
+## Table server
+
+For up to four people with a four-digit code. It is not deployed yet and the page does not use it yet. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
+
+- A dropped player keeps the seat; a computer player moves for them after a few seconds. The game stands still when nobody is awake.
+- Someone who comes late takes over a computer player, with its score, from the next hand.
+- The free plan's limit is 100,000 saved rows a day. A four-round game takes about 2,300 to 3,000, one for each move and one each time the alarm is moved.
+
+To run it on this computer, with Wrangler installed in `.tmp/`:
+
+    npx wrangler dev -c beta/mahjong/server/wrangler.jsonc --var "ORIGINS:http://localhost:8000"
 
 ## Rules
 

@@ -1,0 +1,288 @@
+/* One shared table: who sits where, whose turn is timed, and computer players for empty seats and for
+   people who drop out. No network or clock of its own here: every function is given the time in
+   milliseconds, so tests can play a whole evening in a moment. worker.js puts it on Cloudflare.
+
+   A room is one plain object that survives JSON.
+     const room = newRoom(code, now)
+     enter(room, { key, name }, now)       sits down or comes back: { seat } or { error }
+     away(room, key, now)                  the connection dropped; the seat is kept
+     command(room, key, message, now)      what a player asked for
+     dueAt(room, now)                      when tick should next be called, or null
+     tick(room, now)                       does one thing that is due
+     stateFor(room, seat, events, now)     what that seat may know. Nothing else is ever sent
+   away, command and tick return null when nothing changed, else { events, to }: who to tell, a list of
+   seats or 'all'. tick returns { closed } when the table should be cleared away. A `key` is the secret a device made for itself. It proves who is who, so it never leaves here. */
+import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, view } from '../js/game.js';
+import { choose } from '../js/bot.js';
+import { secureInt } from '../js/tiles.js';
+
+export const PROTOCOL = 1; // raise when an open page could no longer follow the messages
+export const MINUTE = 60000;
+export const TIMES = {
+  pace: { normal: { turn: 20000, claim: 8000 }, slow: { turn: 45000, claim: 20000 }, none: { turn: null, claim: null } },
+  results: 30000,      // then the next hand comes without waiting for everyone
+  grace: 8000,         // a dropped player's seat is left alone this long
+  think: [700, 1500],  // computer players
+  asleep: 2,           // turns missed in a row before the computer stops waiting
+  hostAway: MINUTE,    // then the next person can start the game
+  empty: 30 * MINUTE,  // a table with nobody awake is cleared away
+  vacant: 2 * MINUTE,  // sooner if every seat has been given up
+  idle: 120 * MINUTE   // so is one that is not playing
+};
+// How long the page takes to show each event; nobody's time runs during it.
+const SHOW = { deal: 10500, flowers: 600, discard: 500, draw: 250, chow: 650, pong: 650, kong: 650, kongCall: 650, over: 2600 };
+
+const CHOICES = {
+  rounds: [1, 2, 3, 4], minFaan: [1, 3], payment: ['full', 'half'], multipleWins: [true, false],
+  dealerStaysOnDraw: [true, false], liability: [true, false], flowerWins: [true, false], pace: Object.keys(TIMES.pace)
+};
+const SEATS = [0, 1, 2, 3];
+const empty = () => ({ key: null, name: null });
+
+export function newRoom(code, now) {
+  return {
+    code, stage: 'lobby', options: { ...DEFAULTS, pace: 'normal' }, seats: SEATS.map(empty),
+    game: null, move: 0, joined: 0, removed: [], host: null, rain: false, since: now, think: TIMES.think[0], active: now
+  };
+}
+
+export function cleanName(name) {
+  const text = String(name ?? '').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
+  return [...text].slice(0, 12).join('');
+}
+
+// ---- who is at the table ----
+
+const person = (seat) => seat.key !== null;
+// Someone who sat down during a hand plays from the next one.
+const playing = (room, seat) => person(seat) && (!room.game || seat.from <= room.game.hands);
+const awake = (seat) => person(seat) && seat.away === null && seat.missed < TIMES.asleep;
+const seatOf = (room, key) => (typeof key === 'string' ? room.seats.findIndex((s) => s.key === key) : -1);
+
+// The person who has been here longest, passing over anyone gone for a while.
+export function hostSeat(room, now) {
+  const people = SEATS.filter((i) => person(room.seats[i])).sort((a, b) => room.seats[a].joined - room.seats[b].joined);
+  return people.find((i) => room.seats[i].away === null || now < room.seats[i].away + TIMES.hostAway) ?? people[0] ?? null;
+}
+
+const setHost = (room, now) => { room.host = room.seats[hostSeat(room, now)]?.key ?? null; };
+
+// With nobody awake the game stands still, so the first one back gets a full turn.
+function resume(room, now) {
+  if (!room.seats.some(awake)) room.since = Math.max(room.since, now);
+}
+
+export function enter(room, { key, name }, now) {
+  if (typeof key !== 'string' || !/^[\w-]{16,64}$/.test(key)) return { error: 'key' };
+  if (room.removed.includes(key)) return { error: 'removed' };
+  let seat = seatOf(room, key);
+  if (seat < 0) {
+    if (room.stage === 'end') return { error: 'over' };
+    const tidy = cleanName(name);
+    if (!tidy) return { error: 'name' };
+    seat = room.seats.findIndex((s) => !person(s));
+    if (seat < 0) return { error: 'full' };
+    room.seats[seat] = { key, name: tidy, joined: room.joined++, from: room.stage === 'play' ? room.game.hands + 1 : 0 };
+  }
+  resume(room, now);
+  Object.assign(room.seats[seat], { away: null, missed: 0, ready: room.seats[seat].ready ?? false });
+  room.active = now;
+  setHost(room, now);
+  return { seat };
+}
+
+export function away(room, key, now) {
+  const seat = seatOf(room, key);
+  if (seat < 0 || room.seats[seat].away !== null) return null;
+  room.seats[seat].away = now;
+  room.active = now;
+  return { events: [], to: 'all' };
+}
+
+function leaveSeat(room, seat, now) {
+  room.seats[seat] = empty();
+  setHost(room, now);
+  return { events: [], to: 'all' };
+}
+
+// ---- what a player may ask for ----
+
+export function command(room, key, message, now) {
+  const seat = seatOf(room, key);
+  if (seat < 0) return null;
+  const me = room.seats[seat];
+  room.active = now;
+  const slept = me.missed >= TIMES.asleep;
+  resume(room, now);
+  me.missed = 0;
+  const done = obey(room, seat, me, message, now);
+  return done ?? (slept ? { events: [], to: 'all' } : null);
+}
+
+function obey(room, seat, me, message, now) {
+  const host = hostSeat(room, now) === seat;
+  switch (message.type) {
+    case 'act': {
+      if (room.stage !== 'play' || !playing(room, me) || message.move !== room.move) return null;
+      const action = actions(room.game, seat).find((a) => same(a, message.action));
+      return action ? play(room, seat, action, now) : null;
+    }
+    case 'ready':
+      if (room.stage !== 'play' || room.game.phase !== 'over' || me.ready || !playing(room, me) || message.move !== room.move) return null;
+      me.ready = true;
+      return { events: [], to: 'all' };
+    case 'leave': return leaveSeat(room, seat, now);
+    case 'remove': {
+      const other = room.seats[message.seat];
+      if (!host || message.seat === seat || !SEATS.includes(message.seat) || !person(other)) return null;
+      room.removed = [...room.removed, other.key].slice(-20);
+      return { ...leaveSeat(room, message.seat, now), removed: other.key };
+    }
+    case 'options': {
+      if (!host || room.stage !== 'lobby' || typeof message.options !== 'object') return null;
+      for (const [name, value] of Object.entries(message.options ?? {})) {
+        if (Object.hasOwn(CHOICES, name) && CHOICES[name].includes(value)) room.options[name] = value;
+      }
+      return { events: [], to: 'all' };
+    }
+    case 'start': return host && room.stage === 'lobby' ? start(room, now) : null;
+    case 'again': // the same people, back in the lobby
+      if (!host || room.stage !== 'end') return null;
+      room.seats = SEATS.map((i) => room.seats.filter(person)[i] ?? empty());
+      Object.assign(room, { stage: 'lobby', game: null, rain: false });
+      room.move++;
+      return { events: [], to: 'all' };
+    default: return null;
+  }
+}
+
+const list = (x) => (Array.isArray(x) ? x.join() : '');
+const same = (a, b) => a.type === b?.type && (a.tile ?? null) === (b.tile ?? null) && (a.kind ?? null) === (b.kind ?? null) && list(a.tiles) === list(b.tiles);
+
+// ---- playing ----
+
+function start(room, now) {
+  // 執位: everyone, computer players too, gets a seat by chance, and so does the first dealer (seat 0).
+  for (let i = 3; i > 0; i--) { const j = secureInt(i + 1); [room.seats[i], room.seats[j]] = [room.seats[j], room.seats[i]]; }
+  for (const s of room.seats) if (person(s)) s.from = 0;
+  const { pace, ...rules } = room.options;
+  room.game = newGame(rules);
+  room.stage = 'play';
+  return dealNext(room, now);
+}
+
+function dealNext(room, now) {
+  for (const s of room.seats) s.ready = false;
+  return moved(room, deal(room.game), now);
+}
+
+function moved(room, events, now) {
+  room.move++;
+  // Two things in one go, such as a discard and the next draw, are shown one after the other.
+  room.since = now + events.reduce((sum, e) => sum + (SHOW[e.type] ?? 0) * (e.type === 'flowers' ? e.tiles.length : 1), 0);
+  room.think = TIMES.think[0] + secureInt(TIMES.think[1] - TIMES.think[0]);
+  return { events, to: 'all' };
+}
+
+function play(room, seat, action, now) {
+  const asking = room.game.phase === 'claim';
+  const events = act(room.game, seat, action);
+  // Others are still thinking about the tile. Only the one who answered hears of it, or the rest would learn who could call.
+  if (asking && room.game.phase === 'claim' && !events.length) return { events, to: [seat] };
+  return moved(room, events, now);
+}
+
+function carryOn(room, now) {
+  nextHand(room.game);
+  if (room.game.phase === 'end') {
+    room.stage = 'end';
+    room.active = now;
+    return moved(room, [], now);
+  }
+  room.rain = room.game.repeats === 0 && secureInt(100) < 8;
+  return dealNext(room, now);
+}
+
+const askedSeats = (room) => SEATS.filter((s) => actions(room.game, s).length);
+
+// When the seat's move is made for it: { at, by }, by 'computer' or 'clock'. at is null with no time limit.
+function deadline(room, seat) {
+  const s = room.seats[seat];
+  const computer = room.since + room.think;
+  if (!playing(room, s) || s.missed >= TIMES.asleep) return { at: computer, by: 'computer' };
+  const limit = TIMES.pace[room.options.pace][room.game.phase === 'claim' ? 'claim' : 'turn'];
+  const clock = limit === null ? null : room.since + limit;
+  if (s.away !== null) {
+    const taken = Math.max(computer, s.away + TIMES.grace);
+    if (clock === null || taken <= clock) return { at: taken, by: 'computer' };
+  }
+  return { at: clock, by: 'clock' };
+}
+
+const waitedFor = (room) => room.seats.filter((s) => awake(s) && playing(room, s));
+
+// When the table is cleared away if nothing more happens.
+function closesAt(room) {
+  if (!room.seats.some(person)) return room.active + TIMES.vacant;
+  if (!room.seats.some(awake)) return room.active + TIMES.empty; // the game waits for someone to come back
+  return room.stage === 'play' ? null : room.active + TIMES.idle;
+}
+
+export function dueAt(room, now) {
+  const closes = closesAt(room);
+  if (!room.seats.some(awake)) return closes;
+  if (room.stage !== 'play') {
+    if (room.seats[hostSeat(room, now)].key !== room.host) return now;
+    const passes = room.seats.filter((s) => person(s) && s.away !== null).map((s) => s.away + TIMES.hostAway).filter((at) => at > now);
+    return Math.min(closes, ...passes);
+  }
+  if (room.game.phase === 'over') {
+    const ready = waitedFor(room);
+    return ready.length && ready.every((s) => s.ready) ? now : room.since + TIMES.results;
+  }
+  const times = askedSeats(room).map((s) => deadline(room, s).at).filter((at) => at !== null);
+  return times.length ? Math.min(...times) : null;
+}
+
+export function tick(room, now) {
+  if ((closesAt(room) ?? Infinity) <= now) return { closed: true };
+  if ((dueAt(room, now) ?? Infinity) > now) return null;
+  if (room.stage !== 'play') { setHost(room, now); return { events: [], to: 'all' }; }
+  if (room.game.phase === 'over') return carryOn(room, now);
+  const next = askedSeats(room).map((seat) => ({ seat, ...deadline(room, seat) }))
+    .filter((d) => d.at !== null).sort((a, b) => a.at - b.at)[0];
+  if (next.by === 'clock') room.seats[next.seat].missed++;
+  return play(room, next.seat, next.by === 'clock' ? outOfTime(room.game, next.seat) : choose(view(room.game, next.seat)), now);
+}
+
+// Never throws a win away; otherwise lets the tile go, or puts back the one just drawn.
+function outOfTime(game, seat) {
+  const may = actions(game, seat);
+  return may.find((a) => a.type === 'win' || a.type === 'flowerWin') ?? may.find((a) => a.type === 'pass')
+    ?? may.find((a) => a.type === 'discard' && a.tile === game.drawn)
+    ?? choose({ ...view(game, seat), actions: may.filter((a) => a.type === 'discard') });
+}
+
+// ---- what one player is told ----
+
+export function stateFor(room, seat, events, now) {
+  const { code, stage, options, move, rain, game } = room;
+  const seen = game && playing(room, room.seats[seat]) ? view(game, seat) : null;
+  let left = null;
+  if (seen) {
+    // That somebody may call the tile is known only to that somebody.
+    if (seen.phase === 'claim' && !seen.actions.length) seen.phase = 'wait';
+    let at = null;
+    if (seen.phase === 'over') at = room.since + TIMES.results;
+    else if (seen.actions.length) at = deadline(room, seat).at;
+    else if (seen.phase === 'turn' || seen.phase === 'flower') at = playing(room, room.seats[game.turn]) ? deadline(room, game.turn).at : null;
+    if (at !== null) left = Math.max(0, at - now);
+  }
+  return {
+    type: 'state', protocol: PROTOCOL, code, stage, options, move, rain, you: seat, host: hostSeat(room, now),
+    seats: room.seats.map((s) => (person(s)
+      ? { name: s.name, here: s.away === null, asleep: s.missed >= TIMES.asleep, ready: Boolean(s.ready), waiting: !playing(room, s) }
+      : null)),
+    seen, events: seen ? eventsFor(events, seat) : [], left
+  };
+}
