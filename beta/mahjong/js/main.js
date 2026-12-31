@@ -33,7 +33,7 @@ const settings = { language: 'zh', mood: 'auto', tiles: 'auto', sound: true, mus
 settings.rules = { ...DEFAULTS, ...settings.rules };
 if (!MOODS[settings.mood]) settings.mood = 'auto'; if (!MAKES.includes(settings.tiles)) settings.tiles = 'auto'; // names from before
 const keepSettings = () => write(SETTINGS, settings);
-const keepGame = () => write(GAME, game && game.phase !== 'end' ? { version: 1, game, pile: pile.get() } : null);
+const keepGame = () => write(GAME, game && game.phase !== 'end' ? { version: 1, game, crowd, pile: pile.get() } : null);
 function savedGame() {
   const saved = read(GAME);
   return saved?.version === 1 && Array.isArray(saved.game?.scores) ? saved : null;
@@ -42,6 +42,8 @@ function savedGame() {
 // ---- state ----
 let table = null; let seen = null;
 let game = null; // the whole game when it runs here
+let crowd = 0; // which neighbors play in it: a seed for text.js
+const someone = () => Math.floor(Math.random() * 1e9);
 let link = null; let room = null; let inviting = null; let lobby = null; // the connection to a table with friends, its last state shown, and its sheet before the start
 let run = 0; // goes up when a game is left, which ends the loop that was playing it
 let lifted = null; let answer = null; let spots = []; let flowersShown = [[], [], [], []];
@@ -413,7 +415,7 @@ function toTable() {
 
 async function playOn() {
   const id = ++run;
-  setPeople(null); clock = null; room = null;
+  setPeople(null, crowd); clock = null; room = null;
   toTable();
   if (game.players) { seen = view(game, ME); flowersShown = game.players.map((p) => [...p.flowers]); paintMood(); show({ ms: 0 }); }
   while (id === run) {
@@ -443,7 +445,7 @@ async function playOn() {
 }
 
 function begin() {
-  game = newGame(settings.rules, Math.floor(Math.random() * 4));
+  game = newGame(settings.rules, Math.floor(Math.random() * 4)); crowd = someone();
   seen = null; for (const key of table.keys()) table.remove(key);
   keepGame(); playOn();
 }
@@ -505,7 +507,7 @@ async function follow(mine, id, opened) {
       if (opened) mine.send({ type: 'options', options: { ...settings.rules, pace: settings.pace } });
     }
     const news = state.move !== shown; const next = shown !== null && state.move === shown + 1;
-    room = state; setPeople(state.names); setClock(state);
+    room = state; setPeople(state.names, mine.code); setClock(state);
     if (state.stage === 'lobby') {
       if (!play.hidden) toLobby();
       shown = state.move; sent = null;
@@ -683,7 +685,7 @@ $('menu').addEventListener('click', menuSheet);
 
 // The choices on the calendar.
 function pickHome(name) {
-  if (name === 'resume') { const saved = savedGame(); if (saved) { game = saved.game; pile.set(saved.pile); playOn(); } }
+  if (name === 'resume') { const saved = savedGame(); if (saved) { game = saved.game; crowd = saved.crowd ?? someone(); pile.set(saved.pile); playOn(); } }
   else if (name === 'alone') rulesSheet();
   else if (name === 'faanTable') faanSheet(closeSheet);
   else if (name === 'settings') settingsSheet(closeSheet);

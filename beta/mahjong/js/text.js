@@ -54,21 +54,35 @@ export const FAAN_TABLE = [
   [2, ['flowerSet', 'kongDraw']], [3, ['allPongs', 'halfFlush', 'sevenFlowers']], [5, ['smallDragons']], [6, ['smallWinds']], [7, ['fullFlush']], [8, ['bigDragons', 'doubleKongDraw']],
   [10, ['bigWinds', 'allHonors', 'allTerminals', 'hiddenPongs', 'nineGates', 'fourKongs', 'thirteenOrphans', 'heaven', 'earth', 'man', 'eightFlowers']]
 ];
-const PLAYERS = [['你', 'You'], ['陳師奶', 'Mrs. Chan'], ['添伯', 'Uncle Tim'], ['明哥', 'Ming']];
-const COMPUTERS = [['芳姐', 'Fong'], ...PLAYERS.slice(1)]; // at a table with friends, by the number of the seat
+const YOU = ['你', 'You'];
+// The computer players are neighbors: a name, and what everyone on the floor calls someone of that age.
+const NEIGHBORS = [
+  { names: [['陳', 'Chan'], ['李', 'Lee'], ['張', 'Cheung'], ['黃', 'Wong'], ['何', 'Ho'], ['林', 'Lam'], ['梁', 'Leung'], ['吳', 'Ng'], ['劉', 'Lau'], ['周', 'Chow'], ['鄭', 'Cheng'], ['馮', 'Fung']], call: [['師奶', 'Mrs. '], ['太', 'Mrs. '], ['生', 'Mr. '], ['伯', 'Uncle ']] },
+  { names: [['芳', 'Fong'], ['玲', 'Ling'], ['英', 'Ying'], ['萍', 'Ping'], ['娟', 'Kuen'], ['珍', 'Chun'], ['蓮', 'Lin'], ['琴', 'Kam']], call: [['姐', ''], ['姨', 'Auntie ']] },
+  { names: [['明', 'Ming'], ['強', 'Keung'], ['輝', 'Fai'], ['添', 'Tim'], ['榮', 'Wing'], ['華', 'Wah'], ['雄', 'Hung'], ['標', 'Biu']], call: [['哥', ''], ['叔', 'Uncle '], ['伯', 'Uncle ']] }
+];
 const WINDS = [['東', 'East'], ['南', 'South'], ['西', 'West'], ['北', 'North']];
 
-export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, PLAYERS, COMPUTERS, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
+export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, YOU, NEIGHBORS, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
 
 let lang = 0;
 export const setLanguage = (code) => { lang = code === 'en' ? 1 : 0; };
 export const english = () => lang === 1;
 export const t = (key) => (WORDS[key] ?? LINES[key])[lang];
 export const faanName = (key) => FAAN[key][lang];
+// Four neighbors, one for each seat a computer may take: no name or title twice. The same seed gives the same four, so a table with friends goes by its code.
+export function neighbors(seed) {
+  let n = 0x811c9dc5; for (const c of `${seed}`) n = Math.imul(n ^ c.charCodeAt(0), 0x01000193);
+  const below = (k) => { n = (n + 0x6d2b79f5) | 0; let x = Math.imul(n ^ (n >>> 15), n | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) % k; };
+  const kinds = [...NEIGHBORS]; for (let i = 2; i; i--) { const j = below(i + 1); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+  const out = []; const used = new Set(); const pick = (list) => { const left = list.filter(([zh]) => !used.has(zh)); const one = left[below(left.length)]; used.add(one[0]); return one; };
+  for (const { names, call } of [NEIGHBORS[below(3)], ...kinds]) { const name = pick(names); const title = pick(call); out.push([name[0] + title[0], title[1] + name[1]]); }
+  return out;
+}
 // Who sits where at a table with friends: a name, or the number of a computer player. null: a game against the computer.
-let people = null;
-export const setPeople = (list) => { people = list; };
-export const playerName = (seat) => (!people || seat === 0 ? PLAYERS[seat][lang] : typeof people[seat] === 'number' ? COMPUTERS[people[seat]][lang] : people[seat]);
+let people = null; let crowd = neighbors(0); let from = 0;
+export const setPeople = (list, seed) => { people = list; if (seed !== from) { from = seed; crowd = neighbors(seed); } };
+export const playerName = (seat) => (seat === 0 ? YOU : !people ? crowd[seat] : typeof people[seat] === 'number' ? crowd[people[seat]] : [people[seat], people[seat]])[lang];
 export const windName = (wind) => WINDS[wind][lang];
 export const roundName = (round) => (lang ? `${WINDS[round][1]} round` : `${WINDS[round][0]}風圈`);
 export const dealerLine = (round, seat, repeats) => (lang
