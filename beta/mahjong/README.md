@@ -22,7 +22,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/home.js`, `js/almanac.js`, `js/print.js`, `js/paper.js`, `js/jokes.js` | The start screen, see below |
 | `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
 | `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
-| `js/music.js`, `audio/` | The tune: an original one, played by instruments made in code, with no recordings |
+| `js/music.js`, `audio/` | The music: four original tunes in random order, each with its own flourish for a win, played by instruments made in code, with no recordings |
 | `js/wash.js` | Washing the tiles: they collide, and palms press, drag them across and lift; each hard bump is also heard |
 | `js/pieces.js` | Where each button, disc, cube, calendar and object is in its picture |
 | `server/` | The table server for playing with friends, see below |
