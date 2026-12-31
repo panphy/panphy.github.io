@@ -92,9 +92,9 @@ export class Table extends DurableObject {
     await this.settle();
   }
 
-  async hello(ws, { protocol, key, name, back }, now) {
+  async hello(ws, { protocol, key, name, face, back }, now) {
     if (protocol !== PROTOCOL) { this.refuse(ws, 'version'); return; }
-    const { seat, error } = enter(this.room, { key, name, back }, now);
+    const { seat, error } = enter(this.room, { key, name, face, back }, now);
     if (error) { this.refuse(ws, error); return; }
     // The same person on a newer page, such as after a reload.
     for (const old of this.socketsOf(key)) { old.serializeAttachment({ key: null }); old.close(CLOSE.replaced, 'replaced'); }

@@ -231,3 +231,13 @@ test('a page that comes back is let in only while it still has its seat', () => 
   assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo', back: true }, T0), { error: 'none' }, 'the code may be other people\'s now');
   assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo' }, T0), { seat: 1 });
 });
+
+test('everyone is told the face a player has chosen, also when it changes', () => {
+  const room = newRoom('1204', 0); const [a, b] = ['a', 'b'].map((x) => x.repeat(20));
+  enter(room, { key: a, name: 'Ann', face: 'popo' }, 0); enter(room, { key: b, name: 'Bo' }, 0); // an older page says nothing of a face
+  const faces = () => stateFor(room, 1, [], 0).seats.map((s) => s?.face);
+  assert.deepEqual(faces(), ['popo', null, undefined, undefined]);
+  assert.deepEqual(command(room, b, { type: 'face', face: 'maau' }, 1), { events: [], to: 'all' }); assert.equal(faces()[1], 'maau');
+  assert.equal(command(room, b, { type: 'face', face: '<b>' }, 2), null); assert.equal(command(room, b, { type: 'face', face: { a: 1 } }, 2), null); assert.equal(faces()[1], 'maau');
+  away(room, a, 3); enter(room, { key: a, back: true, face: 'zai' }, 4); assert.equal(faces()[0], 'zai');
+});

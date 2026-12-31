@@ -22,6 +22,8 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/props3d.js` | The things on each table, modeled from simple solids |
 | `js/text.js` | All wording, in both languages, and the neighbors whose names the computer players take |
 | `js/home.js`, `js/almanac.js`, `js/print.js`, `js/paper.js`, `js/jokes.js` | The start screen, see below |
+| `js/faces.js` | The twelve portraits, drawn in code. An expression is a set of numbers that ease from one to the next |
+| `js/cast.js` | Whose portrait is where, and what each one makes of the game, from what everyone at the table can see |
 | `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
 | `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
 | `js/music.js`, `audio/` | The music: four original tunes in random order, each with its own flourish for a win, played by instruments made in code, with no recordings |
@@ -36,7 +38,7 @@ The calendar shows the real day in Hong Kong: red on Sundays and general holiday
 
 The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). `tile.webp` has a row for each tile set, in the order of `MAKES` in `js/patterns.js`: face, then back. The rest of the lettering is Chiron GoRound TC, from Google Fonts.
 
-Chinese on notebook paper is 辰宇落雁體 ([ChenYuluoyan 2.0 Thin](https://github.com/Chenyu-otf/chenyuluoyan_thin), SIL OFL 1.1, `fonts/hand-license.txt`). `fonts/hand.ttf` holds only the characters in the game, so it has another name, as the license asks. `fonts/hand-names.ttf`, made the same way, has common characters for players' names, and a browser fetches it only for a name that needs it; any others fall back to Iansui. English on paper is Caveat, from Google Fonts; it is small for its size, so `:lang(en)` rules make it larger. `tests/font.test.mjs` fails when new wording needs a character it lacks. Then make it again from the full font, with the characters `everyLetter()` in `js/text.js` gives in `chars.txt`:
+Chinese on notebook paper is 辰宇落雁體 ([ChenYuluoyan 2.0 Thin](https://github.com/Chenyu-otf/chenyuluoyan_thin), SIL OFL 1.1, `fonts/hand-license.txt`). `fonts/hand.ttf` holds only the characters in the game, so it has another name, as the license asks. `fonts/hand-names.ttf`, made the same way, has common characters for players' names, and a browser fetches it only for a name that needs it; any others fall back to Iansui. English on paper is Caveat, from Google Fonts; it is small for its size, so `:lang(en)` rules make it larger. `tests/font.test.mjs` fails when new wording needs a character it lacks. Then make it again from the full font, with the characters `everyLetter()` in `js/text.js` gives, and those the font already has, in `chars.txt`:
 
     hb-subset ChenYuluoyan-2.0-Thin.ttf --text-file=chars.txt --no-hinting --name-IDs=0,13,14 --layout-features='' -o beta/mahjong/fonts/hand.ttf
 
@@ -55,6 +57,7 @@ The second plays whole games between computer players and checks the table after
 For up to four people with a four-digit code; `mahjong.html?table=1204` opens the page with the code filled in. It runs on Cloudflare's free plan as the Worker `panphy-mahjong`. `SERVER` in `js/remote.js` says which server a page uses: the live one on `panphy.app`, one on this computer when the page is opened here, and none elsewhere, where only 自己打 works. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
 
 - A dropped player keeps the seat; a computer player moves for them after a few seconds. The game stands still when nobody is awake.
+- A player's avatar travels as a short word (`face`), so a new portrait needs no change to the server. Friends on a server or page that says nothing of it get one picked from their name.
 - Someone who comes late takes over a computer player, with its score, from the next hand.
 - The free plan's limit is 100,000 saved rows a day. A four-round game takes about 2,300 to 3,000, one for each move and one each time the alarm is moved.
 

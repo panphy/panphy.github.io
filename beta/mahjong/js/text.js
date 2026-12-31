@@ -10,6 +10,7 @@ const WORDS = {
   waiting: ['叫', 'Waiting'], tooCheap: ['未夠番', 'Not enough faan'], draw: ['流局', 'Drawn hand'], next: ['下一局', 'Next hand'], finish: ['睇總分', 'Final scores'], again: ['再打過', 'Play again'],
   table: ['睇枱面', 'See the table'], result: ['睇結果', 'See the result'], total: ['總分', 'Total'], thisHand: ['今局', 'This hand'], faan: ['番', 'faan'], limit: ['爆棚', 'Limit'],
   finalScores: ['打完一場', 'Final scores'], seatWind: ['門風', 'Seat wind'], noFaan: ['唔夠番', 'too cheap'],
+  players: ['牌腳', 'Players'], face: ['頭像', 'Avatar'], pickFace: ['揀頭像', 'Choose an avatar'], random: ['隨機', 'Random'],
   mood: ['枱面', 'Table'], auto: ['每圈轉', 'By round'], sound: ['聲音', 'Sound'], music: ['音樂', 'Music'], on: ['開', 'On'], off: ['關', 'Off'],
   tap: ['出牌', 'Discarding'], oneTap: ['撳一下', 'One tap'], twoTaps: ['撳兩下', 'Two taps'], showWaits: ['叫糊提示', 'Show waits'],
   home: ['屋企', 'Home'], cafe: ['冰室', 'Cafe'], parlor: ['麻雀枱', 'Mahjong table'], rooftop: ['天台', 'Rooftop'],
@@ -57,31 +58,49 @@ export const FAAN_TABLE = [
 const YOU = ['你', 'You'];
 // The computer players are neighbors: a name, and what everyone on the floor calls someone of that age.
 const NEIGHBORS = [
-  { names: [['陳', 'Chan'], ['李', 'Lee'], ['張', 'Cheung'], ['黃', 'Wong'], ['何', 'Ho'], ['林', 'Lam'], ['梁', 'Leung'], ['吳', 'Ng'], ['劉', 'Lau'], ['周', 'Chow'], ['鄭', 'Cheng'], ['馮', 'Fung']], call: [['師奶', 'Mrs. '], ['太', 'Mrs. '], ['生', 'Mr. '], ['伯', 'Uncle ']] },
-  { names: [['芳', 'Fong'], ['玲', 'Ling'], ['英', 'Ying'], ['萍', 'Ping'], ['娟', 'Kuen'], ['珍', 'Chun'], ['蓮', 'Lin'], ['琴', 'Kam']], call: [['姐', ''], ['姨', 'Auntie ']] },
-  { names: [['明', 'Ming'], ['強', 'Keung'], ['輝', 'Fai'], ['添', 'Tim'], ['榮', 'Wing'], ['華', 'Wah'], ['雄', 'Hung'], ['標', 'Biu']], call: [['哥', ''], ['叔', 'Uncle '], ['伯', 'Uncle ']] }
+  { names: [['陳', 'Chan'], ['李', 'Lee'], ['張', 'Cheung'], ['黃', 'Wong'], ['何', 'Ho'], ['林', 'Lam'], ['梁', 'Leung'], ['吳', 'Ng'], ['劉', 'Lau'], ['周', 'Chow'], ['鄭', 'Cheng'], ['馮', 'Fung']], call: [['師奶', 'Mrs. ', 'sinaai'], ['太', 'Mrs. ', 'taai'], ['生', 'Mr. ', 'saang'], ['伯', 'Uncle ', 'baak']] },
+  { names: [['芳', 'Fong'], ['玲', 'Ling'], ['英', 'Ying'], ['萍', 'Ping'], ['娟', 'Kuen'], ['珍', 'Chun'], ['蓮', 'Lin'], ['琴', 'Kam']], call: [['姐', '', 'ze'], ['姨', 'Auntie ', 'ji']] },
+  { names: [['明', 'Ming'], ['強', 'Keung'], ['輝', 'Fai'], ['添', 'Tim'], ['榮', 'Wing'], ['華', 'Wah'], ['雄', 'Hung'], ['標', 'Biu']], call: [['哥', '', 'go'], ['叔', 'Uncle ', 'suk'], ['伯', 'Uncle ', 'baak']] }
 ];
+// These come only when the player asks for them.
+const GUESTS = {
+  popo: { names: NEIGHBORS[0].names, call: ['婆婆', 'Granny '] }, zai: { names: NEIGHBORS[2].names, call: ['仔', ''] },
+  neoi: { names: [['玲玲', 'Ling Ling'], ['芳芳', 'Fong Fong'], ['珍珍', 'Chun Chun'], ['萍萍', 'Ping Ping']], call: ['', ''] }, maau: { names: [['咪咪', 'Mimi'], ['花花', 'Fa Fa'], ['豆豆', 'Dou Dou']], call: ['', ''] }
+};
+const FACES = {
+  sinaai: ['師奶', 'Mrs. in curlers'], taai: ['太太', 'Mrs. in pearls'], ze: ['姐姐', 'Young woman'], ji: ['阿姨', 'Auntie'], saang: ['先生', 'Man in a tie'], go: ['哥哥', 'Young man'],
+  suk: ['阿叔', 'Uncle with a pencil'], baak: ['阿伯', 'Old uncle'], popo: ['婆婆', 'Granny'], zai: ['細路仔', 'Boy'], neoi: ['細路女', 'Girl'], maau: ['貓', 'Cat']
+};
 const WINDS = [['東', 'East'], ['南', 'South'], ['西', 'West'], ['北', 'North']];
 
-export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, YOU, NEIGHBORS, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
+export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, YOU, NEIGHBORS, GUESTS, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
 
 let lang = 0;
 export const setLanguage = (code) => { lang = code === 'en' ? 1 : 0; };
 export const english = () => lang === 1;
 export const t = (key) => (WORDS[key] ?? LINES[key])[lang];
+export const faceName = (face) => FACES[face][lang];
 export const faanName = (key) => FAAN[key][lang];
-// Four neighbors, one for each seat a computer may take: no name or title twice. The same seed gives the same four, so a table with friends goes by its code.
-export function neighbors(seed) {
+/* Four neighbors, one for each seat a computer may take, as [name, English name, face]: no name or title twice. The same seed gives the same
+   four, so a table with friends goes by its code. faces: whoever has been chosen for a seat; seat 0 is the player's own, which nobody else gets. */
+export function neighbors(seed, faces = []) {
   let n = 0x811c9dc5; for (const c of `${seed}`) n = Math.imul(n ^ c.charCodeAt(0), 0x01000193);
   const below = (k) => { n = (n + 0x6d2b79f5) | 0; let x = Math.imul(n ^ (n >>> 15), n | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) % k; };
   const kinds = [...NEIGHBORS]; for (let i = 2; i; i--) { const j = below(i + 1); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
-  const out = []; const used = new Set(); const pick = (list) => { const left = list.filter(([zh]) => !used.has(zh)); const one = left[below(left.length)]; used.add(one[0]); return one; };
-  for (const { names, call } of [NEIGHBORS[below(3)], ...kinds]) { const name = pick(names); const title = pick(call); out.push([name[0] + title[0], title[1] + name[1]]); }
-  return out;
+  const used = new Set(NEIGHBORS.flatMap((k) => k.call).filter(([, , face]) => faces.includes(face)).map(([zh]) => zh));
+  const left = (list) => list.filter(([zh]) => !used.has(zh)); const pick = (list) => { const free = left(list); const one = free[below(free.length)]; used.add(one[0]); return one; };
+  return [NEIGHBORS[below(3)], ...kinds].map((kind, seat) => {
+    const face = seat ? faces[seat] : null; const own = face && (GUESTS[face] ?? NEIGHBORS.find((k) => k.call.some((c) => c[2] === face)));
+    const from = own || (left(kind.call).length ? kind : NEIGHBORS.find((k) => left(k.call).length));
+    const name = pick(from.names); const title = !own ? pick(from.call) : GUESTS[face]?.call ?? own.call.find((c) => c[2] === face);
+    return [name[0] + title[0], title[1] + name[1], face || title[2]];
+  });
 }
 // Who sits where at a table with friends: a name, or the number of a computer player. null: a game against the computer.
-let people = null; let crowd = neighbors(0); let from = 0;
-export const setPeople = (list, seed) => { people = list; if (seed !== from) { from = seed; crowd = neighbors(seed); } };
+let people = null; let crowd = neighbors(0); let from = '';
+export const setPeople = (list, seed, faces = []) => { people = list; const is = `${seed} ${faces}`; if (is !== from) { from = is; crowd = neighbors(seed, faces); } };
+// The face of a computer player; null for a friend.
+export const crowdFace = (seat) => (!people ? crowd[seat][2] : typeof people[seat] === 'number' ? crowd[people[seat]][2] : null);
 export const playerName = (seat) => (seat === 0 ? YOU : !people ? crowd[seat] : typeof people[seat] === 'number' ? crowd[people[seat]] : [people[seat], people[seat]])[lang];
 export const windName = (wind) => WINDS[wind][lang];
 export const roundName = (round) => (lang ? `${WINDS[round][1]} round` : `${WINDS[round][0]}風圈`);
