@@ -15,15 +15,26 @@ export const HAND = { w: 48.5, y: 43, gap: 10, right: 792 }; // y: up from the b
 const TURN = [0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => about(Z, a));
 // Discards are thrown into the middle, at any angle and in no order. A tile keeps its place while it lies there. The pile grows
 // from the middle outwards, each tile a little toward whoever threw it.
-const LEAN = [[0, -.05], [.09, 0], [0, .05], [-.09, 0]];
+const LEAN = [[0, -.35], [.35, 0], [0, .35], [-.35, 0]]; // in parts of the way to the walls
 let places = PLACES; let size = THROWN; // the same places, moved apart on a deeper table
 let thrown = new Map(); // tile → place in PLACES
 export const pile = { get: () => [...thrown], set: (list) => { thrown = new Map(Array.isArray(list) ? list : []); }, clear: () => { thrown = new Map(); } };
+// The middle is that of the square the four walls make, whether they still stand or not, and tiles stay inside it while there is room.
+let felt = { x: .17, low: -.03, high: .11 }; let hidden = new Set(); // hidden: the places behind the player's own portrait
+function reach([x, y], at) { // how far from the middle, a little less toward whoever throws
+  const u = x / felt.x; const v = (y - (felt.low + felt.high) / 2) / ((felt.high - felt.low) / 2); const outside = Math.max(Math.abs(u) - .94, Math.abs(v) - .94, 0);
+  return Math.hypot(u - LEAN[at][0], v - LEAN[at][1]) + Math.random() * .3 + (outside ? 2 + outside : 0);
+}
+const inTheWay = ([x, y]) => standing.some(({ p, s, side }) => { // of a wall, or behind it
+  const [along, beyond] = [[x - p.x, p.y - y], [y - p.y, x - p.x], [x - p.x, y - p.y], [y - p.y, p.x - x]][side];
+  return (beyond > 0 && Math.abs(along) < .02) || Math.hypot(x - p.x, y - p.y) < TILE.h * (s + size) * .56;
+});
 function placeOf(tile, at) {
   if (thrown.has(tile)) return thrown.get(tile);
   const taken = new Set(thrown.values()); let best = 0; let least = Infinity;
-  PLACES.forEach(([x, y], i) => {
-    const far = Math.hypot((x - LEAN[at][0]) / 1.6, y - .055 - LEAN[at][1]) + Math.random() * .055 + (taken.has(i) ? 10 : 0);
+  places.forEach((place, i) => {
+    if (taken.has(i)) return;
+    const far = reach(place, at) + (hidden.has(i) ? 10 : 0) + (inTheWay(place) ? 20 : 0);
     if (far < least) { least = far; best = i; }
   });
   thrown.set(tile, best);
@@ -46,32 +57,66 @@ function racks(table) {
 }
 export const PILE = () => ({ p: new Vector3(0, .062 + depth / 2, .02), q: OVER.clone(), s: .5 });
 
-// Washing: a heap wider than the pile of discards, and then the four walls, each eighteen long and two high.
-export const HEAP = { s: .66, box: [-.29, .29, -.115, .195] }; export const WALLS = [];
+// Washing: a heap wider than the pile of discards, and then the four walls.
+export const HEAP = { s: .66, box: [-.29, .29, -.115, .195] }; export const WALLS = []; // filled by setUp
 export const heapPose = (t, i) => ({ // up: 1 face up, 0 face down, turning over between
   p: new Vector3(t.x, t.y, TILE.d * HEAP.s / 2 + Math.sin(Math.PI * t.up) * .013 + i * 2e-6), q: about(Z, t.a).multiply(about(Y, Math.PI * (1 - t.up))), s: HEAP.s, face: kindOf(i)
 });
-const WALL = { s: .60, x: .1880, near: -.112, far: .196 }; let depth = null;
+let depth = null;
 export function setUp(table) { // for a table this deep
-  const { deep } = table;
-  if (deep === depth) return;
-  depth = deep; const g = larger(deep); HEAP.s = .66 * g;
-  const within = (near, far, most) => { const half = Math.min(far + deep - near, Math.max(most, far - near)) / 2; const mid = (near + far + deep) / 2; return [mid - half, mid + half]; }; // in the middle of it, and no deeper than `most`
-  HEAP.box.splice(2, 2, ...within(-.115, .195, .40 * g)); const [near, far] = within(WALL.near, WALL.far, .37 * g); const middle = (near + far) / 2;
-  WALLS.splice(0, Infinity, ...[0, 1, 2, 3].flatMap((side) => Array.from({ length: 36 }, (_, i) => {
-    const along = ((i >> 1) - 8.5) * .0182 * g; const up = 1 - i % 2; // the upper tile of each pair is taken first
-    const [x, y] = [[-along, near], [WALL.x * g, middle - along], [along, far], [-WALL.x * g, middle + along]][side];
-    return { side, up, p: new Vector3(x, y, TILE.d * WALL.s * g * (.5 + up)), q: TURN[side].clone().multiply(OVER), s: WALL.s * g, face: -1 };
-  })));
-  if (!deep) { places = PLACES; size = THROWN; return; }
-  const rows = racks(table)[1]; const slope = Math.tan(-rows.turn); const k = 1 + Math.min(.5, deep * .7); size = THROWN * k; const [low, high] = within(-.026, .139, .165 * k * k * 1.5);
-  const half = Math.min(rows.x - (rows.y - high) * slope, rows.x - (rows.y - low) * slope) - .0117 * k; // between the rows at the sides
-  places = settle(PLACES.map(([x, y, a]) => ({ x: x / .268 * half, y: low + (y + .026) / .165 * (high - low), a })), { w: TILE.w * size, h: TILE.h * size, box: [-half, half, low, high] }).t.map((p) => [p.x, p.y, p.a]);
+  const { deep } = table; const { slots, square } = walls(table); WALLS.splice(0, Infinity, ...slots);
+  const low = Math.max(square.low, deep ? -.036 : -.03); felt = { ...square, low };
+  if (deep !== depth) {
+    depth = deep; const g = larger(deep); HEAP.s = .66 * g;
+    const half = Math.min(.31 + deep, Math.max(.40 * g, .31)) / 2; HEAP.box.splice(2, 2, .04 + deep / 2 - half, .04 + deep / 2 + half); // in the middle, and no deeper than it needs to be
+    places = PLACES; size = THROWN;
+    if (deep) {
+      const { x, y, turn } = racks(table)[1]; const edge = (at) => x + (y - at) * Math.tan(turn); // the row at the side
+      const k = 1 + Math.min(.5, deep * .7); size = THROWN * k; const room = .0884 * k * k * 1.1; // what the pile needs
+      const high = Math.min(.139 + deep, Math.max(square.high, low + room / (2 * (Math.min(edge(0), x) - .04))));
+      const wide = Math.min(Math.max(square.x, room / (high - low) / 2), Math.min(edge(high), edge(low)) - .0117 * k);
+      places = settle(PLACES.map(([px, py, a]) => ({ x: px / .268 * wide, y: low + (py + .026) / .165 * (high - low), a })), { w: TILE.w * size, h: TILE.h * size, box: [-wide, wide, low, high] }).t.map((p) => [p.x, p.y, p.a]);
+    }
+  }
+  hidden = new Set(places.flatMap(([x, y], i) => { const at = table.project(new Vector3(x, y, 0)); return at.x < 150 && at.y > table.area.h - 158 ? [i] : []; }));
 }
-setUp({ deep: 0 });
 
+// The walls, two high and eighteen long, in the order they are drawn from: the wall in front of the player is dealt out first, and
+// the rest goes round clockwise. Everyone pushes the right-hand end of their wall forward, and no tile lies quite straight.
+function walls(table) {
+  const [, right, , left] = racks(table); const { deep } = table; const g = right.s / .68; const gap = .0004;
+  let near = -.05; while (near > -.10 && table.project(new Vector3(right.x * .85, near - .011, 0)).y < table.area.h - 82) near -= .001; // just clear of the player's own tiles
+  const a = Math.min(.062, .022 + deep * .33); const lean = about(Z, a);
+  const s = Math.min(.68 * g, ((ROW.far + deep - near) / 17.6 - gap) / TILE.w, // as large as the others' tiles where there is room, with the corners apart
+    (right.x - TILE.d * .34 * g - .033) / (TILE.w * 17 * (.5 + Math.sin(a)) + TILE.w / 2 + TILE.h));
+  const pitch = TILE.w * s + gap; const long = pitch * 17; const swing = Math.sin(a) * long; const thick = TILE.h * s / 2;
+  const close = TILE.d * .34 * g + thick + .004; const corner = long / 2 + TILE.w * s / 2 + thick + .014;
+  const out = close + Math.max(0, Math.min(.048, right.x - close - swing - corner)); // from the hand at the side to its wall
+  const across = .1560 + deep - TILE.h * .375 * g - thick - .024 * s - .010 - Math.min(.034, deep * .28);
+  const level = new Vector3(1, 0, 0).applyQuaternion(lean);
+  const atSide = (row, inward) => { const top = Math.max(row.y, near + long); const x = row.x + (top - row.y) * row.step[0] / row.step[1] + inward * (out + (inward < 0 ? swing : 0));
+    return { from: new Vector3(x, top, 0), way: new Vector3(row.step[0], row.step[1], 0).normalize().applyQuaternion(lean), turn: about(Z, row.turn) }; };
+  const flat = (y, end) => ({ from: new Vector3(end * long / 2, y, 0).addScaledVector(level, -(end + 1) / 2 * long), way: level, turn: new Quaternion() });
+  const lines = [[0, flat(near, -1), true], [3, atSide(left, 1), true], [2, flat(across, 1), false], [1, atSide(right, -1), false]]; // side, line, and whether it is drawn from its far end
+  const slots = lines.flatMap(([side, { from, way, turn }, back]) => Array.from({ length: 36 }, (_, i) => {
+    const up = 1 - i % 2; const n = back ? 17 - (i >> 1) : i >> 1; const off = (m) => ((side * 36 + i) * m % 17) / 16 - .5; // the upper tile of each pair is taken first
+    const p = from.clone().addScaledVector(way, n * pitch).addScaledVector(new Vector3(-way.y, way.x, 0), off(7) * .0028 * s).setZ(TILE.d * s * (.5 + up));
+    return { side, up, p, q: about(Z, a + off(5) * .035).multiply(turn).multiply(TURN[side]).multiply(OVER), s, face: -1 };
+  }));
+  return { slots, square: { x: right.x - out - swing / 2 - thick, low: near + thick * 2, high: across + swing / 2 - thick - TILE.d * s } }; // square: the clear felt between them
+}
+// What still stands. Replacements for flowers and kongs come off the other end; `undone` counts those that have not been taken yet.
+function wallOf(seen) {
+  const left = seen.wallLeft ?? 0;
+  const back = seen.players.reduce((n, p) => n + p.flowers.length + p.melds.filter((m) => m.type === 'kong').length, 0) - (seen.undone ?? 0);
+  const end = WALLS.length - back; const start = Math.max(0, end - left);
+  return Array.from({ length: Math.max(0, end - start) }, (_, k) => { const i = start + k === end - 1 && end % 2 ? end : start + k; return { ...WALLS[i], i }; }); // the last pair, too, loses its upper tile first
+}
+export const wallEnd = (end) => { const { i, side, up, ...pose } = (end === 'back' ? standing.at(-1) : standing[0]) ?? { ...PILE() }; return pose; }; // where the next tile is drawn from
+let standing = [];
 export function layout(seen, table, { lifted = null, reveal = false, peek = false } = {}) {
   const poses = new Map(); const rows = racks(table);
+  standing = wallOf(seen); for (const { i, side, up, ...pose } of standing) poses.set(`w${i}`, pose);
   const place = (seat) => (seat - seen.seat + 4) % 4;
   const lying = new Set(seen.players.flatMap((p) => p.discards));
   for (const tile of thrown.keys()) if (!lying.has(tile)) thrown.delete(tile);
