@@ -1,5 +1,5 @@
 // The loose things on the Time Trials maps. Light ones stand where a corner can be cut; heavier ones lie in the way and have to be pushed.
-import { Loose, Rigid, Trail, Raft } from './trail.js?v=20261231q';
+import { Loose, Rigid, Trail, Raft } from './trail.js?v=20261231r';
 
 const { abs, hypot, sin, cos, max, min, sign, PI } = Math, D = PI / 180;
 /** box: width, height, length. cyl: radius at the foot, radius at the top, height. cg: how high the weight sits. m: kg, beside a truck of 3. */
@@ -59,13 +59,13 @@ class Thing extends Rigid {
 /** The surfboard balanced on a boulder: it tips end over end and rocks from side to side, but stays where it is. The end the run comes from hangs down. */
 class Board extends Raft {
   constructor(w, s) {
-    super({ x: s.x, y: s.y + .030, z: s.z, yaw: s.yaw, a: .23, b: .030, c: .86, up: 0, lim: 0, rest: 0, grip: .80, kind: 6 }); this.w0 = w; this.k = 'board'; this.say = 'hollow'; this.m = 2; this.lo = 0; this.it = {}; this.v = [0, 0, 0]; this.r = .92;
-    const gap = e => { let g = 9; for (const f of [.72, .80, .85]) { const x = s.x + sin(s.yaw) * f * e, z = s.z + cos(s.yaw) * f * e, [up, t] = this.form(f * e / .86, 0); g = min(g, (this.y + up - t - w.height(x, z)) / f); } return g; }; this.hi = gap(1); this.low = -gap(-1); this.reset();
+    super({ x: s.x, y: s.y + .030, z: s.z, yaw: s.yaw, a: .23, b: .030, c: .86, up: 0, lim: 0, rest: 0, grip: .80, kind: 6 }); this.w0 = w; this.k = 'board'; this.sort = 'plank'; /* it creaks and knocks like one */ this.m = 2; this.lo = 0; this.v = [0, 0, 0]; this.r = .92;
+    const gap = e => { let g = 9; for (const f of [.72, .80, .85]) { const x = s.x + sin(s.yaw) * f * e, z = s.z + cos(s.yaw) * f * e, [up, t] = this.form(f * e / .86, 0); g = min(g, (this.y + up - t - w.height(x, z)) / f); } return g; }; this.hi = gap(1); this.low = -gap(-1); this.lim = min(this.hi, -this.low); this.reset();
   }
   get self() { return 0; }
   /** at v from tail to nose (-1 to 1) and u across: how far its middle is bent up there, and half its thickness */
   form(v, u) { const q = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }; return [.055 * q(.45, 1, v) + .012 * q(-.6, -1, v), .030 * (1 - .55 * u * u) * (1 - .7 * v ** 4)]; }
-  reset() { this.pt = [this.low ?? 0, 0]; this.w9 = [0, 0]; this.vy = 0; this.F = [0, 0, 0]; this.turn(); this.asleep = true; this.hit = 0; if (this.v) this.v[1] = 0; }
+  reset() { this.pt = [this.low ?? 0, 0]; this.w9 = [0, 0]; this.vy = 0; this.F = [0, 0, 0]; this.turn(); this.asleep = true; this.hit = 0; this.om = 0; this.an = this.pt[0]; }
   probe(x, y, z, o) {
     const px = x - this.x, py = y - this.y, pz = z - this.z; if (abs(px) > this.r || abs(py) > .4 || abs(pz) > this.r) return; const R = this.R, lz = R[2] * px + R[5] * py + R[8] * pz, v = lz / this.c, dz = this.c - abs(lz); if (dz <= 0) return; const lx = R[0] * px + R[3] * py + R[6] * pz, W = this.a * (1 - abs(v) ** 2.6) ** .55 * (1 - .10 * v), dx = W - abs(lx); if (dx <= 0) return;
     const [up, t] = this.form(v, lx / W), ly = R[1] * px + R[4] * py + R[7] * pz - up, dy = t - ly, db = t + ly; if (dy <= 0 || db <= 0) return; let d = dy, i = 1, g = 1; if (dx < d) { d = dx; i = 0; g = sign(lx); } if (db < d && db < t * .8) { d = db; i = 1; g = -1; } if (d <= o[0]) return; o[0] = d; o[1] = R[i] * g; o[2] = R[3 + i] * g; o[3] = R[6 + i] * g; o[4] = this.grip; o[5] = this.kind; o[6] = 0; o[7] = this;
@@ -82,7 +82,7 @@ class Board extends Raft {
   }
   run(h) {
     if (this.w0.body) this.edge(this.w0.body); if (this.asleep && !this.hit) return; this.asleep = false; const F = this.F, w = this.w9, P = this.pt; let A = F[1] - .9 - .55 * w[0], B = F[2] - 5 * P[1] - .20 * w[1]; const stop = (p, v, k, lo, hi) => p > hi ? k * (hi - p) - k * .03 * max(0, v) : p < lo ? k * (lo - p) - k * .03 * min(0, v) : 0;
-    A += stop(P[0], w[0], 700, this.low, this.hi); B += stop(P[1], w[1], 260, -.11, .11); w[0] += A / .20 * h; w[1] += B / .045 * h; P[0] += w[0] * h; P[1] += w[1] * h; F[0] = F[1] = F[2] = 0; this.turn(); this.v[1] = w[0] * .8; if (!this.hit && abs(w[0]) < .004 && abs(w[1]) < .004) { this.quiet = (this.quiet || 0) + h; if (this.quiet > .3) { this.asleep = true; w[0] = w[1] = 0; this.v[1] = 0; } } else this.quiet = 0; this.hit = 0;
+    A += stop(P[0], w[0], 700, this.low, this.hi); B += stop(P[1], w[1], 260, -.11, .11); w[0] += A / .20 * h; w[1] += B / .045 * h; P[0] += w[0] * h; P[1] += w[1] * h; F[0] = F[1] = F[2] = 0; this.turn(); this.om = w[0]; this.an = P[0]; if (!this.hit && abs(w[0]) < .004 && abs(w[1]) < .004) { this.quiet = (this.quiet || 0) + h; if (this.quiet > .3) { this.asleep = true; w[0] = w[1] = this.om = 0; } } else this.quiet = 0; this.hit = 0;
   }
 }
 
