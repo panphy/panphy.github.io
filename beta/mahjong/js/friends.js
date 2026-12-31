@@ -6,7 +6,7 @@ import { closeSheet, h, key, lacquer, piece, qrPicture, sheet } from './ui.js';
 const LETTERS = 12; // the longest name the server keeps
 
 export function waysSheet(app, { alone, open, join }) {
-  sheet(app, [], { label: t('start'), name: '.narrow', buttons: [lacquer('alone', t('alone'), { data: { first: '' }, onclick: alone }), lacquer('invite', t('open'), { onclick: open }), lacquer('join', t('join'), { onclick: join })] });
+  sheet(app, [], { label: t('start'), name: '.narrow', buttons: [lacquer('alone', t('alone'), { data: { first: '' }, onclick: alone }), lacquer('host', t('open'), { onclick: open }), lacquer('join', t('join'), { onclick: join })] });
 }
 
 export function messageSheet(app, text, back = closeSheet) {
