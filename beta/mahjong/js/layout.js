@@ -37,7 +37,7 @@ const RACK = [
 export const PILE = () => ({ p: new Vector3(0, .062, .02), q: OVER.clone(), s: .5 });
 
 // Washing: a heap wider than the pile of discards, and then the four walls, each eighteen long and two high.
-export const HEAP = { s: .66, box: [-.29, .29, -.085, .165] };
+export const HEAP = { s: .66, box: [-.29, .29, -.115, .195] };
 export const heapPose = (t, i) => ({ // up: 1 face up, 0 face down, turning over between
   p: new Vector3(t.x, t.y, TILE.d * HEAP.s / 2 + Math.sin(Math.PI * t.up) * .013 + i * 2e-6), q: about(Z, t.a).multiply(about(Y, Math.PI * (1 - t.up))), s: HEAP.s, face: kindOf(i)
 });

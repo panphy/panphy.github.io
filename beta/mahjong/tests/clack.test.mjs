@@ -14,7 +14,7 @@ test('every knock is clean: no bad numbers, never too loud, silent at the end', 
 });
 
 test('washing never pushes tiles through one another, and leaves them on the table face down', () => {
-  const box = [-.29, .29, -.085, .165]; const w = .02; const h = .0265;
+  const box = [-.29, .29, -.115, .195]; const w = .02; const h = .0265;
   const wash = createWash({ w, h, box, random: seeded(8) }); let bumps = 0;
   for (let i = 0; i < 160; i++) bumps += wash.step(1 / 60).length;
   assert.equal(wash.tiles.length, 144); assert.ok(bumps > 200);

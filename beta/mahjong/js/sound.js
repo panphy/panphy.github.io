@@ -88,8 +88,8 @@ export function washing() {
 }
 // Four rows pushed straight, then the upper rows set on top.
 export const build = scene(() => {
-  for (let i = 0; i < 26; i++) play('tile', { at: between(.12, .46), loud: between(.08, .3), pan: between(-.6, .6) });
-  for (let side = 0; side < 4; side++) { const at = .74 + side * between(.03, .07); play('board', { at, loud: .5 * NEAR[side], pan: PAN[side] }); for (let i = 0; i < 5; i++) play('tile', { at: at + between(0, .03), loud: between(.12, .34), pan: PAN[side] }); }
+  for (let i = 0; i < 26; i++) play('tile', { at: between(.2, .74), loud: between(.08, .3), pan: between(-.6, .6) });
+  for (let side = 0; side < 4; side++) { const at = 1.28 + side * between(.03, .07); play('board', { at, loud: .5 * NEAR[side], pan: PAN[side] }); for (let i = 0; i < 5; i++) play('tile', { at: at + between(0, .03), loud: between(.12, .34), pan: PAN[side] }); }
 });
 // Tiles are taken four at a time.
 export const deal = scene((groups) => {

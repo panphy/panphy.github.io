@@ -250,13 +250,13 @@ async function washTiles(id) {
   const put = () => wash.tiles.forEach((t, i) => table.place(`w${i}`, heapPose(t, i), { ms: 0 }));
   put();
   let before = performance.now(); const start = before;
-  while (performance.now() - start < 3300 && !hurry) {
-    if (performance.now() - start > 2850) wash.rest();
+  while (performance.now() - start < 8000 && !hurry) {
+    if (performance.now() - start > 7550) wash.rest();
     await new Promise(requestAnimationFrame);
     if (id !== run) { rub.stop(); return; }
     const now = performance.now(); const steps = Math.min(3, Math.max(1, Math.round((now - before) / 16.7))); before = now;
     for (let k = 0; k < steps; k++) rub.bumps(wash.step(1 / 60), HEAP.box[1]);
-    rub.loud(Math.min(1, wash.tiles.reduce((sum, t) => sum + Math.hypot(t.vx, t.vy), 0) / 14));
+    rub.loud(Math.min(1, wash.tiles.reduce((sum, t) => sum + Math.hypot(t.vx, t.vy), 0) / 8));
     put();
   }
   rub.stop();
@@ -268,10 +268,10 @@ async function washTiles(id) {
     const { slot } = side[n]; let best = -1; let least = Infinity;
     for (const i of free) { const t = wash.tiles[i]; const d = Math.hypot(t.x - slot.p.x, t.y - slot.p.y); if (d < least) { least = d; best = i; } }
     free.delete(best);
-    table.place(`w${best}`, slot, slot.up ? { ms: 330, delay: 430 + (n % 18) * 7, arc: .03 } : { ms: 400, delay: (n % 18) * 5 });
+    table.place(`w${best}`, slot, slot.up ? { ms: 520, delay: 760 + (n % 18) * 12, arc: .03 } : { ms: 640, delay: (n % 18) * 8 });
   }
   sound.build();
-  for (let k = 0; k < 11 && !hurry; k++) { await wait(90); if (id !== run) return; }
+  for (let k = 0; k < 19 && !hurry; k++) { await wait(90); if (id !== run) return; }
 }
 
 async function dealHand(id) {
