@@ -24,7 +24,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
 | `js/music.js`, `audio/` | The tune: an original one, played by instruments made in code, with no recordings |
 | `js/wash.js` | Washing the tiles: they collide, and palms press, drag them across and lift; each hard bump is also heard |
-| `js/pieces.js` | Where each button, disc, cube, notepad and object is in its picture |
+| `js/pieces.js` | Where each button, disc, cube, gear and object is in its picture |
 | `server/` | The table server for playing with friends, see below |
 | `art/` | The drawings behind `img/`; `node beta/mahjong/art/make.mjs` makes the images again |
 
@@ -32,7 +32,11 @@ The start screen is a room with a tear-off calendar floating over it. `js/home.j
 
 The calendar shows the real day in Hong Kong: red on Sundays and general holidays, green on others. `js/almanac.js` works out the lunar date, solar terms and holidays itself, because browsers put some lunar months a day off. `js/print.js` prints the page, with the menu under 宜 and jokes from `js/jokes.js`, and `js/paper.js` bends it with WebGL 2. `base00.webp` to `base12.webp` are the pad under it, thinner as the year goes, and `top00.webp` to `top12.webp` the torn stubs. The first look at a new day tears off the page before. A device that asks for less motion gets a still picture. All of it is modeled in Blender, like the other pictures.
 
-The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). The mug and mandarins on the table itself are 3D (`props` in `js/table3d.js`). The lettering on paper is Iansui and the rest Chiron GoRound TC, both open fonts from Google Fonts.
+The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). The mug and mandarins on the table itself are 3D (`props` in `js/table3d.js`). The rest of the lettering is Chiron GoRound TC, from Google Fonts.
+
+Chinese on notebook paper is 辰宇落雁體 ([ChenYuluoyan 2.0 Thin](https://github.com/Chenyu-otf/chenyuluoyan_thin), SIL OFL 1.1, `fonts/hand-license.txt`). `fonts/hand.ttf` holds only the characters in the game, so it has another name, as the license asks. `fonts/hand-names.ttf`, made the same way, has common characters for players' names, and a browser fetches it only for a name that needs it; any others fall back to Iansui, which also writes the English. `tests/font.test.mjs` fails when new wording needs a character it lacks. Then make it again from the full font, with every character of `js/` in `chars.txt`:
+
+    hb-subset ChenYuluoyan-2.0-Thin.ttf --text-file=chars.txt --no-hinting --name-IDs=0,13,14 --layout-features='' -o beta/mahjong/fonts/hand.ttf
 
 The page shows only what `view` and `eventsFor` give seat 0, from the game in the page or from the table server. The screen is composed at 844 × 390 (`--u` is one of those pixels); an upright phone gets the table on its side. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
 
