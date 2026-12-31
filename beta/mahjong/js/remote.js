@@ -1,8 +1,8 @@
 /* A seat at a table on the server (server/worker.js lists the messages): keeps the connection, comes back after a
    dropout, and turns each message so that the person here is seat 0, as in a game against the computer. */
 
-// The table server. It is not on Cloudflare yet, so only a page opened on this computer finds one.
-export const SERVER = ['localhost', '127.0.0.1'].includes(globalThis.location?.hostname) ? 'http://localhost:8791' : '';
+// The table server, for the pages it lets in (ORIGINS in server/wrangler.jsonc). Elsewhere there is only the computer to play.
+export const SERVER = { 'panphy.app': 'https://panphy-mahjong.panphy.workers.dev', localhost: 'http://localhost:8791', '127.0.0.1': 'http://localhost:8791' }[globalThis.location?.hostname] ?? '';
 const PROTOCOL = 1; // the same as in server/room.js
 const PING = 10000; const PATIENCE = 8000; // a connection that leaves a ping unanswered this long is dead
 const AGAIN = [500, 1500, 3000, 6000, 10000, 15000]; // before each new attempt

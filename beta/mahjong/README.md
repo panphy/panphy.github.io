@@ -42,11 +42,13 @@ The second plays whole games between computer players and checks the table after
 
 ## Table server
 
-For up to four people with a four-digit code; `mahjong.html?table=1204` opens the page with the code filled in. It is not deployed yet: `SERVER` in `js/remote.js` finds it only when the page is opened on this computer, and elsewhere 開枱 goes straight to a game against the computer. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
+For up to four people with a four-digit code; `mahjong.html?table=1204` opens the page with the code filled in. It runs on Cloudflare's free plan as the Worker `panphy-mahjong`. `SERVER` in `js/remote.js` says which server a page uses: the live one on `panphy.app`, one on this computer when the page is opened here, and none elsewhere, where 開枱 goes straight to a game against the computer. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
 
 - A dropped player keeps the seat; a computer player moves for them after a few seconds. The game stands still when nobody is awake.
 - Someone who comes late takes over a computer player, with its score, from the next hand.
 - The free plan's limit is 100,000 saved rows a day. A four-round game takes about 2,300 to 3,000, one for each move and one each time the alarm is moved.
+
+The live server changes only when it is deployed, with `npx wrangler deploy -c beta/mahjong/server/wrangler.jsonc`. Deploy a changed `server/`, `game.js`, `score.js`, `bot.js` or `tiles.js` together with the page, and raise `PROTOCOL` in both `room.js` and `remote.js` when old pages could not follow the new messages.
 
 To run it on this computer, with Wrangler installed in `.tmp/`:
 
