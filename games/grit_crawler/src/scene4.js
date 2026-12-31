@@ -2,10 +2,10 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, time, sin, cos, clamp, max, min, pow, normalize, abs, mx_noise_float, fract, length, cameraPosition, cameraViewMatrix, exp, uniform, step, exp2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231g';
-import { bake, DT } from './scene.js?v=20261231g';
-import { basics, stone, plain } from './scene2.js?v=20261231g';
-import { SEA, FORT, HOLE, down } from './beach.js?v=20261231g';
+import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231h';
+import { bake, DT } from './scene.js?v=20261231h';
+import { basics, stone, plain } from './scene2.js?v=20261231h';
+import { SEA, FORT, HOLE, down } from './beach.js?v=20261231h';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const paint = (c, r = .5, o = {}) => { const q = new THREE.MeshStandardNodeMaterial({ side: o.two ? THREE.DoubleSide : THREE.FrontSide }); q.colorNode = c; q.roughnessNode = float(r); if (o.metal) q.metalnessNode = float(o.metal); return q; }, weave = u => sin(u.x.mul(900)).mul(sin(u.y.mul(900))).mul(.05).add(1);
 const white = vec3(.82, .80, .75), coral = vec3(.78, .105, .055), sea = vec3(.02, .33, .40), sun = vec3(.86, .50, .045); export const CLOTH = [coral, sea, sun];
@@ -29,16 +29,18 @@ export function ripples() {
 }
 /** a ball that rolls, bounces and floats, and that the truck can push but never feels */
 export function rolling(world, o, r, home, sea = -99) {
+  o.traverse(q => { if (q.material) q.material.shadowSide = THREE.FrontSide; }); // so the shadow starts right at its foot
+  const level = typeof sea === 'function' ? () => sea(p.x, p.z) : () => sea;
   const p = o.position, v = V(0, 0, 0), n = V(0, 0, 0), t = V(0, 0, 0), ax = V(0, 0, 0), dq = new THREE.Quaternion(), hit = [0, 0, 1, 0, 1, 0, 0, null], ways = [[0, -1, 0], ...Array.from({ length: 8 }, (_, i) => [Math.cos(i * .785) * .92, -.38, Math.sin(i * .785) * .92])]; let asleep = false;
     const reset = () => { p.set(...home); o.rotation.set(.7, .4, .5); v.set(0, 0, 0); asleep = false; }; reset();
     const push = (d, bounce) => { p.addScaledVector(n, d); const s = v.dot(n); if (s < 0) v.addScaledVector(n, -s * (1 + bounce)); };
     const tick = (dt, truck) => {
       const c = truck.ch, R = c.R, dx = p.x - c.p[0], dy = p.y - c.p[1], dz = p.z - c.p[2], near = dx * dx + dy * dy + dz * dz < .36; if (near) asleep = false; if (asleep) return;
-      for (let i = 0; i < 4; i++) { const h = dt / 4; v.y -= 8 * h; v.multiplyScalar(Math.exp(-.35 * h)); const under = sea + .02 - (p.y - r); if (under > 0) { v.y += Math.min(under / .06, 2) * 8 * h; v.multiplyScalar(Math.exp(-2.2 * h)); v.z -= .35 * h; } p.addScaledVector(v, h);
+      for (let i = 0; i < 4; i++) { const h = dt / 4; v.y -= 8 * h; v.multiplyScalar(Math.exp(-.35 * h)); const under = level() + .02 - (p.y - r); if (under > 0) { v.y += Math.min(under / .06, 2) * 8 * h; v.multiplyScalar(Math.exp(-2.2 * h)); if (typeof sea !== 'function') v.z -= .35 * h; } p.addScaledVector(v, h);
         for (const w of ways) { hit[0] = -1; world.query(p.x + w[0] * r, p.y + w[1] * r, p.z + w[2] * r, hit); if (hit[0] > 0) { n.set(hit[1], hit[2], hit[3]).normalize(); push(Math.min(hit[0], .03), .35); t.copy(v).cross(ax.copy(n)); ax.copy(n).cross(v); const a = ax.length(); if (a > .01) { dq.setFromAxisAngle(ax.divideScalar(a), a / r * h); o.quaternion.premultiply(dq); } const s = v.length(); if (w === ways[0] && s) v.multiplyScalar(Math.max(0, 1 - .9 * h / s)); } } // sand holds a slow ball still
         if (near) { const X = p.x - c.p[0], Y = p.y - c.p[1], Z = p.z - c.p[2], a = R[0] * X + R[3] * Y + R[6] * Z, b = R[1] * X + R[4] * Y + R[7] * Z, e = R[2] * X + R[5] * Y + R[8] * Z, q = (u, m) => u - Math.max(-m, Math.min(m, u)), A = q(a, .125), B = q(b, .075), E = q(e, .215), l = Math.hypot(A, B, E); if (l < r && l > 1e-4) { n.set((R[0] * A + R[1] * B + R[2] * E) / l, (R[3] * A + R[4] * B + R[5] * E) / l, (R[6] * A + R[7] * B + R[8] * E) / l); p.addScaledVector(n, r - l); const s = v.dot(n) - (c.v[0] * n.x + c.v[1] * n.y + c.v[2] * n.z); if (s < 0) v.addScaledVector(n, -s * 1.7); } } }
-      asleep = !near && v.length() < .02 && p.y - r > sea; };
-  return { reset, tick };
+      asleep = !near && v.length() < .02 && p.y - r > level(); };
+  return { reset, tick, at: p };
 }
 export function beach(scene, T, world, Q) {
   const K = basics(scene, T, world, Q, { env: .66, bg: 1.45, sun: V(.52, .74, .37).normalize(), sunC: 0xfff1d8, sunI: 7.4, soft: 1.3, side: 8.6, top: 8.2, selfShadow: true }), { big, fine, inst, at, add } = K, P = positionWorld, F = world.fun, tr = K.tracks(), damp = K.kind(18), rt = ripples();

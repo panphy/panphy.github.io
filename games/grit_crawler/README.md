@@ -17,6 +17,7 @@ in the page's import map).
 | `src/scene.js`, `src/scene2.js`, `src/scene3.js`, `src/scene4.js`, `src/scene5.js`, `src/props.js`, `src/see.js` | The scenery and what is drawn |
 | `src/loose.js`, `src/things.js` | The loose things on the Time Trials maps (cones, boxes, firewood, stones): where they lie (`LAYOUT`), what they weigh (`KIND`), and how they are drawn |
 | `src/topple.js` | The gnomes, which fall over but never slow the truck |
+| `src/splash.js` | The pool and pond in the Back Garden: waves worked out on a grid (`Basin`), what the wheels do to them, and the duck |
 | `src/sound.js`, `src/badges.js`, `src/credits.js` | Sound and music, trophies, credits |
 | `*.glb`, `tex/`, `*.hdr` | The truck, the scenery, their textures and the skies |
 | `img/`, `snd/` | Menu, loading and trophy pictures, and the music |
