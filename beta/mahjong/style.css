@@ -118,8 +118,8 @@ body.at-home { background: #7f9b8c; }
 .home-note { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; gap: 12px; justify-items: center; padding: 16px 20px; max-width: 90%; background: #fffbe8; border: 2px solid var(--line); border-radius: 14px; font-weight: 600; text-align: center; } .home-note:empty { display: none; }
 .home-note { animation: late 1.2s; } @keyframes late { 0%, 99% { opacity: 0; } }
 .home-note .piece { --z: 1px; }
-.foot { position: absolute; left: calc(14px + var(--pl)); bottom: calc(9px + var(--pb)); display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11.5px; font-weight: 600; color: #fff4d8; -webkit-text-stroke: 3px #17382f; paint-order: stroke fill; } .foot a { color: inherit; }
-@container (min-aspect-ratio: 23 / 10) { .foot { flex-direction: column; } } /* clear of the letter boxes on a short, wide screen */
+.foot { position: absolute; left: calc(14px + var(--pl)); bottom: calc(9px + var(--pb)); display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11.5px; font-weight: 600; color: #fff4d8; -webkit-text-stroke: 3px #17382f; paint-order: stroke fill; } .foot a { position: relative; color: inherit; } .foot a::before { content: ""; position: absolute; inset: -14px -7px; }
+@container (min-aspect-ratio: 23 / 10) { .foot { top: calc(4px + var(--pt)); bottom: auto; height: 48px; max-width: calc(538 * var(--u) - 58px - var(--pl)); align-content: center; } #language:has(.wide) ~ .foot { left: calc(58px + var(--pl)); } } /* a short, wide screen has no room under the big tiles: at the top, beside the full screen button */
 
 :lang(en) { --hand: "Caveat", "Mahjong Hand", "Mahjong Hand Names", "Iansui", cursive; } /* Caveat is small for its size; font-size-adjust gives a font standing in for it the same height */
 .sheet-box:lang(en) { font-family: var(--hand); font-size-adjust: 0.3621875; font-size: calc(21 * var(--z)); font-weight: 600; line-height: 1.2; } .sheet-box:lang(en) :is(.choices, .key) { font-family: var(--font); font-size-adjust: none; font-size: calc(15.5 * var(--z)); }
