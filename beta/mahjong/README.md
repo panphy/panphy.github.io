@@ -1,0 +1,86 @@
+# 打返圈 (Hong Kong Mahjong)
+
+A Hong Kong mahjong game against three computer players, or with up to three friends, in Traditional Chinese or English, for phones, tablets and computers. The page is `../mahjong.html`. Points only, never money.
+
+| File | What it does |
+| --- | --- |
+| `js/tiles.js` | The 144 tiles, shuffling |
+| `js/score.js` | Winning hands, faan, points |
+| `js/game.js` | One table: dealing, calls, payment, the deal passing on. Its header lists the functions |
+| `js/bot.js` | The computer player. It is given only what a person in its seat could see |
+| `js/help.js` | The 叫糊 hint |
+| `js/main.js` | The page: runs a game or follows one on the table server, buttons, results, menus, saving |
+| `js/remote.js` | The connection to the table server: comes back after a dropout, and turns the seats so that the player is seat 0 |
+| `js/friends.js` | The sheets for a name, a code, an invitation and the table before the start |
+| `js/qr.js` | A QR code for a table's link |
+| `js/rules.js` | The house rules as choices |
+| `js/layout.js` | Where every tile goes; discards are thrown into a pile in the middle |
+| `js/scatter.js` | The places in that pile, none touching, made by `node beta/mahjong/art/scatter.mjs` |
+| `js/table3d.js` | Draws the table with Three.js |
+| `js/moods.js` | The six color moods, and which round has which |
+| `js/text.js` | All wording, in both languages |
+| `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
+| `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
+| `js/music.js`, `audio/` | The tune: an original one, played by instruments made in code, with no recordings |
+| `js/wash.js` | Washing the tiles: they collide, and palms press, drag them across and lift; each hard bump is also heard |
+| `js/pieces.js` | Where each button, disc, cube, notepad and object is in its picture |
+| `server/` | The table server for playing with friends, see below |
+| `art/` | The drawings behind `img/`; `node beta/mahjong/art/make.mjs` makes the images again |
+
+The start screen is a picture: `img/start.webp` (2532 × 2400), with `img/start.mp4`, a loop of the part that moves, over its middle 2532 × 1170. The buttons are painted in it, and real ones (`.spot` in `style.css`) lie over them. The other `img/*.webp` pictures repaint those places for English (`-en`) and for when no game is saved (`resume-none`). A device that will not play the video, or asks for less motion, keeps the still picture.
+
+The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). The mug and mandarins on the table itself are 3D (`props` in `js/table3d.js`). The lettering on paper is Iansui and the rest Chiron GoRound TC, both open fonts from Google Fonts.
+
+The page shows only what `view` and `eventsFor` give seat 0, from the game in the page or from the table server. The screen is composed at 844 × 390 (`--u` is one of those pixels); an upright phone gets the table on its side. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
+
+`tiles.js`, `score.js`, `game.js`, `bot.js` and `help.js` have no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.
+
+    node --test beta/mahjong/tests/*.test.mjs
+    node beta/mahjong/tests/simulate.mjs 100 1 '{"minFaan":1}'
+
+The second plays whole games between computer players and checks the table after every move. Pull request checks do not run tests in `beta/`, so run both after a change.
+
+## Table server
+
+For up to four people with a four-digit code; `mahjong.html?table=1204` opens the page with the code filled in. It runs on Cloudflare's free plan as the Worker `panphy-mahjong`. `SERVER` in `js/remote.js` says which server a page uses: the live one on `panphy.app`, one on this computer when the page is opened here, and none elsewhere, where 開枱 goes straight to a game against the computer. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
+
+- A dropped player keeps the seat; a computer player moves for them after a few seconds. The game stands still when nobody is awake.
+- Someone who comes late takes over a computer player, with its score, from the next hand.
+- The free plan's limit is 100,000 saved rows a day. A four-round game takes about 2,300 to 3,000, one for each move and one each time the alarm is moved.
+
+The live server changes only when it is deployed, with `npx wrangler deploy -c beta/mahjong/server/wrangler.jsonc`. Deploy a changed `server/`, `game.js`, `score.js`, `bot.js` or `tiles.js` together with the page, and raise `PROTOCOL` in both `room.js` and `remote.js` when old pages could not follow the new messages.
+
+To run it on this computer, with Wrangler installed in `.tmp/`:
+
+    npx wrangler dev -c beta/mahjong/server/wrangler.jsonc --port 8791 --var "ORIGINS:http://localhost:8000"
+
+Then open `http://localhost:8000/beta/mahjong.html`; each player needs a separate browser profile, because a browser has one seat.
+
+## Rules
+
+They follow the Hong Kong Mahjong Association's general rules (香港麻雀總例, 2025), with 半辣上 points and 10 faan as the limit. Rules that differ between tables are the options in `DEFAULTS` (`game.js`).
+
+| Faan | Hands |
+| --- | --- |
+| 1 | 平糊, 自摸, 門前清, 無花, each 正花, 門風, 圈風, 中, 發, 白, 搶槓, 海底撈月, 花么九 (added to 對對糊) |
+| 2 | 一台花, 槓上開花 (自摸 included) |
+| 3 | 對對糊, 混一色, 花糊 (seven flowers) |
+| 5 | 小三元 (dragons included) |
+| 6 | 小四喜 (混一色 included) |
+| 7 | 清一色 |
+| 8 | 大三元 (dragons included), 槓上槓 (自摸 included) |
+| 10 | 大四喜, 字一色, 清么九, 坎坎糊, 九子連環, 十八羅漢, 十三么, 天糊, 地糊, 人糊, 大花糊 |
+
+Cases that are easy to get wrong:
+
+- 過水: a tile let go cannot be won on again until that player next draws. Other tiles can.
+- 食換 is not allowed: after 上 or 碰, the tile taken, or the one at the other end of the run, cannot go straight out.
+- No 槓 straight after 上 or 碰, nor when the wall is empty.
+- 槓上開花 does not count if a flower came between the kong and the winning tile.
+- 海底撈月 is for drawing the last tile, not for winning on the last discard.
+- 坎坎糊 may take a discard only to complete the pair. 九子連環 may take one only when waiting on all nine tiles.
+- 搶槓 is paid as a self-draw, all of it by the player who made the kong. Only 十三么 may rob a 暗槓.
+- 包自摸 covers the fourth exposed set and the third exposed set of dragons. A later one replaces an earlier one.
+- 七對子 is not used, and the dealer gets no extra faan.
+
+© PanPhy Labs. All rights reserved.

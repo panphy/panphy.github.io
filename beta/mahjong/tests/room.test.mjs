@@ -1,0 +1,231 @@
+// The shared table: seats, clocks, dropouts and what each player is told, with time made up by the tests.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { choose } from '../js/bot.js';
+import { actions } from '../js/game.js';
+import { TIMES, away, cleanName, command, dueAt, enter, hostSeat, newRoom, stateFor, tick } from '../server/room.js';
+import { checkTable } from './simulate.mjs';
+
+const key = (name) => `${name}-secret-secret-secret`;
+const T0 = 1e12;
+
+function open(names, options = {}) {
+  const room = newRoom('1204', T0);
+  for (const name of names) assert.equal(enter(room, { key: key(name), name }, T0).error, undefined);
+  command(room, key(names[0]), { type: 'options', options }, T0);
+  return room;
+}
+function start(names, options) {
+  const room = open(names, options);
+  assert.ok(command(room, key(names[0]), { type: 'start' }, T0));
+  return room;
+}
+const at = (room, name) => room.seats.findIndex((s) => s.key === key(name));
+// Lets time pass until `stop`, or until nothing is due. Returns the time.
+function run(room, now, stop, onStep = () => {}) {
+  for (let i = 0; i < 20000; i++) {
+    if (stop(room, now)) return now;
+    const due = dueAt(room, now);
+    assert.notEqual(due, null, 'the table is stuck');
+    now = Math.max(now, due);
+    const done = tick(room, now);
+    assert.ok(done, 'something was due but nothing happened');
+    if (done.closed) return now;
+    onStep(done, now);
+  }
+  throw new Error('never got there');
+}
+
+test('people sit down, the first is the host, and a fifth is refused', () => {
+  const room = open(['Ann', 'Bo', 'Cy', 'Di']);
+  assert.equal(hostSeat(room, T0), 0);
+  assert.deepEqual(enter(room, { key: key('Ed'), name: 'Ed' }, T0), { error: 'full' });
+  assert.deepEqual(enter(room, { key: 'short', name: 'Ed' }, T0), { error: 'key' });
+  assert.equal(enter(room, { key: key('Bo'), name: 'other' }, T0).seat, 1, 'the same device gets its own seat');
+  assert.equal(room.seats[1].name, 'Bo');
+});
+
+test('names are tidied', () => {
+  assert.equal(cleanName('  陳\u202e師\n奶  '), '陳師奶');
+  assert.equal([...cleanName('🀄'.repeat(40))].length, 12);
+  assert.deepEqual(enter(newRoom('1', T0), { key: key('x'), name: ' \u200b ' }, T0), { error: 'name' });
+});
+
+test('only the host changes the rules or starts, and only to rules that exist', () => {
+  const room = open(['Ann', 'Bo']);
+  assert.equal(command(room, key('Bo'), { type: 'start' }, T0), null);
+  assert.equal(command(room, key('Bo'), { type: 'options', options: { minFaan: 1 } }, T0), null);
+  command(room, key('Ann'), { type: 'options', options: { minFaan: 1, rounds: 99, __proto__: { a: 1 }, pace: 'none', nonsense: 1 } }, T0);
+  assert.equal(room.options.minFaan, 1); assert.equal(room.options.rounds, 4); assert.equal(room.options.pace, 'none');
+  assert.ok(!('nonsense' in room.options));
+  command(room, key('Ann'), { type: 'options', options: null }, T0);
+  assert.ok(command(room, key('Ann'), { type: 'start' }, T0));
+  assert.equal(command(room, key('Ann'), { type: 'options', options: { minFaan: 3 } }, T0), null, 'locked once started');
+});
+
+test('the next person is host while the host is gone, and gives it back', () => {
+  const room = open(['Ann', 'Bo']);
+  away(room, key('Ann'), T0);
+  assert.equal(hostSeat(room, T0 + 1000), 0, 'sharing the link takes a moment');
+  const now = dueAt(room, T0 + 1000);
+  assert.equal(now, T0 + TIMES.hostAway);
+  assert.equal(tick(room, now).to, 'all');
+  assert.equal(stateFor(room, 1, [], now).host, 1);
+  assert.ok(dueAt(room, now) > now);
+  enter(room, { key: key('Ann') }, now + 5);
+  assert.equal(hostSeat(room, now + 5), 0);
+});
+
+test('whole games with four, three, two and one people finish, and nobody is told a secret', () => {
+  for (const names of [['Ann', 'Bo', 'Cy', 'Di'], ['Ann', 'Bo', 'Cy'], ['Ann', 'Bo'], ['Ann']]) {
+    const room = start(names, { rounds: 1, minFaan: 1, multipleWins: names.length % 2 === 0 });
+    let now = T0; let steps = 0;
+    const look = (done) => {
+      if (room.stage === 'play') checkTable(room.game);
+      for (const name of names) {
+        const seat = at(room, name);
+        const state = stateFor(room, seat, done.events, now);
+        const sent = JSON.stringify(state);
+        assert.ok(!sent.includes('secret'), 'a key was sent');
+        if (['over', 'end'].includes(state.seen.phase)) continue;
+        state.seen.players.forEach((p, i) => assert.equal(p.hand === null, i !== seat));
+        assert.equal(state.seen.wall, undefined);
+        if (room.game.phase === 'claim' && !actions(room.game, seat).length) assert.equal(state.seen.phase, 'wait');
+        if (state.seen.phase === 'wait') assert.equal(state.left, null, 'a clock would show that somebody may call');
+      }
+    };
+    while (room.stage === 'play') {
+      assert.ok(++steps < 5000);
+      const asked = names.find((n) => actions(room.game, at(room, n)).length);
+      let done;
+      if (room.game.phase === 'over') {
+        const waiting = names.filter((n) => !room.seats[at(room, n)].ready);
+        done = waiting.length ? command(room, key(waiting[0]), { type: 'ready', move: room.move }, now) : tick(room, now);
+      } else if (asked) {
+        const { seen } = stateFor(room, at(room, asked), [], now);
+        const before = room.game.phase === 'claim';
+        done = command(room, key(asked), { type: 'act', move: room.move, action: choose(seen) }, now);
+        if (before && room.game.phase === 'claim' && !done.events.length) assert.deepEqual(done.to, [at(room, asked)]);
+      } else { now = Math.max(now, dueAt(room, now)); done = tick(room, now); }
+      assert.ok(done); look(done);
+      Object.assign(room, JSON.parse(JSON.stringify(room))); // it is saved and read back at any moment
+    }
+    assert.equal(room.game.scores.reduce((a, b) => a + b), 0);
+    assert.ok(command(room, key('Ann'), { type: 'again' }, now));
+    assert.equal(room.stage, 'lobby');
+    assert.ok(command(room, key('Ann'), { type: 'start' }, now));
+  }
+});
+
+test('moves that are late, repeated, made up or somebody else\'s do nothing', () => {
+  const room = start(['Ann', 'Bo', 'Cy', 'Di']);
+  if (room.game.phase !== 'turn') return;
+  const names = ['Ann', 'Bo', 'Cy', 'Di'];
+  const me = names.find((n) => at(room, n) === room.game.turn); const other = names.find((n) => n !== me);
+  const action = { type: 'discard', tile: room.game.players[room.game.turn].hand[0] };
+  const { move } = room;
+  const before = JSON.stringify(room.game);
+  assert.equal(command(room, key(other), { type: 'act', move, action }, T0), null);
+  assert.equal(command(room, key(me), { type: 'act', move: move - 1, action }, T0), null);
+  for (const bad of [undefined, null, 5, {}, { type: 'win', tiles: 'x' }, { type: 'discard' }, { type: 'discard', tile: '3' }, { type: 'discard', tile: 143.5 }, { type: 'chow', tiles: {} }]) {
+    assert.equal(command(room, key(me), { type: 'act', move, action: bad }, T0), null);
+  }
+  assert.equal(command(room, key('stranger'), { type: 'act', move, action }, T0), null);
+  assert.equal(JSON.stringify(room.game), before);
+  assert.ok(command(room, key(me), { type: 'act', move, action }, T0));
+  assert.equal(command(room, key(me), { type: 'act', move, action }, T0), null, 'a second tap');
+});
+
+test('out of time: the drawn tile goes', () => {
+  const room = start(['Ann']);
+  const me = () => at(room, 'Ann');
+  let now = run(room, T0, (r) => r.game.phase === 'turn' && r.game.turn === me() && r.game.drawn !== null && !actions(r.game, me()).some((a) => a.type === 'win'),
+    () => { room.seats[me()].missed = 0; });
+  const { drawn } = room.game;
+  assert.equal(dueAt(room, now), room.since + TIMES.pace.normal.turn);
+  now = dueAt(room, now);
+  assert.deepEqual(tick(room, now).events[0], { type: 'discard', seat: me(), tile: drawn });
+});
+
+test('with everybody asleep the game stands still, and one tap wakes it with a full turn', () => {
+  const room = start(['Ann']);
+  let now = run(room, T0, (r) => r.seats.some((s) => s.missed >= TIMES.asleep));
+  assert.equal(dueAt(room, now), room.active + TIMES.empty);
+  const { move } = room;
+  now += 10 * 60000;
+  assert.equal(tick(room, now), null);
+  assert.ok(command(room, key('Ann'), { type: 'here' }, now));
+  assert.equal(room.move, move);
+  assert.ok(dueAt(room, now) > now);
+});
+
+test('a dropped player is played for after a short wait and gets the seat back', () => {
+  const room = start(['Ann', 'Bo'], { pace: 'none' });
+  const bo = at(room, 'Bo');
+  let now = T0;
+  const annPlays = () => {
+    const ann = at(room, 'Ann');
+    return actions(room.game, ann).length ? command(room, key('Ann'), { type: 'act', move: room.move, action: choose(stateFor(room, ann, [], now).seen) }, now) : null;
+  };
+  while (!(room.game.phase === 'turn' && room.game.turn === bo)) {
+    if (room.game.phase === 'over') return; // a very short hand
+    if (annPlays()) continue;
+    if (actions(room.game, bo).length) { command(room, key('Bo'), { type: 'act', move: room.move, action: { type: room.game.phase === 'claim' ? 'pass' : 'flowerWin' } }, now); continue; }
+    now = Math.max(now, dueAt(room, now)); tick(room, now);
+  }
+  assert.equal(dueAt(room, now), null, 'no time limit');
+  now = Math.max(now, room.since) + 60000;
+  away(room, key('Bo'), now);
+  assert.equal(dueAt(room, now), now + TIMES.grace);
+  assert.ok(tick(room, now + TIMES.grace).events.length);
+  assert.equal(enter(room, { key: key('Bo') }, now + 20000).seat, bo);
+  assert.equal(stateFor(room, bo, [], now + 20000).seen.players[bo].hand.length > 0, true);
+});
+
+test('when everyone drops the game waits, then the table is cleared away', () => {
+  const room = start(['Ann', 'Bo']);
+  away(room, key('Ann'), T0 + 1000); away(room, key('Bo'), T0 + 2000);
+  assert.equal(dueAt(room, T0 + 3000), T0 + 2000 + TIMES.empty);
+  assert.equal(tick(room, T0 + 60000), null);
+  const back = T0 + 20 * 60000;
+  enter(room, { key: key('Ann') }, back);
+  assert.ok(dueAt(room, back) > back, 'the first one back is not already out of time');
+  away(room, key('Ann'), back);
+  assert.deepEqual(tick(room, back + TIMES.empty), { closed: true });
+});
+
+test('someone who comes late takes a computer\'s place from the next hand', () => {
+  const room = start(['Ann'], { pace: 'none' });
+  const { seat } = enter(room, { key: key('Bo'), name: 'Bo' }, T0);
+  const early = stateFor(room, seat, [{ type: 'deal' }], T0);
+  assert.equal(early.seen, null); assert.deepEqual(early.events, []); assert.equal(early.seats[seat].waiting, true);
+  assert.equal(command(room, key('Bo'), { type: 'act', move: room.move, action: actions(room.game, seat)[0] }, T0), null);
+  const hand = room.game.hands; let now = T0;
+  while (room.game.hands === hand) {
+    const ann = at(room, 'Ann');
+    if (room.game.phase === 'over' && !room.seats[ann].ready) command(room, key('Ann'), { type: 'ready', move: room.move }, now);
+    else if (actions(room.game, ann).length) command(room, key('Ann'), { type: 'act', move: room.move, action: choose(stateFor(room, ann, [], now).seen) }, now);
+    else { now = Math.max(now, dueAt(room, now)); tick(room, now); }
+  }
+  assert.ok(stateFor(room, seat, [], now).seen.players[seat].hand);
+});
+
+test('leaving and being removed free the seat; the removed cannot return', () => {
+  const room = start(['Ann', 'Bo', 'Cy']);
+  assert.equal(command(room, key('Bo'), { type: 'remove', seat: at(room, 'Cy') }, T0), null);
+  assert.equal(command(room, key('Ann'), { type: 'remove', seat: at(room, 'Cy') }, T0).removed, key('Cy'));
+  assert.deepEqual(enter(room, { key: key('Cy'), name: 'Cy' }, T0), { error: 'removed' });
+  assert.ok(command(room, key('Ann'), { type: 'leave' }, T0));
+  assert.equal(hostSeat(room, T0), at(room, 'Bo'));
+  assert.ok(command(room, key('Bo'), { type: 'leave' }, T0));
+  assert.deepEqual(tick(room, T0 + TIMES.vacant), { closed: true });
+});
+
+
+test('a page that comes back is let in only while it still has its seat', () => {
+  const room = open(['Ann', 'Bo']);
+  assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo', back: true }, T0), { seat: 1 });
+  command(room, key('Bo'), { type: 'leave' }, T0);
+  assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo', back: true }, T0), { error: 'none' }, 'the code may be other people\'s now');
+  assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo' }, T0), { seat: 1 });
+});
