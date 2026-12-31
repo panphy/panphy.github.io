@@ -663,11 +663,11 @@ const languageButton = (name, after) => h(`button.${name}`, { 'aria-label': engl
 const root = document.documentElement; const nameFull = (el) => { const name = t(document.fullscreenElement ? 'full_off' : 'full_on'); el.setAttribute('aria-label', name); el.title = name; return el; };
 function fullButton() {
   if (!document.fullscreenEnabled) return null;
-  const el = h('button.full', { onclick: () => { (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); } });
+  const el = h('button.wide', { onclick: () => { (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); } });
   el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="more" d="M3.2 8.8 3.4 3.5 8.9 3.2M15.2 3.4 20.6 3.2 20.8 8.7M20.7 15.1 20.5 20.7 15.1 20.6M8.8 20.8 3.3 20.5 3.4 15.2"/><path class="less" d="M8.8 3.3 8.9 8.7 3.3 8.9M15.2 3.2 15.1 8.8 20.7 8.8M20.8 15.2 15.2 15.1 15.3 20.7M3.2 15.1 8.8 15.2 8.7 20.8"/></svg>';
   return nameFull(el);
 }
-document.addEventListener('fullscreenchange', () => document.querySelectorAll('.full').forEach(nameFull));
+document.addEventListener('fullscreenchange', () => document.querySelectorAll('.wide').forEach(nameFull));
 function menuSheet() {
   const panel = sheet(app, link ? h('p.at-table', `${t('code')} `, h('b', link.code)) : [], { label: t('menu'), name: link ? '.narrow.pairs' : '.narrow', buttons: [
     lacquer('play', t('play'), { data: { first: '' }, onclick: () => panel.close() }), link && room ? lacquer('invite', t('invite'), { onclick: () => { inviting = inviteSheet(app, { code: link.code, table: room.table, remove: (seat) => link?.send({ type: 'remove', seat }), back: menuSheet }); } }) : null, lacquer('faanTable', t('faanTable'), { onclick: () => faanSheet(menuSheet) }),
@@ -692,12 +692,12 @@ function drawHome() {
 function speak() {
   setLanguage(settings.language);
   document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK';
-  $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'pieces', english() ? 'noteen' : 'notezh'));
+  $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'pieces', 'gear'));
   if (home.hidden) { if (seen) show({ ms: 0 }); if (answer) drawCalls(seen.actions); notice(); } else drawHome();
 }
 
 // ---- start ----
-for (const font of ['700 20px "Chiron GoRound TC"', '900 20px "Chiron GoRound TC"', '20px Iansui']) document.fonts.load(font, everyLetter()).catch(() => {}); // ready before the first name tag
+for (const font of ['700 20px "Chiron GoRound TC"', '900 20px "Chiron GoRound TC"', '20px "Mahjong Hand"', '20px Iansui']) document.fonts.load(font, everyLetter()).catch(() => {}); // ready before the first name tag
 resize(); speak(); stir(); sound.setSound(settings.sound); music.setMusic(settings.music);
 for (const touch of ['pointerdown', 'click', 'keydown']) addEventListener(touch, sound.wakeSound); // a finger counts only once it is lifted
 document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } else sound.restSound(); });

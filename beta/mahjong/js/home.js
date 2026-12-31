@@ -15,7 +15,7 @@ const swing = (t) => .5 - .5 * Math.cos(t * TAU / 11); // where the fan's head p
 export function createHome({ home, room, calendar, choose, seenDay }) {
   const place = (el, r) => { for (const [p, v] of [['left', r.x], ['top', r.y + ROOM.top], ['width', r.w], ['height', r.h]]) el.style[p] = `calc(${v} * var(--u))`; el.width = r.w * r.k; el.height = r.h * r.k; return el; };
   const wall = img('room'); wall.className = 'wall'; wall.fetchPriority = 'high'; const tv = place(h('canvas'), TV); const fan = place(h('canvas'), FAN); room.replaceChildren(wall, fan, tv);
-  const back = h('img.pad.back', { alt: '', draggable: 'false' }); const film = h('canvas.film'); const front = h('img.pad', { alt: '', draggable: 'false' }); const spots = h('div.spots'); const date = h('p.unseen'); calendar.replaceChildren(back, film, front, date, spots);
+  const back = h('img.leaves.back', { alt: '', draggable: 'false' }); const film = h('canvas.film'); const front = h('img.leaves', { alt: '', draggable: 'false' }); const spots = h('div.spots'); const date = h('p.unseen'); calendar.replaceChildren(back, film, front, date, spots);
   const boat = img('tv'); const head = img('fan'); const c = tv.getContext('2d'); const f = fan.getContext('2d'); let ready = false;
   Promise.all([boat.decode(), head.decode()]).then(() => { ready = true; television(3); blow(3); }).catch(() => {});
 
