@@ -137,7 +137,7 @@ function drawHint() {
   el.hidden = false;
   el.replaceChildren(h('b', t('waiting')), ...list.map((w) => {
     const cheap = w.faan < seen.options.minFaan;
-    return h(`span.wait${cheap || !w.left ? '.poor' : ''}`, { title: `${tileName(w.kind)}, ${faanCount(w.faan)}, ${count(w.left)}` }, tilePicture(w.kind), h('small', `${w.left}`));
+    return h(`span.wait${cheap ? '.poor' : ''}`, { title: `${tileName(w.kind)}, ${faanCount(w.faan)}` }, tilePicture(w.kind));
   }), list.some((w) => w.faan < seen.options.minFaan) ? h('i', t('tooCheap')) : '');
 }
 
