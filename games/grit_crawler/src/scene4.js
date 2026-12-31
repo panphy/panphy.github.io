@@ -2,10 +2,10 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, time, sin, cos, clamp, max, min, pow, normalize, abs, mx_noise_float, fract, length, cameraPosition, cameraViewMatrix, exp, uniform, step, exp2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231l';
-import { bake, DT } from './scene.js?v=20261231l';
-import { basics, stone, plain } from './scene2.js?v=20261231l';
-import { SEA, FORT, HOLE, down } from './beach.js?v=20261231l';
+import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231m';
+import { bake, DT } from './scene.js?v=20261231m';
+import { basics, stone, plain } from './scene2.js?v=20261231m';
+import { SEA, FORT, HOLE, down } from './beach.js?v=20261231m';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const paint = (c, r = .5, o = {}) => { const q = new THREE.MeshStandardNodeMaterial({ side: o.two ? THREE.DoubleSide : THREE.FrontSide }); q.colorNode = c; q.roughnessNode = float(r); if (o.metal) q.metalnessNode = float(o.metal); return q; }, weave = u => sin(u.x.mul(900)).mul(sin(u.y.mul(900))).mul(.05).add(1);
 const white = vec3(.82, .80, .75), coral = vec3(.78, .105, .055), sea = vec3(.02, .33, .40), sun = vec3(.86, .50, .045); export const CLOTH = [coral, sea, sun];
@@ -84,7 +84,6 @@ export function beach(scene, T, world, Q) {
   { const g = parasol(F.shade.r, F.shade.h, coral); g.position.set(F.shade.x, H(F.shade.x, F.shade.z), F.shade.z); scene.add(g); }
   for (const t of F.towels) { // towels lie on whatever is under them
     const g = new THREE.PlaneGeometry(t.a, t.l, 40, 70); g.rotateX(-PI / 2); const a = g.attributes.position, s = Math.sin(t.yaw), c = Math.cos(t.yaw); for (let i = 0; i < a.count; i++) { const u = a.getX(i), v = a.getZ(i), curl = sm(.30, .0, Math.hypot(u - t.a / 2, v - t.l / 2)) * .07, X = t.x + u * c + v * s, Z = t.z - u * s + v * c; a.setXYZ(i, X, H(X, Z) + .007 + Math.max(0, fbm(u * 5 + t.c * 9, v * 4, 2) - .5) * .085 + curl, Z); } g.computeVertexNormals(); const U = uv(), v = U.y, st = t.c ? step(.5, fract(U.x.mul(6))) : step(.5, fract(v.mul(9))), end = step(.955, abs(v.sub(.5)).mul(2)), k = t.c ? mix(sun, white, st) : mix(sea, white, st); const q = paint(mix(k, white, end).mul(mx_noise_float(vec3(U.mul(vec2(260, 420)), 1)).mul(.16).add(1)), .97, { two: 1 }); add(g, q); }
-  { const b = F.surf, o = surfboard(); o.position.set(b.x, b.y, b.z); o.rotation.set(-b.tilt, b.yaw, 0, 'YXZ'); scene.add(o); }
   { // the beach ball: light enough that the truck never feels it
     const { x, z, r } = F.ball, U = uv(), k = U.x.mul(6), i = k.floor().mod(6), c = mix(mix(mix(white, coral, step(.5, i)), white, step(1.5, i)), mix(mix(sun, white, step(3.5, i)), sea, step(4.5, i)), step(2.5, i)), q = paint(mix(c, white, step(.93, abs(U.y.sub(.5)).mul(2))), .28), o = add(new THREE.SphereGeometry(r, 48, 32), q); Object.assign(K, rolling(world, o, r, [x, H(x, z) + r, z], SEA)); }
   { // the spade; its bucket is one of the loose things

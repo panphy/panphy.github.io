@@ -1,5 +1,5 @@
 // Summer Beach: how the sand lies, and what people have left on it. How it looks is in scene4.js.
-import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231l';
+import { fbm, noise, sm, rand, reseed } from './world.js?v=20261231m';
 const { abs, hypot, max, min, sin, cos, PI } = Math, mix = (a, b, t) => a + (b - a) * t;
 export const SEA = -.10;
 /** how far down the beach a place is: 0 is level sand, 3 is the edge of the water */
@@ -7,7 +7,7 @@ export const down = (x, z) => z - .24 * sin(x * .62 + 1) - .09 * sin(x * 1.7);
 /* the sandcastle: a mound with a moat, a causeway up the front, a higher yard behind it, and a slide down to the sea */
 export const FORT = { x: 2.6, z: -.45, a: .98, h: .25, x2: 2.6, z2: -.02, a2: .52, h2: .43 };
 const box = (x, z, a, r) => { const p = max(0, abs(x) - a + r), q = max(0, abs(z) - a + r); return hypot(p, q) + min(0, max(abs(x) - a + r, abs(z) - a + r)) - r; };
-export const HOLE = { x: -.75, z: .62, r: .40, d: .24 }, POOLS = { x: 5.35, z: 2.75 };
+export const HOLE = { x: -.75, z: .62, r: .40, d: .04 }, POOLS = { x: 5.35, z: 2.75 };
 const dune = (x, z, a, b, r, s, h) => h * sm(1, .1, hypot((x - a) / r, (z - b) / s));
 export function sand(x, z) {
   const t = down(x, z), q = max(0, t - 1.2) / 4.2, wet = sm(1.4, 2.1, t); let h = -.30 * min(2.4, q ** 1.3);
@@ -34,8 +34,9 @@ export function place(w) {
   // sandcastle towers, turned out of buckets, and the walls between them
   const tower = (x, z, r, h, y) => { P.towers.push({ x, y, z, r, h }); ring(x, y - .06, z, r, h + .06); }; for (const s of [-1, 1]) { tower(F.x + s * .84, F.z - .84, .150, .27, F.h); tower(F.x + s * .84, F.z + .84, .150, .27, F.h); tower(F.x + s * .40, F.z - .86, .105, .33, F.h); tower(F.x2 + s * .41, F.z2 + .38, .095, .22, F.h2); }
   const wall = (x, z, l, yaw, y = F.h, h = .10) => { P.walls.push({ x, y, z, l, yaw, h }); B(x, y + h / 2 - .02, z, .07, h + .04, l, yaw); }; for (const s of [-1, 1]) { wall(F.x + s * .89, F.z, 1.42, 0); wall(F.x + s * .62, F.z - .88, .26, PI / 2); wall(F.x + s * .60, F.z + .88, .32, PI / 2); }
-  // the hole, with a surfboard for a bridge
-  { const a = H(HOLE.x - .08, HOLE.z - .76), b = H(HOLE.x + .08, HOLE.z + .76); P.surf = { x: HOLE.x, y: (a + b) / 2 + .030, z: HOLE.z, yaw: .10, tilt: Math.atan2(b - a, 1.52) }; } B(P.surf.x, P.surf.y, P.surf.z, .44, .040, 1.62, .10, P.surf.tilt, { kind: 6, grip: .80 });
+  // the hole, and in it a boulder with a surfboard balanced on top. The board itself is in loose.js, since it moves
+  { const y = (H(HOLE.x - .08, HOLE.z - .76) + H(HOLE.x + .08, HOLE.z + .76)) / 2 + .105, it = w.add('n2', HOLE.x, HOLE.z, .48, 0, PI / 6); it.x9 = 1; let P0 = [0, 0, -9]; for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) for (let q = it.y + .5; q > it.y + .2 && q > P0[2]; q -= .003) if (w.inside(it, it.x + i * .02, q, it.z + j * .02)) { P0 = [i * .02, j * .02, q]; break; }
+    it.x -= P0[0]; it.z -= P0[1]; it.y += y - P0[2]; P.surf = { x: HOLE.x, y, z: HOLE.z, yaw: .10 + PI }; } // its highest point is what the board lies on
   // a groyne: old timber running out into the sea, with one bay broken down
   for (let i = 0; i < 13; i++) { const z = .35 + i * .56, x = -3.65 + sin(i * 2.1) * .012, top = .30 - .012 * i + sin(i * 5) * .03, low = H(x, z); P.posts.push({ x, z, y0: low - .1, y1: top }); B(x, (low + top) / 2, z, .105, top - low, .105, 0, 0, { kind: 3 }); if (i === 12 || i === 2) continue; const zz = z + .28, g = H(x, zz); for (let y = g + .02, k = 0; y < top - .07 && k < 4; y += .098, k++) plank(x + .066, y, zz, .030, .092, .57, 0, 0); }
   { const z = .35 + 2.5 * .56, x = -3.65, g = H(x, z); plank(x - .20, g + .035, z - .10, .16, .030, .86, PI / 2 + .10, .07); plank(x + .16, g + .030, z + .11, .16, .030, .80, PI / 2 - .08, -.05); }

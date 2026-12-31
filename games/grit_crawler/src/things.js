@@ -1,8 +1,8 @@
 // Draws the loose things of a Time Trials map wherever loose.js has them, and says when something is knocked.
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, float, mix, smoothstep, step, sin, abs, length, positionGeometry, mx_noise_float, normalGeometry } from 'three/tsl';
-import { bake, nrm } from './scene.js?v=20261231l';
-import { plain } from './scene2.js?v=20261231l';
+import { bake, nrm } from './scene.js?v=20261231m';
+import { plain } from './scene2.js?v=20261231m'; import { surfboard } from './scene4.js?v=20261231m';
 
 const lathe = (L, n = 40) => new THREE.LatheGeometry(L.map(q => new THREE.Vector2(...q)), n), paint = (c, r, two) => { const m = new THREE.MeshStandardNodeMaterial({ side: two ? THREE.DoubleSide : THREE.FrontSide }); m.colorNode = c; m.roughnessNode = float(r); return m; };
 /** what each kind looks like: [shape, material], its foot at 0 */
@@ -11,6 +11,7 @@ const LOOK = {
  
   pot: T => T.gardenG.cpot.map(q => [bake(q).scale(.92, .92, .92), plain(T, 'cpot', { side: THREE.DoubleSide, tint: vec3(1.2, 1.1, 1.05) })]),
   wcan: T => T.gardenG.wcan.map(q => [bake(q), plain(T, 'wcan', { metal: .75, side: THREE.DoubleSide, tint: vec3(1.4) })]),
+  board: () => { const o = surfboard(); return [[o.geometry, o.material]]; },
   pail: () => { const c = vec3(.78, .105, .055), s = vec3(.86, .50, .045), h = new THREE.TorusGeometry(.112, .005, 8, 40, Math.PI); h.rotateX(-1.25); h.translate(0, .188, 0); return [[lathe([[0, .004], [.078, .004], [.083, .02], [.108, .185], [.119, .188], [.119, .200], [.106, .200], [.080, .02], [0, .014]], 48), paint(c, .36, 1)], [h, paint(s, .4)]]; },
   pin: () => { const y = positionGeometry.y, w = vec3(.80, .77, .70), r = vec3(.72, .075, .045), b = smoothstep(.0008, -.0008, abs(y.sub(.205)).sub(.007)).add(smoothstep(.0008, -.0008, abs(y.sub(.184)).sub(.004))); return [[lathe([[0, 0], [.026, 0], [.029, .006], [.040, .060], [.043, .088], [.038, .130], [.022, .180], [.0175, .205], [.020, .228], [.0265, .255], [.0255, .275], [.016, .290], [0, .294]]), paint(mix(w, r, b.clamp(0, 1)), .28)]]; },
   billet: T => { // sawn firewood: bark round it, rings on its ends

@@ -2,9 +2,9 @@
 // A center line runs from the wood, through a canyon and over a lava field, to the snow: straight through every obstacle, with a bend, a climb or a hairpin between them. s is the way along it, u the way across.
 // It starts with an easy gap to warm up in. There is one way: open ground between the obstacles, and each obstacle in a gap in the lie of the land.
 // Inside an obstacle v runs along it and u across, with the middle of its lane at MID, and it may be mirrored. across() turns the trail's u into the obstacle's.
-import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231l';
-import { Body } from './physics.js?v=20261231l';
-import SHAPES_A from './shapes.js?v=20261231l'; import SHAPES_B from './shapes2.js?v=20261231l';
+import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231m';
+import { Body } from './physics.js?v=20261231m';
+import SHAPES_A from './shapes.js?v=20261231m'; import SHAPES_B from './shapes2.js?v=20261231m';
 const { ceil, abs, hypot, max, min, sin, cos, floor, PI, round, exp, sign, tan, sqrt } = Math, mix = (a, b, k) => a + (b - a) * k;
 export const LEN = 4.2, GAP = 1.6, COUNT = 12, MID = .68, WARM = 4.4, FIRST = -1.7, W = 1.32, HU = 2.2, GZ = -7, CELL = .02, PITCH = LEN + GAP, DONE = 1.35, NU = round(2 * HU / CELL) + 1;
 const WOOD = 0, ROCK = 1, SNOW = 2, LAVA = 3, BEACH = 4, GREEN = 5, ORDER = [WOOD, ROCK, LAVA, SNOW], box = (v, a, b, e = .2) => sm(a - e, a, v) * sm(b + e, b, v), bump = (d, r) => sm(r, 0, abs(d));
@@ -165,7 +165,7 @@ class Swing extends Hinge {
   run(h) { this.t9 = (this.t9 || 0) + h; this.asleep = false; const calm = this.hit ? .55 : 1; let T = this.tq - this.back * sin(this.an) - this.damp * this.om + this.push * calm * cos(this.t9 * 2.3); if (abs(this.an) > this.lim) T -= this.stop * (this.an - sign(this.an) * this.lim) + 2 * this.om; this.om += T / this.J * h; this.an += this.om * h; this.tq = 0; this.turn(); this.hit = 0; }
 }
 /** Planks on floats, held by ropes: it sinks where the weight is. */
-class Raft extends Hinge {
+export class Raft extends Hinge {
   get self() { return 1; }
   turn() { const cy = cos(this.yaw), sy = sin(this.yaw), P = this.pt ||= [0, 0], a = P[0], b = P[1], X = [cy, b, -sy], Z = [sy, -a, cy], n = 1 / hypot(...X); for (let i = 0; i < 3; i++) X[i] *= n; const d = X[0] * Z[0] + X[1] * Z[1] + X[2] * Z[2]; for (let i = 0; i < 3; i++) Z[i] -= d * X[i]; const m = 1 / hypot(...Z); for (let i = 0; i < 3; i++) Z[i] *= m; const Y = [Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]]; this.R.set([X[0], Y[0], Z[0], X[1], Y[1], Z[1], X[2], Y[2], Z[2]]); this.X = [cy, 0, -sy]; this.Z = [sy, 0, cy]; }
   reset() { this.pt = [0, 0]; this.w9 = [0, 0]; this.vy = 0; this.y = this.y0; this.F = [0, 0, 0]; this.t9 = 0; this.turn(); this.asleep = false; }
@@ -350,7 +350,7 @@ export class Trail extends World {
     if (this.creek) { const c = this.creek, land = this.land9(c.s), L = SETS[land]; for (let i = 0; i < 95; i++) { const b = (rand() < .5 ? -1 : 1) * ((c.deep > .3 ? 2.1 : 1.35) + rand() * 6), a = (rand() * 2 - 1) * 1.05 - .28 * sin(b * .8) * sm(1.4, 2.8, abs(b)), big = rand() < .3, l = big ? L.big : L.small, it = this.add(l[rand() * l.length | 0], c.x + c.tx * a + c.tz * b, c.z + c.tz * a - c.tx * b, big ? .20 + rand() * .32 : .06 + rand() * .12, .22, rand() * 6.28, (rand() - .5) * .5, (rand() - .5) * .5); it.b = land; } }
   }
   /** called after every step of the truck; loose things take one step to the truck's two */
-  move(h, at) { if (!(this.tick2++ % 120)) this.gather(at); if (this.tick2 & 1) return; const m = this.around; for (let i = 0; i < m.length; i++) m[i].run(h * 2); if (!(this.tick2 & 3)) { const f = this.yonder; for (let i = 0; i < f.length; i++) f[i].run(h * 4); } }
+  move(h, at, body) { this.body = body; if (!(this.tick2++ % 120)) this.gather(at); if (this.tick2 & 1) return; const m = this.around; for (let i = 0; i < m.length; i++) m[i].run(h * 2); if (!(this.tick2 & 3)) { const f = this.yonder; for (let i = 0; i < f.length; i++) f[i].run(h * 4); } }
   gather(at) { if (this.pipes.length > 1) this.pipe = this.pipes.reduce((a, b) => hypot(a.x - at[0], a.z - at[2]) < hypot(b.x - at[0], b.z - at[2]) ? a : b); const far = m => hypot(m.p[0] - at[0], m.p[2] - at[2]); this.around = this.mov.filter(m => !(m.far = far(m) >= (m.asleep && !m.hit || m.self ? 2.7 : 7))); /* what is still rolling rolls on */ /* what moves by itself is moving long before anyone gets to it */ this.yonder = this.mov.filter(m => m.self && far(m) >= 2.7 && far(m) < 30); const c = this.creek; this.water = c && hypot(at[0] - c.x, at[2] - c.z) < 5 ? c.level : -99; }
   /** put one obstacle's loose things back */
   tidy(p) { for (const m of this.mov) if (!p || m.lp === p) m.reset(); }
