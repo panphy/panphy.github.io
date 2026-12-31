@@ -1,5 +1,5 @@
 // The loose things on the Time Trials maps. Light ones stand where a corner can be cut; heavier ones lie in the way and have to be pushed.
-import { Loose, Rigid, Trail } from './trail.js?v=20261231j';
+import { Loose, Rigid, Trail } from './trail.js?v=20261231k';
 
 const { abs, hypot, sin, cos, max, min, sqrt, sign, PI } = Math, D = PI / 180;
 /** box: width, height, length. cyl: radius at the foot, radius at the top, height. cg: how high the weight sits. m: kg, beside a truck of 3. */
@@ -45,7 +45,7 @@ class Thing extends Rigid {
     const B = K.box, C = K.cyl, h = B ? B[1] : C[2], cg = (K.cg ?? .5) * h, m = K.m, r = C && (C[0] + C[1]) / 2; super(m, ...(B ? [m / 12 * (h * h + B[2] ** 2), m / 12 * (B[0] ** 2 + B[2] ** 2), m / 12 * (B[0] ** 2 + h * h)] : [m / 12 * (3 * r * r + h * h), m / 2 * r * r, m / 12 * (3 * r * r + h * h)]));
     this.w0 = w; this.k = o.k; this.it = o; this.say = K.say; this.rub = K.rub; this.lo = -cg; this.hi = h - cg; this.B = B && [B[0] / 2, B[2] / 2]; this.C = C; this.slope = C ? (C[0] - C[1]) / h : 0; this.nn = 1 / hypot(1, this.slope); const P = [];
     if (B) for (const y of [this.lo, this.hi]) for (const [a, b] of [[1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]]) P.push([a * B[0] / 2, y, b * B[2] / 2]); else { const n = max(C[0], C[1]) > .06 ? 16 : 8; const N = K.rings || 2; for (let j = 0; j < N; j++) { const t = j / (N - 1), q = C[0] + (C[1] - C[0]) * t; for (let i = 0; i < n; i++) P.push([cos(i / n * 2 * PI) * q, this.lo + h * t, sin(i / n * 2 * PI) * q]); } }
-    this.pts = P.map(l => ({ l, on: 0, an: [0, 0, 0] })); this.r = max(...P.map(p => hypot(...p))) + .01; this.still = 0; this.asleep = false; this.hit = 0; this.k9 = 700 + 3200 * m; this.c9 = 3 + 14 * m; if (m < .5) { const e = 2 / (K.rings || 2); this.k9 = 9000 * m * e; this.c9 = 60 * m * e; }
+    this.pts = P.map(l => ({ l, on: 0, an: [0, 0, 0] })); this.r = max(...P.map(p => hypot(...p))) + .01; this.still = 0; this.asleep = false; this.hit = 0; this.k9 = 700 + 3200 * m; this.c9 = 3 + 14 * m; if (m < .5) { const e = 2 / (K.rings || 2); this.k9 = 3000 * m * e; this.c9 = 25 * m * e; }
     const a = o.yaw / 2, e = o.lie ? PI / 4 : o.flip ? PI / 2 : 0; this.q = [sin(e) * cos(a), cos(e) * sin(a), -sin(e) * sin(a), cos(e) * cos(a)]; this.rot(); this.p = [o.x, w.height(o.x, o.z) + o.up + (o.lie ? C[0] : o.flip ? this.hi : cg) + .004, o.z];
   }
   sync() { }
@@ -57,7 +57,7 @@ class Thing extends Rigid {
 }
 
 /** Stand a stone on whatever is under it, its weight over the middle. It would not stay there long, but it sleeps until something touches it. */
-function rest(w, q, o) { const P = [0, 0, 0], O = [0, 0, 0, 0, 0, 0, 0, null]; q.p[0] = o.x; q.p[2] = o.z; q.p[1] = w.height(o.x, o.z) + .7; for (let i = 0, in9 = 0; i < 500 && in9 < 3; i++) { q.p[1] -= .002; in9 = 0; for (const p of q.pts) { q.at(P, p.l); w.others(P[0], P[1], P[2], O, q); if (O[0] > (O[6] ? .015 : .001)) in9++; } } q.sync(); }
+function rest(w, q, o) { const P = [0, 0, 0], O = [0, 0, 0, 0, 0, 0, 0, null]; q.p[0] = o.x; q.p[2] = o.z; q.p[1] = w.height(o.x, o.z) + .7; for (let i = 0, in9 = 0; i < 500 && in9 < 3; i++) { q.p[1] -= .002; in9 = 0; for (const p of q.pts) { q.at(P, p.l); w.others(P[0], P[1], P[2], O, q); if (O[0] > (O[6] ? .015 : .001)) { in9++; if (O[7] && !(q.under ||= []).includes(O[7])) q.under.push(O[7]); } } } q.sync(); }
 /** Put a map's loose things in it, let them settle, and have the truck meet them. */
 export function loosen(w) {
   const T = Trail.prototype, L = w.mov = []; w.around = L; w.yonder = []; w.tick2 = 0; for (const k of ['query', 'others', 'stoneAt', 'measure', 'move']) w[k] = T[k];
@@ -69,6 +69,6 @@ export function loosen(w) {
   for (const q of L) { q.sinks = 1; q.at0 = q.p.slice(); } // things settle a little into soft sand
   let t = 0; for (; t < 900 && L.some(q => !q.asleep); t++) for (const q of L) q.run(1 / 600); w.took = t;
   for (const q of L) { q.keep(); q.reset(); }
-  w.gather = at => { w.around = L.filter(m => hypot(m.p[0] - at[0], m.p[2] - at[2]) < (m.asleep ? 2.7 : 7)); /* what is still rolling rolls on */ }; w.tidy = () => { for (const q of L) q.reset(); }; w.around = [];
+  w.gather = at => { w.around = L.filter(m => !(m.far = hypot(m.p[0] - at[0], m.p[2] - at[2]) >= (m.asleep && !m.hit ? 2.7 : 7))); /* what is still rolling rolls on */ }; w.tidy = () => { for (const q of L) q.reset(); }; w.around = [];
   return w;
 }

@@ -2,9 +2,9 @@
 // A center line runs from the wood, through a canyon and over a lava field, to the snow: straight through every obstacle, with a bend, a climb or a hairpin between them. s is the way along it, u the way across.
 // It starts with an easy gap to warm up in. There is one way: open ground between the obstacles, and each obstacle in a gap in the lie of the land.
 // Inside an obstacle v runs along it and u across, with the middle of its lane at MID, and it may be mirrored. across() turns the trail's u into the obstacle's.
-import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231j';
-import { Body } from './physics.js?v=20261231j';
-import SHAPES_A from './shapes.js?v=20261231j'; import SHAPES_B from './shapes2.js?v=20261231j';
+import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20261231k';
+import { Body } from './physics.js?v=20261231k';
+import SHAPES_A from './shapes.js?v=20261231k'; import SHAPES_B from './shapes2.js?v=20261231k';
 const { ceil, abs, hypot, max, min, sin, cos, floor, PI, round, exp, sign, tan, sqrt } = Math, mix = (a, b, k) => a + (b - a) * k;
 export const LEN = 4.2, GAP = 1.6, COUNT = 12, MID = .68, WARM = 4.4, FIRST = -1.7, W = 1.32, HU = 2.2, GZ = -7, CELL = .02, PITCH = LEN + GAP, DONE = 1.35, NU = round(2 * HU / CELL) + 1;
 const WOOD = 0, ROCK = 1, SNOW = 2, LAVA = 3, BEACH = 4, GREEN = 5, ORDER = [WOOD, ROCK, LAVA, SNOW], box = (v, a, b, e = .2) => sm(a - e, a, v) * sm(b + e, b, v), bump = (d, r) => sm(r, 0, abs(d));
@@ -97,17 +97,26 @@ export const trophyOf = p => p.k9 === 'bog' ? 'bog' + (p.b === LAVA || p.b === B
 const vec = () => [0, 0, 0], Q8 = [0, 0, 1, 0, 1, 0, 0, null], VA = vec(), VB = vec(), PP = vec();
 /** Whatever lies loose. It touches the ground at the points in pts; the kind of thing says where those are, and what is inside it. */
 export class Rigid extends Body {
-  keep() { this.home = [this.p.slice(), this.q.slice()]; }
-  reset() { this.p = this.home[0].slice(); this.q = this.home[1].slice(); this.v = vec(); this.w = vec(); this.f = vec(); this.t = vec(); this.rot(); for (const q of this.pts) q.on = 0; this.asleep = true; this.still = 1; this.sync(); }
+  keep() { this.home = [this.p.slice(), this.q.slice(), this.under?.slice() || []]; }
+  reset() { this.p = this.home[0].slice(); this.q = this.home[1].slice(); this.v = vec(); this.w = vec(); this.f = vec(); this.t = vec(); this.rot(); for (const q of this.pts) q.on = 0; this.asleep = true; this.still = 1; this.hit = 0; this.under = this.home[2].slice(); this.mark(); this.sync(); }
+  /** remember how it lies now, to tell later whether it has moved */
+  mark() { const s = this.seen ||= new Float64Array(12); s.set(this.p); s.set(this.R, 3); this.since = 0; }
+  moved() { const { p, R, r, seen: s } = this; let a = 0; for (let i = 0; i < 9; i++) a += (R[i] - s[i + 3]) ** 2; return hypot(p[0] - s[0], p[1] - s[1], p[2] - s[2]) + sqrt(a / 2) * r; }
   take(P, x, y, z) { this.push(P, x * .5, y * .5, z * .5); this.hit = 1; } // called on both halves of its own, longer step
+  /** another loose thing presses on it. One that lies still itself does not wake it, or a pile would keep itself awake and creep until it fell. */
+  lean(P, x, y, z, by) { if (this.asleep || this.far) { if (by.still > 0) return; this.hit = 1; if (this.far) return; } this.push(P, x, y, z); } // nothing may build up in what is too far off to move
   run(h) {
-    if (this.asleep && !this.hit) return; if (this.hit) this.asleep = false; const k = this.k9 || 900 + 700 * this.m, c = this.c9 || 7 * this.m, ks = k * .7, rub = this.rub || .62;
+    if (this.asleep && !this.hit) return; if (this.asleep || !this.seen) { this.asleep = false; this.still = 0; this.mark(); } const under = this.under ||= []; under.length = 0; const k = this.k9 || 900 + 700 * this.m, c = this.c9 || 7 * this.m, ks = k * .7, rub = this.rub || .62;
     for (const q of this.pts) {
-      this.at(PP, q.l); this.w0.others(PP[0], PP[1], PP[2], Q8, this); const d = Q8[0] - (this.sinks && Q8[6] ? .015 : 0); if (d <= 0) { q.on = 0; continue; } const nx = Q8[1], ny = Q8[2], nz = Q8[3], mv = Q8[7]; this.vel(VA, PP); if (mv) { mv.vel(VB, PP); VA[0] -= VB[0]; VA[1] -= VB[1]; VA[2] -= VB[2]; if (q.on) for (let i = 0; i < 3; i++) q.an[i] += VB[i] * h; } const vn = VA[0] * nx + VA[1] * ny + VA[2] * nz; let N = k * min(d, .03) - c * vn; if (N < 0) N = 0; if (!q.on) { q.on = 1; q.an[0] = PP[0]; q.an[1] = PP[1]; q.an[2] = PP[2]; }
+      this.at(PP, q.l); this.w0.others(PP[0], PP[1], PP[2], Q8, this); const d = Q8[0] - (this.sinks && Q8[6] ? .015 : 0); if (d <= 0) { q.on = 0; continue; } const nx = Q8[1], ny = Q8[2], nz = Q8[3], mv = Q8[7]; this.vel(VA, PP); if (mv) { if (!under.includes(mv)) under.push(mv); mv.vel(VB, PP); VA[0] -= VB[0]; VA[1] -= VB[1]; VA[2] -= VB[2]; if (q.on) for (let i = 0; i < 3; i++) q.an[i] += VB[i] * h; } const vn = VA[0] * nx + VA[1] * ny + VA[2] * nz; let N = k * min(d, .03) - c * vn; if (N < 0) N = 0; if (!q.on) { q.on = 1; q.an[0] = PP[0]; q.an[1] = PP[1]; q.an[2] = PP[2]; }
       let dx = PP[0] - q.an[0], dy = PP[1] - q.an[1], dz = PP[2] - q.an[2]; const dn = dx * nx + dy * ny + dz * nz; dx -= dn * nx; dy -= dn * ny; dz -= dn * nz; let fx = -ks * dx - c * .4 * (VA[0] - vn * nx), fy = -ks * dy - c * .4 * (VA[1] - vn * ny), fz = -ks * dz - c * .4 * (VA[2] - vn * nz); const ft = hypot(fx, fy, fz), mx = rub * N; if (ft > mx) { const g = ft > 0 ? mx / ft : 0; fx *= g; fy *= g; fz *= g; const l = hypot(dx, dy, dz) || 1, t = min(1, mx / ks / l); q.an[0] = PP[0] - dx * t; q.an[1] = PP[1] - dy * t; q.an[2] = PP[2] - dz * t; }
-      this.push(PP, fx + N * nx, fy + N * ny, fz + N * nz); if (mv) mv.take(PP, -2 * (fx + N * nx), -2 * (fy + N * ny), -2 * (fz + N * nz));
+      this.push(PP, fx + N * nx, fy + N * ny, fz + N * nz); if (mv) if (mv.lean) mv.lean(PP, -fx - N * nx, -fy - N * ny, -fz - N * nz, this); else mv.take(PP, -2 * (fx + N * nx), -2 * (fy + N * ny), -2 * (fz + N * nz));
     }
-    for (let i = 0; i < 3; i++) { this.w[i] *= 1 - 1.6 * h; this.v[i] *= 1 - .3 * h; } this.step(h); this.sync(); const e = hypot(...this.v) + hypot(...this.w) * .1; this.still = e < .02 && !this.hit ? this.still + h : 0; this.hit = 0; if (this.still > .35) { this.asleep = true; this.v = vec(); this.w = vec(); }
+    for (let i = 0; i < 3; i++) { this.w[i] *= 1 - 1.6 * h; this.v[i] *= 1 - .3 * h; } this.step(h); this.sync(); this.since += h;
+    if (this.since >= .2) { // has it really moved, or does it only tremble? What rests on something that moves has to wake up
+      const far = this.moved(), calm = far < .0009 && !this.hit; this.still = calm ? this.still + this.since : 0; if (far > .0009) for (const m of this.w0.mov) if (m.asleep && m.under?.includes(this)) { m.asleep = false; m.still = 0; m.mark(); } this.mark(); if (this.still > .35) { this.asleep = true; this.v = vec(); this.w = vec(); }
+    }
+    this.hit = 0;
   }
 }
 /** A stone or a log lying loose. It touches the ground at the points in pts. */
@@ -342,7 +351,7 @@ export class Trail extends World {
   }
   /** called after every step of the truck; loose things take one step to the truck's two */
   move(h, at) { if (!(this.tick2++ % 120)) this.gather(at); if (this.tick2 & 1) return; const m = this.around; for (let i = 0; i < m.length; i++) m[i].run(h * 2); if (!(this.tick2 & 3)) { const f = this.yonder; for (let i = 0; i < f.length; i++) f[i].run(h * 4); } }
-  gather(at) { if (this.pipes.length > 1) this.pipe = this.pipes.reduce((a, b) => hypot(a.x - at[0], a.z - at[2]) < hypot(b.x - at[0], b.z - at[2]) ? a : b); const far = m => hypot(m.p[0] - at[0], m.p[2] - at[2]); this.around = this.mov.filter(m => far(m) < (m.asleep || m.self ? 2.7 : 7)); /* what is still rolling rolls on */ /* what moves by itself is moving long before anyone gets to it */ this.yonder = this.mov.filter(m => m.self && far(m) >= 2.7 && far(m) < 30); const c = this.creek; this.water = c && hypot(at[0] - c.x, at[2] - c.z) < 5 ? c.level : -99; }
+  gather(at) { if (this.pipes.length > 1) this.pipe = this.pipes.reduce((a, b) => hypot(a.x - at[0], a.z - at[2]) < hypot(b.x - at[0], b.z - at[2]) ? a : b); const far = m => hypot(m.p[0] - at[0], m.p[2] - at[2]); this.around = this.mov.filter(m => !(m.far = far(m) >= (m.asleep && !m.hit || m.self ? 2.7 : 7))); /* what is still rolling rolls on */ /* what moves by itself is moving long before anyone gets to it */ this.yonder = this.mov.filter(m => m.self && far(m) >= 2.7 && far(m) < 30); const c = this.creek; this.water = c && hypot(at[0] - c.x, at[2] - c.z) < 5 ? c.level : -99; }
   /** put one obstacle's loose things back */
   tidy(p) { for (const m of this.mov) if (!p || m.lp === p) m.reset(); }
 }
