@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, float, mix, smoothstep, positionWorld, positionGeometry, normalWorldGeometry, normalWorld, attribute, uniform, clamp, max, abs, dot, mx_noise_float, luminance, fract, normalize, cameraPosition, sin, time, pow } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bake, OWN } from './scene.js?v=20261231k'; import { rand, reseed } from './world.js?v=20261231k';
+import { bake, OWN } from './scene.js?v=20261231l'; import { rand, reseed } from './world.js?v=20261231l';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); OWN.push(t); t.anisotropy = 8; return t; };
 
@@ -37,7 +37,7 @@ export class Props {
     this.flags = []; this.canes = [];
     { // a gate is two canes with a numbered flag, and a tape on the ground for the one that is next
       const a = new THREE.CylinderGeometry(.0036, .0044, .27, 8).translate(0, .135, 0), b = new THREE.CylinderGeometry(.007, .018, .010, 20).translate(0, .006, 0), L = [a, b].map((g, i) => { g = g.toNonIndexed(); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(i ? .03 : .85), 3)); return g; }); this.caneG = mergeGeometries(L); this.caneM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 });
-      const f = new THREE.PlaneGeometry(.118, .078), h = f.clone().rotateY(Math.PI); f.translate(.062, .228, .0004); h.translate(.062, .228, -.0004); this.flagG = mergeGeometries([f, h]);
+      const f = new THREE.PlaneGeometry(.118, .078), h = f.clone().rotateY(Math.PI); f.translate(.062, .228, .0004); h.translate(.062, .228, -.0004); this.flagG = mergeGeometries([f, h], true); // two sides, two pictures
       const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, transparent: true }); m.colorNode = vec3(1, .22, .02); m.emissiveNode = vec3(.75, .16, .01).mul(sin(time.mul(3)).mul(.15).add(.45)); m.opacityNode = float(.92); m.roughnessNode = float(.6); this.tape = new THREE.Mesh(new THREE.BufferGeometry(), m); this.tape.frustumCulled = false; this.tape.receiveShadow = true; this.tape.visible = false;
     }
   }
@@ -48,12 +48,14 @@ export class Props {
     if (run && this.canes.length === run.flags.length) { run.flags.forEach((f, i) => { const c = this.canes[i]; f.y = c.f.y; c.f = f; c.fall = 0; c.s = -1; c.o.quaternion.identity(); c.o.visible = true; }); this.pose(null); this.mark(run); return; } // the same course again: the flags are still there
     for (const c of this.canes) c.o.visible = false; this.tape.visible = false; if (!run) { this.pose(null); return; } this.pose(null); this.scene.add(this.tape);
     const cloth = (n, back, ink) => { const t = canvas(236, 156, (x, w, h) => { x.fillStyle = back; x.fillRect(0, 0, w, h); x.fillStyle = ink; x.font = '400 104px Bowlby,"Arial Black",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, w / 2, h / 2 + 6); }); t.colorSpace = THREE.SRGBColorSpace; return t; }; let T = null, was = 0;
-    for (const f of run.flags) { if (f.i !== was) { was = f.i; T = [cloth(f.i, '#fdf8ea', '#22303a'), cloth(f.i, '#f0560f', '#ffffff'), cloth(f.i, '#6f8f52', '#ffffff')]; } f.y = this.top(f.x, f.z); const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ map: T[0], roughness: .8 }), a = new THREE.Mesh(this.caneG, this.caneM), b = new THREE.Mesh(this.flagG, m); for (const q of [a, b]) { q.castShadow = q.receiveShadow = true; g.add(q); } g.position.set(f.x, f.y - .003, f.z); this.scene.add(g); this.canes.push({ o: g, b, m, T, f, fall: 0, s: -1 }); }
+    // the back of the next gate says no entry; on those after it the back is plain cloth
+    const stop = (back, disc) => { const t = canvas(236, 156, (x, w, h) => { x.fillStyle = back; x.fillRect(0, 0, w, h); if (!disc) return; x.fillStyle = disc; x.beginPath(); x.arc(w / 2, h / 2, 70, 0, 7); x.fill(); x.fillStyle = back; x.fillRect(w / 2 - 48, h / 2 - 14, 96, 28); }); t.colorSpace = THREE.SRGBColorSpace; return t; }; this.stops ||= [stop('#fdf8ea'), stop('#ffffff', '#d00f16')];
+    for (const f of run.flags) { if (f.i !== was) { was = f.i; T = [cloth(f.i, '#fdf8ea', '#22303a'), cloth(f.i, '#f0560f', '#ffffff'), cloth(f.i, '#6f8f52', '#ffffff')]; } f.y = this.top(f.x, f.z); const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ map: T[0], roughness: .8 }), m2 = new THREE.MeshStandardMaterial({ map: this.stops[0], roughness: .8 }), a = new THREE.Mesh(this.caneG, this.caneM), b = new THREE.Mesh(this.flagG, f.side > 0 ? [m2, m] : [m, m2]); for (const q of [a, b]) { q.castShadow = q.receiveShadow = true; g.add(q); } g.position.set(f.x, f.y - .003, f.z); this.scene.add(g); this.canes.push({ o: g, b, m, m2, T, f, fall: 0, s: -1 }); }
     this.mark(run);
   }
   /** color the flags for where the run has got to, and lay the tape */
   mark(run) {
-    for (const c of this.canes) { c.o.visible = run.out(c.f.i); const s = c.f.i < run.next ? 2 : c.f.i === run.next ? 1 : 0; if (c.s === s) continue; c.s = s; c.m.map = c.m.emissiveMap = c.T[s]; c.m.emissive.set(0xffffff); c.m.emissiveIntensity = s === 1 ? .55 : .05; c.m.needsUpdate = true; }
+    for (const c of this.canes) { c.o.visible = run.out(c.f.i); const s = c.f.i < run.next ? 2 : c.f.i === run.next ? 1 : 0; if (c.s === s) continue; c.s = s; for (const [m, t] of [[c.m, c.T[s]], [c.m2, s === 2 ? c.T[2] : this.stops[s]]]) { m.map = m.emissiveMap = t; m.emissive.set(0xffffff); m.emissiveIntensity = s === 1 ? .55 : .05; m.needsUpdate = true; } }
     const g = run.c.gates[run.next]; this.tape.visible = !!g; if (!g) return; const [x, z, h, w] = g, c = Math.cos(h / 57.2958), s = Math.sin(h / 57.2958), n = 26, v = [], ix = [], q = this.w.pipe, inside = q && Math.abs(x - q.x) < .6 && Math.abs(z - q.z) < .3; for (let i = 0; i <= n; i++) { const k = (i / n - .5) * (w - .03); for (const e of [-1, 1]) { const a = x + c * k + s * e * .010, b = z - s * k + c * e * .010; v.push(a, this.top(a, b, inside ? .1 : .4) + .004, b); } if (i < n) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } }
     const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); b.setIndex(ix); b.computeVertexNormals(); this.tape.geometry.dispose(); this.tape.geometry = b;
   }
