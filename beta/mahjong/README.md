@@ -20,7 +20,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/moods.js` | The four tables: light, colors, and which tiles and round each goes with |
 | `js/patterns.js` | What the tabletops and the six tile sets look like, as shader code |
 | `js/props3d.js` | The things on each table, modeled from simple solids |
-| `js/text.js` | All wording, in both languages |
+| `js/text.js` | All wording, in both languages, and the neighbors whose names the computer players take |
 | `js/home.js`, `js/almanac.js`, `js/print.js`, `js/paper.js`, `js/jokes.js` | The start screen, see below |
 | `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
 | `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
