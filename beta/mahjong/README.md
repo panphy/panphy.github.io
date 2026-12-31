@@ -17,8 +17,9 @@ A Hong Kong mahjong game against three computer players, in Traditional Chinese 
 | `js/text.js` | All wording, in both languages |
 | `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
 | `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
+| `js/music.js`, `audio/` | The tune: an original one, played by instruments made in code, with no recordings |
 | `js/wash.js` | Washing the tiles: they collide, and palms press, drag them across and lift; each hard bump is also heard |
-| `js/pieces.js` | Where each button, disc, cube and object is in its picture |
+| `js/pieces.js` | Where each button, disc, cube, notepad and object is in its picture |
 | `art/` | The drawings behind `img/`; `node beta/mahjong/art/make.mjs` makes the images again |
 
 The start screen is a picture: `img/start.webp` (2532 × 2400), with `img/start.mp4`, a loop of the part that moves, over its middle 2532 × 1170. The buttons are painted in it, and real ones (`.spot` in `style.css`) lie over them. The other `img/*.webp` pictures repaint those places for English (`-en`) and for when no game is saved (`resume-none`). A device that will not play the video, or asks for less motion, keeps the still picture.

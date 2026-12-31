@@ -5,6 +5,7 @@ import { tooCheap, waiting } from './help.js';
 import { HEAP, PILE, WALLS, heapPose, layout, pile } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import * as sound from './sound.js';
+import * as music from './music.js';
 import { createWash } from './wash.js';
 import { TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, dealerLine, english, everyLetter, faanCount, faanName, playerName, roundName, setLanguage, t, tileName, windName } from './text.js';
@@ -21,7 +22,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const GAME = 'panphy-mahjong-game'; const SETTINGS = 'panphy-mahjong-settings';
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing: play on without saving */ } };
-const settings = { language: 'zh', mood: 'auto', sound: true, oneTap: false, waits: true, rules: {}, ...read(SETTINGS) };
+const settings = { language: 'zh', mood: 'auto', sound: true, music: true, oneTap: false, waits: true, rules: {}, ...read(SETTINGS) };
 settings.rules = { ...DEFAULTS, ...settings.rules };
 const keepSettings = () => write(SETTINGS, settings);
 const keepGame = () => write(GAME, game && game.phase !== 'end' ? { version: 1, game, rain, pile: pile.get() } : null);
@@ -229,7 +230,7 @@ async function handOver(id) {
   const { winners } = game.result;
   if (winners.length) {
     for (const w of winners) { shout(w.seat, game.result.from === null && game.result.tile !== null ? 'selfWin' : 'win'); }
-    sound.slam(winners[0].seat);
+    sound.slam(winners[0].seat); music.win();
   } else shout(ME, 'draw');
   await wait(500);
   if (id !== run) return;
@@ -379,7 +380,7 @@ function shake(tile) { $('hand').querySelector(`[data-tile="${tile}"]`)?.animate
 // ---- playing ----
 async function playOn() {
   const id = ++run;
-  home.hidden = true; play.hidden = false;
+  home.hidden = true; play.hidden = false; music.goTo('table');
   stir(); resize(); paintMood();
   if (game.players) { seen = view(game, ME); flowersShown = game.players.map((p) => [...p.flowers]); show({ ms: 0 }); }
   while (id === run) {
@@ -419,7 +420,7 @@ function leave() {
   $('calls').replaceChildren(); $('hint').hidden = true;
   for (const key of table.keys()) table.remove(key);
   game = null; seen = null;
-  play.hidden = true; home.hidden = false;
+  play.hidden = true; home.hidden = false; music.goTo('home');
   paintMood(); drawHome(); stir();
 }
 
@@ -489,7 +490,8 @@ function settingsSheet(back) {
     choice(t('mood'), ['auto', ...Object.keys(MOODS)].map((m) => ({ value: m, label: t(m) })), settings.mood, set('mood', paintMood)),
     choice(t('tap'), [{ value: false, label: t('twoTaps') }, { value: true, label: t('oneTap') }], settings.oneTap, set('oneTap')),
     choice(t('showWaits'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.waits, set('waits', drawHint)),
-    choice(t('sound'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.sound, set('sound', () => sound.setSound(settings.sound)))], { label: t('settings'), buttons: [lacquer('back', t('back'), { onclick: back })] });
+    choice(t('sound'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.sound, set('sound', () => sound.setSound(settings.sound))),
+    choice(t('music'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.music, set('music', () => music.setMusic(settings.music)))], { label: t('settings'), buttons: [lacquer('back', t('back'), { onclick: back })] });
 }
 function rulesSheet() {
   const r = settings.rules;
@@ -525,15 +527,15 @@ function drawHome() {
 function speak() {
   setLanguage(settings.language);
   document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK';
-  $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'pieces', english() ? 'radioen' : 'radiozh'));
+  $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'pieces', english() ? 'noteen' : 'notezh'));
   if (home.hidden) { if (seen) show({ ms: 0 }); if (answer) drawCalls(actions(game, ME)); } else drawHome();
 }
 
 // ---- start ----
 for (const font of ['700 20px "Chiron GoRound TC"', '900 20px "Chiron GoRound TC"', '20px Iansui']) document.fonts.load(font, everyLetter()).catch(() => {}); // ready before the first name tag
-speak(); sound.setSound(settings.sound);
+speak(); sound.setSound(settings.sound); music.setMusic(settings.music);
 addEventListener('pointerdown', sound.wakeSound); addEventListener('keydown', sound.wakeSound);
-document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } });
+document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } else sound.restSound(); });
 let lock = null;
 async function keepAwake() { if (play.hidden || (lock && !lock.released)) return; try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not offered here */ } }
 play.addEventListener('pointerdown', keepAwake);

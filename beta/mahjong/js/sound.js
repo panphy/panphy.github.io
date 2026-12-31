@@ -1,5 +1,6 @@
 // The sounds of the table: each is a handful of knocks from clack.js, placed left or right, in the echo of a small flat.
 import { KINDS, room, seeded } from './clack.js';
+import { useSpeakers } from './music.js';
 
 const RATE = 44100; const COUNT = { tile: 14, board: 10, slam: 3, rattle: 1 };
 const random = seeded(Date.now());
@@ -33,7 +34,10 @@ export function wakeSound() {
     const wet = context.createGain(); wet.gain.value = .3; echo.connect(wet).connect(out);
   }
   if (context.state !== 'running') context.resume().catch(() => {});
+  useSpeakers(context);
 }
+// Nothing plays while the page is out of sight.
+export function restSound() { hush(); context?.suspend().catch(() => {}); }
 const ready = () => on && context?.state === 'running' && document.visibilityState === 'visible';
 
 // Silences whatever is still to come, as when the player leaves the table.
