@@ -2,6 +2,7 @@
 import * as pictures from './pieces.js';
 import { tileName } from './text.js';
 import { qr } from './qr.js';
+import { tileCode } from './qrtile.js';
 import { kindOf } from './tiles.js';
 
 // h('button.big', { onclick }, 'text', child…)
@@ -37,9 +38,8 @@ export const key = (label, more) => h('button.key', more, h('span', label));
 export function qrPicture(text, label) {
   const rows = qr(text);
   if (!rows) return null;
-  const edge = 4; const size = rows.length + edge * 2; const el = h('div.qr', { role: 'img', 'aria-label': label });
-  const path = rows.flatMap((row, y) => [...row.map((dark) => (dark ? 1 : 0)).join('').matchAll(/1+/g)].map((run) => `M${run.index + edge} ${y + edge}h${run[0].length}v1h-${run[0].length}z`)).join('');
-  el.innerHTML = `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><path d="${path}"/></svg>`;
+  const el = h('div.qr', { role: 'img', 'aria-label': label });
+  el.innerHTML = tileCode(rows);
   return el;
 }
 

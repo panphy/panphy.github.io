@@ -12,7 +12,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/main.js` | The page: runs a game or follows one on the table server, buttons, results, menus, saving |
 | `js/remote.js` | The connection to the table server: comes back after a dropout, and turns the seats so that the player is seat 0 |
 | `js/friends.js` | The sheets for a name, a code, an invitation and the table before the start |
-| `js/qr.js` | A QR code for a table's link |
+| `js/qr.js`, `js/qrtile.js` | A QR code for a table's link, and its picture as a mahjong tile, with every module kept. After a change to it, scan it with real phones |
 | `js/rules.js` | The house rules as choices |
 | `js/layout.js` | Where every tile goes; discards are thrown into a pile in the middle |
 | `js/scatter.js` | The places in that pile, none touching, made by `node beta/mahjong/art/scatter.mjs` |
@@ -34,7 +34,7 @@ The calendar shows the real day in Hong Kong: red on Sundays and general holiday
 
 The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). The mug and mandarins on the table itself are 3D (`props` in `js/table3d.js`). The rest of the lettering is Chiron GoRound TC, from Google Fonts.
 
-Chinese on notebook paper is 辰宇落雁體 ([ChenYuluoyan 2.0 Thin](https://github.com/Chenyu-otf/chenyuluoyan_thin), SIL OFL 1.1, `fonts/hand-license.txt`). `fonts/hand.ttf` holds only the characters in the game, so it has another name, as the license asks. `fonts/hand-names.ttf`, made the same way, has common characters for players' names, and a browser fetches it only for a name that needs it; any others fall back to Iansui, which also writes the English. `tests/font.test.mjs` fails when new wording needs a character it lacks. Then make it again from the full font, with every character of `js/` in `chars.txt`:
+Chinese on notebook paper is 辰宇落雁體 ([ChenYuluoyan 2.0 Thin](https://github.com/Chenyu-otf/chenyuluoyan_thin), SIL OFL 1.1, `fonts/hand-license.txt`). `fonts/hand.ttf` holds only the characters in the game, so it has another name, as the license asks. `fonts/hand-names.ttf`, made the same way, has common characters for players' names, and a browser fetches it only for a name that needs it; any others fall back to Iansui. English on paper is Caveat, from Google Fonts; it is small for its size, so `:lang(en)` rules make it larger. `tests/font.test.mjs` fails when new wording needs a character it lacks. Then make it again from the full font, with every character of `js/` in `chars.txt`:
 
     hb-subset ChenYuluoyan-2.0-Thin.ttf --text-file=chars.txt --no-hinting --name-IDs=0,13,14 --layout-features='' -o beta/mahjong/fonts/hand.ttf
 

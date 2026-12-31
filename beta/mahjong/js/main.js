@@ -569,7 +569,7 @@ function who(joining, code = '') {
 }
 
 // ---- results ----
-const signed = (n) => (n > 0 ? `+${n}` : `${n}`.replace('-', '−'));
+const signed = (n) => (n > 0 ? `+${n}` : `${n}`.replace('-', english() ? '−' : '–')); // on paper: the Chinese handwriting has no minus sign, but this dash
 const scoreRows = (change) => h('table.scores',
   h('thead', h('tr', h('td'), h('th', { scope: 'col' }, t('thisHand')), h('th', { scope: 'col' }, t('total')))),
   h('tbody', SEATS.map((s) => h('tr', h('th', { scope: 'row' }, h(`i.ring${s === seen.dealer ? '.dealer' : ''}`, { role: 'img', 'aria-label': `${windName(seatWind(seen, s))}${s === seen.dealer ? `, ${t('dealer')}` : ''}` }, windName(seatWind(seen, s))[0]), h('span.name', playerName(s))),
@@ -697,7 +697,7 @@ function speak() {
 }
 
 // ---- start ----
-for (const font of ['700 20px "Chiron GoRound TC"', '900 20px "Chiron GoRound TC"', '20px "Mahjong Hand"', '20px Iansui']) document.fonts.load(font, everyLetter()).catch(() => {}); // ready before the first name tag
+for (const font of ['700 20px "Chiron GoRound TC"', '900 20px "Chiron GoRound TC"', '20px "Mahjong Hand"', '600 20px Caveat', '20px Iansui']) document.fonts.load(font, everyLetter()).catch(() => {}); // ready before the first name tag
 resize(); speak(); stir(); sound.setSound(settings.sound); music.setMusic(settings.music);
 for (const touch of ['pointerdown', 'click', 'keydown']) addEventListener(touch, sound.wakeSound); // a finger counts only once it is lifted
 document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { sound.wakeSound(); table?.wake(); keepAwake(); } else sound.restSound(); });
