@@ -525,7 +525,7 @@ function drawHome() {
 function speak() {
   setLanguage(settings.language);
   document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK';
-  $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'pieces', english() ? 'matchen' : 'matchzh'));
+  $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'pieces', english() ? 'radioen' : 'radiozh'));
   if (home.hidden) { if (seen) show({ ms: 0 }); if (answer) drawCalls(actions(game, ME)); } else drawHome();
 }
 
