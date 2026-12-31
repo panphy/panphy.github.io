@@ -2,10 +2,10 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, attribute, time, sin, cos, clamp, max, min, pow, normalize, abs, mx_noise_float, fract, length, cameraPosition, cameraViewMatrix, exp, uniform, step, exp2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261230p';
-import { bake, DT } from './scene.js?v=20261230p';
-import { basics, stone, plain } from './scene2.js?v=20261230p';
-import { SEA, FORT, HOLE, down } from './beach.js?v=20261230p';
+import { NX, NZ, SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20261231a';
+import { bake, DT } from './scene.js?v=20261231a';
+import { basics, stone, plain } from './scene2.js?v=20261231a';
+import { SEA, FORT, HOLE, down } from './beach.js?v=20261231a';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 /** small water ripples, made once: slope in red and green, height in blue */
 export function ripples() {

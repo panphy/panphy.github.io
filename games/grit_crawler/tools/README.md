@@ -62,6 +62,10 @@ glTF, unpacked as `raw/models/<name>/` or `raw2/models/<name>/`.
   `wooden_crate_02`
 - **Summer Beach** (`beach.glb`, made the same way): `lambis_shell`, `ocean_buoy`; textures `dense_sand` and
   `damp_beach_sand`; sky `ingwe_beach_sunny`, with the surf at the horizon painted out
+- **Back Garden** (`garden.glb`, made the same way): `garden_gnome`, `garden_sprinkler_01`, `watering_can_metal_01`,
+  `rubber_duck_toy`, `planter_pot_clay`, `periwinkle_plant`, `flower_gazania`, `dandelion_01`, `trowel_01`,
+  `plastic_monobloc_chair_01`, `garden_gloves_01`, `football`; textures `leafy_grass`, `farm_soil` and
+  `precast_stone_paving`; sky `suburban_garden`, turned so the sun comes from behind the start
 - **Textures in `raw/textures`:** `forest_ground_04`, `forest_leaves_02`, `ganges_river_pebbles`,
   `jolcham_oak_bark_01`, `leafy_grass`, `leaves_forest_ground`, `mossy_rock`, `mud_forest`
 - **Textures in `raw2/tex`:** `concrete_floor_worn_001`, `red_brick_03`, `red_sand`, `sandstone_cracks`, `snow_02`,
