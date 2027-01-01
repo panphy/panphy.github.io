@@ -2,7 +2,7 @@
 @font-face { font-family: "Mahjong Hand"; src: url(fonts/hand.ttf?v=6); size-adjust: 110%; font-display: swap; } @font-face { font-family: "Mahjong Hand Names"; src: url(fonts/hand-names.ttf?v=2); size-adjust: 110%; font-display: swap; } /* 隨峰體Plus, cut down to the words of the game, and to common characters in names (loaded only when one is needed): see README.md. At 110% its characters are as tall as those of the other fonts. */
 :root {
   --ink: #2b2140; --u: 1px; --hand: "Mahjong Hand", "Mahjong Hand Names", "Caveat", "Iansui", "Kaiti TC", "BiauKai", "PingFang HK", cursive; --sheet-u: 1; --font: "Chiron GoRound TC", "PingFang HK", "PingFang TC", "Noto Sans HK", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
-  --pt: max(env(safe-area-inset-top), env(fullscreen-inset-top, 0px)); --pr: env(safe-area-inset-right); --pb: env(safe-area-inset-bottom); --pl: env(safe-area-inset-left);
+  --standalone-top-bg: #7f9b8c; --pt: max(env(safe-area-inset-top) - var(--standalone-top, 0px), env(fullscreen-inset-top, 0px)); --pr: env(safe-area-inset-right); --pb: env(safe-area-inset-bottom); --pl: env(safe-area-inset-left);
 }
 body[data-mood="home"] { --tone: none; --line: #2f5752; --table: #9ccfb8; }
 body[data-mood="cafe"] { --tone: none; --line: #2c4a3f; --table: #d9dcd7; }
@@ -18,10 +18,11 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid #ffd45c; outline-offset: 2px; box-shadow: 0 0 0 3px var(--line); }
 .by-hand :focus-visible { outline: none !important; box-shadow: none !important; } /* only the keyboard needs to see where it is */
-#inset { position: fixed; visibility: hidden; padding: max(env(safe-area-inset-top), env(fullscreen-inset-top, 0px)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#inset { position: fixed; visibility: hidden; padding: max(env(safe-area-inset-top) - var(--standalone-top, 0px), env(fullscreen-inset-top, 0px)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.app { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
+@media (max-height: 500px) { :root { --standalone-top: 0px !important; } } /* a phone on its side has no status bar to keep clear of (standalone-top.css) */
+.app { position: fixed; left: 0; top: var(--standalone-top, 0px); width: 100%; height: calc(100% - var(--standalone-top, 0px)); overflow: hidden; }
 /* The game is played with the screen on its side. Held upright, the page only asks to be turned. */
 .upright { display: none; }
 @media (orientation: portrait) {
@@ -135,8 +136,8 @@ body.at-home { background: #7f9b8c; }
 .language { position: absolute; left: calc(445 * var(--u)); top: calc(var(--top) + 485 * var(--u)); width: calc(75 * var(--u)); height: calc(102 * var(--u)); padding: 0; background: none; border: 0; border-radius: calc(7 * var(--u)); }
 .language::after { content: ""; position: absolute; left: calc(-5 * var(--u)); top: calc(-5 * var(--u)); width: calc(90 * var(--u)); height: calc(116.7 * var(--u)); background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 810 1050%22%3E%3Cpath d=%22M75 185 190 64 240 60 640 97Q704 106 706 180L692 780 625 915Q612 938 580 937L100 877Q70 868 66 820Z%22 fill=%22%23fff%22 fill-opacity=%22.08%22 stroke=%22%23fff4d8%22 stroke-width=%2220%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E") 0 0 / 100% 100%; filter: drop-shadow(0 0 calc(2 * var(--u)) #fff4d8); pointer-events: none; opacity: 0; transition: opacity .12s; } @media (hover: hover) { .language:hover::after { opacity: 1; } } .language:active::after { opacity: 1; transition: none; }
 .pair { display: flex; } .fills.filled { --x: 168 !important; }
-.wide { width: 48px; height: 48px; padding: 0; background: none; border: 0; border-radius: 10px; color: #1f3f78; } .wide svg { display: block; width: 24px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .wide .less, :fullscreen .wide .more { display: none; } :fullscreen .wide .less { display: inline; }
-#language .wide { position: absolute; left: calc(4px + var(--pl)); top: calc(4px + var(--pt)); color: #fff4d8; opacity: .8; } @supports (-webkit-touch-callout: none) { :fullscreen #language .wide { display: none; } } /* an iPad draws its own way out there */ #language .wide svg { width: 20px; filter: drop-shadow(0 0 1.2px #17382f) drop-shadow(0 0 1.2px #17382f); } @media (hover: hover) { #language .wide:hover { opacity: 1; } }
+.wide { width: 48px; height: 48px; padding: 0; background: none; border: 0; border-radius: 10px; color: #1f3f78; } .wide svg { display: block; width: 24px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .wide .less, .wide.filled .more { display: none; } .wide.filled .less { display: inline; }
+#language .wide { position: absolute; left: calc(4px + var(--pl)); top: calc(4px + var(--pt)); color: #fff4d8; opacity: .8; } @supports (-webkit-touch-callout: none) { #language .wide.filled { display: none; } } /* an iPad draws its own way out there */ #language .wide svg { width: 20px; filter: drop-shadow(0 0 1.2px #17382f) drop-shadow(0 0 1.2px #17382f); } @media (hover: hover) { #language .wide:hover { opacity: 1; } }
 .home-note { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; gap: 12px; justify-items: center; padding: 16px 20px; max-width: 90%; background: #fffbe8; border: 2px solid var(--line); border-radius: 14px; font-weight: 600; text-align: center; } .home-note:empty { display: none; }
 .home-note { animation: late 1.2s; } @keyframes late { 0%, 99% { opacity: 0; } }
 .home-note .piece { --z: 1px; }

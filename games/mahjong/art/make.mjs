@@ -1,6 +1,6 @@
 // Draws the tile faces, the lettering and the stamps again after art.html changes (macOS: it needs the Kaiti TC, Songti TC
 // and Weibei TC fonts, Chrome and cwebp).
-//   node beta/mahjong/art/make.mjs
+//   node games/mahjong/art/make.mjs
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

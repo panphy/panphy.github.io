@@ -65,10 +65,10 @@ function inset() {
   const s = getComputedStyle(probe);
   return Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, parseFloat(s[`padding-${side}`]) || 0]));
 }
-let sized = ''; const sizeNow = () => JSON.stringify([innerWidth, innerHeight, devicePixelRatio, inset()]);
+let sized = ''; const sizeNow = () => JSON.stringify([innerWidth, innerHeight, app.offsetTop, devicePixelRatio, inset()]);
 function resize() {
   sized = sizeNow();
-  const w = Math.max(innerWidth, innerHeight); const h_ = Math.min(innerWidth, innerHeight); // held upright, the page only asks to be turned (style.css), and the table is ready for that
+  const w = Math.max(innerWidth, innerHeight); const h_ = Math.min(innerWidth, innerHeight) - app.offsetTop; // held upright, the page only asks to be turned (style.css), and the table is ready for that
   const keep = inset();
   for (const side of ['top', 'right', 'bottom', 'left']) app.style.setProperty(`--p${side[0]}`, `${keep[side]}px`);
   app.style.width = `${w}px`; app.style.height = `${h_}px`;
@@ -92,7 +92,7 @@ function paintMood() {
   const name = mood(); const tiles = settings.tiles === 'auto' ? MOODS[name].tiles : settings.tiles;
   document.body.dataset.mood = name; document.body.dataset.tiles = tiles;
   document.body.classList.toggle('at-home', !home.hidden);
-  document.querySelector('meta[name="theme-color"]').content = home.hidden ? MOODS[name].table : '#7f9b8c';
+  const edge = home.hidden ? MOODS[name].table : '#7f9b8c'; document.querySelector('meta[name="theme-color"]').content = edge; document.documentElement.style.setProperty('--standalone-top-bg', edge);
   table?.setMood(name); table?.setTiles(tiles);
 }
 
@@ -733,10 +733,11 @@ function rulesSheet() {
 // Goes over to the other language. On the start screen it is a tile with 文 and A on it, standing on the table in the picture; in the menu, a button like the rest.
 const languageSwitch = (after) => ({ 'aria-label': english() ? '中文' : 'English', title: english() ? '中文' : 'English', lang: english() ? 'zh-Hant-HK' : 'en', onclick: () => { settings.language = english() ? 'zh' : 'en'; keepSettings(); speak(); after(); } });
 // Fills the whole screen, or goes back. Only where the browser can: iPhones do it from the home screen instead.
-const root = document.documentElement; const nameFull = (el) => { el.classList.toggle('filled', Boolean(document.fullscreenElement)); const name = t(document.fullscreenElement ? 'full_off' : 'full_on'); el.setAttribute('aria-label', name); el.title = name; return el; };
-const switchFull = { onclick: () => { (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); } };
+// Opened from PanPhy Games it runs in a frame, and uses that page's full screen.
+const outer = window.frameElement?.id === 'game' ? parent.document : document; const nameFull = (el) => { el.classList.toggle('filled', Boolean(outer.fullscreenElement)); const name = t(outer.fullscreenElement ? 'full_off' : 'full_on'); el.setAttribute('aria-label', name); el.title = name; return el; };
+const switchFull = { onclick: () => { (outer.fullscreenElement ? outer.exitFullscreen() : outer.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); } };
 function fullButton() {
-  if (!document.fullscreenEnabled) return null;
+  if (!outer.fullscreenEnabled) return null;
   const el = h('button.wide', switchFull);
   el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="more" d="M3.2 8.8 3.4 3.5 8.9 3.2M15.2 3.4 20.6 3.2 20.8 8.7M20.7 15.1 20.5 20.7 15.1 20.6M8.8 20.8 3.3 20.5 3.4 15.2"/><path class="less" d="M8.8 3.3 8.9 8.7 3.3 8.9M15.2 3.2 15.1 8.8 20.7 8.8M20.8 15.2 15.2 15.1 15.3 20.7M3.2 15.1 8.8 15.2 8.7 20.8"/></svg>';
   return nameFull(el);
@@ -744,10 +745,10 @@ function fullButton() {
 // The menu's last two choices share the room of one; where there is no full screen, the language has it all.
 function menuPair() {
   const language = (name) => { const el = piece('button', 'small', name, languageSwitch(() => { menuSheet(); app.querySelector('.sheet .tongue').focus({ preventScroll: true }); })); el.classList.add('tongue'); return el; };
-  if (!document.fullscreenEnabled) return language('languageWide');
+  if (!outer.fullscreenEnabled) return language('languageWide');
   const full = piece('button', 'small', 'full', switchFull); full.classList.add('fills'); return h('div.pair', language('language'), nameFull(full));
 }
-document.addEventListener('fullscreenchange', () => document.querySelectorAll('.wide, .fills').forEach(nameFull));
+outer.addEventListener('fullscreenchange', () => document.querySelectorAll('.wide, .fills').forEach(nameFull));
 function menuSheet() {
   const panel = sheet(app, link ? h('p.at-table', `${t('code')} `, h('b', link.code)) : [], { label: t('menu'), name: link ? '.narrow.pairs' : '.narrow', buttons: [
     lacquer('play', t('play'), { data: { first: '' }, onclick: () => panel.close() }), link && room ? lacquer('invite', t('invite'), { onclick: () => { inviting = inviteSheet(app, { code: link.code, table: room.table, portrait: sitter, remove: (seat) => link?.send({ type: 'remove', seat }), back: menuSheet }); } }) : null, lacquer('faanTable', t('faanTable'), { onclick: () => faanSheet(menuSheet) }),
