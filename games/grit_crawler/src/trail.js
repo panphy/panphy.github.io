@@ -2,9 +2,9 @@
 // A center line runs from the wood, through a canyon and over a lava field, to the snow: straight through every obstacle, with a bend, a climb or a hairpin between them. s is the way along it, u the way across.
 // It starts with an easy gap to warm up in. There is one way: open ground between the obstacles, and each obstacle in a gap in the lie of the land.
 // Inside an obstacle v runs along it and u across, with the middle of its lane at MID, and it may be mirrored. across() turns the trail's u into the obstacle's.
-import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20270101c';
-import { Body } from './physics.js?v=20270101c';
-import SHAPES_A from './shapes.js?v=20270101c'; import SHAPES_B from './shapes2.js?v=20270101c';
+import { World, fbm, noise, sm, rand, reseed, GRIP, SOFT } from './world.js?v=20270101d';
+import { Body } from './physics.js?v=20270101d';
+import SHAPES_A from './shapes.js?v=20270101d'; import SHAPES_B from './shapes2.js?v=20270101d';
 const { ceil, abs, hypot, max, min, sin, cos, floor, PI, round, exp, sign, tan, sqrt } = Math, mix = (a, b, k) => a + (b - a) * k;
 export const LEN = 4.2, GAP = 1.6, COUNT = 12, MID = .68, WARM = 4.4, FIRST = -1.7, W = 1.32, HU = 2.2, GZ = -7, CELL = .02, PITCH = LEN + GAP, DONE = 1.35, NU = round(2 * HU / CELL) + 1;
 const WOOD = 0, ROCK = 1, SNOW = 2, LAVA = 3, BEACH = 4, GREEN = 5, ORDER = [WOOD, ROCK, LAVA, SNOW], box = (v, a, b, e = .2) => sm(a - e, a, v) * sm(b + e, b, v), bump = (d, r) => sm(r, 0, abs(d));
@@ -130,7 +130,7 @@ export class Loose extends Rigid {
   probe(x, y, z, o) { const p = this.p; if (abs(x - p[0]) > this.r || abs(y - p[1]) > this.r || abs(z - p[2]) > this.r) return; if (this.w0.stoneAt(this.it, x, y, z, o)) o[7] = this; }
 }
 /** A board or slab that can only tip about one line through its middle. */
-class Hinge {
+export class Hinge {
   constructor(o) { Object.assign(this, o); this.an = this.rest; this.om = 0; this.tq = 0; this.R = new Float64Array(9); this.r = hypot(this.a, this.b, this.c) + .02; this.p = [this.x, this.y, this.z]; this.turn(); this.asleep = true; this.hit = 0; }
   turn() { const cy = cos(this.yaw), sy = sin(this.yaw), c = cos(this.an), s = sin(this.an); // tips nose-down for a positive angle; roll lifts the left
     this.R.set(this.pitch ? [cy, sy * s, sy * c, 0, c, -s, -sy, cy * s, cy * c] : [cy * c, -cy * s, sy, s, c, 0, -sy * c, sy * s, cy]); this.ax = this.pitch ? [cy, 0, -sy] : [sy, 0, cy]; }
@@ -138,11 +138,11 @@ class Hinge {
   vel(o, P) { const w = this.om, a = this.ax, x = P[0] - this.x, y = P[1] - this.y, z = P[2] - this.z; o[0] = w * (a[1] * z - a[2] * y); o[1] = w * (a[2] * x - a[0] * z); o[2] = w * (a[0] * y - a[1] * x); return o; }
   take(P, fx, fy, fz) { const x = P[0] - this.x, y = P[1] - this.y, z = P[2] - this.z, a = this.ax; this.tq += .5 * (a[0] * (y * fz - z * fy) + a[1] * (z * fx - x * fz) + a[2] * (x * fy - y * fx)); this.hit = 1; }
   probe(x, y, z, o) { const px = x - this.x, py = y - this.y, pz = z - this.z; if (abs(px) > this.r || abs(py) > this.r || abs(pz) > this.r) return; const R = this.R, lx = R[0] * px + R[3] * py + R[6] * pz, dx = this.a - abs(lx); if (dx <= 0) return; const ly = R[1] * px + R[4] * py + R[7] * pz - this.up, dy = this.b - ly, db = this.b + ly; if (dy <= 0 || db <= 0) return; const lz = R[2] * px + R[5] * py + R[8] * pz, dz = this.c - abs(lz); if (dz <= 0) return; let d = dy, i = 1, g = 1; if (dx < d) { d = dx; i = 0; g = sign(lx); } if (dz < d) { d = dz; i = 2; g = sign(lz); } if (db < d && db < this.b * .5) { d = db; i = 1; g = -1; } if (d <= o[0]) return; o[0] = d; o[1] = R[i] * g; o[2] = R[3 + i] * g; o[3] = R[6 + i] * g; o[4] = this.grip; o[5] = this.kind; o[6] = 0; o[7] = this; }
-  run(h) { if (this.asleep && !this.hit) return; this.asleep = false; let T = this.tq - this.back * (this.an - this.rest) - this.damp * this.om; if (this.an > this.lim) T -= this.stop * (this.an - this.lim) + this.stop * .02 * max(0, this.om); if (this.an < -this.lim) T -= this.stop * (this.an + this.lim) + this.stop * .02 * min(0, this.om); this.om += T / this.J * h; this.an += this.om * h; this.tq = 0; this.turn(); if (!this.hit && abs(this.om) < .003) this.asleep = true; this.hit = 0; }
+  run(h) { if (this.asleep && !this.hit) return; this.asleep = false; let T = this.tq + (this.hold || 0) - this.back * (this.an - this.rest) - this.damp * this.om; if (this.an > this.lim) T -= this.stop * (this.an - this.lim) + this.stop * .02 * max(0, this.om); if (this.an < -this.lim) T -= this.stop * (this.an + this.lim) + this.stop * .02 * min(0, this.om); this.om += T / this.J * h; this.an += this.om * h; this.tq = 0; this.turn(); if (!this.hit && abs(this.om) < .003) this.asleep = true; this.hit = 0; }
 }
 
 /** A log turning on a fixed axle. */
-class Spin extends Hinge {
+export class Spin extends Hinge {
   turn() { super.turn(); }
   probe(x, y, z, o) { const px = x - this.x, py = y - this.y, pz = z - this.z; if (abs(px) > this.r || abs(py) > this.b || abs(pz) > this.r) return; const cy = this.ax[0], sy = -this.ax[2], lx = px * cy - pz * sy, dx = this.a - abs(lx); if (dx <= 0) return; const lz = px * sy + pz * cy, q = hypot(py, lz), d = this.b - q; if (d <= 0) return; const e = dx < d; if ((e ? dx : d) <= o[0]) return; o[0] = e ? dx : d; const g = 1 / (q || 1), sa = sign(lx); o[1] = e ? sa * cy : lz * g * sy; o[2] = e ? 0 : py * g; o[3] = e ? -sa * sy : lz * g * cy; o[4] = this.grip; o[5] = this.kind; o[6] = 0; o[7] = this; }
   run(h) { if (this.asleep && !this.hit) return; this.asleep = false; this.om += (this.tq - this.damp * this.om - .012 * sign(this.om) * min(1, abs(this.om) * 4)) / this.J * h; this.an += this.om * h; this.tq = 0; this.turn(); if (!this.hit && abs(this.om) < .02) { this.asleep = true; this.om = 0; } this.hit = 0; }
@@ -318,7 +318,7 @@ export class Trail extends World {
   free(it, m) { it.x9 = 1; const q = new Loose(this, it, m, this.measure(it.t)); q.p[1] += .03; q.sync(); q.lp = it.lp; this.mov.push(q); }
   /** let a loose thing settle before anyone arrives */
   drop(m) { this.around = this.mov.filter(q => hypot(q.p[0] - m.p[0], q.p[2] - m.p[2]) < 1.3); for (const q of this.around) q.asleep = false; if (m.set || !m.it) return; for (let i = 0; i < 900; i++) for (const q of this.around) { q.set = 1; q.hit = q.it ? 1 : 0; if (q.it) q.run(1 / 600); } }
-  plank(p, u, v, w, l, up) { const [x, z] = this.xz(p, u, v), yaw = this.yaw(p, v), rim = this.L[p.i].y, y = rim + up, lim = Math.asin(min(.5, (up + .012) / (l / 2 - .10))); const q = new Hinge({ x, y, z, yaw, pitch: 1, a: w / 2, b: .016, c: l / 2, up: 0, lim, rest: -lim, J: .34 * l * l / 2, back: 0, damp: .55, stop: 260, grip: p.b === SNOW ? .74 : .92, kind: 3, sort: 'plank', bio: p.b }); q.lp = p; this.mov.push(q); { const cy = cos(yaw), sy = sin(yaw); for (const e of [-1, 1]) { const X = x + cy * e * .13, Z = z - sy * e * .13, g = this.height(X, Z); this.boards.push({ x: X, y: (g - .05 + y - .02) / 2, z: Z, w: .05, t: y + .03 - g, l: .05, yaw, tilt: 0, post: 1 }); } this.boards.push({ x, y: y - .036, z, w: w + .06, t: .034, l: .045, yaw, tilt: 0 }); } q.hold9 = .35; q.hold = -.35; const r0 = q.run; q.run = function (h) { this.tq += this.hold; r0.call(this, h); }; }
+  plank(p, u, v, w, l, up) { const [x, z] = this.xz(p, u, v), yaw = this.yaw(p, v), rim = this.L[p.i].y, y = rim + up, lim = Math.asin(min(.5, (up + .012) / (l / 2 - .10))); const q = new Hinge({ x, y, z, yaw, pitch: 1, a: w / 2, b: .016, c: l / 2, up: 0, lim, rest: -lim, J: .34 * l * l / 2, back: 0, damp: .55, stop: 260, grip: p.b === SNOW ? .74 : .92, kind: 3, sort: 'plank', bio: p.b }); q.lp = p; this.mov.push(q); { const cy = cos(yaw), sy = sin(yaw); for (const e of [-1, 1]) { const X = x + cy * e * .13, Z = z - sy * e * .13, g = this.height(X, Z); this.boards.push({ x: X, y: (g - .05 + y - .02) / 2, z: Z, w: .05, t: y + .03 - g, l: .05, yaw, tilt: 0, post: 1 }); } this.boards.push({ x, y: y - .036, z, w: w + .06, t: .034, l: .045, yaw, tilt: 0 }); } q.hold = -.35; }
   /** a squared timber across the lane, half sunk at the edge of a step */
   sleeper(p, u, v, l, turn) { const [x, z] = this.xz(p, u, v), yaw = this.yaw(p, v) + PI / 2 + turn * p.m, y = this.height(x + sin(yaw - PI / 2) * .07, z + cos(yaw - PI / 2) * .07) - .024; const q = this.tools(); q.plank(x, y, z, .085, .075, l, yaw); this.solids.at(-1).grip = p.b === SNOW ? .74 : .92; }
   posts(p, x, y, z, yaw, w) { const cy = cos(yaw), sy = sin(yaw); for (const e of [-1, 1]) { const X = x + cy * e * w, Z = z - sy * e * w, g = this.height(X, Z); if (y - g > .05) this.boards.push({ x: X, y: (g - .05 + y) / 2, z: Z, w: .045, t: y + .05 - g, l: .045, yaw, tilt: 0, post: 1 }); } this.boards.push({ x, y: y - .014, z, w: w * 2 + .10, t: .030, l: .045, yaw, tilt: 0 }); }

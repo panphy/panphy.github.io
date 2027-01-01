@@ -1,7 +1,7 @@
 // The four places. Each one says how its land lies, what the ground is made of, and what people have left there.
-import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20270101c';
-import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20270101c';
-import { fbm, noise, sm, rand, reseed, streamZ } from './world.js?v=20270101c';
+import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20270101d';
+import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20270101d';
+import { fbm, noise, sm, rand, reseed, streamZ } from './world.js?v=20270101d';
 const { abs, hypot, max, min, sin, cos, floor, PI } = Math, D = PI / 180;
 const smax = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return max(a, b) + h * h * k * .25; };
 const dome = (x, z, cx, cz, rx, rz, h, e = .35) => h * sm(1, e, hypot((x - cx) / rx, (z - cz) / rz));
@@ -12,16 +12,26 @@ const O = [0, 0];
 
 /* ---------- canyon: bare sandstone, smooth and steep */
 const SLOT = [[-3.62, -2.1, 0], [-3.42, -1.0, 0], [-3.80, 0, 0], [-3.50, 1.3, 0]], FIN = [[1.15, 2.25, .42], [.3, 2.55, .50], [-1.2, 3.1, .62], [-2.3, 3.28, .58], [-3.15, 3.3, .06]];
+/** the ledge: a shelf along a rock wall that leans out over the drop. Its middle winds a little, and it is highest halfway. */
+export const SHELF = { a: -3.05, b: .15, mid: x => -5.0 + .10 * sin(x * 2.9), up: x => .34 * sm(-3.05, -2.25, x) * sm(.15, -.65, x), lean: x => .50 * sm(-2.75, -2.1, x) * sm(-.05, -.75, x), nose: x => Math.exp(-(((x + 1.15) / .30) ** 2)),
+  /** loose sand lies on the outer half of it */
+  sand: (x, z) => x > -2.45 && x < -.35 && z - SHELF.mid(x) > .02 + .05 * sin(x * 7) + .07 * sin(x * 3.1) && z - SHELF.mid(x) < .36 };
+/** the knob of rock that the slab lies on */
+export const KNOB = { x: 5.30, z: .15, h: .150 };
 const canyon = (x, z) => {
   const wx = x + (fbm(x * .9, z * .9 + 30, 2) - .5) * .35, wz = z + (fbm(x * .9 + 40, z * .9, 2) - .5) * .35; let h = (fbm(x * .5, z * .5 + 7, 3) - .5) * .10 * sm(.6, 1.4, hypot(x, z + 3.5)) + (noise(x * 5, z * 5) - .5) * .008;
   let a = dome(wx, wz, 2.5, 1.75, 2.5, 1.95, .95, .30); const led = sm(1.2, .75, abs(x - 2.5)) * sm(1.75, 1.35, z); a += (terr(a, .078, .17) - a) * led; h = smax(h, a - .03, .16);
   h = smax(h, dome(wx, wz, -1.25, .25, 1.35, .95, .34, .1), .12); h = smax(h, dome(wx, wz, 5.0, -2.3, 1.5, 1.35, .52, .25), .15); h = smax(h, dome(wx, wz, 5.3, 3.6, 1.6, 1.5, .8, .3), .2); h = smax(h, dome(wx, wz, -5.6, -3.7, 1.3, 1.0, .5, .2), .15);
   along(x, z, FIN, O); h = smax(h, O[1] * sm(.80, .19, O[0]), .06);
   along(x, z, SLOT, O); const wall = (.92 + .25 * (fbm(x * 2, z * 2, 2) - .5)) * sm(.33, .47, O[0]) * sm(1.18, .75, O[0]) * sm(-2.0, -1.55, z) * sm(1.2, .8, z); h = smax(h, wall + (terr(wall, .16, .16) - wall) * .55, .05);
+  if (x > SHELF.a - .1 && x < SHELF.b + .1 && z < -3.9) { const y = SHELF.up(x), o = z - SHELF.mid(x), q = y - SHELF.lean(x) * o + .55 * y / .34 * sm(-.27 + .30 * SHELF.nose(x), -.62 + .30 * SHELF.nose(x), o); h = max(h, h + (q - h) * sm(.44, .24, o) * sm(-1.25, -.85, o) * sm(0, .03, y)); } // down toward +z
+  { const a = abs(x - KNOB.x), b = abs(z - KNOB.z); if (a < .5 && b < .4) h = max(h, KNOB.h * sm(.42, .22, a) * sm(.20, .03, b)); }
   const e = max(abs(x) / 7.0, abs(z) / 6.1) + (fbm(x * .7 + 5, z * .7, 3) - .5) * .20, up = (1.0 + 2.6 * sm(.35, .75, fbm(Math.atan2(z, x) * 1.6 + 9, 4, 2))) * sm(.93, 1.30, e); if (up > 0) h += up + (terr(up, .27, .13) - up) * .75; return h;
 };
 /* ---------- workshop */
 const ROOM = { x: 5.6, z: 4.72 };
+/** The trolley's crossing: its middle, its heading, how far apart the decks are, and how high. */
+export const FERRY = { x: 1.35, z: -1.25, yaw: -119 * D, gap: 1.25, y: .11 };
 
 const place = {
   canyon(w) {
@@ -30,7 +40,7 @@ const place = {
     A('n1', 1.25, -.35, .62, .16, .6); A('n2', 4.35, .2, .9, .16, 2); A('n3', 3.7, -.65, .55, .12, 1); A('n0', -2.05, -.75, .7, .10, 2.2); A('n4', -.1, 1.55, .5, .14, .4); A('n3', -5.1, 2.3, 1.1, .14, .5); A('n2', -5.4, .3, 1.0, .18, 1.2); A('n0', .4, 4.5, 1.3, .12, .2); A('n1', -4.7, -3.2, .7, .16, 4); A('qlog0', 1.75, -1.25, 1.25, .035, .95);
     const N = ['n0', 'n1', 'n2', 'n3', 'n4'], lane = (x, z) => { let d = 9; for (const c of ROUTES) { let p = [0, -3.72]; for (const g of [[0, -3.02], ...c, [0, -3.02]]) { const ux = g[0] - p[0], uz = g[1] - p[1], t = min(1, max(0, ((x - p[0]) * ux + (z - p[1]) * uz) / (ux * ux + uz * uz + 1e-6))); d = min(d, hypot(x - p[0] - ux * t, z - p[1] - uz * t)); p = g; } } return d; };
     for (let i = 0, n = 0; i < 3000 && n < 30; i++) { const x = (rand() * 2 - 1) * 6.6, z = (rand() * 2 - 1) * 5.6, s = .16 + rand() * rand() * .5; if (lane(x, z) < .42 + s * .5 || hypot(x, z + 3.5) < 1 || along(x, z, SLOT, O)[0] < .9) continue; if (w.items.some(p => hypot(p.x - x, p.z - z) < (p.s + s) * .5)) continue; A(N[rand() * 5 | 0], x, z, s, .12 + rand() * .1, rand() * 6.28, (rand() - .5) * .3, (rand() - .5) * .3); n++; }
-    w.items = w.items.filter(p => !inGate(COURSES.canyon, p)); // the scatter keeps off the routes, but not off every gate
+    w.items = w.items.filter(p => !inGate(COURSES.canyon, p) && !(p.x > SHELF.a - .6 && p.x < SHELF.b + .6 && abs(p.z + 4.9) < .8) && hypot(p.x - KNOB.x, p.z - KNOB.z) > .55 + p.s * .5); // the scatter keeps off the routes, but not off every gate
     for (let i = 0, n = 0; i < 6000 && n < 110; i++) { const x = (rand() * 2 - 1) * 6.4, z = (rand() * 2 - 1) * 5.5, s = .035 + rand() * rand() * .10; if (canyon(x, z) > .16 || lane(x, z) < .16 || hypot(x, z + 3.7) < .5) continue; A(N[rand() * 5 | 0], x, z, s, .14, rand() * 6.28, (rand() - .5) * .8, (rand() - .5) * .8); n++; }
     for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + rand() * .2, r = 1.0 + rand() * .16; A(N[rand() * 5 | 0], cos(a) * 7.1 * r, sin(a) * 6.1 * r, .6 + rand() * .9, .14, rand() * 6.28, (rand() - .5) * .2, (rand() - .5) * .2); }
     w.off = (x, z, r = 0) => hypot(x, z + 3.7) > .6 + r && lane(x, z) > .2 + r;
@@ -46,12 +56,14 @@ const place = {
     { const x = -4.2, dz = .326, h = .039; for (let k = 1; k <= 4; k++) { const z = .15 + (k - .5) * dz; w.box(x, h * k / 2, z, .474, h * k, dz, 0, 0, { kind: 3, grip: .95 }); for (let j = 0; j < k; j++) for (const a of [-1, 1]) for (const b of [-1, 1]) M('books', x + a * .1185, j * h, z + b * .0815, (rand() < .5 ? 0 : PI) + (rand() - .5) * .05); } const z = .15 + 4 * dz; deck(x, .156, z, x, .156, z + .82, .48, .022); w.box(x, .06, z + .41, .44, .12, .78, 0, 0, { kind: 3 }); for (const s of [-1, 1]) for (const q of [.1, .72]) w.boards.push({ x: x + s * .17, y: .056, z: z + q, w: .08, t: .112, l: .12, yaw: 0, tilt: 0 }); twin(x, z + .82, 0, .156, .012, .72); }
     // up to the ladder bridge
     { const x = 3.9, h = .350; twin(x, -1.98, 0, .012, h, 1.22); for (const z of [-.555, 1.405]) { w.box(x, h / 2, z, .82, h, .405, 0, 0, { kind: 3 }); M('crate1', x, 0, z, 0); } const a = -.40, b = 1.25, y = h + .030; for (const s of [-1, 1]) plank(x + s * .108, y - .022, (a + b) / 2, .068, .044, b - a); for (let z = a + .12; z < b; z += .165) { w.boards.push({ x, y: y - .018, z, w: .034, t: .030, l: .20, yaw: PI / 2, tilt: 0 }); w.box(x, y - .018, z, .034, .030, .20, PI / 2, 0, { kind: 3 }); } twin(x, 1.60, 0, h, .012, 1.22); }
+    // two low decks with a trolley between them
+    { const { x, z, yaw, gap, y } = FERRY; for (const e of [-1, 1]) { const [a, b] = run(x, z, yaw, e * gap / 2), [c, d] = run(x, z, yaw, e * (gap / 2 + .32)), [f, g] = run(x, z, yaw, e * (gap / 2 + .58)); w.box((a + c) / 2, (y - .022) / 2, (b + d) / 2, .48, y - .022, .31, yaw, 0, { kind: 3 }); for (const s of [-.20, 0, .20]) { const p = side((a + c) / 2, (b + d) / 2, yaw, s); w.boards.push({ x: p[0], y: (y - .022) / 2, z: p[1], w: .05, t: y - .024, l: .30, yaw, tilt: 0 }); } if (e < 0) { deck(c, y, d, a, y, b, .50, .022); deck(f, .012, g, c, y, d, .50, .022); } else { deck(a, y, b, c, y, d, .50, .022); deck(c, y, d, f, .012, g, .50, .022); } } }
     // beams to climb over
     for (const [x, h, r] of [[2.0, .05, .05], [1.55, .09, -.04], [1.1, .05, .03]]) plank(x, h / 2, 3.66, h * 1.3, h, 1.1, r);
     w.drain(-2.0, 3.70, 90 * D);
     // things that were here already
     const solid = (n, x, z, yaw, a, t, l, o) => { M(n, x, 0, z, yaw); B(x, t / 2, z, a, t, l, yaw, 0, o); };
-    solid('chest', 1.35, -.2, .5 + PI, .66, .42, .30); solid('crate2', 2.25, 1.9, 1.35, .52, .40, 1.14); solid('cart', 1.2, -4.15, 0, 1.25, .9, .7); M('spray', 1.0, .35, -4.05, .4); M('hammer', -1.55, 0, -.55, .9); B(-1.55, .012, -.55, .05, .022, .29, .9); M('wrench', 1.9, 0, -1.55, 2.2); B(1.9, .015, -1.55, .06, .03, .38, 2.2);
+    solid('chest', 1.35, -.2, .5 + PI, .66, .42, .30); solid('crate2', 2.25, 1.9, 1.35, .52, .40, 1.14); solid('cart', 1.2, -4.15, 0, 1.25, .9, .7); M('spray', 1.0, .35, -4.05, .4); M('hammer', -2.35, 0, -.35, .9); B(-2.35, .012, -.35, .05, .022, .29, .9); M('wrench', 1.9, 0, -1.55, 2.2); B(1.9, .015, -1.55, .06, .03, .38, 2.2);
     const cyl = (n, x, z, ro, h) => { M(n, x, 0, z, rand() * 6); w.solids.push({ ring: 1, x, y: 0, z, ro, ri: -1, h, r: ro + .05, grip: .8, a: 1, c: 1 }); }; cyl('barrel', 5.05, 4.15, .31, .92); cyl('barrel', 4.35, 4.3, .31, .92); cyl('barrel', -5.1, -4.2, .31, .92);
     for (const [x, y, z] of [[5.1, 0, -3.9], [5.1, .165, -3.9], [5.12, .33, -3.88]]) { M('tyre', x, y, z, rand() * 6); w.solids.push({ ring: 1, x, y, z, ro: .30, ri: .175, h: .165, r: .34, grip: 1.05 }); }
     // the bench along the back wall: you drive under it
@@ -67,7 +79,7 @@ const place = {
 export const MAPS = {
   trail: { id: 'trail', name: 'The Trail' },
   wood: { id: 'wood', name: 'The Wood', say: 'Moss, mud and a creek', files: ['shapes.bin'], water: -.088, pond: (x, z) => abs(z - streamZ(x)) < 1.7 ? -.088 : -99, shapes: 'a' },
-  canyon: { id: 'canyon', name: 'Slickrock', say: 'Bare sandstone. It grips like glue, so the danger is tipping over', shapes: 'b', land: canyon, kind: (x, z, h, s) => s < .30 && h < .115 ? 10 : 11, far: 11, place: place.canyon, rock: 1.06 },
+  canyon: { id: 'canyon', name: 'Slickrock', say: 'Bare sandstone. It grips like glue, so the danger is tipping over', shapes: 'b', land: canyon, kind: (x, z, h, s) => s < .30 && h < .115 || SHELF.sand(x, z) ? 10 : 11, far: 11, place: place.canyon, rock: 1.06 },
   beach: { id: 'beach', name: 'Summer Beach', say: 'Soft dry sand, a sandcastle and the tide', shapes: 'b', land: sand, water: SEA, kind: beachKind, far: 10, place: beachPlace },
   garden: { id: 'garden', name: 'Back Garden', say: 'A lawn, a pond, a paddling pool and three gnomes', shapes: 'a', land: lawn, kind: gardenKind, far: 21, place: gardenPlace, pond, room: YARD },
   shop: { id: 'shop', name: 'Night Shift', say: 'A workshop after hours: bricks, books, a ladder and one oil spill', shapes: 'a', land: () => 0, kind: (x, z) => hypot((x + .05) / .50, (z - .85) / .36) < 1 + (noise(x * 4, z * 4) - .5) * .6 ? 13 : 12, far: 12, place: place.shop, room: ROOM, night: 1 },
@@ -82,11 +94,11 @@ export const START = [0, -3.72, 0];
  * away from the start, 90 is toward +x) and the gap between its flags. tools/course.mjs drives them all.
  */
 export const COURSES = {
-  wood: { gates: [[-1.02, -2.70, -92, .56], [-3.35, -2.70, -90, .54], [-4.35, -1.05, 0, .60], [-4.35, .82, 10, .60], [-5.0, 2.6, -10, .64], [-4.4, 4.3, 50, .64], [-1.9, 4.6, 95, .64], [.4, 4.75, 180, .60], [.42, 2.1, 180, .58], [2.6, 1.75, 85, .60], [4.6, 3.0, 60, .64], [5.7, 1.9, 170, .62], [5.2, -.3, 190, .62], [5.2, -2.4, 180, .62], [2.7, -4.6, -80, .62], [2.9, -2.3, 0, .60], [1.6, -.45, -85, .60], [.45, 1.46, -50, .62], [-1.25, 1.76, -90, .60], [-2.2, .05, 180, .44], [-1.70, -1.55, 118, .62], [-.44, -2.19, 125, .56]] },
-  canyon: { gates: [[1.0, -2.0, 45, .60], [2.5, -.55, 0, .60], [2.5, .85, 0, .60], [.95, 2.32, -70, .56], [-1.2, 3.1, -75, .54], [-3.0, 3.3, -95, .60], [-5.2, 3.2, -120, .62], [-4.6, 1.75, 90, .62], [-3.48, 1.0, 180, .50], [-3.60, -1.9, 185, .52], [-5.3, -3.6, -140, .62], [-3.3, -4.6, 100, .62], [0, -5.1, 90, .64], [3.1, -4.2, 60, .64], [5.0, -2.3, 10, .62], [5.4, .3, 0, .62], [5.2, 3.6, -10, .62], [3.0, 4.6, -95, .62], [-.6, 1.5, 200, .62], [-1.25, .30, 170, .60], [-.55, -1.75, 150, .60]] },
+  wood: { gates: [[-1.02, -2.70, -92, .56], [-3.35, -2.70, -90, .54], [-4.35, -1.05, 0, .60], [-4.35, .82, 10, .60], [-5.0, 2.6, -10, .64], [-4.4, 4.3, 50, .64], [-1.9, 4.6, 95, .64], [.4, 4.75, 180, .60], [.42, 2.1, 180, .58], [2.6, 1.75, 85, .60], [4.6, 3.0, 60, .64], [5.7, 1.9, 170, .62], [5.2, -.3, 190, .62], [5.2, -2.4, 180, .62], [2.7, -4.6, -80, .62], [2.9, -2.3, 0, .60], [1.6, -.45, -20, .60], [.85, .98, -100, .62], [.10, .65, -120, .62], [-1.25, 1.55, -55, .60], [-2.2, .05, 180, .44], [-1.70, -1.55, 118, .62], [-.44, -2.19, 125, .56]] },
+  canyon: { gates: [[1.0, -2.0, 45, .60], [2.5, -.55, 0, .60], [2.5, .85, 0, .60], [.95, 2.32, -70, .56], [-1.2, 3.1, -75, .54], [-3.0, 3.3, -95, .60], [-5.2, 3.2, -120, .62], [-4.6, 1.75, 90, .62], [-3.48, 1.0, 180, .50], [-3.60, -1.9, 185, .52], [-5.3, -3.6, -140, .62], [-3.45, -4.75, 100, .60], [-1.45, -4.9, 90, .56], [3.1, -4.2, 60, .64], [5.0, -2.3, 10, .62], [5.30, .15, 0, .64], [5.2, 3.6, -10, .62], [3.0, 4.6, -95, .62], [-.6, 1.5, 200, .62], [-1.25, .30, 170, .60], [-.55, -1.75, 150, .60]] },
   beach: { gates: [[1.45, -3.35, 80, .62], [2.6, -2.55, 0, .66], [2.6, 2.0, 0, .66], [4.3, 1.75, 75, .64], [6.1, 2.7, 0, .64], [4.6, 3.75, -95, .64], [2.4, 3.25, -90, .66], [.4, 3.05, -95, .66], [-.67, 1.62, 186, .60], [-.83, -.42, 186, .60], [-1.5, -2.35, -100, .62], [-4.35, -2.0, -70, .62], [-5.35, -.25, 0, .62], [-4.85, 1.75, 90, .62], [-2.95, 1.75, 90, .58], [-1.4, 2.65, 85, .62], [.75, 1.45, 95, .62], [1.0, -1.3, 170, .62], [4.35, -2.0, 95, .62], [5.35, -2.95, 180, .62], [3.3, -3.55, -85, .62], [1.35, -1.75, -80, .62]] },
   garden: { gates: [[1.7, -2.05, 60, .62], [3.0, -1.80, 0, .64], [3.0, 1.10, 0, .64], [3.36, 3.52, -90, .60], [.02, 3.55, -90, .62], [-2.05, 2.9, -100, .64], [-3.55, 3.15, -90, .64], [-4.75, 1.72, 180, .62], [-4.75, -1.92, 180, .62], [-3.58, -3.25, 30, .62], [-2.52, -3.25, 150, .62], [-1.62, -.62, 0, .60], [-.35, 1.62, 65, .60], [1.55, .60, 130, .62], [2.0, -1.55, 170, .62], [4.95, -1.25, 0, .64], [4.95, 2.92, 0, .66], [4.88, 4.0, -8, .64], [6.12, 3.45, 160, .64], [6.32, .7, 180, .62], [4.0, -2.0, -90, .62], [1.55, -1.95, -90, .62]] },
-  shop: { gates: [[1.25, -2.50, 80, .60], [2.75, -3.05, 82, .60], [3.80, -2.55, 5, .60], [3.75, 3.25, -25, .62], [2.75, 3.68, -90, .60], [.55, 3.68, -90, .60], [-.75, 3.0, -110, .60], [-3.2, 3.70, -90, .58], [-4.9, 2.6, 180, .62], [-4.2, -.45, 180, .60], [-4.2, -2.55, 180, .62], [-3.72, -3.42, 50, .60], [-2.5, -2.62, 80, .60], [-.75, -1.6, 20, .60], [-1.6, .2, -20, .60], [-1.2, 2.2, 60, .60], [.2, 1.0, 150, .60], [2.55, -.55, 190, .60], [.95, -1.45, -95, .60], [0, -1.95, 180, .62]] },
+  shop: { gates: [[1.25, -2.50, 80, .60], [2.75, -3.05, 82, .60], [3.80, -2.55, 5, .60], [3.75, 3.25, -25, .62], [2.75, 3.68, -90, .60], [.55, 3.68, -90, .60], [-.75, 3.0, -110, .60], [-3.2, 3.70, -90, .58], [-4.9, 2.6, 180, .62], [-4.2, -.45, 180, .60], [-4.2, -2.55, 180, .62], [-3.72, -3.42, 50, .60], [-2.45, -2.72, 85, .60], [-.66, -1.88, -25, .60], [-1.27, -.57, -25, .54], [-1.2, 2.2, 60, .60], [.2, 1.0, 150, .60], [2.72, -.32, 222, .60], [1.35, -1.25, -119, .60], [-.08, -2.25, 205, .62]] },
 };
 for (const [id, c] of Object.entries(COURSES)) { c.id = id; c.gates.unshift([0, -3.02, 0, .66]); c.gates.push([0, -3.02, 180, .66]); }
 /** Whether a rock stands between the flags of a gate, or just before or behind it. */
