@@ -2,8 +2,8 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, time, sin, clamp, max, min, pow, normalize, abs, mx_noise_float, fract, length, cameraPosition, cameraViewMatrix, equirectUV, positionWorldDirection, luminance, mod, instancedBufferAttribute } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SX, SZ, NX, NZ, fbm, rand, reseed } from './world.js?v=20270101b';
-import { bake, nrm, DT } from './scene.js?v=20270101b';
+import { SX, SZ, NX, NZ, fbm, rand, reseed } from './world.js?v=20270101c';
+import { bake, nrm, DT } from './scene.js?v=20270101c';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), M4 = () => new THREE.Matrix4();
 const gUV = () => positionWorld.xz.add(vec2(SX, SZ)).div(vec2(2 * SX, 2 * SZ));
 
