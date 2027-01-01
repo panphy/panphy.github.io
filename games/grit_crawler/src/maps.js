@@ -1,7 +1,7 @@
 // The four places. Each one says how its land lies, what the ground is made of, and what people have left there.
-import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20270101g';
-import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20270101g';
-import { fbm, noise, sm, rand, reseed, streamZ } from './world.js?v=20270101g';
+import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20270101h';
+import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20270101h';
+import { fbm, noise, sm, rand, reseed, streamZ } from './world.js?v=20270101h';
 const { abs, hypot, max, min, sin, cos, floor, PI } = Math, D = PI / 180;
 const smax = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return max(a, b) + h * h * k * .25; };
 const dome = (x, z, cx, cz, rx, rz, h, e = .35) => h * sm(1, e, hypot((x - cx) / rx, (z - cz) / rz));
@@ -54,7 +54,7 @@ const place = {
     for (let i = 0, n = 0; i < 3000 && n < 30; i++) { const x = (rand() * 2 - 1) * 6.6, z = (rand() * 2 - 1) * 5.6, s = .16 + rand() * rand() * .5; if (lane(x, z) < .42 + s * .5 || shaped(x, z, s * .5) || hypot(x, z + 3.5) < 1 || along(x, z, SLOT, O)[0] < .9) continue; if (w.items.some(p => hypot(p.x - x, p.z - z) < (p.s + s) * .5)) continue; A(N[rand() * 5 | 0], x, z, s, .12 + rand() * .1, rand() * 6.28, (rand() - .5) * .3, (rand() - .5) * .3); n++; }
     w.items = w.items.filter(p => p.n === 'qlog0' || !inGate(COURSES.canyon, p) && !(p.x > SHELF.a - .6 && p.x < SHELF.b + .6 && abs(p.z + 4.9) < .8) && hypot(p.x - KNOB.x, p.z - KNOB.z) > .55 + p.s * .5); // the scatter keeps off the routes, but not off every gate
     for (let i = 0, n = 0; i < 6000 && n < 110; i++) { const x = (rand() * 2 - 1) * 6.4, z = (rand() * 2 - 1) * 5.5, s = .035 + rand() * rand() * .10; if (shaped(x, z, .03) || canyon(x, z) > .16 || lane(x, z) < .16 || hypot(x, z + 3.7) < .5) continue; A(N[rand() * 5 | 0], x, z, s, .14, rand() * 6.28, (rand() - .5) * .8, (rand() - .5) * .8); n++; }
-    for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + rand() * .2, r = 1.0 + rand() * .16, clear = !shaped(cos(a) * 7.1 * r, sin(a) * 6.1 * r, .45); if (clear) A(N[rand() * 5 | 0], cos(a) * 7.1 * r, sin(a) * 6.1 * r, .6 + rand() * .9, .14, rand() * 6.28, (rand() - .5) * .2, (rand() - .5) * .2); }
+    for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + rand() * .2, r = 1.0 + rand() * .16, clear = !shaped(cos(a) * 7.1 * r, sin(a) * 6.1 * r, .45); if (!clear) continue; const q = A(N[rand() * 5 | 0], cos(a) * 7.1 * r, sin(a) * 6.1 * r, .6 + rand() * .9, .14, rand() * 6.28, (rand() - .5) * .2, (rand() - .5) * .2); if (w.seat(q.x, q.z, q.s, q.n) > .15) w.items.pop(); } // a boulder stands at the foot of the wall, never stuck halfway up it
     { const { x, z, h } = KNOB, y = w.height(x, z) + h, it = A('n0', x, z, .40, 0, 0, -1, .5), o = [0, 0, 1, 0, 1, 0, 0, null], peak = () => { let b = [-9, 0, 0]; for (let i = -12; i < 13; i++) for (let j = -12; j < 13; j++) { const X = it.x + i * .015, Z = it.z + j * .015; for (let Y = it.y + .4; Y > it.y - .1 && Y > b[0]; Y -= .003) { o[0] = -1; if (w.inside(it, X, Y, Z)) { b = [Y, X, Z]; break; } } } return b; }, q = peak(); it.x -= q[1] - x; it.z -= q[2] - z; it.y += y - q[0] - .004; it.fix = 1; }
     w.off = (x, z, r = 0) => hypot(x, z + 3.7) > .6 + r && lane(x, z) > .2 + r;
   },
