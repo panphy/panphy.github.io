@@ -7,6 +7,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/tiles.js` | The 144 tiles, shuffling |
 | `js/score.js` | Winning hands, faan, points |
 | `js/game.js` | One table: dealing, calls, payment, the deal passing on. Its header lists the functions |
+| `js/open.js` | Opening the wall: the dealer throws three dice once, and their total picks the wall and the pair the deal starts from. Also who takes which tiles, and how long the page takes over each part, which the table server waits for |
 | `js/bot.js` | The computer player. It is given only what a person in its seat could see |
 | `js/help.js` | The 叫糊 hint |
 | `js/main.js` | The page: runs a game or follows one on the table server, buttons, results, menus, saving |
@@ -14,7 +15,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/friends.js` | The sheets for a name, a code, an invitation and the table before the start |
 | `js/qr.js`, `js/qrtile.js` | A QR code for a table's link, and its picture as a mahjong tile, with every module kept. After a change to it, scan it with real phones |
 | `js/rules.js` | The house rules as choices |
-| `js/layout.js` | Where every tile goes: the walls, the hands, and the discards in a pile in the middle of the walls, the latest raised above the rest. `WALLS` is in the order tiles are drawn; what replaces a flower or completes a kong comes off its end, and `undone` in a state counts those not taken yet |
+| `js/layout.js` | Where every tile goes: the walls, the hands, and the discards in a pile in the middle of the walls, the latest raised above the rest. `WALLS` runs clockwise from the player's own right-hand end, and `drawnAt` says where the n-th tile drawn stands, after the dice; what replaces a flower or completes a kong comes off its end, and `undone` in a state counts those not taken yet |
 | `js/scatter.js` | The places in that pile, none touching, made by `node games/mahjong/art/scatter.mjs` |
 | `js/table3d.js` | Draws the table with Three.js |
 | `js/moods.js` | The four tables: light, colors, and which tiles and round each goes with |
@@ -28,6 +29,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
 | `js/music.js`, `audio/` | The music: four original tunes in random order, each with its own flourish for a win, played by instruments made in code, with no recordings |
 | `js/wash.js` | Washing the tiles: they collide, and palms press, drag them across and lift; each hard bump is also heard |
+| `js/dice.js` | The dice: a small simulation of three dice thrown on the table, turned so that they end on the numbers already rolled |
 | `js/pieces.js` | Where each button, disc, cube, calendar and object is in its picture |
 | `server/` | The table server for playing with friends, see below |
 | `art/` | The drawings behind `img/`; `node games/mahjong/art/make.mjs` makes the images again |
@@ -46,7 +48,7 @@ All the modules carry one version in the import map of `mahjong.html`, with `sty
 
 The page shows only what `view` and `eventsFor` give seat 0, from the game in the page or from the table server. The screen is composed at 844 × 390 (`--u` is one of those pixels); held upright, the page only asks to be turned (`.upright` in `style.css`), with the table ready behind it. A taller screen gets a deeper table and a steeper view of it, so the table always reaches from the names to the player's own tiles: `resize` in `table3d.js` works out the depth (`table.deep`), and `layout.js` moves the others' tiles out and spreads the discards (`js/settle.js`) to match. A phone on its side has depth 0. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
 
-`tiles.js`, `score.js`, `game.js`, `bot.js` and `help.js` have no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.
+`tiles.js`, `open.js`, `score.js`, `game.js`, `bot.js` and `help.js` have no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.
 
     node --test games/mahjong/tests/*.test.mjs
     node games/mahjong/tests/simulate.mjs 100 1 '{"minFaan":1}'
@@ -65,7 +67,7 @@ For up to four people with a four-digit code; `mahjong.html?table=1204` opens th
 - Someone who comes late takes over a computer player, with its score, from the next hand.
 - The free plan's limit is 100,000 saved rows a day. A four-round game takes about 2,300 to 3,000, one for each move and one each time the alarm is moved.
 
-The live server changes only when it is deployed, with `npx wrangler deploy -c games/mahjong/server/wrangler.jsonc`. Deploy a changed `server/`, `game.js`, `score.js`, `bot.js` or `tiles.js` together with the page, and raise `PROTOCOL` in both `room.js` and `remote.js` when old pages could not follow the new messages.
+The live server changes only when it is deployed, with `npx wrangler deploy -c games/mahjong/server/wrangler.jsonc`. Deploy a changed `server/`, `game.js`, `open.js`, `score.js`, `bot.js` or `tiles.js` together with the page, and raise `PROTOCOL` in both `room.js` and `remote.js` when old pages could not follow the new messages.
 
 To run it on this computer, with Wrangler installed in `.tmp/`:
 

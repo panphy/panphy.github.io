@@ -95,6 +95,9 @@ export const build = scene(() => {
   for (let i = 0; i < 26; i++) play('tile', { at: between(.2, .74), loud: between(.08, .3), pan: between(-.6, .6) });
   for (let side = 0; side < 4; side++) { const at = 1.28 + side * between(.03, .07); play('board', { at, loud: .5 * NEAR[side], pan: PAN[side] }); for (let i = 0; i < 5; i++) play('tile', { at: at + between(0, .03), loud: between(.12, .34), pan: PAN[side] }); }
 });
+// Small and hard, higher than a tile.
+export const die = scene((hard, pan) => play('tile', { loud: .06 + .5 * hard * hard, pan, pitch: between(1.55, 1.9) }));
+export const counted = scene((seat, loud = .16) => play('tile', { loud: loud * NEAR[seat], pan: PAN[seat] }));
 // Tiles are taken four at a time.
 export const deal = scene((groups) => {
   for (const { at, seat, count } of groups) { play('board', { at, loud: .34 * NEAR[seat], pan: PAN[seat] }); for (let i = 1; i < count; i++) play('tile', { at: at + between(0, .03), loud: between(.14, .3), pan: PAN[seat] }); }

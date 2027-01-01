@@ -13,6 +13,7 @@
    away, command and tick return null when nothing changed, else { events, to }: who to tell, a list of
    seats or 'all'. tick returns { closed } when the table should be cleared away. A `key` is the secret a device made for itself. It proves who is who, so it never leaves here. */
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, view } from '../js/game.js';
+import { openingTime } from '../js/open.js';
 import { LEVELS, choose } from '../js/bot.js';
 import { secureInt } from '../js/tiles.js';
 
@@ -30,7 +31,7 @@ export const TIMES = {
   idle: 120 * MINUTE   // so is one where nobody does anything
 };
 // How long the page takes to show each event; nobody's time runs during it.
-const SHOW = { deal: 10500, flowers: 600, discard: 500, draw: 250, chow: 650, pong: 650, kong: 650, kongCall: 650, over: 2600 };
+const SHOW = { flowers: 600, discard: 500, draw: 250, chow: 650, pong: 650, kong: 650, kongCall: 650, over: 2600 };
 
 const CHOICES = {
   rounds: [1, 2, 3, 4], minFaan: [1, 3], payment: ['full', 'half'], multipleWins: [true, false],
@@ -188,7 +189,7 @@ function dealNext(room, now) {
 function moved(room, events, now) {
   room.move++;
   // Two things in one go, such as a discard and the next draw, are shown one after the other.
-  room.since = now + events.reduce((sum, e) => sum + (SHOW[e.type] ?? 0) * (e.type === 'flowers' ? e.tiles.length : 1), 0);
+  room.since = now + events.reduce((sum, e) => sum + (e.type === 'deal' ? openingTime(room.game.dice) : SHOW[e.type] ?? 0) * (e.type === 'flowers' ? e.tiles.length : 1), 0);
   room.think = TIMES.think[0] + secureInt(TIMES.think[1] - TIMES.think[0]);
   return { events, to: 'all' };
 }

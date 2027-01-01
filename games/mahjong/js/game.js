@@ -13,6 +13,7 @@
    Phases: 'turn' (game.turn plays), 'flower' (game.turn may win on flowers), 'claim' (others may
    call a tile), 'over' (hand finished), 'end' (game finished). */
 import { countKinds, isFlower, kindOf, secureInt, shuffledWall, suitOf, EAST, RED } from './tiles.js';
+import { rollDice } from './open.js';
 import { isThirteenOrphans, isWinningShape, pointsFor, scoreFlowers, scoreHand } from './score.js';
 
 export const DEFAULTS = {
@@ -42,10 +43,10 @@ export const seatWind = (game, seat) => distance(game.dealer, seat);
 
 // ---- dealing and drawing ----
 
-export function deal(game, wall = shuffledWall(secureInt)) {
+export function deal(game, wall = shuffledWall(secureInt), dice = rollDice()) { // dice: only where on the table the wall is opened (open.js)
   if (game.phase !== 'idle') throw new Error('The last hand is not finished');
   Object.assign(game, {
-    wall: wall.slice(), turn: game.dealer, phase: 'turn', drawn: null, claim: null, result: null,
+    dice, wall: wall.slice(), turn: game.dealer, phase: 'turn', drawn: null, claim: null, result: null,
     kongs: 0, anyMeld: false, discarded: 0, last: null, banned: [], hands: game.hands + 1,
     players: SEATS.map(() => ({
       hand: [], melds: [], flowers: [], discards: [], passed: [], turns: 0, liable: null, waitingFlowers: false
@@ -392,7 +393,7 @@ export function view(game, seat) {
   const seen = { seat, options, firstDealer, dealer, round, repeats, hands, scores, phase, actions: actions(game, seat) };
   if (!game.players) return structuredClone(seen);
   return structuredClone({
-    ...seen, turn, last, result, wallLeft: game.wall.length,
+    ...seen, dice: game.dice, turn, last, result, wallLeft: game.wall.length,
     drawn: seat === turn || open ? game.drawn : null,
     // A concealed kong stays face down until the hand is over.
     players: game.players.map((p, i) => ({

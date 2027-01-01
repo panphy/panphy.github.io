@@ -4,6 +4,7 @@ import { Quaternion, Vector3 } from 'three';
 import { settle } from './settle.js';
 import { PLACES, THROWN } from './scatter.js';
 import { TILE } from './table3d.js';
+import { opening } from './open.js';
 import { kindOf } from './tiles.js';
 
 const Z = new Vector3(0, 0, 1); const X = new Vector3(1, 0, 0); const Y = new Vector3(0, 1, 0);
@@ -58,6 +59,8 @@ function racks(table) {
 }
 export const PILE = () => ({ p: new Vector3(0, .062 + depth / 2, .02), q: OVER.clone(), s: .5 });
 
+export const clearing = () => [-felt.x, felt.x, felt.low, felt.high]; // the bare felt between the walls
+
 // Washing: a heap wider than the pile of discards, and then the four walls.
 export const HEAP = { s: .66, box: [-.29, .29, -.115, .195] }; export const WALLS = []; // filled by setUp
 export const heapPose = (t, i) => ({ // up: 1 face up, 0 face down, turning over between
@@ -82,14 +85,17 @@ export function setUp(table) { // for a table this deep
   hidden = new Set(places.flatMap(([x, y], i) => { const at = table.project(new Vector3(x, y, 0)); return at.x < 150 && at.y > table.area.h - 158 ? [i] : []; }));
 }
 
-// The walls, two high and eighteen long, in the order they are drawn from: the wall in front of the player is dealt out first, and
-// the rest goes round clockwise. Everyone pushes the right-hand end of their wall forward, and no tile lies quite straight.
+// The walls, two high and eighteen long, in the order tiles are drawn: from the right-hand end of the player's own wall, clockwise.
+// The dice say where in that round the first tile is (open.js). Everyone pushes the right-hand end of their wall forward, and no tile lies quite straight.
 function walls(table) {
   const [, right, , left] = racks(table); const { deep } = table; const g = right.s / .68; const gap = .0004;
-  let near = -.05; while (near > -.10 && table.project(new Vector3(right.x * .85, near - .011, 0)).y < table.area.h - 82) near -= .001; // just clear of the player's own tiles
   const a = Math.min(.062, .022 + deep * .33); const lean = about(Z, a);
-  const s = Math.min(.68 * g, ((ROW.far + deep - near) / 17.6 - gap) / TILE.w, // as large as the others' tiles where there is room, with the corners apart
+  const sizeFor = (y) => Math.min(.68 * g, ((ROW.far + deep - y) / 17.6 - gap) / TILE.w, // as large as the others' tiles where there is room, with the corners apart
     (right.x - TILE.d * .34 * g - .033) / (TILE.w * 17 * (.5 + Math.sin(a)) + TILE.w / 2 + TILE.h));
+  let near = -.05; while (near > -.10 && table.project(new Vector3(right.x * .85, near - .011, 0)).y < table.area.h - 82) near -= .001; // just clear of the player's own tiles
+  const end = (y) => { const k = sizeFor(y); return table.project(new Vector3(-TILE.w * k * 9 - gap * 8.5, y - TILE.h * k / 2, 0)); };
+  while (near < .02 && end(near).x < 215 && end(near).y > table.area.h - 131) near += .001; // and, where it is long enough to reach it, of the player's name
+  const s = sizeFor(near);
   const pitch = TILE.w * s + gap; const long = pitch * 17; const swing = Math.sin(a) * long; const thick = TILE.h * s / 2;
   const close = TILE.d * .34 * g + thick + .004; const corner = long / 2 + TILE.w * s / 2 + thick + .014;
   const out = close + Math.max(0, Math.min(.048, right.x - close - swing - corner)); // from the hand at the side to its wall
@@ -106,12 +112,20 @@ function walls(table) {
   }));
   return { slots, square: { x: right.x - out - swing / 2 - thick, low: near + thick * 2, high: across + swing / 2 - thick - TILE.d * s } }; // square: the clear felt between them
 }
+// Where the tile stands that is the i-th to be drawn.
+export const firstOf = (seen) => (seen.dice ? opening(seen.dice, seen.dealer).first : 0);
+export const drawnAt = (seen, i) => WALLS[(firstOf(seen) + i) % WALLS.length];
+// Tiles carried together from the walls to a place at the table, as they lay, held over `to`.
+export function carried(slots, to, place) {
+  const middle = slots.reduce((sum, { p }) => sum.add(p), new Vector3()).divideScalar(slots.length); const way = TURN[place].clone().multiply(TURN[slots[0].side].clone().invert());
+  return slots.map(({ p, q, s }) => ({ p: p.clone().sub(middle).applyQuaternion(way).add(to), q: way.clone().multiply(q), s, face: -1 }));
+}
 // What still stands. Replacements for flowers and kongs come off the other end; `undone` counts those that have not been taken yet.
 function wallOf(seen) {
-  const left = seen.wallLeft ?? 0;
+  const left = seen.wallLeft ?? 0; const first = firstOf(seen);
   const back = seen.players.reduce((n, p) => n + p.flowers.length + p.melds.filter((m) => m.type === 'kong').length, 0) - (seen.undone ?? 0);
   const end = WALLS.length - back; const start = Math.max(0, end - left);
-  return Array.from({ length: Math.max(0, end - start) }, (_, k) => { const i = start + k === end - 1 && end % 2 ? end : start + k; return { ...WALLS[i], i }; }); // the last pair, too, loses its upper tile first
+  return Array.from({ length: Math.max(0, end - start) }, (_, k) => { const i = start + k === end - 1 && end % 2 ? end : start + k; return { ...WALLS[(first + i) % WALLS.length], i }; }); // the last pair, too, loses its upper tile first
 }
 export const wallEnd = (end) => { const { i, side, up, ...pose } = (end === 'back' ? standing.at(-1) : standing[0]) ?? { ...PILE() }; return pose; }; // where the next tile is drawn from
 let standing = [];
