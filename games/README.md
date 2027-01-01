@@ -6,6 +6,7 @@ Games made just for play, at [panphy.app/games](https://panphy.app/games/). Game
 | --- | --- |
 | `index.html` | The landing page: one game's clip fills the page, and the posters switch between games |
 | `assets/` | The landing page's title, logos, posters, clips and pixel font |
+| `assets/icons/` | The landing page's and each game's icon: `<name>.png` for the home screen (192px, square, opaque) and `<name>-tab.png` for browser tabs (96px, rounded, drawn larger) |
 | `grit_crawler.html`, `grit_crawler/` | [Grit Crawler](grit_crawler/README.md), a 3D RC truck driving game |
 | `asteroid_storm.html`, `asteroid_storm/` | [Asteroid Storm](asteroid_storm/README.md), a pixel-art dodging game |
 | `mahjong.html`, `mahjong/` | [打返圈](mahjong/README.md), Hong Kong Mahjong alone or with friends |
@@ -35,4 +36,5 @@ Everything here is network-only. The games are not listed on the PanPhy Labs hom
    first frame saved as a WebP poster. Keep it fast: straight cuts between moments of action, at full view, in
    different places. Add a smaller one (`data-small`) if it is heavy for a phone. When you replace a clip, raise the
    `?v=` on its links so visitors do not get the old one.
-4. Follow the skill `publish-app` for the sitemap, `llms.txt` and the link-preview card, skipping the homepage.
+4. Give it both icons in `assets/icons/`, linked from its head like the others.
+5. Follow the skill `publish-app` for the sitemap, `llms.txt` and the link-preview card, skipping the homepage.
