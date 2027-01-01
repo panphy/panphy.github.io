@@ -1,5 +1,5 @@
 // Summer Beach: how the sand lies, and what people have left on it. How it looks is in scene4.js.
-import { fbm, noise, sm, rand, reseed } from './world.js?v=20270101c';
+import { fbm, noise, sm, rand, reseed } from './world.js?v=20270101d';
 const { abs, hypot, max, min, sin, cos, PI } = Math, mix = (a, b, t) => a + (b - a) * t;
 export const SEA = -.10;
 /** how far down the beach a place is: 0 is level sand, 3 is the edge of the water */

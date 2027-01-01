@@ -13,7 +13,7 @@ import fs from 'node:fs';
 const src = async name => import(`../src/${name}.js${fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').match(/\?v=\w+/)[0]}`);
 const { World } = await src('world');
 const { Truck } = await src('physics');
-const { COURSES, START } = await src('maps');
+const { COURSES, START, FERRY } = await src('maps');
 const { loosen } = await src('loose');
 const { Trial, pack, unpack, poseAt, posts } = await src('trial');
 
@@ -24,18 +24,19 @@ const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v)), RAD = Math.PI /
 const CELL = .05, X = 7.5, Z = 6.5, NX = Math.round(2 * X / CELL), NZ = Math.round(2 * Z / CELL);
 const FRAME = .02, STEPS = 24; // 24 physics steps in every 1/50 s
 /** Spots the driver has to go through on the way to a gate, where the cheapest way is not the one meant. */
-const VIA = { garden: { 19: [[5.35, 4.55]] }, wood: { 20: [[-2.2, 1.35]], 21: [[-2.2, -1.3]] } };
+const VIA = { garden: { 19: [[5.35, 4.55]] }, wood: { 21: [[-2.2, 1.35]], 22: [[-2.2, -1.3]] } };
 /** Narrow things to keep to the middle of, from one end to the other: x, z, x, z, and how far out to stay away from the edge. */
 const LANES = {
   wood: [[-2.2, -1.35, -2.2, 1.35, .30], [-1.65, -1.626, -.42, -1.955, .34]],
-  canyon: [[1.0, 2.3, .3, 2.55, .3], [.3, 2.55, -1.2, 3.1, .3], [-1.2, 3.1, -2.3, 3.28, .3], [-2.3, 3.28, -3.1, 3.3, .3], [-3.5, 1.3, -3.8, 0, .02], [-3.8, 0, -3.42, -1, .02], [-3.42, -1, -3.62, -2.1, .02]],
+  canyon: [[1.0, 2.3, .3, 2.55, .3], [.3, 2.55, -1.2, 3.1, .3], [-1.2, 3.1, -2.3, 3.28, .3], [-2.3, 3.28, -3.1, 3.3, .3], [-3.5, 1.3, -3.8, 0, .02], [-3.8, 0, -3.42, -1, .02], [-3.42, -1, -3.62, -2.1, .02],
+    [-2.9, -4.94, -1.5, -4.98, .24], [-1.5, -4.98, 0, -4.97, .24], [5.3, -.65, 5.3, .95, .26]],
   beach: [[2.6, -2.7, 2.6, 1.7, .36], [-.65, 1.45, -.85, -.25, .28], [-4.2, 1.75, -3.1, 1.75, .30]],
   garden: [[3.0, -1.7, 3.0, 1.0, .30], [4.95, -.95, 4.95, 2.75, .30], [3.25, 3.55, .15, 3.55, .24]],
-  shop: [[-4.2, -.1, -4.2, 3.1, .36], [-2.75, 3.7, -1.2, 3.7, .34], [2.7, 3.66, .5, 3.66, .2], [-4.2, -2.0, -4.2, -.5, .2]],
+  shop: [[-4.2, -.1, -4.2, 3.1, .36], [-2.75, 3.7, -1.2, 3.7, .34], [2.7, 3.66, .5, 3.66, .2], [-4.2, -2.0, -4.2, -.5, .2], [-.89, -1.38, -1.61, .16, .20], [2.45, -.64, .3, -1.83, .22]],
 };
 
 /** Gates where the truck is meant to go over something, by number. */
-const OVER = { wood: [20, 21, 22], beach: [10], garden: [4, 5] };
+const OVER = { wood: [19, 21, 22, 23], canyon: [16], beach: [10], garden: [4, 5], shop: [15, 19] };
 /** Gates with something 15 cm tall in the way, leaving less than a truck's width to pass beside it. */
 function blocked(world, course) {
   const o = [0, 0, 1, 0, 1, 0, 0, null], tall = (x, z) => { const g = world.height(x, z); for (let y = g + .7; y > g + .15; y -= .01) { world.query(x, y, z, o); if (o[0] > 0) return true; } return false; }; world.around = world.mov;
@@ -90,7 +91,7 @@ function drive(world, course, cost, throttle, from = 0) {
     const stops = [...(VIA[course.id]?.[i] || []), a]; for (const q of stops) { const r = route(cost, px, pz, q[0], q[1]); if (r.cost > 400) console.log(`   on the way to gate ${i}: hard going (${r.cost.toFixed(0)})`); for (let k = 3; k < r.points.length; k += 4) way.push(r.points[k]); way.push(q);[px, pz] = q; }
     way.push([x, z, i], b);[px, pz] = b;
   }
-  let k = 0, time = 0, back = 0, reverses = 0, still = 0, tries = 0, mark = [...truck.ch.p], log = [], lean = 0;
+  let k = 0, time = 0, back = 0, reverses = 0, still = 0, tries = 0, mark = [...truck.ch.p], log = [], lean = 0, ride = 0;
   while (time < 420 && run.state !== 'done') {
     const p = truck.ch.p, R = truck.ch.R, d = q => Math.hypot(way[q][0] - p[0], way[q][1] - p[2]);
     while (k < way.length - 1 && d(k) < .17) k++;
@@ -101,6 +102,10 @@ function drive(world, course, cost, throttle, from = 0) {
       if (Math.abs(e) > 2.1) { back = .9; reverses++; }
       truck.in.steer = clamp(e * 2.4);
       truck.in.throttle = clamp(throttle * (1 - Math.min(.45, Math.abs(R[3]) * 1.3)) * (1 - .25 * Math.min(1, Math.abs(e))) + (still > .8 ? .4 : 0) + Math.max(0, R[5]) * .8 - Math.max(0, -R[5]) * .7, .06, 1);
+    }
+    if (course.id === 'shop') { // the trolley: on at full speed, brake early, and let it carry the truck across
+      const S = Math.sin(FERRY.yaw), C = Math.cos(FERRY.yaw), a = p[0] - FERRY.x, b = p[2] - FERRY.z, on = a * S + b * C, off = a * C - b * S;
+      if (on < -1.3 || on > 1 || Math.abs(off) > .3) ride = 0; else if (R[2] * S + R[8] * C > .8 && back <= 0) { if (on < -.2 && !ride) truck.in.throttle = 1; else if (ride < 1.3) { ride += FRAME; truck.in.throttle = 0; still = 0; } }
     }
     truck.locked[0] = truck.locked[1] = still > .6 || (truck.locked[1] && Math.abs(e) < .5 && Math.abs(R[5]) > .12); // locked axles climb better but turn wide
     for (let i = 0; i < STEPS; i++) truck.step(); time += FRAME; run.step(truck, FRAME); lean = Math.max(lean, Math.acos(clamp(R[4])) / RAD);
