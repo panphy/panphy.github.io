@@ -7,7 +7,7 @@ import { h } from './ui.js';
 
 const ROOM = { w: 844, h: 800, top: 205 }; // everything that matters is within the 390 below `top`
 const PAD = { w: 330, h: 390, left: 12, right: 318, x: 29, y: 24.5 }; // the red card's edges, and where the page lies on it
-const TV = { x: 70, y: 18, w: 160, h: 142, k: 2 }; const FAN = { x: 262, y: 0, w: 144, h: 146, k: 1.5, turns: 33 }; const TAU = Math.PI * 2;
+const TV = { x: 70, y: 18, w: 160, h: 142, k: 2, cx: 148.4, cy: 89 }; const FAN = { x: 262, y: 0, w: 144, h: 146, k: 1.5, turns: 33 }; const TAU = Math.PI * 2;
 const img = (src, v = '') => { const i = new Image(); i.src = `mahjong/img/home/${src}.webp${v}`; i.alt = ''; i.draggable = false; return i; };
 const swing = (t) => .5 - .5 * Math.cos(t * TAU / 11); // where the fan's head points: 0 the television, 1 the calendar
 
@@ -70,9 +70,9 @@ export function createHome({ home, room, calendar, choose, seenDay }) {
       sheets.draw(p.tex, { ...spot, torn: s > .3, bend: d ? 1.45 * Math.exp(-d * 2.2) + .55 * Math.sin(d * 5.2) : .05 + 1.4 * e, rest: 1 - e * .6, t: t * 1.2, wind: .3 + .9 * Math.min(1, d * 2), turn: p.way * (.07 * e + .41 * d * d), move: [p.way * (10 * e + 95 * d + 40 * Math.sin(d * 3)), 60 * d + 270 * d * d - 26 * Math.sin(Math.min(1, d * 2.5) * 3.14)], shadow: d ? .55 : 1 });
     }
   }
-  function television(t) { // forty pictures, each melting into the next
-    const q = (t * 7.5) % 40; const i = Math.floor(q); const cell = (k) => [(k % 8) * 210, Math.floor(k / 8) * 195, 210, 195, -2.6, -3.4, 141.8, 129.7]; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tv.width, tv.height);
-    c.setTransform(TV.k, 0, .06 * TV.k, TV.k, (80.8 - TV.x) * TV.k, (28.6 - TV.y) * TV.k); c.globalAlpha = 1; c.drawImage(boat, ...cell(i)); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = q - i; c.drawImage(boat, ...cell((i + 1) % 40)); c.globalAlpha = .05 + .03 * Math.sin(t * 23) * Math.sin(t * 7.1); c.fillStyle = '#dff'; c.fillRect(-20, -20, 200, 180); c.globalCompositeOperation = 'source-over';
+  function television(t) { // forty pictures, each melting into the next, inside the painted glass
+    const q = (t * 7.5) % 40; const i = Math.floor(q); const cell = (k) => [(k % 8) * 210, Math.floor(k / 8) * 195, 210, 195, -63.5, -59, 127, 118]; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tv.width, tv.height);
+    c.setTransform(TV.k, 0, .065 * TV.k, TV.k, (TV.cx - TV.x) * TV.k, (TV.cy - TV.y) * TV.k); c.globalAlpha = 1; c.drawImage(boat, ...cell(i)); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = q - i; c.drawImage(boat, ...cell((i + 1) % 40)); c.globalAlpha = .05 + .03 * Math.sin(t * 23) * Math.sin(t * 7.1); c.fillStyle = '#dff'; c.fillRect(-80, -80, 160, 160); c.globalCompositeOperation = 'source-over';
   }
   function blow(t) { // the head at each angle in columns, the blades turned in rows
     const q = swing(t) * (FAN.turns - 1); const i = Math.min(FAN.turns - 2, Math.floor(q)); const row = Math.floor(t * 15) % 3; const { width: w, height } = fan;
