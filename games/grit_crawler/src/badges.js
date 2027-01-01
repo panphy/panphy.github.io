@@ -1,5 +1,5 @@
 // The trophies: stickers on one sheet, drawn from models of the real obstacles.
-import { TROPHIES, WINS, trophyName } from './trail.js?v=20261231t'; import { foil } from './foil.js?v=20261231t';
+import { TROPHIES, WINS, trophyName } from './trail.js?v=20270101a'; import { foil } from './foil.js?v=20270101a';
 /** a trophy won this many times turns to foil */
 export const FOIL = 7, MOST = 1023;
 /** n is how often it has been won: 0 is not earned yet */
