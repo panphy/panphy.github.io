@@ -3,7 +3,7 @@
 
    A game is one plain object that survives JSON. Seats are 0 to 3 in playing order: seat + 1 is the
    player on the right, who plays next.
-     const game = newGame({ rounds: 4 });
+     const game = startGame({ rounds: 4 });   the first dealer chosen by dice; newGame is told who it is
      deal(game);
      actions(game, seat)        what that seat may do now, [] when it is not asked
      act(game, seat, action)    does one of them and returns what happened, for the table to show
@@ -13,7 +13,7 @@
    Phases: 'turn' (game.turn plays), 'flower' (game.turn may win on flowers), 'claim' (others may
    call a tile), 'over' (hand finished), 'end' (game finished). */
 import { countKinds, isFlower, kindOf, secureInt, shuffledWall, suitOf, EAST, RED } from './tiles.js';
-import { rollDice } from './open.js';
+import { drawSeats, rollDice } from './open.js';
 import { isThirteenOrphans, isWinningShape, pointsFor, scoreFlowers, scoreHand } from './score.js';
 
 export const DEFAULTS = {
@@ -38,6 +38,9 @@ export function newGame(options = {}, firstDealer = 0) {
     firstDealer, dealer: firstDealer, round: 0, repeats: 0, hands: 0,
     scores: [0, 0, 0, 0], phase: 'idle'
   };
+}
+export function startGame(options, randomInt = secureInt) {
+  const { east, dice, dealer } = drawSeats(randomInt); return { ...newGame(options, dealer), draw: { east, dice } };
 }
 export const seatWind = (game, seat) => distance(game.dealer, seat);
 
@@ -389,11 +392,11 @@ export function nextHand(game) {
 
 export function view(game, seat) {
   const open = game.phase === 'over' || game.phase === 'end';
-  const { options, firstDealer, dealer, round, repeats, hands, scores, phase, turn, last, result } = game;
+  const { options, firstDealer, dealer, round, repeats, hands, scores, phase, turn, last, result, draw } = game;
   const seen = { seat, options, firstDealer, dealer, round, repeats, hands, scores, phase, actions: actions(game, seat) };
   if (!game.players) return structuredClone(seen);
   return structuredClone({
-    ...seen, dice: game.dice, turn, last, result, wallLeft: game.wall.length,
+    ...seen, ...(draw && hands === 1 ? { draw } : {}), dice: game.dice, turn, last, result, wallLeft: game.wall.length,
     drawn: seat === turn || open ? game.drawn : null,
     // A concealed kong stays face down until the hand is over.
     players: game.players.map((p, i) => ({

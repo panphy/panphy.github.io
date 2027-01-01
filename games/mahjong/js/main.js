@@ -4,12 +4,12 @@ import { createCast, guess, known, someFace } from './cast.js';
 import { WHO } from './faces.js';
 import { inviteSheet, lobbySheet, messageSheet, whoSheet } from './friends.js';
 import { ASCII, latinFont, letters, lettersOf } from './fonts.js';
-import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
+import { DEFAULTS, act, actions, deal, eventsFor, nextHand, seatWind, startGame, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
 import { createHome } from './home.js';
 import { throwDice } from './dice.js';
-import { PACE, TURNS, opening, turnTime, wallStart } from './open.js';
-import { HAND, HEAP, PILE, WALLS, carried, clearing, drawnAt, heapPose, layout, pile, setUp, wallEnd } from './layout.js';
+import { PACE, TURNS, opening, totalOf, turnTime, wallStart } from './open.js';
+import { HAND, HEAP, PILE, WALLS, carried, clearing, drawnAt, firstOf, heapPose, layout, pile, setUp, wallEnd, windPose } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import { MAKES } from './patterns.js';
 import { SERVER, openTable, sit } from './remote.js';
@@ -19,7 +19,7 @@ import * as music from './music.js';
 import { createWash } from './wash.js';
 import { DIE, TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
-import { kindOf } from './tiles.js';
+import { EAST, kindOf } from './tiles.js';
 import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture } from './ui.js';
 
 const ME = 0; const SEATS = [0, 1, 2, 3];
@@ -128,10 +128,10 @@ function drawSeats(state) {
   const acting = state.phase === 'turn' || state.phase === 'flower' ? state.turn : null;
   cast.follow(state, SEATS.map(absent));
   const plates = SEATS.map((seat) => {
-    const wind = seatWind(state, seat); const score = state.scores[seat]; const out = absent(seat);
+    const wind = seatWind(state, seat); const deals = seat === state.dealer && state.phase !== 'idle'; const score = state.scores[seat]; const out = absent(seat);
     return h(`div.seat.seat${seat}${acting === seat ? '.acting' : ''}`, cast.seat(seat),
       h(`div.tag${acting === seat ? '.now' : ''}${out ? '.out' : ''}`, out ? { title: t('out') } : null, acting === seat && seat !== ME ? clockBar() : null,
-        piece('span', 'pieces', `wind${wind}${seat === state.dealer ? 'd' : ''}`, { role: 'img', 'aria-label': `${windName(wind)}${seat === state.dealer ? `, ${t('dealer')}` : ''}` }),
+        piece('span', 'pieces', `wind${wind}${deals ? 'd' : ''}`, { role: 'img', 'aria-label': `${windName(wind)}${deals ? `, ${t('dealer')}` : ''}` }),
         h('span.name', playerName(seat)), h(`span.score${score < 0 ? '.minus' : ''}`, score > 0 ? `+${score}` : `${score}`.replace('-', '−'))),
       h('div.flowers', flowersShown[seat].map((f) => {
         const kind = kindOf(f);
@@ -304,7 +304,7 @@ async function handOver(id) {
   await wait(1300);
 }
 
-// The opening of a hand goes in parts: washing and building, the dice, the dealing. A tap ends the part that is showing. When the
+// The opening of a hand goes in parts: the seats and the first dealer before the first hand, washing and building, the dice, the dealing. A tap ends the part that is showing. When the
 // others at the table are past it (rush), all of it ends.
 let hurry = false; let rush = false; let cut = null;
 const hasten = () => { hurry = true; cut?.(); };
@@ -351,13 +351,13 @@ function tally(n, p, whole = false) {
 }
 function clearTable() { for (const key of table.keys()) table.remove(key); table.setDice([]); tally(null); }
 
-// The dealer throws the dice, and the total is counted round the walls and then along one of them. Gives back where the dice lie.
-async function openWall(state, id) {
+// A seat throws the dice. Gives back where they lie, and the clear felt they lie on.
+async function throwFrom(seat, values, id) {
   $('toast').hidden = true; // it would lie over the dice
-  const { total, first } = opening(state.dice, state.dealer); const s = HEAP.s / .66; const size = DIE * s;
+  const total = totalOf(values); const s = HEAP.s / .66; const size = DIE * s;
   const box = clearing(); const mid = [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2];
-  const reach = [[0, -1], [1, 0], [0, 1], [-1, 0]][state.dealer]; const from = [mid[0] + reach[0] * (box[1] - box[0]) * .36, mid[1] + reach[1] * (box[3] - box[2]) * .36];
-  const { frames, knocks } = throwDice(state.dice, { size, from, to: mid, box });
+  const reach = [[0, -1], [1, 0], [0, 1], [-1, 0]][seat]; const from = [mid[0] + reach[0] * (box[1] - box[0]) * .36, mid[1] + reach[1] * (box[3] - box[2]) * .36];
+  const { frames, knocks } = throwDice(values, { size, from, to: mid, box });
   const put = (frame) => table.setDice(frame.map((d) => ({ ...d, s }))); const last = frames.at(-1);
   const middle = last.reduce((sum, { p }) => sum + p[0] / 3, 0); const over = WALLS[0].p.clone(); const spot = over.clone();
   const seen = last.map(({ p }) => table.project(spot.fromArray(p))); const wide = Math.abs(table.project(spot.setX(spot.x + size)).x - seen[2].x); // the dice on the screen
@@ -373,26 +373,70 @@ async function openWall(state, id) {
     while (knocks[0]?.at <= at) sound.die(knocks.shift().hard, middle * 2);
     put(frame); await nextFrame(); if (id !== run) return null;
   }
-  put(last); $('say').textContent = `${state.dice.join(' + ')} = ${total}`;
-  tally(total, over, true); await pause(calm.matches ? 1400 : Math.max(0, PACE.dice + PACE.look - (performance.now() - start))); if (id !== run) return null;
-  if (!calm.matches && settings.count) {
-    const within = (v, i, by) => Math.min(box[i + 1] - size * by, Math.max(box[i] + size * by, v));
-    const beside = ({ p, side }) => { const by = [.03, -.03, -.03, .03][side]; return side % 2 ? p.clone().setX(p.x + by).setY(within(p.y, 2, .6)) : p.clone().setY(p.y + by).setX(within(p.x, 0, 1.1)); }; // on the inner side of the wall
-    const lift = (place, arc, ms) => table.hop(`w${(place - first + 144) % 144}`, { arc, ms });
+  put(last); $('say').textContent = `${values.join(' + ')} = ${total}`;
+  tally(total, over, true); await pause(calm.matches ? 1400 : Math.max(0, PACE.dice + PACE.look - (performance.now() - start)));
+  return id === run ? { last, box, size } : null;
+}
+
+// Counting to the total of the dice. The numbers stand next to the tiles, on the inner side of a wall, or on the outer one where a die lies
+// in the way of any of them. raise: lifts a tile of the walls, by its place in them.
+const counting = () => !calm.matches && settings.count;
+function beside(slots, { box, size, last }) {
+  const spots = (out) => slots.map(({ p, side }) => {
+    const within = (v, i, by) => Math.min(box[i + 1] - size * by, Math.max(box[i] + size * by, v)); const by = [.03, -.03, -.03, .03][side] * (out ? -1 : 1);
+    return side % 2 ? p.clone().setX(p.x + by).setY(within(p.y, 2, .6)) : p.clone().setY(p.y + by).setX(within(p.x, 0, 1.1));
+  });
+  const inner = spots(false); const at = (p) => table.project(p); const point = inner[0].clone();
+  const dice = last.map(({ p }) => at(point.fromArray(p))); const wide = Math.abs(at(point.setX(point.x + size)).x - dice[2].x);
+  return inner.some((p) => { const n = at(p); return dice.some((d) => Math.abs(n.x - d.x) < 24 + wide * .6 && Math.abs(n.y - d.y) < 19 + wide * .65); }) ? spots(true) : inner;
+}
+const raise = (state, place, arc, ms) => table.hop(`w${(place - firstOf(state) + 144) % 144}`, { arc, ms });
+async function countRound(state, from, total, felt, id) {
+  const spots = SEATS.map((seat) => beside([WALLS[wallStart(seat) + 18]], felt)[0]);
+  for (let n = 1; n <= total && !hurry && !rush; n++) {
+    const seat = (from + n - 1) % 4; const wall = wallStart(seat); tally(n, spots[seat]); sound.counted(seat);
+    for (let i = 0; i < 36; i++) raise(state, wall + i, .007, 230);
+    await pause(PACE.wall); if (id !== run) return;
+  }
+}
+
+// The dealer throws the dice, and the total is counted round the walls and then along one of them. Gives back where the dice lie.
+async function openWall(state, id) {
+  const { total, seat } = opening(state.dice, state.dealer); const felt = await throwFrom(state.dealer, state.dice, id); if (!felt) return null;
+  if (counting()) {
+    await countRound(state, state.dealer, total, felt, id); if (id !== run) return null;
+    const wall = wallStart(seat); const spots = beside(Array.from({ length: total }, (_, n) => WALLS[wall + n * 2]), felt);
     for (let n = 1; n <= total && !hurry && !rush; n++) {
-      const seat = (state.dealer + n - 1) % 4; const wall = wallStart(seat); tally(n, beside(WALLS[wall + 18])); sound.counted(seat);
-      for (let i = 0; i < 36; i++) lift(wall + i, .007, 230);
-      await pause(PACE.wall); if (id !== run) return null;
-    }
-    const wall = wallStart((state.dealer + total - 1) % 4);
-    for (let n = 1; n <= total && !hurry && !rush; n++) {
-      const pair = wall + n * 2 - 2; tally(n, beside(WALLS[pair])); sound.counted(WALLS[pair].side, .12); lift(pair, .012, 260); lift(pair + 1, .012, 260);
+      const pair = wall + n * 2 - 2; tally(n, spots[n - 1]); sound.counted(WALLS[pair].side, .12); raise(state, pair, .012, 260); raise(state, pair + 1, .012, 260);
       await pause(PACE.pair); if (id !== run) return null;
     }
     await pause(PACE.stop); if (id !== run) return null;
   }
   tally(null);
-  return last;
+  return felt.last;
+}
+
+// Before the first hand everyone draws one of the four winds for a seat: East, and then to the right South, West and North.
+async function drawWinds(state, id) {
+  const kind = (seat) => EAST + (seat - state.draw.east + 4) % 4; const put = (seat, where, move) => table.place(`e${seat}`, windPose(seat, kind(seat), where), move);
+  const start = performance.now(); const ring = 1300;
+  if (!calm.matches) {
+    while (!hurry && !rush && performance.now() - start < ring) {
+      const t = (performance.now() - start) / ring; for (const s of SEATS) put(s, { angle: Math.PI * 2 * t * t * (3 - 2 * t) }, { ms: 0 });
+      await nextFrame(); if (id !== run) return;
+    }
+    for (const s of SEATS) { const seat = (state.draw.east + s) % 4; put(seat, { taken: true }, { ms: 380, arc: .02, gentle: true }); if (!hurry && !rush) sound.draw(seat); await pause(170); if (id !== run) return; }
+    await pause(330); if (id !== run) return;
+  }
+  for (const s of SEATS) { put(s, { taken: true, up: 1 }, { ms: calm.matches ? 0 : 340, arc: .03, gentle: true }); if (!hurry && !rush) sound.flower(s); }
+  $('say').textContent = tileName(kind(ME)); drawSeats(state);
+  await pause(calm.matches ? 1800 : Math.max(0, PACE.draw - (performance.now() - start)));
+}
+
+// Then East throws the dice, and the count round the table ends at the first dealer.
+async function chooseDealer(state, id) {
+  const { east, dice } = state.draw; const felt = await throwFrom(east, dice, id); if (!felt) return;
+  if (counting()) await countRound(state, east, totalOf(dice), felt, id);
 }
 
 async function dealHand(now, events, id) {
@@ -402,7 +446,9 @@ async function dealHand(now, events, id) {
   clearTable();
   $('seats').replaceChildren(); $('round').replaceChildren(); $('hand').replaceChildren(); $('hint').hidden = true;
   paintMood();
-  toast(dealerLine(seen.round, seen.dealer, seen.repeats), -1, 1900);
+  const say = (ms) => toast(dealerLine(seen.round, seen.dealer, seen.repeats), -1, ms);
+  const drawn = seen.draw ? { ...seen, dealer: seen.draw.east, phase: 'idle' } : null; // the winds as they were drawn, while there is no dealer
+  if (drawn) { await drawWinds(drawn, id); if (id !== run) return; clearTable(); $('seats').replaceChildren(); hurry = false; } else say(1900);
   await washTiles(id);
   if (id !== run) return;
   // The hands as they were dealt, before any flower was replaced; the player's own in no order yet.
@@ -411,8 +457,12 @@ async function dealHand(now, events, id) {
   for (const p of dealt.players) { dealt.wallLeft += p.flowers.length; p.flowers = []; }
   const poses = layout(dealt, table, {});
   clearTable(); for (let i = 0; i < 144; i++) table.place(`w${i}`, drawnAt(dealt, i), { ms: 0 });
-  const names = (left) => { const state = { ...dealt, wallLeft: left }; drawSeats(state); drawRound(state); }; names(144);
-  hurry = false; const dice = dealt.dice ? await openWall(dealt, id) : null; if (id !== run) return;
+  const names = (left) => { const state = { ...dealt, wallLeft: left }; drawSeats(state); drawRound(state); };
+  if (drawn) {
+    hurry = false; drawSeats(drawn); await chooseDealer(dealt, id); if (id !== run) return;
+    hurry = false; tally(null); table.setDice([]); names(144); say(PACE.mark); await pause(PACE.mark); if (id !== run) return;
+  }
+  names(144); hurry = false; const dice = dealt.dice ? await openWall(dealt, id) : null; if (id !== run) return;
 
   // Four tiles at a time are carried off together, held over the hand they go to, and set down in it.
   hurry = false; let left = 144; const given = [0, 0, 0, 0];
@@ -568,7 +618,7 @@ function hangUp() { if (!link) return; link.close(); link = null; lobby = null; 
 
 function begin() {
   hangUp();
-  game = newGame(settings.rules, Math.floor(Math.random() * 4)); crowd = nextCrowd; nextCrowd = someone(); chosen = wanted();
+  game = startGame(settings.rules); crowd = nextCrowd; nextCrowd = someone(); chosen = wanted();
   seen = null; clearTable();
   keepGame(); playOn();
 }

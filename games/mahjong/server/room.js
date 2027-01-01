@@ -12,8 +12,8 @@
      stateFor(room, seat, events, now)     what that seat may know. Nothing else is ever sent
    away, command and tick return null when nothing changed, else { events, to }: who to tell, a list of
    seats or 'all'. tick returns { closed } when the table should be cleared away. A `key` is the secret a device made for itself. It proves who is who, so it never leaves here. */
-import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, view } from '../js/game.js';
-import { openingTime } from '../js/open.js';
+import { DEFAULTS, act, actions, deal, eventsFor, nextHand, startGame, view } from '../js/game.js';
+import { drawTime, openingTime } from '../js/open.js';
 import { LEVELS, choose } from '../js/bot.js';
 import { secureInt } from '../js/tiles.js';
 
@@ -172,11 +172,11 @@ const same = (a, b) => a.type === b?.type && (a.tile ?? null) === (b.tile ?? nul
 // ---- playing ----
 
 function start(room, now) {
-  // 執位: everyone, computer players too, gets a seat by chance, and so does the first dealer (seat 0).
+  // 執位: everyone, computer players too, gets a seat by chance. The dice choose the first dealer.
   for (let i = 3; i > 0; i--) { const j = secureInt(i + 1); [room.seats[i], room.seats[j]] = [room.seats[j], room.seats[i]]; }
   for (const s of room.seats) if (person(s)) s.from = 0;
   const { pace, ...rules } = room.options;
-  room.game = newGame(rules);
+  room.game = startGame(rules);
   room.stage = 'play';
   return dealNext(room, now);
 }
@@ -186,10 +186,12 @@ function dealNext(room, now) {
   return moved(room, deal(room.game), now);
 }
 
+const dealTime = ({ hands, draw, dice }) => (hands === 1 ? drawTime(draw.dice) : 0) + openingTime(dice);
+
 function moved(room, events, now) {
   room.move++;
   // Two things in one go, such as a discard and the next draw, are shown one after the other.
-  room.since = now + events.reduce((sum, e) => sum + (e.type === 'deal' ? openingTime(room.game.dice) : SHOW[e.type] ?? 0) * (e.type === 'flowers' ? e.tiles.length : 1), 0);
+  room.since = now + events.reduce((sum, e) => sum + (e.type === 'deal' ? dealTime(room.game) : SHOW[e.type] ?? 0) * (e.type === 'flowers' ? e.tiles.length : 1), 0);
   room.think = TIMES.think[0] + secureInt(TIMES.think[1] - TIMES.think[0]);
   return { events, to: 'all' };
 }
