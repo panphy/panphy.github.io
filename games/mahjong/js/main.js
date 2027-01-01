@@ -183,7 +183,7 @@ function drawHint() {
   const el = $('hint');
   el.hidden = true;
   if (!settings.waits) cast.ready(false);
-  if (!settings.waits || !seen?.players || !['turn', 'claim'].includes(seen.phase) || $('calls').children.length) return;
+  if (!settings.waits || !seen?.players || !['turn', 'flower', 'claim'].includes(seen.phase) || $('calls').children.length) return;
   const { hand } = seen.players[ME];
   let list = [];
   if (hand.length % 3 === 1) list = waiting(seen, hand);
@@ -500,7 +500,10 @@ function askPlayer() {
   });
 }
 
-function stopAsking() { answer = null; $('calls').replaceChildren(); $('hint').hidden = true; }
+function stopAsking() {
+  answer = null; $('calls').replaceChildren();
+  if (!dealing && seen?.players?.[ME].hand.length % 3 === 1) drawHint(); // it stays between turns, and comes back where the buttons were
+}
 
 function drawCalls(list) {
   const box = $('calls');
