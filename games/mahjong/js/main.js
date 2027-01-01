@@ -20,7 +20,7 @@ import { createWash } from './wash.js';
 import { DIE, TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanHow, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
 import { kindOf, parse, secureInt } from './tiles.js';
-import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture, tipped } from './ui.js';
+import { choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture, tipped } from './ui.js';
 
 const ME = 0; const SEATS = [0, 1, 2, 3];
 const $ = (id) => document.getElementById(id);
@@ -133,9 +133,9 @@ function drawSeats(state) {
       h(`div.tag${acting === seat ? '.now' : ''}${out ? '.out' : ''}`, out ? { title: t('out') } : null, acting === seat && seat !== ME ? clockBar() : null,
         wind === null ? null : piece('span', 'pieces', `wind${wind}${deals ? 'd' : ''}`, { role: 'img', 'aria-label': `${windName(wind)}${deals ? `, ${t('dealer')}` : ''}` }),
         h('span.name', playerName(seat)), h(`span.score${score < 0 ? '.minus' : ''}`, score > 0 ? `+${score}` : `${score}`.replace('-', '−'))),
-      h('div.flowers', flowersShown[seat].map((f) => {
+      h('div.flowers', { style: `--n:${flowersShown[seat].length}` }, flowersShown[seat].map((f) => {
         const kind = kindOf(f);
-        return h(`span.flower${(kind - 34) % 4 === wind ? '.own' : ''}${kind > 37 ? '.red' : ''}`, { title: tileName(kind) }, english() ? `${((kind - 34) % 4) + 1}` : brush(`flower${kind - 34}`));
+        return h(`span.flower${(kind - 34) % 4 === wind ? '.own' : ''}`, { role: 'img', 'aria-label': tileName(kind), title: tileName(kind), style: `--i:${kind - 34}` });
       })));
   });
   const mine = acting === ME && spots.length ? clockBar() : null; // the player's own runs along the top of the tiles

@@ -1,4 +1,4 @@
-// Small pieces of the page: tiles as pictures, brush lettering, and sheets that open over the table.
+// Small pieces of the page: tiles as pictures, and sheets that open over the table.
 import * as pictures from './pieces.js';
 import { tileName } from './text.js';
 import { qr } from './qr.js';
@@ -43,7 +43,6 @@ export function qrPicture(text, label) {
   return el;
 }
 
-export const brush = (word) => h('span.brush', { 'aria-hidden': 'true', data: { word } });
 export function tilePicture(kind, name = '.tile') {
   const el = h(`span${name}`, { role: 'img', 'aria-label': kind < 0 ? '' : tileName(kind) });
   if (kind < 0) el.classList.add('back');

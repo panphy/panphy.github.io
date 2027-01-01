@@ -38,12 +38,6 @@ html[lang|="en"] .upright [lang|="zh"], html:not([lang|="en"]) .upright [lang="e
 .table { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .play { position: absolute; }
 
-/* Brush lettering from img/words.webp, one row of 25 squares. */
-.brush { --n: 1; display: inline-block; height: 1em; width: calc(var(--n) * 1em); background: currentColor; -webkit-mask: url(img/words.webp) calc(var(--i) * -1em) 0 / 25em 1em no-repeat; mask: url(img/words.webp) calc(var(--i) * -1em) 0 / 25em 1em no-repeat; }
-.brush[data-word="title"] { --i: 0; --n: 3; } .brush[data-word="pass"] { --i: 3; } .brush[data-word="chow"] { --i: 4; } .brush[data-word="pong"] { --i: 5; } .brush[data-word="kong"] { --i: 6; }
-.brush[data-word="win"], .brush[data-word="flowerWin"] { --i: 7; --n: 2; } .brush[data-word="selfWin"] { --i: 9; --n: 2; } .brush[data-word="draw"] { --i: 11; --n: 2; }
-.brush[data-word="wind0"] { --i: 13; } .brush[data-word="wind1"] { --i: 14; } .brush[data-word="wind2"] { --i: 15; } .brush[data-word="wind3"] { --i: 16; }
-.brush[data-word="flower0"] { --i: 17; } .brush[data-word="flower1"] { --i: 18; } .brush[data-word="flower2"] { --i: 19; } .brush[data-word="flower3"] { --i: 20; } .brush[data-word="flower4"] { --i: 21; } .brush[data-word="flower5"] { --i: 22; } .brush[data-word="flower6"] { --i: 23; } .brush[data-word="flower7"] { --i: 24; }
 
 /* Painted things, each cut from a picture by js/ui.js (piece); --z is the size of one base pixel of the picture. */
 .piece { --z: var(--u); display: block; flex: none; width: calc(var(--w) * var(--z)); height: calc(var(--h) * var(--z)); padding: 0; border: 0; background: no-repeat calc(var(--x) * var(--z) * -1) calc(var(--y) * var(--z) * -1) / calc(var(--sheet) * var(--z)) auto; }
@@ -84,9 +78,9 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .tag.now { border-image-source: url(img/plate-now.webp); color: #4a1d08; }
 .tag .piece { position: absolute; left: 0; top: calc(-1 * var(--u)); }
 .score { font-weight: 700; font-variant-numeric: tabular-nums; } .score.minus, .minus { color: #b3231a; }
-.flowers { display: flex; min-height: calc(26 * var(--u)); padding: 0 calc(3 * var(--u)); }
-.flower { width: calc(23 * var(--u)); height: calc(26 * var(--u)); padding: 0 calc(1.4 * var(--u)) calc(4.4 * var(--u)) 0; display: grid; place-items: center; font-size: calc(14.5 * var(--u)); font-weight: 900; line-height: 1; color: #16336b; background: url(img/chips.webp) 0 0 / calc(48.7 * var(--u)) calc(26 * var(--u)); }
-.flower.red { color: #b3161b; } .flower.own { background-position: calc(-24.35 * var(--u)) 0; }
+.flowers { display: flex; min-height: calc(31.2 * var(--u)); padding: 0 calc(3 * var(--u)); } .seat2 .flower:not(:last-child) { margin-right: min(0px, (150 - 27.6 * var(--n)) * var(--u) / max(1, var(--n) - 1)); } /* more than five beside the name close up */
+.flower { position: relative; flex: none; width: calc(27.6 * var(--u)); height: calc(31.2 * var(--u)); background: url(img/chips.webp) 0 0 / calc(58.44 * var(--u)) calc(31.2 * var(--u)); } .flower.own { background-position: calc(-29.22 * var(--u)) 0; }
+.flower::before { content: ""; position: absolute; left: calc(5.3 * var(--u)); top: calc(4.45 * var(--u)); width: calc(16.8 * var(--u)); height: calc(16.8 * var(--u)); background: url(img/flowers.svg) calc(var(--i) / 7 * 100%) 0 / 800% 100%; }
 
 /* English names are long, so the score goes under them. */
 :lang(en) .tag { height: calc(50 * var(--u)); display: grid; align-content: center; gap: 0; padding-bottom: calc(4 * var(--u)); border-image-source: url(img/plate-tall.webp); font-size: calc(13.5 * var(--u)); line-height: 1.22; } :lang(en) .tag.now { border-image-source: url(img/plate-tall-now.webp); } :lang(en) .tag .piece { top: calc(4 * var(--u)); }
