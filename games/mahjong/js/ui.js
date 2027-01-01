@@ -105,7 +105,7 @@ function torn(w, h, seed) {
   return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><clipPath id="torn"><path d="${edge}"/></clipPath><path class="shade" d="${edge}"/><path class="face" d="${edge}"/><path class="lines" clip-path="url(#torn)" d="${lines}"/><g class="paper" clip-path="url(#torn)"><image href="${SLIP.src}" x="-5" y="-5" width="${w + 10}" height="${h + 10}" preserveAspectRatio="${['xMin', 'xMid', 'xMax'][seed % 3]}${['YMin', 'YMid', 'YMax'][seed % 5 % 3]} slice"/></g><path class="edge" d="${edge}"/></svg>`;
 }
 export function tipped(button, content) {
-  SLIP.src ||= new URL('../img/slip.webp', import.meta.url).href;
+  SLIP.src ||= new URL('../img/slip.webp?v=2', import.meta.url).href;
   const shown = () => tip?.button === button;
   const lay = () => {
     if (shown()) return;

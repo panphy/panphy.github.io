@@ -61,7 +61,7 @@ const folds=Array.from({length:30},()=>{const a=rnd()*Math.PI,x=rnd()*w,y=rnd()*
 const c=Object.assign(document.createElement('canvas'),{width:w,height:h});const g=c.getContext('2d');const d=g.createImageData(w,h);
 for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k+=4){const px=x+wx(x,y)*15+fx(x,y)*2.6,py=y+wy(x,y)*15+fy(x,y)*2.6;let l=0;
  for(const f of folds){const o=px*f.nx+py*f.ny-f.c;const far=Math.hypot(px-f.x,py-f.y)/f.reach;if(far>1)continue;const fade=(1-far)*(1-far*far);const near=Math.abs(o);l+=f.lit*fade*(o>0?1:-1)*(1.9*Math.exp(-near/5)+1.5*Math.exp(-near/42))-fade*.9*Math.exp(-near*near/2.2)}
- const v=.958+l*.021+stain(x,y)*.012+cloud(x,y)*.007+(rnd()-.5)*.022;const dark=Math.max(0,1-v);d.data[k]=255*(1-dark*1.12);d.data[k+1]=255*(1-dark*1.1);d.data[k+2]=255*(1-dark*.86);d.data[k+3]=255}
+ const v=.984+l*.021+stain(x,y)*.012+cloud(x,y)*.007+(rnd()-.5)*.022;const dark=Math.max(0,1-v);d.data[k]=255*(1-dark*1.12);d.data[k+1]=255*(1-dark*1.1);d.data[k+2]=255*(1-dark*.86);d.data[k+3]=255}
 g.putImageData(d,0,0);g.lineCap='round';
 for(let i=0;i<420;i++){const x=rnd()*w,y=rnd()*h,a=rnd()*7,s=5+rnd()*13;g.strokeStyle=rnd()<.5?'#fff9':['#8a7f9a40','#b0906a45','#6f8ea045'][i%3];g.lineWidth=.7+rnd()*.8;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+Math.cos(a)*s*.6+rnd()*6-3,y+Math.sin(a)*s*.6+rnd()*6-3,x+Math.cos(a)*s,y+Math.sin(a)*s);g.stroke()}
 document.body.replaceChildren(c)}
