@@ -65,7 +65,7 @@ For up to four people with a four-digit code; `mahjong.html?table=1204` opens th
 - A table is closed after two hours without a move, also where there is no time limit.
 - A connection has ten seconds to say who it is, a table holds eight that have not, and changes of name, face or rules are limited to one every four seconds after the first twenty.
 - Someone who comes late takes over a computer player, with its score, from the next hand.
-- The free plan's limit is 100,000 saved rows a day. A four-round game takes about 2,300 to 3,000, one for each move and one each time the alarm is moved.
+- The free plan's limits are 100,000 saved rows and 13,000 GB-s awake a day. Each move is kept on the players' connections, which is free, and saved only at the moments that matter or every 30 seconds of play, so a restart by Cloudflare may take a hand back that far. A four-round game takes about 700 to 800 rows and at most about 110 GB-s.
 
 The live server changes only when it is deployed, with `npx wrangler deploy -c games/mahjong/server/wrangler.jsonc`. Deploy a changed `server/`, `game.js`, `open.js`, `score.js`, `bot.js` or `tiles.js` together with the page, and raise `PROTOCOL` in both `room.js` and `remote.js` when old pages could not follow the new messages.
 

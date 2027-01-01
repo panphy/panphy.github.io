@@ -6,8 +6,11 @@
    The first message must be { type: 'hello', protocol, key, name, back }. Later ones: act, ready, leave, remove,
    options, start, again (room.js), or 'here' to show somebody is awake. The text "ping" is answered "pong"
    without waking the table; a page that has sent none for a while is treated as gone.
-   The free plan allows 100,000 saved rows a day and bills time only while something runs, so there are
-   no setTimeout calls, and the alarm is moved only when it would ring too late. */
+   The free plan allows 100,000 saved rows and 13,000 GB-s (29 hours awake) a day. So each move is kept on the
+   players' connections, which is free and outlives sleep, and is saved at the moments that matter or when the last
+   save is KEEP old. Only when Cloudflare restarts the table, which also cuts the connections, does a hand go back to that
+   save. The alarm, a row each time, is moved only when it would ring too late, and a short wait is a timer,
+   which keeps the table awake. */
 import { DurableObject } from 'cloudflare:workers';
 import { secureInt } from '../js/tiles.js';
 import { PROTOCOL, away, command, dueAt, enter, newRoom, stateFor, tick } from './room.js';
@@ -17,6 +20,9 @@ const CHECK = 20000;   // how often silence is looked for while a person is awai
 const HELLO = 10000;   // how long a new connection has to say who it is
 const SOCKETS = 8;     // connections to one table that have not said so yet
 const SAVES = 20; const SAVED = 4000; // changes of face or options that one connection may make in a row, and how long until one more
+const KEEP = 30000;    // how much play a restart may cost at most
+const SOON = 1400;     // waits up to this long are timers: most of the computer players' pauses
+const ROOMY = 7000;    // characters of a table that surely fit on a connection, which holds 16 KB
 const CODE = /^\/tables\/(\d{4})$/;
 export const CLOSE = { refused: 4001, replaced: 4002, closed: 4003, noisy: 4008 };
 
@@ -53,6 +59,7 @@ export class Table extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.room = ctx.storage.kv.get('room') ?? null;
+    if (this.room && !ctx.getWebSockets().filter((ws) => this.catchUp(ws)).length) this.room.move += 1000; // perhaps gone back: no page may take this for a move it has seen
     this.counts = new WeakMap();
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -79,6 +86,7 @@ export class Table extends DurableObject {
 
   async webSocketMessage(ws, data) {
     const now = Date.now();
+    this.catchUp(ws);
     if (!this.room) { this.refuse(ws, 'none'); return; }
     if (typeof data !== 'string' || data.length > 1000 || this.noisy(ws, now)) { ws.close(CLOSE.noisy, 'noisy'); return; }
     let message;
@@ -120,6 +128,7 @@ export class Table extends DurableObject {
   async webSocketError(ws) { await this.dropped(ws); }
 
   async dropped(ws) {
+    this.catchUp(ws); // a table woken by this may not find the connection on its list any more
     const { key } = ws.deserializeAttachment() ?? {};
     if (!key || !this.room) return;
     ws.serializeAttachment({ key: null });
@@ -195,11 +204,39 @@ export class Table extends DurableObject {
 
   // ---- keeping it ----
 
+  // Takes the table from a connection if it is newer there. False if it has none.
+  catchUp(ws) {
+    const { table } = ws.deserializeAttachment() ?? {};
+    if (!table || !this.room) return false;
+    if (table.n >= (this.room.n ?? 0)) this.room = JSON.parse(table.room);
+    return true;
+  }
+
+  keep(now) {
+    const { room } = this;
+    const mark = [room.stage, room.game?.hands, room.game?.phase === 'over', ...room.seats.map((s) => `${s.key} ${s.away === null}`)].join();
+    const save = room.stage === 'lobby' || mark !== room.mark || now - (room.saved ?? 0) >= KEEP;
+    room.n = (room.n ?? 0) + 1;
+    if (save) Object.assign(room, { mark, saved: now });
+    const text = JSON.stringify(room); let copies = 0;
+    if (text.length <= ROOMY) {
+      for (const ws of this.ctx.getWebSockets()) {
+        const held = ws.deserializeAttachment();
+        if (held?.key) try { ws.serializeAttachment({ ...held, table: { n: room.n, room: text } }); copies++; } catch { /* closing */ }
+      }
+    }
+    if (save || !copies) this.ctx.storage.kv.put('room', room);
+  }
+
   async settle(changed = true) {
     const now = Date.now();
-    if (changed) this.ctx.storage.kv.put('room', this.room);
+    if (changed) this.keep(now);
     const connected = this.room.seats.some((s) => s.key !== null && s.away === null);
-    const due = Math.min(dueAt(this.room, now) ?? Infinity, connected ? now + CHECK : Infinity);
+    const next = dueAt(this.room, now) ?? Infinity;
+    clearTimeout(this.timer);
+    const short = connected && next - now <= SOON; // the alarm then only makes sure of a table that is restarted meanwhile
+    if (short) this.timer = setTimeout(() => this.alarm(), Math.max(0, next - now));
+    const due = Math.min(short ? Infinity : next, connected ? now + CHECK : Infinity);
     if (due === Infinity) return;
     const set = await this.ctx.storage.getAlarm();
     if (set === null || set > due) await this.ctx.storage.setAlarm(due);
@@ -208,6 +245,7 @@ export class Table extends DurableObject {
   async close() {
     for (const ws of this.ctx.getWebSockets()) this.refuse(ws, 'closed');
     this.room = null;
+    clearTimeout(this.timer);
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
