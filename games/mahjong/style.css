@@ -88,9 +88,8 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 /* The round: a wind cube standing on a slip of paper that says how many tiles are left */
 .round { position: absolute; left: calc(132 * var(--u)); top: calc(2 * var(--u)); display: flex; }
 .round .piece { --z: calc(.86 * var(--u)); position: absolute; left: 0; top: 0; }
-.slip { display: block; margin: calc(5 * var(--u)) 0 0 calc(37 * var(--u)); padding: calc(3 * var(--u)) calc(9 * var(--u)) calc(3 * var(--u)) calc(17 * var(--u)); rotate: 1.6deg; font-family: var(--hand); font-size: calc(14 * var(--u)); line-height: calc(16.5 * var(--u)); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.slip > * { display: block; } .slip b { color: #bb2418; font-weight: 400; -webkit-text-stroke: .025em; }
-.slip, .hint, .toast, .notice { color: #1d3a6c; background: repeating-linear-gradient(#0000 0 calc(5.6 * var(--u)), #5696b047 calc(5.6 * var(--u)) calc(6.3 * var(--u))) #fbf5e0; border: calc(1.3 * var(--u)) solid #231528; border-radius: calc(1.5 * var(--u)); box-shadow: calc(2.6 * var(--u)) calc(2.6 * var(--u)) 0 #1a123866; }
+.slip { position: relative; display: block; margin: calc(5 * var(--u)) 0 0 calc(37 * var(--u)); padding: calc(4.5 * var(--u)) calc(11 * var(--u)) calc(4.5 * var(--u)) calc(18 * var(--u)); rotate: 1.6deg; font-family: var(--hand); font-size: calc(14 * var(--u)); line-height: calc(16.5 * var(--u)); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.slip, .hint, .toast, .notice { color: #1d3a6c; } .slip > * { display: block; } .slip b { color: #bb2418; font-weight: 400; -webkit-text-stroke: .025em; }
 
 /* The player's tiles are drawn on the canvas; these buttons lie over them. */
 .hand button { position: absolute; bottom: 0; left: calc(var(--x) * var(--u)); width: calc(var(--w) * var(--u)); height: calc(80 * var(--u)); padding: 0; background: none; border: 0; border-radius: calc(8 * var(--u)); touch-action: none; }
@@ -101,14 +100,14 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .tray:active { transform: translateY(2px); }
 .peek { position: absolute; right: calc(max(50% - 368 * var(--u), 66 * var(--u))); bottom: calc(80 * var(--u)); }
 
-.hint { position: absolute; right: calc(max(50% - 368 * var(--u), 68 * var(--u))); bottom: calc(92 * var(--u)); max-width: calc(330 * var(--u)); display: flex; align-items: center; gap: calc(6 * var(--u)); padding: calc(4 * var(--u)) calc(10 * var(--u)); font-size: calc(15 * var(--u)); } .hint > b, .toast { font-family: var(--hand); font-weight: 400; -webkit-text-stroke: .025em; }
+.hint { position: absolute; isolation: isolate; right: calc(max(50% - 368 * var(--u), 68 * var(--u))); bottom: calc(92 * var(--u)); max-width: calc(330 * var(--u)); display: flex; align-items: center; gap: calc(6 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)); font-size: calc(15 * var(--u)); } .hint > b, .toast { font-family: var(--hand); font-weight: 400; -webkit-text-stroke: .025em; }
 .wait { display: flex; align-items: center; gap: calc(2 * var(--u)); } .hint .tile { --w: calc(20 * var(--u)); } .wait.poor { opacity: .42; } .hint i { font-style: normal; font-size: calc(13.5 * var(--u)); font-weight: 700; color: #b3231a; white-space: nowrap; }
 /* Between the left player's row and the player's own tiles, where no tile ever lies. */
 .menu { position: absolute; left: calc(50% - 370 * var(--u)); bottom: calc(9 * var(--u)); padding: 0; background: none; border: 0; border-radius: calc(8 * var(--u)); transition: transform .1s; } .menu .piece { --z: calc(.92 * var(--u)); } .menu:active { transform: translateY(2px); }
 
 .shout { position: absolute; pointer-events: none; animation: pop .22s cubic-bezier(.2, 1.5, .5, 1); translate: -50% -50%; } .shout .piece { --z: calc(1.5 * var(--u)); } .shout.big .piece { --z: calc(1.9 * var(--u)); }
 .shout.from0 { left: 50%; top: 58%; } .shout.from1 { left: 80%; top: 42%; } .shout.from2 { left: 50%; top: 26%; } .shout.from3 { left: 20%; top: 42%; }
-.toast { position: absolute; left: 50%; top: 34%; translate: -50% -50%; rotate: -.8deg; pointer-events: none; display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(7 * var(--u)) calc(20 * var(--u)); font-size: calc(21 * var(--u)); white-space: nowrap; animation: pop .2s ease-out; }
+.toast { position: absolute; left: 50%; top: 34%; translate: -50% -50%; rotate: -.8deg; pointer-events: none; display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(8.5 * var(--u)) calc(21.5 * var(--u)); font-size: calc(21 * var(--u)); white-space: nowrap; animation: pop .2s ease-out; }
 .toast .tile { --w: calc(30 * var(--u)); }
 /* What the dice came to, and then the count along the walls. */
 .counting { position: absolute; translate: -50% -50%; pointer-events: none; font: 900 calc(40 * var(--u))/1 var(--font); font-variant-numeric: tabular-nums; color: #fff6e4; } .counting.whole { font-size: calc(58 * var(--u)); color: #ef6f55; }
@@ -118,7 +117,7 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tag .name { max-width: 4.2em; } :lang(en) .tag .name { max-width: 6.4em; } .tag.out .name, .tag.out .score { opacity: .45; }
 .clock { position: absolute; left: 0; right: 0; bottom: 0; height: calc(4 * var(--u)); border-radius: 9px; background: #d8331f; opacity: 0; transform-origin: 0 50%; animation: run-down linear; } .tag .clock { left: calc(38 * var(--u)); right: calc(9 * var(--u)); bottom: calc(5 * var(--u)); height: calc(3 * var(--u)); } #seats > .clock { right: auto; bottom: calc(74 * var(--u)); } .calls .clock { left: 0; right: 0; bottom: calc(-5 * var(--u)); }
 @keyframes run-down { from { opacity: 1; transform: scaleX(1); } to { opacity: 1; transform: scaleX(0); } }
-.notice { position: absolute; left: 50%; bottom: calc(92 * var(--u)); translate: -50% 0; padding: calc(5 * var(--u)) calc(14 * var(--u)); font-family: var(--hand); font-size: calc(17 * var(--u)); white-space: nowrap; -webkit-text-stroke: .025em; pointer-events: none; }
+.notice { position: absolute; left: 50%; bottom: calc(92 * var(--u)); translate: -50% 0; padding: calc(6.5 * var(--u)) calc(15.5 * var(--u)); font-family: var(--hand); font-size: calc(17 * var(--u)); white-space: nowrap; -webkit-text-stroke: .025em; pointer-events: none; }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
 
 /* Start screen. js/home.js sets --u, a base pixel of the room (a picture of 844 × 800 that always covers the screen), --v, one of the
@@ -175,7 +174,7 @@ body.at-home { background: #7f9b8c; }
 .how { padding: calc(5 * var(--z)) 0; margin: calc(-2 * var(--z)) 0; border: 0; background: none; color: inherit; font: inherit; cursor: help; } .how[aria-describedby] { color: #c4261a; }
 /* The slip that says how to make a hand. */
 .tip { position: absolute; z-index: 2; width: max-content; max-width: min(calc(474 * var(--z)), calc(100vw - 16px)); padding: calc(9 * var(--z)) calc(15 * var(--z)) calc(10 * var(--z)); pointer-events: none; color: #1d3a6c; text-wrap: pretty; }
-.tip > svg { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; overflow: visible; stroke-linejoin: round; } .tip .shade { fill: #1a123859; transform: translate(2.4px, 3px); } .tip .face { fill: #fffefb; } .tip .lines { stroke: #5696b04d; stroke-width: .7; } .tip .paper { mix-blend-mode: multiply; } .tip .edge { fill: none; stroke: #3a2c42; stroke-width: .8; }
+.torn { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; overflow: visible; stroke-linejoin: round; } .torn .shade { fill: #1a123859; transform: translate(2.4px, 3px); } .torn .face { fill: #fffefb; } .torn .lines { stroke: #5696b04d; stroke-width: .7; } .torn .paper { mix-blend-mode: multiply; } .torn .edge { fill: none; stroke: #3a2c42; stroke-width: .8; }
 .tip p { margin: 0; } .example { display: flex; gap: calc(7 * var(--z)); margin-top: calc(6 * var(--z)); } .example span { display: flex; } .example .tile { --w: calc(23 * var(--z)); }
 
 /* Playing with friends: keys with words, a name and a code to write, and who has sat down. */
