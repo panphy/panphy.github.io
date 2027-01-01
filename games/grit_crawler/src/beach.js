@@ -1,5 +1,5 @@
 // Summer Beach: how the sand lies, and what people have left on it. How it looks is in scene4.js.
-import { fbm, noise, sm, rand, reseed } from './world.js?v=20270101a';
+import { fbm, noise, sm, rand, reseed } from './world.js?v=20270101b';
 const { abs, hypot, max, min, sin, cos, PI } = Math, mix = (a, b, t) => a + (b - a) * t;
 export const SEA = -.10;
 /** how far down the beach a place is: 0 is level sand, 3 is the edge of the water */
@@ -7,7 +7,7 @@ export const down = (x, z) => z - .24 * sin(x * .62 + 1) - .09 * sin(x * 1.7);
 /* the sandcastle: a mound with a moat, a causeway up the front, a higher yard behind it, and a slide down to the sea */
 export const FORT = { x: 2.6, z: -.45, a: .98, h: .25, x2: 2.6, z2: -.02, a2: .52, h2: .43 };
 const box = (x, z, a, r) => { const p = max(0, abs(x) - a + r), q = max(0, abs(z) - a + r); return hypot(p, q) + min(0, max(abs(x) - a + r, abs(z) - a + r)) - r; };
-export const HOLE = { x: -.75, z: .62, r: .40, d: .04 }, POOLS = { x: 5.35, z: 2.75 };
+const HOLE = { x: -.75, z: .62, r: .40, d: .04 }, POOLS = { x: 5.35, z: 2.75 };
 const dune = (x, z, a, b, r, s, h) => h * sm(1, .1, hypot((x - a) / r, (z - b) / s));
 export function sand(x, z) {
   const t = down(x, z), q = max(0, t - 1.2) / 4.2, wet = sm(1.4, 2.1, t); let h = -.30 * min(2.4, q ** 1.3);

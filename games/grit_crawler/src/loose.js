@@ -1,5 +1,5 @@
 // The loose things on the Time Trials maps. Light ones stand where a corner can be cut; heavier ones lie in the way and have to be pushed.
-import { Loose, Rigid, Trail, Raft } from './trail.js?v=20270101a';
+import { Loose, Rigid, Trail, Raft } from './trail.js?v=20270101b';
 
 const { abs, hypot, sin, cos, max, min, sign, PI } = Math, D = PI / 180;
 /** box: width, height, length. cyl: radius at the foot, radius at the top, height. cg: how high the weight sits. m: kg, beside a truck of 3. */
@@ -26,7 +26,7 @@ const pile = (k, x, z, head, n) => { const r = KIND[k].cyl[0], L = []; for (let 
 const pins = (x, z, head) => row(x, z, head, [[0, 0], [-1, 1], [1, 1], [-2, 2], [0, 2], [2, 2]].map(([a, b]) => ['pin', a * .085, 0, 0, {}, b * .14]));
 const rocks = L => L.map(([n, x, z, s, yaw = 0, up = 0]) => ({ k: 'rock', n, x, z, s, yaw: yaw * D, up }));
 const log = (n, x, z, s, head) => ({ k: 'log', n, x, z, s, yaw: head * D, up: 0 });
-export const LAYOUT = {
+const LAYOUT = {
   wood: () => [...pile('billet', 2.80, -3.45, 185, 2), at('billet', 2.47, -3.36, 15), at('billet', 3.10, -3.58, 60), ...pile('billet', 4.70, -3.50, 235, 2), log('log0', -2.95, 4.50, .85, 84),
     ...rocks([['b0', 5.05, -1.30, .24, 20], ['b2', 5.32, -1.42, .22, 130], ['b1', 5.18, -1.68, .26, 250], ['b5', 4.98, -1.02, .19, 80], ['b2', 5.42, -1.12, .18, 310]])],
   canyon: () => [...rocks([['n0', 1.42, -4.72, .30, 20], ['n4', 1.62, -4.45, .30, 100], ['n1', 1.78, -4.78, .32, 220], ['n3', 1.40, -4.98, .28, 60], ['n2', 1.92, -4.46, .24, 10]]), log('qlog0', 5.27, 1.55, .92, 0),

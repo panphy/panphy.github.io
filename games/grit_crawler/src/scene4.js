@@ -2,10 +2,10 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, time, sin, clamp, max, pow, normalize, abs, mx_noise_float, fract, length, cameraPosition, exp, uniform, step, attribute } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20270101a';
-import { bake, DT } from './scene.js?v=20270101a';
-import { basics, stone, plain } from './scene2.js?v=20270101a';
-import { SEA, FORT, down } from './beach.js?v=20270101a'; import { Cloth } from './cloth.js?v=20270101a';
+import { SX, SZ, noise, fbm, sm, rand, reseed } from './world.js?v=20270101b';
+import { bake, DT } from './scene.js?v=20270101b';
+import { basics, stone, plain } from './scene2.js?v=20270101b';
+import { SEA, FORT, down } from './beach.js?v=20270101b'; import { Cloth } from './cloth.js?v=20270101b';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const paint = (c, r = .5, o = {}) => { const q = new THREE.MeshStandardNodeMaterial({ side: o.two ? THREE.DoubleSide : THREE.FrontSide }); q.colorNode = c; q.roughnessNode = float(r); if (o.metal) q.metalnessNode = float(o.metal); return q; }, weave = u => sin(u.x.mul(900)).mul(sin(u.y.mul(900))).mul(.05).add(1);
 const white = vec3(.82, .80, .75), coral = vec3(.78, .105, .055), sea = vec3(.02, .33, .40), sun = vec3(.86, .50, .045); export const CLOTH = [coral, sea, sun];
@@ -86,7 +86,7 @@ export function beach(scene, T, world, Q) {
     const k = new Cloth(world, t, Q.tex ? .029 : .022), g = new THREE.PlaneGeometry(1, 1, k.nx - 1, k.nz - 1), a = new THREE.BufferAttribute(k.P, 3), b = new THREE.BufferAttribute(k.N, 3); a.setUsage(THREE.DynamicDrawUsage); b.setUsage(THREE.DynamicDrawUsage); const e = new THREE.BufferAttribute(k.dim, 1); e.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', a); g.setAttribute('normal', b); g.setAttribute('dim', e);
     const U = uv(), v = U.y, st = t.c ? step(.5, fract(U.x.mul(6))) : step(.5, fract(v.mul(9))), end = step(.955, abs(v.sub(.5)).mul(2)), c = t.c ? mix(sun, white, st) : mix(sea, white, st); add(g, paint(mix(c, white, end).mul(mx_noise_float(vec3(U.mul(vec2(260, 420)), 1)).mul(.16).add(1)).mul(attribute('dim', 'float')), .97, { two: 1 })); k.show = () => { a.needsUpdate = b.needsUpdate = e.needsUpdate = true; }; return k; });
   { // the beach ball: light enough that the truck never feels it
-    const { x, z, r } = F.ball, U = uv(), k = U.x.mul(6), i = k.floor().mod(6), c = mix(mix(mix(white, coral, step(.5, i)), white, step(1.5, i)), mix(mix(sun, white, step(3.5, i)), sea, step(4.5, i)), step(2.5, i)), q = paint(mix(c, white, step(.93, abs(U.y.sub(.5)).mul(2))), .28), o = add(new THREE.SphereGeometry(r, 48, 32), q); const roll = rolling(world, o, r, [x, H(x, z) + r, z], SEA); K.towels = towels; K.reset = () => { roll.reset(); for (const t of towels) { t.reset(); t.show(); } }; K.tick = (dt, truck) => { roll.tick(dt, truck); for (const t of towels) if (t.tick(dt, truck)) t.show(); }; }
+    const { x, z, r } = F.ball, U = uv(), k = U.x.mul(6), i = k.floor().mod(6), c = mix(mix(mix(white, coral, step(.5, i)), white, step(1.5, i)), mix(mix(sun, white, step(3.5, i)), sea, step(4.5, i)), step(2.5, i)), q = paint(mix(c, white, step(.93, abs(U.y.sub(.5)).mul(2))), .28), o = add(new THREE.SphereGeometry(r, 48, 32), q); const roll = rolling(world, o, r, [x, H(x, z) + r, z], SEA); K.reset = () => { roll.reset(); for (const t of towels) { t.reset(); t.show(); } }; K.tick = (dt, truck) => { roll.tick(dt, truck); for (const t of towels) if (t.tick(dt, truck)) t.show(); }; }
   { // the spade; its bucket is one of the loose things
     const s = F.spade, k = new THREE.Group(), m2 = paint(sun, .4), h = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .42, 12), m2); h.rotation.x = PI / 2; h.position.y = .012; const e = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .11, 12), m2); e.rotation.z = PI / 2; e.position.set(0, .012, -.21); const bl = new THREE.Shape(); bl.moveTo(-.055, 0); bl.lineTo(-.060, .10); bl.quadraticCurveTo(0, .20, .060, .10); bl.lineTo(.055, 0); const c = new THREE.Mesh(new THREE.ExtrudeGeometry(bl, { depth: .008, bevelSize: .003, bevelThickness: .003, bevelSegments: 2 }), m2); c.rotation.x = PI / 2; c.position.set(0, .018, .20); k.add(h, e, c); k.traverse(q => { q.castShadow = q.receiveShadow = true; }); k.position.set(s.x, H(s.x, s.z), s.z); k.rotation.y = s.yaw; scene.add(k); }
   { // the deckchair
