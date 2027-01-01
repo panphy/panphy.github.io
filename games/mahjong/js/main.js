@@ -347,7 +347,7 @@ async function washTiles(id) {
 // A number over a point of the table.
 function tally(n, p, whole = false) {
   const el = $('tally'); el.hidden = n === null; if (n === null) return;
-  const at = table.project(p); el.replaceChildren(h('b', String(n))); el.classList.toggle('whole', whole); el.style.left = `calc(${at.x} * var(--u))`; el.style.top = `calc(${at.y} * var(--u))`;
+  const at = table.project(p); el.replaceChildren(h('b', { 'data-n': n }, String(n))); el.classList.toggle('whole', whole); el.style.left = `calc(${at.x} * var(--u))`; el.style.top = `calc(${at.y} * var(--u))`;
 }
 function clearTable() { for (const key of table.keys()) table.remove(key); table.setDice([]); tally(null); }
 
