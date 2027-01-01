@@ -146,6 +146,19 @@ test('moves that are late, repeated, made up or somebody else\'s do nothing', ()
   assert.equal(command(room, key(me), { type: 'act', move, action }, T0), null, 'a second tap');
 });
 
+test('computer players keep the pace of a game alone, and answer a discard at once', () => {
+  const room = start(['Ann']); const ann = at(room, 'Ann'); let claims = 0; let turns = 0; let before = null;
+  const look = () => { before = { phase: room.game.phase, since: room.since, asked: [0, 1, 2, 3].filter((s) => actions(room.game, s).length) }; };
+  look();
+  run(room, T0, () => claims > 20 && turns > 60, (done, now) => {
+    if (before.asked.length && !before.asked.includes(ann)) {
+      const pause = now - before.since;
+      if (before.phase === 'claim') { claims++; assert.equal(pause, 0); } else { turns++; assert.ok(pause >= 400 && pause < 800, `${pause} ms`); }
+    }
+    command(room, key('Ann'), { type: 'here' }, now); look();
+  });
+});
+
 test('out of time: the drawn tile goes', () => {
   const room = start(['Ann']);
   const me = () => at(room, 'Ann');
@@ -166,7 +179,8 @@ test('with everybody asleep the game stands still, and one tap wakes it with a f
   assert.equal(tick(room, now), null);
   assert.ok(command(room, key('Ann'), { type: 'here' }, now));
   assert.equal(room.move, move);
-  assert.ok(dueAt(room, now) > now);
+  assert.equal(room.since, now, 'every clock starts again');
+  assert.ok(room.game.phase === 'claim' ? dueAt(room, now) >= now : dueAt(room, now) > now, 'only a computer player answering a discard may be at once');
 });
 
 test('a dropped player is played for after a short wait and gets the seat back', () => {
