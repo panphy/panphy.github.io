@@ -18,9 +18,9 @@ import * as sound from './sound.js';
 import * as music from './music.js';
 import { createWash } from './wash.js';
 import { DIE, TILE, createTable } from './table3d.js';
-import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
-import { kindOf, secureInt } from './tiles.js';
-import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture } from './ui.js';
+import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanHow, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
+import { kindOf, parse, secureInt } from './tiles.js';
+import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture, tipped } from './ui.js';
 
 const ME = 0; const SEATS = [0, 1, 2, 3];
 const $ = (id) => document.getElementById(id);
@@ -810,7 +810,12 @@ function finalScores() {
 
 // ---- menus ----
 function faanSheet(back) {
-  sheet(app, [h('h2', t('faanTable')), h('div.faan-table', FAAN_TABLE.map(([n, keys]) => h('div', h('b', n === 10 ? t('limit') : faanCount(n)), h('span', keys.map((k) => h('i', faanName(k)))))))], { label: t('faanTable'), buttons: [lacquer('back', t('back'), { onclick: back })] });
+  sheet(app, [h('h2', t('faanTable')), h('div.faan-table', FAAN_TABLE.map(([n, keys]) => h('div', h('b', n === 10 ? t('limit') : faanCount(n)), h('span', keys.map(faanWord)))))], { label: t('faanTable'), buttons: [lacquer('back', t('back'), { data: { first: '' }, onclick: back })] });
+}
+// A kind of hand, which says how to make it: under the mouse, at a tap, or with the keyboard on it.
+function faanWord(key) {
+  const [words, example] = faanHow(key);
+  return tipped(h('button.how', faanName(key)), () => [h('p', words), example ? h('div.example', example.split(' ').map((set) => h('span', parse(set).map((kind) => tilePicture(kind))))) : null]);
 }
 // A portrait to press, with the name under it when there is one, and the sheet it opens. `back` draws the sheet it is on again.
 let pleased = null; // who has just been given a new face
@@ -894,7 +899,7 @@ function drawHome() {
 
 function speak() {
   setLanguage(settings.language);
-  document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK';
+  document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK'; table?.setFaces(english());
   $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'small', 'calendar'));
   if (home.hidden) { if (seen && !dealing) show({ ms: 0 }); if (answer) drawCalls(seen.actions); notice(); } else drawHome();
 }
@@ -916,7 +921,7 @@ play.addEventListener('pointerdown', keepAwake);
 try {
   table = createTable($('table'), { onFail: () => sheet(app, h('p.message', t('failed')), { label: t('failed'), name: '.narrow', stay: true, buttons: [lacquer('retry', t('retry'), { onclick: () => location.reload() })] }) });
   const resized = () => { if (sizeNow() !== sized) resize(); }; addEventListener('resize', resized); visualViewport?.addEventListener('resize', resized);
-  resize(); paintMood(); drawHome(); stir(); $('homeNote').replaceChildren();
+  table.setFaces(english()); resize(); paintMood(); drawHome(); stir(); $('homeNote').replaceChildren();
   if (SERVER) {
     const seat = read(SEATED)?.code; const asked = new URLSearchParams(location.search).get('table')?.match(/^\d{4}$/)?.[0]; // from a friend's link
     if (location.search) history.replaceState(null, '', location.pathname);

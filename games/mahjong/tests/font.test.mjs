@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { everyLetter } from '../js/text.js';
+import { everyLetter, howLetters } from '../js/text.js';
 
 test('the handwriting font has every Chinese character of the game', () => {
   const f = readFileSync(new URL('../fonts/hand.ttf', import.meta.url)); const has = new Set();
@@ -9,5 +9,5 @@ test('the handwriting font has every Chinese character of the game', () => {
     if (format === 12) for (let k = 0; k < f.readUInt32BE(at + 12); k++) for (let c = f.readUInt32BE(at + 16 + k * 12); c <= f.readUInt32BE(at + 20 + k * 12); c++) has.add(c);
     if (format === 4) { const n = f.readUInt16BE(at + 6); for (let k = 0; k < n; k += 2) for (let c = f.readUInt16BE(at + 16 + n + k); c <= f.readUInt16BE(at + 14 + k) && c < 0xffff; c++) has.add(c); }
   }
-  assert.ok(has.size > 200); assert.equal([...everyLetter()].filter((c) => /\p{Script=Han}|[0-9]/u.test(c) && !has.has(c.codePointAt(0))).join(''), '');
+  assert.ok(has.size > 200); assert.equal([...everyLetter() + howLetters()].filter((c) => /\p{Script=Han}|[0-9，。、]/u.test(c) && !has.has(c.codePointAt(0))).join(''), '');
 });
