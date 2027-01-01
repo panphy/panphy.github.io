@@ -117,7 +117,8 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .toast .tile { --w: calc(30 * var(--u)); }
 /* What the dice came to, and then the count along the walls. */
 .counting { position: absolute; translate: -50% -50%; pointer-events: none; font: 900 calc(40 * var(--u))/1 var(--font); font-variant-numeric: tabular-nums; color: #fff6e4; } .counting.whole { font-size: calc(58 * var(--u)); color: #ef6f55; }
-.counting b { display: block; font-weight: inherit; paint-order: stroke fill; -webkit-text-stroke: calc(8 * var(--u)) #231528; filter: drop-shadow(0 calc(3 * var(--u)) 0 #231528); animation: count .16s cubic-bezier(.2, 1.6, .5, 1); } @keyframes count { from { transform: scale(.6); } }
+.counting b { position: relative; display: block; padding: .2em; font-weight: inherit; paint-order: stroke fill; -webkit-text-stroke: calc(8 * var(--u)) #231528; animation: count .16s cubic-bezier(.2, 1.6, .5, 1); } @keyframes count { from { transform: scale(.6); } }
+.counting b::before { content: attr(data-n); position: absolute; z-index: -1; left: .2em; top: calc(.2em + 3 * var(--u)); color: #231528; } /* its shadow: with a filter here, inside the one for the tone, Safari cuts the numbers up */
 /* With friends: who is away, the last seconds, and a line that stays while something is wrong. */
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tag .name { max-width: 4.2em; } :lang(en) .tag .name { max-width: 6.4em; } .tag.out .name, .tag.out .score { opacity: .45; }
 .clock { position: absolute; left: 0; right: 0; bottom: 0; height: calc(4 * var(--u)); border-radius: 9px; background: #d8331f; opacity: 0; transform-origin: 0 50%; animation: run-down linear; } .tag .clock { left: calc(38 * var(--u)); right: calc(9 * var(--u)); bottom: calc(5 * var(--u)); height: calc(3 * var(--u)); } #seats > .clock { right: auto; bottom: calc(74 * var(--u)); } .calls .clock { left: 0; right: 0; bottom: calc(-5 * var(--u)); }
