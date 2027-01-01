@@ -177,11 +177,11 @@ function effects(g, f, t) {
 }
 
 /* Draws one portrait into a 200 x 200 square at the origin of g. f: the numbers of the face; t: seconds. */
-function drawFace(g, name, f, t = 0, { disc = true } = {}) {
+function drawFace(g, name, f, t = 0) {
   const who = PEOPLE[name]; const skin = SKIN[who.skin]; const hair = tones(HAIR[who.hair]); const x = f.gx * .8;
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
-  if (disc) { const back = ball(100, 106, 90); cel(g, back, who.bg, who.bg, { line: 0 }); g.save(); g.clip(back); g.globalAlpha = .35; g.fillStyle = WHITE; for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(100, 100); g.arc(100, 100, 130, i * TAU / 12, (i + .5) * TAU / 12); g.fill(); } g.restore(); line(g, back, 6);
-    g.save(); const mask = P('M-20 -40H220V106H190A90 90 0 0 1 10 106H-20Z'); g.clip(mask); }
+  const back = ball(100, 106, 90); cel(g, back, who.bg, who.bg, { line: 0 }); g.save(); g.clip(back); g.globalAlpha = .35; g.fillStyle = WHITE; for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(100, 100); g.arc(100, 100, 130, i * TAU / 12, (i + .5) * TAU / 12); g.fill(); } g.restore(); line(g, back, 6);
+  g.save(); g.clip(P('M-20 -40H220V106H190A90 90 0 0 1 10 106H-20Z'));
   g.save(); g.translate(0, -Math.max(0, f.lift) * .3); who.clothes(g, skin); g.restore();
   g.save(); g.translate(100, 150 - f.lift); g.rotate(f.tilt); g.translate(-100, -150);
   g.save(); g.translate(-x * 2.5, 0); who.back?.(g, hair, skin); g.restore();
@@ -198,7 +198,7 @@ function drawFace(g, name, f, t = 0, { disc = true } = {}) {
   g.save(); g.translate(x * 3, 0); who.front?.(g, hair, skin); if (f.gloom > .05) { g.globalAlpha = f.gloom; line(g, P('M118 58V78M127 60V84M136 64V80'), 3, '#4a4f92'); g.globalAlpha = 1; } g.restore();
   g.save(); g.translate(x * 6, f.gy * 1.5); if (who.glasses) glasses(g, who.glasses); brows(g, who, f); g.restore();
   who.over?.(g, x); g.restore();
-  if (disc) { g.restore(); g.lineWidth = 6; g.strokeStyle = INK; g.beginPath(); g.arc(100, 106, 90, 0, Math.PI); g.stroke(); }
+  g.restore(); g.lineWidth = 6; g.strokeStyle = INK; g.beginPath(); g.arc(100, 106, 90, 0, Math.PI); g.stroke();
   effects(g, f, t); g.restore();
 }
 
@@ -219,7 +219,7 @@ export function createFace(name, seed = Math.random() * 100) {
     },
     // Straight to the lasting expression, with nothing on the way: for the first picture, and for people who want no motion.
     settle() { f = { ...REST, ...FACES[mood] }; if (eye && !FACES[mood].gx) [f.gx] = eye; if (eye && !FACES[mood].gy) [, f.gy] = eye; },
-    draw(g, options) { drawn = { ...f }; as = name; drawFace(g, name, f, t, options); },
+    draw(g) { drawn = { ...f }; as = name; drawFace(g, name, f, t); },
     // Whether it looks any different from the last time it was drawn: mostly it does not, between one blink and the next.
     get moved() { if (as !== name) return true; for (const k in f) if (MOVING.includes(k) ? f[k] > .05 || drawn[k] > .05 : Math.abs(f[k] - drawn[k]) > (k === 'lift' || k === 'mw' ? .3 : .02)) return true; return false; }
   };
