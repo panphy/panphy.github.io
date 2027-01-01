@@ -23,7 +23,7 @@ export const TIMES = {
   pace: { normal: { turn: 20000, claim: 8000 }, slow: { turn: 45000, claim: 20000 }, none: { turn: null, claim: null } },
   results: 30000,      // then the next hand comes without waiting for everyone
   grace: 8000,         // a dropped player's seat is left alone this long
-  think: [700, 1500],  // computer players
+  think: [400, 800],   // computer players, as long as when playing alone; they answer a discard at once
   asleep: 2,           // turns missed in a row before the computer stops waiting
   hostAway: MINUTE,    // then the next person can start the game
   empty: 30 * MINUTE,  // a table with nobody awake is cleared away
@@ -220,7 +220,7 @@ const askedSeats = (room) => SEATS.filter((s) => actions(room.game, s).length);
 // When the seat's move is made for it: { at, by }, by 'computer' or 'clock'. at is null with no time limit.
 function deadline(room, seat) {
   const s = room.seats[seat];
-  const computer = room.since + room.think;
+  const computer = room.since + (room.game.phase === 'claim' ? 0 : room.think);
   if (!playing(room, s) || s.missed >= TIMES.asleep) return { at: computer, by: 'computer' };
   const limit = TIMES.pace[room.options.pace][room.game.phase === 'claim' ? 'claim' : 'turn'];
   const clock = limit === null ? null : room.since + limit;
