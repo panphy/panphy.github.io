@@ -1,5 +1,5 @@
 /* Two computer players of one level against two of another, to see which is stronger.
-     node beta/mahjong/tests/levels.mjs hard normal [games] [first seed] [options as JSON]
+     node games/mahjong/tests/levels.mjs hard normal [games] [first seed] [options as JSON]
    Prints the points a hand that each player of the first level gains, with the standard error, and how often each level
    won a hand and threw a winning tile. */
 import { choose } from '../js/bot.js';

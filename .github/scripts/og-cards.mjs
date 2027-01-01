@@ -57,6 +57,7 @@ export const CARDS = [
   { name: 'games', page: 'games/index.html', kind: 'Games', title: 'PanPhy Games' },
   { name: 'grit_crawler', page: 'games/grit_crawler.html', kind: 'Game', title: 'Grit Crawler', wait: 40000 },
   { name: 'asteroid_storm', page: 'games/asteroid_storm.html', kind: 'Game', title: 'Asteroid Storm' },
+  { name: 'mahjong', page: 'games/mahjong.html', kind: 'Game', title: 'Hong Kong Mahjong', wait: 4000 },
 ];
 
 const wanted = process.argv.slice(2);

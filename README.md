@@ -17,7 +17,7 @@ Here are a few places to start. The [homepage](https://panphy.app/) has the full
 - **Make something to print.** Model a part in [PanPhy3D](tools/panphy3d.html) from solids and drawings, measure it with the Measurement tool, and export STL, 3MF or STEP for a 3D printer.
 - **Try out the physics.** Make waves in the [Virtual Ripple Tank](simulations/ripple_tank.html), investigate collisions in [Collision Lab](simulations/collision.html), or see how [Electric Motors](simulations/electric_motors.html) work.
 - **Make lessons a little easier.** Put an [Exam Timer](for_teachers/timer.html) on the board, turn a camera into a [Visualizer](for_teachers/visualizer.html), mix waves with the [Tone Generator](tools/tone_generator.html), or write notes in [PanPhyMD](tools/panphymd.html).
-- **Take a break.** Try the typing game [KeyFire](fun/keyfire.html), test your reactions across the solar system in [Worldfall](fun/worldfall.html), or visit [PanPhy Games](games/index.html) to crawl an RC truck in [Grit Crawler](games/grit_crawler.html) and survive the pixel-art [Asteroid Storm](games/asteroid_storm.html).
+- **Take a break.** Try the typing game [KeyFire](fun/keyfire.html), test your reactions across the solar system in [Worldfall](fun/worldfall.html), or visit [PanPhy Games](games/index.html) to crawl an RC truck in [Grit Crawler](games/grit_crawler.html), survive the pixel-art [Asteroid Storm](games/asteroid_storm.html) and play [Hong Kong Mahjong](games/mahjong.html) with friends.
 
 ## Curriculum hubs
 

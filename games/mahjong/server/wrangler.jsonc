@@ -1,5 +1,5 @@
 {
-  // The mahjong table server. README.md in beta/mahjong/ says how to run it.
+  // The mahjong table server. README.md in games/mahjong/ says how to run it.
   "name": "panphy-mahjong",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",

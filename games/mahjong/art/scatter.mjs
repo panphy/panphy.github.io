@@ -1,5 +1,5 @@
 // Scatters resting places for the thrown tiles over the middle of the table: any angle, none touching.
-//   node beta/mahjong/art/scatter.mjs [places] [tile scale]     writes ../js/scatter.js
+//   node games/mahjong/art/scatter.mjs [places] [tile scale]     writes ../js/scatter.js
 import { writeFileSync } from 'node:fs';
 import { settle } from '../js/settle.js';
 const [N, S] = [Number(process.argv[2] ?? 90), Number(process.argv[3] ?? .72)];

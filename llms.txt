@@ -59,6 +59,7 @@ Prefer https://panphy.app/ over panphy.github.io. Curriculum hubs under /gcsephy
 - [PanPhy Games](https://panphy.app/games/): Landing page for games made just for play (needs network)
 - [Grit Crawler](https://panphy.app/games/grit_crawler.html): 3D RC truck driving game over rocks, logs and bridges (needs network)
 - [Asteroid Storm](https://panphy.app/games/asteroid_storm.html): Pixel-art survival game among asteroids (needs network)
+- [打返圈 Hong Kong Mahjong](https://panphy.app/games/mahjong.html): Hong Kong mahjong against the computer or with up to three friends, in Traditional Chinese and English (needs network)
 
 ## Optional
 

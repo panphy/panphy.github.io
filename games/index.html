@@ -8,17 +8,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>PanPhy Games: Free Browser Games — PanPhy Labs</title>
-  <meta name="description" content="Free games to play in your browser: crawl an RC truck over rocks and bridges in Grit Crawler, or outlast the pixel-art Asteroid Storm.">
+  <meta name="description" content="Free games to play in your browser: crawl an RC truck in Grit Crawler, outlast the pixel-art Asteroid Storm, or play Hong Kong Mahjong with friends.">
   <link rel="canonical" href="https://panphy.app/games/">
   <meta property="og:title" content="PanPhy Games: Free Browser Games — PanPhy Labs">
-  <meta property="og:description" content="Free games to play in your browser: crawl an RC truck over rocks and bridges in Grit Crawler, or outlast the pixel-art Asteroid Storm.">
+  <meta property="og:description" content="Free games to play in your browser: crawl an RC truck in Grit Crawler, outlast the pixel-art Asteroid Storm, or play Hong Kong Mahjong with friends.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://panphy.app/games/">
   <meta property="og:image" content="https://panphy.app/assets/og/games.png">
   <meta property="og:site_name" content="PanPhy Labs">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="PanPhy Games: Free Browser Games — PanPhy Labs">
-  <meta name="twitter:description" content="Free games to play in your browser: crawl an RC truck over rocks and bridges in Grit Crawler, or outlast the pixel-art Asteroid Storm.">
+  <meta name="twitter:description" content="Free games to play in your browser: crawl an RC truck in Grit Crawler, outlast the pixel-art Asteroid Storm, or play Hong Kong Mahjong with friends.">
   <meta name="twitter:image" content="https://panphy.app/assets/og/games.png">
   <script type="application/ld+json">
 {
@@ -28,7 +28,8 @@
   "url": "https://panphy.app/games/",
   "itemListElement": [
     {"@type": "ListItem", "position": 1, "name": "Grit Crawler", "url": "https://panphy.app/games/grit_crawler.html"},
-    {"@type": "ListItem", "position": 2, "name": "Asteroid Storm", "url": "https://panphy.app/games/asteroid_storm.html"}
+    {"@type": "ListItem", "position": 2, "name": "Asteroid Storm", "url": "https://panphy.app/games/asteroid_storm.html"},
+    {"@type": "ListItem", "position": 3, "name": "打返圈 Hong Kong Mahjong", "url": "https://panphy.app/games/mahjong.html"}
   ]
 }
   </script>
@@ -59,7 +60,7 @@
 
     main { position: relative; flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-end; justify-content: space-between; gap: 28px 40px; padding: max(20px, calc(230px - 15vw)) var(--side) clamp(16px, 1.8vw, 26px); }
 
-    /* Both games' panels share one place, so the page keeps its height whichever is shown. */
+    /* The games' panels share one place, so the page keeps its height whichever is shown. */
     .panels { flex: 0 1 460px; min-width: min(100%, 320px); display: grid; align-items: end; }
     .panels section { grid-area: 1 / 1; min-width: 0; visibility: hidden; }
     .panels section.on { visibility: visible; }
@@ -80,6 +81,12 @@
     .storm .play { padding: 4px 30px 0; background: #c93a20; color: #fff; font: 17px "Press Start 2P", monospace; box-shadow: inset -4px -4px 0 #7f1f10, inset 4px 4px 0 #e2674f; }
     .storm .play:hover { background: #d9472b; }
 
+    .mahjong h2 img { position: relative; width: min(100%, 330px, max(210px, 38vh)); height: auto; margin: 0 0 -16px 4px; }
+    .mahjong .panel { background: #fff; border-radius: 6px; padding: 26px 24px 22px; box-shadow: 0 10px 26px rgba(11, 31, 20, .28), inset 0 0 0 5px #fff, inset 0 0 0 7px #0d8457; }
+    .mahjong .panel span { color: #4b574f; }
+    .mahjong .play { padding: 0 32px 4px 26px; border: 3px solid #2b2140; border-radius: 14px; background: #f2745c; box-shadow: inset 0 -5px 0 #c9503b; color: #2b2140; font-size: 21px; font-weight: 800; }
+    .mahjong .play:hover { background: #f98a73; }
+
     nav { display: flex; gap: 16px; align-items: flex-end; }
     nav button { position: relative; width: 148px; height: 214px; padding: 0; border: 5px solid var(--cream); border-radius: 12px; overflow: hidden; background: var(--ink); cursor: pointer; box-shadow: 0 8px 20px rgba(11, 31, 20, .35); transition: transform .25s, border-color .25s; }
     nav button[aria-pressed="true"] { border-color: var(--orange); transform: translateY(-12px); }
@@ -97,6 +104,12 @@
     .playing .page { display: none; }
     #game { position: fixed; inset: var(--standalone-top) 0 0; z-index: 10; width: 100%; height: calc(100% - var(--standalone-top)); border: 0; background: var(--ink); }
 
+    @media (max-width: 619px) {
+      nav { width: 100%; gap: 12px; }
+      nav button { flex: 0 1 148px; width: auto; min-width: 0; height: auto; aspect-ratio: 148 / 214; }
+      nav .name { left: 6%; bottom: 5%; width: 88%; }
+      nav b { bottom: 7%; font-size: min(13px, 2.5vw); }
+    }
     @media (min-width: 620px) {
       .clip { height: 100%; }
       main { flex-wrap: nowrap; padding-top: 24px; }
@@ -109,6 +122,13 @@
       nav .name { left: 6px; bottom: 8px; width: 96px; }
       nav b { bottom: 10px; font-size: 10px; }
     }
+    @media (min-width: 620px) and (max-width: 767px) {
+      .panels { min-width: 240px; }
+      nav { gap: 8px; }
+      nav button { width: 90px; height: 130px; border-width: 4px; }
+      nav .name { width: 72px; }
+      nav b { font-size: 7.5px; }
+    }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
 </head>
@@ -116,6 +136,7 @@
 <body>
   <div class="page">
     <video class="clip on" id="clip-grit" poster="assets/grit-crawler.webp" data-src="assets/grit-crawler.mp4" data-small="assets/grit-crawler-small.mp4" muted loop playsinline preload="none" aria-label="An RC truck crawling over a plank in the snow, through a creek and across a swinging bridge"></video>
+    <video class="clip" id="clip-mahjong" poster="assets/mahjong.webp" data-src="assets/mahjong.mp4" data-small="assets/mahjong-small.mp4" muted loop playsinline preload="none" aria-label="Mahjong tiles thrown into the middle of a table, a winning hand shown, then the tiles washed and built into four walls"></video>
     <video class="clip" id="clip-storm" poster="assets/asteroid-storm.webp" data-src="assets/asteroid-storm.mp4" muted loop playsinline preload="none" aria-label="A pixel-art rocket dodging asteroids and solar flares"></video>
 
     <header>
@@ -144,6 +165,16 @@
             </div>
           </div>
         </section>
+        <section class="mahjong" id="panel-mahjong">
+          <h2><img src="assets/mahjong-logo.webp" alt="打返圈" width="1100" height="512"></h2>
+          <div class="panel">
+            <p>Hong Kong Mahjong with up to three friends, or against the computer. In Chinese and English.</p>
+            <div>
+              <a class="play" href="mahjong.html" aria-label="Play Hong Kong Mahjong"><svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20"><path d="M1 1.8v16.4a1 1 0 0 0 1.5.9l14-8.2a1 1 0 0 0 0-1.8L2.5.9A1 1 0 0 0 1 1.8z" fill="currentColor"/></svg>Play</a>
+              <span>Mouse or touch</span>
+            </div>
+          </div>
+        </section>
       </div>
 
       <nav aria-label="Choose a game">
@@ -154,6 +185,9 @@
         <button type="button" data-game="storm" aria-pressed="false" aria-label="Asteroid Storm">
           <img class="poster" src="assets/asteroid-storm-poster.webp" alt="" style="image-rendering: pixelated">
           <b>ASTEROID STORM</b>
+        </button>
+        <button type="button" data-game="mahjong" aria-pressed="false" aria-label="Hong Kong Mahjong">
+          <img class="poster" src="assets/mahjong-poster.webp" alt="">
         </button>
       </nav>
     </main>

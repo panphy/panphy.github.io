@@ -15,7 +15,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/qr.js`, `js/qrtile.js` | A QR code for a table's link, and its picture as a mahjong tile, with every module kept. After a change to it, scan it with real phones |
 | `js/rules.js` | The house rules as choices |
 | `js/layout.js` | Where every tile goes: the walls, the hands, and the discards in a pile in the middle of the walls, the latest raised above the rest. `WALLS` is in the order tiles are drawn; what replaces a flower or completes a kong comes off its end, and `undone` in a state counts those not taken yet |
-| `js/scatter.js` | The places in that pile, none touching, made by `node beta/mahjong/art/scatter.mjs` |
+| `js/scatter.js` | The places in that pile, none touching, made by `node games/mahjong/art/scatter.mjs` |
 | `js/table3d.js` | Draws the table with Three.js |
 | `js/moods.js` | The four tables: light, colors, and which tiles and round each goes with |
 | `js/patterns.js` | What the tabletops and the six tile sets look like, as shader code |
@@ -30,7 +30,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/wash.js` | Washing the tiles: they collide, and palms press, drag them across and lift; each hard bump is also heard |
 | `js/pieces.js` | Where each button, disc, cube, calendar and object is in its picture |
 | `server/` | The table server for playing with friends, see below |
-| `art/` | The drawings behind `img/`; `node beta/mahjong/art/make.mjs` makes the images again |
+| `art/` | The drawings behind `img/`; `node games/mahjong/art/make.mjs` makes the images again |
 
 The start screen is a room with a tear-off calendar floating over it. `js/home.js` lays it out, for a phone or a tablet, and runs it only while it is on screen. `img/home/room.webp` (2532 × 2400) is the room; the middle 390 of its 800 base pixels hold everything that matters. `tv.webp` (40 pictures) and `fan.webp` (33 angles, 3 turns of the blades) move over it. The tile with 文A on it is painted in the room, and the real language button (`.language` in `style.css`) lies over it. The full screen button shows only where the browser offers it, so not on an iPhone; on an iPad the page keeps clear of Safari's own ✕ (`fullscreen-inset-top`).
 
@@ -40,7 +40,7 @@ The buttons, name plates, score paper and things on the table are pictures too, 
 
 Chinese on notebook paper is 隨峰體Plus ([The Peak Font Plus 1.002](https://cjkfonts.io/blog/ThePeakFontPlus), SIL OFL 1.1, `fonts/hand-license.txt`). `fonts/hand.ttf` holds only the characters in the game. `fonts/hand-names.ttf`, made the same way, has common characters for players' names, and a browser fetches it only for a name that needs it; any others fall back to Iansui. English on paper is Caveat, from Google Fonts; it is small for its size, so `:lang(en)` rules make it larger. `tests/font.test.mjs` fails when new wording needs a character it lacks. Then make it again from the full font, with the characters `everyLetter()` in `js/text.js` gives, and those the font already has, in `chars.txt`:
 
-    hb-subset ThePeakFontPlus-Regular.ttf --text-file=chars.txt --no-hinting --name-IDs=0,13,14 --layout-features='' -o beta/mahjong/fonts/hand.ttf
+    hb-subset ThePeakFontPlus-Regular.ttf --text-file=chars.txt --no-hinting --name-IDs=0,13,14 --layout-features='' -o games/mahjong/fonts/hand.ttf
 
 All the modules carry one version in the import map of `mahjong.html`, with `style.css` and `main.js`: raise it everywhere after a change, or a returning player gets old and new files together. `tests/page.test.mjs` checks this.
 
@@ -48,11 +48,11 @@ The page shows only what `view` and `eventsFor` give seat 0, from the game in th
 
 `tiles.js`, `score.js`, `game.js`, `bot.js` and `help.js` have no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.
 
-    node --test beta/mahjong/tests/*.test.mjs
-    node beta/mahjong/tests/simulate.mjs 100 1 '{"minFaan":1}'
-    node beta/mahjong/tests/levels.mjs hard normal 600
+    node --test games/mahjong/tests/*.test.mjs
+    node games/mahjong/tests/simulate.mjs 100 1 '{"minFaan":1}'
+    node games/mahjong/tests/levels.mjs hard normal 600
 
-The second plays whole games between computer players and checks the table after every move. Pull request checks do not run tests in `beta/`, so run both after a change. The third shows which of two computer levels is stronger, for changes to `bot.js`; a few hundred games are needed to tell.
+The second plays whole games between computer players and checks the table after every move. Pull request checks run only the first, so run both after a change. The third shows which of two computer levels is stronger, for changes to `bot.js`; a few hundred games are needed to tell.
 
 ## Table server
 
@@ -65,13 +65,13 @@ For up to four people with a four-digit code; `mahjong.html?table=1204` opens th
 - Someone who comes late takes over a computer player, with its score, from the next hand.
 - The free plan's limit is 100,000 saved rows a day. A four-round game takes about 2,300 to 3,000, one for each move and one each time the alarm is moved.
 
-The live server changes only when it is deployed, with `npx wrangler deploy -c beta/mahjong/server/wrangler.jsonc`. Deploy a changed `server/`, `game.js`, `score.js`, `bot.js` or `tiles.js` together with the page, and raise `PROTOCOL` in both `room.js` and `remote.js` when old pages could not follow the new messages.
+The live server changes only when it is deployed, with `npx wrangler deploy -c games/mahjong/server/wrangler.jsonc`. Deploy a changed `server/`, `game.js`, `score.js`, `bot.js` or `tiles.js` together with the page, and raise `PROTOCOL` in both `room.js` and `remote.js` when old pages could not follow the new messages.
 
 To run it on this computer, with Wrangler installed in `.tmp/`:
 
-    npx wrangler dev -c beta/mahjong/server/wrangler.jsonc --port 8791 --var "ORIGINS:http://localhost:8000"
+    npx wrangler dev -c games/mahjong/server/wrangler.jsonc --port 8791 --var "ORIGINS:http://localhost:8000"
 
-Then open `http://localhost:8000/beta/mahjong.html`; each player needs a separate browser profile, because a browser has one seat.
+Then open `http://localhost:8000/games/mahjong.html`; each player needs a separate browser profile, because a browser has one seat.
 
 ## Rules
 

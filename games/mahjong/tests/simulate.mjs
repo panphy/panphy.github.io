@@ -1,5 +1,5 @@
 /* Computer players play whole games, checking the table after every move.
-     node beta/mahjong/tests/simulate.mjs [games] [first seed] [options as JSON]
+     node games/mahjong/tests/simulate.mjs [games] [first seed] [options as JSON]
    Prints how often each hand came up. Any broken rule stops it with the seed that shows it. */
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';

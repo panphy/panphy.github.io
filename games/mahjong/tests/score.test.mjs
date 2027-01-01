@@ -1,5 +1,5 @@
 // Faan and winning shapes. Expected values follow the Hong Kong Mahjong Association's general rules and the README.
-//   node --test beta/mahjong/tests/*.test.mjs
+//   node --test games/mahjong/tests/*.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tilesAway } from '../js/bot.js';
