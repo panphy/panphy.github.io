@@ -34,7 +34,7 @@ const DAY = 'panphy-mahjong-day'; // the last page of the calendar shown
 const PLAYER = 'panphy-mahjong-player'; const SEATED = 'panphy-mahjong-table'; // who this device is to the table server, and the code of the table it sits at
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing: play on without saving */ } };
-const settings = { language: 'zh', mood: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, name: '', face: null, cast: [null, null, null], pace: 'normal', rules: {}, ...read(SETTINGS) };
+const settings = { language: 'zh', mood: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, count: true, name: '', face: null, cast: [null, null, null], pace: 'normal', rules: {}, ...read(SETTINGS) };
 settings.rules = { ...DEFAULTS, ...settings.rules };
 if (!MOODS[settings.mood]) settings.mood = 'auto'; if (!MAKES.includes(settings.tiles)) settings.tiles = 'auto'; // names from before
 settings.cast = [0, 1, 2].map((i) => (known(settings.cast?.[i]) ? settings.cast[i] : null));
@@ -345,9 +345,9 @@ async function washTiles(id) {
 }
 
 // A number over a point of the table.
-function tally(n, p) {
+function tally(n, p, whole = false) {
   const el = $('tally'); el.hidden = n === null; if (n === null) return;
-  const at = table.project(p); el.textContent = n; el.style.left = `calc(${at.x} * var(--u))`; el.style.top = `calc(${at.y} * var(--u))`;
+  const at = table.project(p); el.replaceChildren(h('b', String(n))); el.classList.toggle('whole', whole); el.style.left = `calc(${at.x} * var(--u))`; el.style.top = `calc(${at.y} * var(--u))`;
 }
 function clearTable() { for (const key of table.keys()) table.remove(key); table.setDice([]); tally(null); }
 
@@ -359,25 +359,34 @@ async function openWall(state, id) {
   const reach = [[0, -1], [1, 0], [0, 1], [-1, 0]][state.dealer]; const from = [mid[0] + reach[0] * (box[1] - box[0]) * .36, mid[1] + reach[1] * (box[3] - box[2]) * .36];
   const { frames, knocks } = throwDice(state.dice, { size, from, to: mid, box });
   const put = (frame) => table.setDice(frame.map((d) => ({ ...d, s }))); const last = frames.at(-1);
-  const middle = last.reduce((sum, { p }) => sum.map((x, i) => x + p[i] / 3), [0, 0, 0]); const over = WALLS[0].p.clone().set(middle[0], middle[1], 0); over.x = Math.max(...last.map(({ p }) => p[0])) + size * 2.1;
+  const middle = last.reduce((sum, { p }) => sum + p[0] / 3, 0); const over = WALLS[0].p.clone(); const spot = over.clone();
+  const seen = last.map(({ p }) => table.project(spot.fromArray(p))); const wide = Math.abs(table.project(spot.setX(spot.x + size)).x - seen[2].x); // the dice on the screen
+  let room = -Infinity; // the total stands close to the dice, but clear of them and of the walls
+  for (let i = 0; i <= 24; i++) for (let j = 0; j <= 12; j++) {
+    const at = table.project(spot.set(box[0] + size * 1.7 + (box[1] - box[0] - size * 3.4) * i / 24, box[2] + size * 1.2 + (box[3] - box[2] - size * 2.4) * j / 12, 0));
+    const free = Math.min(1, ...seen.map((d) => Math.max(Math.abs(at.x - d.x) / (38 + wide * .75), Math.abs(at.y - d.y) / (26 + wide * .8)))) - seen.reduce((sum, d) => sum + Math.hypot(at.x - d.x, at.y - d.y), 0) / 6000;
+    if (free > room) { room = free; over.copy(spot); }
+  }
   const start = performance.now();
   if (!calm.matches) while (!hurry && !rush) {
     const at = (performance.now() - start) / 1000; const frame = frames[Math.floor(at * 60)]; if (!frame) break;
-    while (knocks[0]?.at <= at) sound.die(knocks.shift().hard, middle[0] * 2);
+    while (knocks[0]?.at <= at) sound.die(knocks.shift().hard, middle * 2);
     put(frame); await nextFrame(); if (id !== run) return null;
   }
   put(last); $('say').textContent = `${state.dice.join(' + ')} = ${total}`;
-  tally(total, over); await pause(calm.matches ? 1400 : Math.max(0, PACE.dice + PACE.look - (performance.now() - start))); if (id !== run) return null;
-  if (!calm.matches) {
+  tally(total, over, true); await pause(calm.matches ? 1400 : Math.max(0, PACE.dice + PACE.look - (performance.now() - start))); if (id !== run) return null;
+  if (!calm.matches && settings.count) {
+    const within = (v, i, by) => Math.min(box[i + 1] - size * by, Math.max(box[i] + size * by, v));
+    const beside = ({ p, side }) => { const by = [.03, -.03, -.03, .03][side]; return side % 2 ? p.clone().setX(p.x + by).setY(within(p.y, 2, .6)) : p.clone().setY(p.y + by).setX(within(p.x, 0, 1.1)); }; // on the inner side of the wall
     const lift = (place, arc, ms) => table.hop(`w${(place - first + 144) % 144}`, { arc, ms });
     for (let n = 1; n <= total && !hurry && !rush; n++) {
-      const seat = (state.dealer + n - 1) % 4; const wall = wallStart(seat); tally(n, WALLS[wall + 18].p); sound.counted(seat);
+      const seat = (state.dealer + n - 1) % 4; const wall = wallStart(seat); tally(n, beside(WALLS[wall + 18])); sound.counted(seat);
       for (let i = 0; i < 36; i++) lift(wall + i, .007, 230);
       await pause(PACE.wall); if (id !== run) return null;
     }
     const wall = wallStart((state.dealer + total - 1) % 4);
     for (let n = 1; n <= total && !hurry && !rush; n++) {
-      const pair = wall + n * 2 - 2; tally(n, WALLS[pair].p); sound.counted(WALLS[pair].side, .12); lift(pair, .012, 260); lift(pair + 1, .012, 260);
+      const pair = wall + n * 2 - 2; tally(n, beside(WALLS[pair])); sound.counted(WALLS[pair].side, .12); lift(pair, .012, 260); lift(pair + 1, .012, 260);
       await pause(PACE.pair); if (id !== run) return null;
     }
     await pause(PACE.stop); if (id !== run) return null;
@@ -787,6 +796,7 @@ function settingsSheet(back) {
     choice(t('tiles'), [{ value: 'auto', label: t('withTable') }, ...MAKES.map((m) => ({ value: m, label: [tileBack(m), t(m)] }))], settings.tiles, set('tiles', paintMood)),
     choice(t('tap'), [{ value: false, label: t('twoTaps') }, { value: true, label: t('oneTap') }], settings.oneTap, set('oneTap')),
     choice(t('showWaits'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.waits, set('waits', drawHint)),
+    choice(t('count'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.count, set('count')),
     choice(t('sound'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.sound, set('sound', () => { sound.setSound(settings.sound); wakeSound(); })),
     choice(t('music'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.music, set('music', () => { music.setMusic(settings.music); wakeSound(); }))], { label: t('settings'), buttons: [lacquer('back', t('back'), { onclick: back })] });
 }
