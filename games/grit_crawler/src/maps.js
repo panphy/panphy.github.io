@@ -1,7 +1,7 @@
 // The four places. Each one says how its land lies, what the ground is made of, and what people have left there.
-import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20270101d';
-import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20270101d';
-import { fbm, noise, sm, rand, reseed, streamZ } from './world.js?v=20270101d';
+import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20270101e';
+import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20270101e';
+import { fbm, noise, sm, rand, reseed, streamZ } from './world.js?v=20270101e';
 const { abs, hypot, max, min, sin, cos, floor, PI } = Math, D = PI / 180;
 const smax = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return max(a, b) + h * h * k * .25; };
 const dome = (x, z, cx, cz, rx, rz, h, e = .35) => h * sm(1, e, hypot((x - cx) / rx, (z - cz) / rz));
@@ -16,7 +16,7 @@ const SLOT = [[-3.62, -2.1, 0], [-3.42, -1.0, 0], [-3.80, 0, 0], [-3.50, 1.3, 0]
 export const SHELF = { a: -3.05, b: .15, mid: x => -5.0 + .10 * sin(x * 2.9), up: x => .34 * sm(-3.05, -2.25, x) * sm(.15, -.65, x), lean: x => .50 * sm(-2.75, -2.1, x) * sm(-.05, -.75, x), nose: x => Math.exp(-(((x + 1.15) / .30) ** 2)),
   /** loose sand lies on the outer half of it */
   sand: (x, z) => x > -2.45 && x < -.35 && z - SHELF.mid(x) > .02 + .05 * sin(x * 7) + .07 * sin(x * 3.1) && z - SHELF.mid(x) < .36 };
-/** the knob of rock that the slab lies on */
+/** the boulder that the slab lies balanced on, and how high its top stands */
 export const KNOB = { x: 5.30, z: .15, h: .150 };
 const canyon = (x, z) => {
   const wx = x + (fbm(x * .9, z * .9 + 30, 2) - .5) * .35, wz = z + (fbm(x * .9 + 40, z * .9, 2) - .5) * .35; let h = (fbm(x * .5, z * .5 + 7, 3) - .5) * .10 * sm(.6, 1.4, hypot(x, z + 3.5)) + (noise(x * 5, z * 5) - .5) * .008;
@@ -25,13 +25,12 @@ const canyon = (x, z) => {
   along(x, z, FIN, O); h = smax(h, O[1] * sm(.80, .19, O[0]), .06);
   along(x, z, SLOT, O); const wall = (.92 + .25 * (fbm(x * 2, z * 2, 2) - .5)) * sm(.33, .47, O[0]) * sm(1.18, .75, O[0]) * sm(-2.0, -1.55, z) * sm(1.2, .8, z); h = smax(h, wall + (terr(wall, .16, .16) - wall) * .55, .05);
   if (x > SHELF.a - .1 && x < SHELF.b + .1 && z < -3.9) { const y = SHELF.up(x), o = z - SHELF.mid(x), q = y - SHELF.lean(x) * o + .55 * y / .34 * sm(-.27 + .30 * SHELF.nose(x), -.62 + .30 * SHELF.nose(x), o); h = max(h, h + (q - h) * sm(.44, .24, o) * sm(-1.25, -.85, o) * sm(0, .03, y)); } // down toward +z
-  { const a = abs(x - KNOB.x), b = abs(z - KNOB.z); if (a < .5 && b < .4) h = max(h, KNOB.h * sm(.42, .22, a) * sm(.20, .03, b)); }
   const e = max(abs(x) / 7.0, abs(z) / 6.1) + (fbm(x * .7 + 5, z * .7, 3) - .5) * .20, up = (1.0 + 2.6 * sm(.35, .75, fbm(Math.atan2(z, x) * 1.6 + 9, 4, 2))) * sm(.93, 1.30, e); if (up > 0) h += up + (terr(up, .27, .13) - up) * .75; return h;
 };
 /* ---------- workshop */
 const ROOM = { x: 5.6, z: 4.72 };
 /** The trolley's crossing: its middle, its heading, how far apart the decks are, and how high. */
-export const FERRY = { x: 1.35, z: -1.25, yaw: -119 * D, gap: 1.25, y: .11 };
+export const FERRY = { x: 1.35, z: -1.25, yaw: -119 * D, gap: 1.16, y: .11 };
 
 const place = {
   canyon(w) {
@@ -43,6 +42,7 @@ const place = {
     w.items = w.items.filter(p => !inGate(COURSES.canyon, p) && !(p.x > SHELF.a - .6 && p.x < SHELF.b + .6 && abs(p.z + 4.9) < .8) && hypot(p.x - KNOB.x, p.z - KNOB.z) > .55 + p.s * .5); // the scatter keeps off the routes, but not off every gate
     for (let i = 0, n = 0; i < 6000 && n < 110; i++) { const x = (rand() * 2 - 1) * 6.4, z = (rand() * 2 - 1) * 5.5, s = .035 + rand() * rand() * .10; if (canyon(x, z) > .16 || lane(x, z) < .16 || hypot(x, z + 3.7) < .5) continue; A(N[rand() * 5 | 0], x, z, s, .14, rand() * 6.28, (rand() - .5) * .8, (rand() - .5) * .8); n++; }
     for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + rand() * .2, r = 1.0 + rand() * .16; A(N[rand() * 5 | 0], cos(a) * 7.1 * r, sin(a) * 6.1 * r, .6 + rand() * .9, .14, rand() * 6.28, (rand() - .5) * .2, (rand() - .5) * .2); }
+    { const { x, z, h } = KNOB, y = w.height(x, z) + h, it = A('n0', x, z, .40, 0, 0, -1, .5), o = [0, 0, 1, 0, 1, 0, 0, null], peak = () => { let b = [-9, 0, 0]; for (let i = -12; i < 13; i++) for (let j = -12; j < 13; j++) { const X = it.x + i * .015, Z = it.z + j * .015; for (let Y = it.y + .4; Y > it.y - .1 && Y > b[0]; Y -= .003) { o[0] = -1; if (w.inside(it, X, Y, Z)) { b = [Y, X, Z]; break; } } } return b; }, q = peak(); it.x -= q[1] - x; it.z -= q[2] - z; it.y += y - q[0] - .004; it.fix = 1; }
     w.off = (x, z, r = 0) => hypot(x, z + 3.7) > .6 + r && lane(x, z) > .2 + r;
   },
   shop(w) {
@@ -59,7 +59,7 @@ const place = {
     // two low decks with a trolley between them
     { const { x, z, yaw, gap, y } = FERRY; for (const e of [-1, 1]) { const [a, b] = run(x, z, yaw, e * gap / 2), [c, d] = run(x, z, yaw, e * (gap / 2 + .32)), [f, g] = run(x, z, yaw, e * (gap / 2 + .58)); w.box((a + c) / 2, (y - .022) / 2, (b + d) / 2, .48, y - .022, .31, yaw, 0, { kind: 3 }); for (const s of [-.20, 0, .20]) { const p = side((a + c) / 2, (b + d) / 2, yaw, s); w.boards.push({ x: p[0], y: (y - .022) / 2, z: p[1], w: .05, t: y - .024, l: .30, yaw, tilt: 0 }); } if (e < 0) { deck(c, y, d, a, y, b, .50, .022); deck(f, .012, g, c, y, d, .50, .022); } else { deck(a, y, b, c, y, d, .50, .022); deck(c, y, d, f, .012, g, .50, .022); } } }
     // beams to climb over
-    for (const [x, h, r] of [[2.0, .05, .05], [1.55, .09, -.04], [1.1, .05, .03]]) plank(x, h / 2, 3.66, h * 1.3, h, 1.1, r);
+    for (const [x, h, r] of [[2.0, .05, .05], [1.55, .070, -.04], [1.1, .05, .03]]) plank(x, h / 2, 3.66, h * 1.3, h, 1.1, r);
     w.drain(-2.0, 3.70, 90 * D);
     // things that were here already
     const solid = (n, x, z, yaw, a, t, l, o) => { M(n, x, 0, z, yaw); B(x, t / 2, z, a, t, l, yaw, 0, o); };
@@ -91,14 +91,15 @@ export const START = [0, -3.72, 0];
 
 /**
  * Time Trials: one long course a map, start to finish under the arch. Each gate is x, z, heading in degrees (0 is
- * away from the start, 90 is toward +x) and the gap between its flags. tools/course.mjs drives them all.
+ * away from the start, 90 is toward +x), the gap between its flags and, where the truck could not stand in the gate, how
+ * far before it a reset puts it. A gate belongs on the thing to be driven over, not after it, or there is a way round. tools/course.mjs drives them all.
  */
 export const COURSES = {
-  wood: { gates: [[-1.02, -2.70, -92, .56], [-3.35, -2.70, -90, .54], [-4.35, -1.05, 0, .60], [-4.35, .82, 10, .60], [-5.0, 2.6, -10, .64], [-4.4, 4.3, 50, .64], [-1.9, 4.6, 95, .64], [.4, 4.75, 180, .60], [.42, 2.1, 180, .58], [2.6, 1.75, 85, .60], [4.6, 3.0, 60, .64], [5.7, 1.9, 170, .62], [5.2, -.3, 190, .62], [5.2, -2.4, 180, .62], [2.7, -4.6, -80, .62], [2.9, -2.3, 0, .60], [1.6, -.45, -20, .60], [.85, .98, -100, .62], [.10, .65, -120, .62], [-1.25, 1.55, -55, .60], [-2.2, .05, 180, .44], [-1.70, -1.55, 118, .62], [-.44, -2.19, 125, .56]] },
+  wood: { gates: [[-1.02, -2.70, -92, .56], [-2.40, -2.70, -90, .50], [-4.30, -2.20, -45, .62], [-4.35, .82, 10, .60], [-5.0, 2.6, -10, .64], [-4.4, 4.3, 50, .64], [-1.9, 4.6, 95, .64], [.4, 4.75, 180, .60], [.42, 2.1, 180, .58], [2.6, 1.75, 85, .60], [4.6, 3.0, 60, .64], [5.7, 1.9, 170, .62], [5.2, -.3, 190, .62], [5.2, -2.4, 180, .62], [2.7, -4.6, -80, .62], [2.72, -3.42, 0, .62, .75], [2.05, -1.28, 46, .58], [.85, .98, -100, .62], [.10, .65, -120, .62], [-1.25, 1.55, -55, .60], [-2.2, .05, 180, .44], [-1.455, -1.68, 105, .60, .45], [-.44, -2.19, 125, .56]] },
   canyon: { gates: [[1.0, -2.0, 45, .60], [2.5, -.55, 0, .60], [2.5, .85, 0, .60], [.95, 2.32, -70, .56], [-1.2, 3.1, -75, .54], [-3.0, 3.3, -95, .60], [-5.2, 3.2, -120, .62], [-4.6, 1.75, 90, .62], [-3.48, 1.0, 180, .50], [-3.60, -1.9, 185, .52], [-5.3, -3.6, -140, .62], [-3.45, -4.75, 100, .60], [-1.45, -4.9, 90, .56], [3.1, -4.2, 60, .64], [5.0, -2.3, 10, .62], [5.30, .15, 0, .64], [5.2, 3.6, -10, .62], [3.0, 4.6, -95, .62], [-.6, 1.5, 200, .62], [-1.25, .30, 170, .60], [-.55, -1.75, 150, .60]] },
-  beach: { gates: [[1.45, -3.35, 80, .62], [2.6, -2.55, 0, .66], [2.6, 2.0, 0, .66], [4.3, 1.75, 75, .64], [6.1, 2.7, 0, .64], [4.6, 3.75, -95, .64], [2.4, 3.25, -90, .66], [.4, 3.05, -95, .66], [-.67, 1.62, 186, .60], [-.83, -.42, 186, .60], [-1.5, -2.35, -100, .62], [-4.35, -2.0, -70, .62], [-5.35, -.25, 0, .62], [-4.85, 1.75, 90, .62], [-2.95, 1.75, 90, .58], [-1.4, 2.65, 85, .62], [.75, 1.45, 95, .62], [1.0, -1.3, 170, .62], [4.35, -2.0, 95, .62], [5.35, -2.95, 180, .62], [3.3, -3.55, -85, .62], [1.35, -1.75, -80, .62]] },
-  garden: { gates: [[1.7, -2.05, 60, .62], [3.0, -1.80, 0, .64], [3.0, 1.10, 0, .64], [3.36, 3.52, -90, .60], [.02, 3.55, -90, .62], [-2.05, 2.9, -100, .64], [-3.55, 3.15, -90, .64], [-4.75, 1.72, 180, .62], [-4.75, -1.92, 180, .62], [-3.58, -3.25, 30, .62], [-2.52, -3.25, 150, .62], [-1.62, -.62, 0, .60], [-.35, 1.62, 65, .60], [1.55, .60, 130, .62], [2.0, -1.55, 170, .62], [4.95, -1.25, 0, .64], [4.95, 2.92, 0, .66], [4.88, 4.0, -8, .64], [6.12, 3.45, 160, .64], [6.32, .7, 180, .62], [4.0, -2.0, -90, .62], [1.55, -1.95, -90, .62]] },
-  shop: { gates: [[1.25, -2.50, 80, .60], [2.75, -3.05, 82, .60], [3.80, -2.55, 5, .60], [3.75, 3.25, -25, .62], [2.75, 3.68, -90, .60], [.55, 3.68, -90, .60], [-.75, 3.0, -110, .60], [-3.2, 3.70, -90, .58], [-4.9, 2.6, 180, .62], [-4.2, -.45, 180, .60], [-4.2, -2.55, 180, .62], [-3.72, -3.42, 50, .60], [-2.45, -2.72, 85, .60], [-.66, -1.88, -25, .60], [-1.27, -.57, -25, .54], [-1.2, 2.2, 60, .60], [.2, 1.0, 150, .60], [2.72, -.32, 222, .60], [1.35, -1.25, -119, .60], [-.08, -2.25, 205, .62]] },
+  beach: { gates: [[1.45, -3.35, 80, .62], [2.6, -2.55, 0, .66], [2.6, -.10, 0, .62], [2.6, 2.0, 0, .66], [4.3, 1.75, 75, .64], [6.1, 2.7, 0, .64], [4.6, 3.75, -95, .64], [2.4, 3.25, -90, .66], [.4, 3.05, -95, .66], [-.67, 1.62, 186, .60], [-.77, .68, 186, .56], [-1.5, -2.35, -100, .62], [-4.35, -2.0, -70, .62], [-5.35, -.25, 0, .62], [-4.85, 1.75, 90, .62], [-3.62, 1.75, 90, .58], [-1.4, 2.65, 85, .62], [.75, 1.45, 95, .62], [1.0, -1.3, 170, .62], [4.35, -2.0, 95, .62], [5.35, -2.95, 180, .62], [3.3, -3.55, -85, .62], [1.35, -1.75, -80, .62]] },
+  garden: { gates: [[1.7, -2.05, 60, .62], [3.0, -1.80, 0, .64], [3.0, -.34, 0, .64], [3.36, 3.52, -90, .60], [1.80, 3.57, -90, .52], [-2.05, 2.9, -100, .64], [-3.55, 3.15, -90, .64], [-4.75, 1.72, 180, .62], [-4.75, -.08, 180, .62], [-4.75, -1.92, 180, .62], [-3.58, -3.25, 30, .62], [-2.52, -3.25, 150, .62], [-1.62, -.62, 0, .60], [-.35, 1.62, 65, .60], [1.55, .60, 130, .62], [2.0, -1.55, 170, .62], [4.95, -1.25, 0, .64], [4.95, .95, 0, .64], [4.95, 2.92, 0, .66], [4.88, 4.0, -8, .64], [6.12, 3.45, 160, .64], [6.32, .7, 180, .62], [4.0, -2.0, -90, .62], [1.55, -1.95, -90, .62]] },
+  shop: { gates: [[1.25, -2.50, 80, .60], [2.75, -3.05, 82, .60], [3.80, -2.55, 5, .60], [3.90, 1.40, 0, .60], [2.75, 3.68, -90, .60], [1.55, 3.66, -92, .60], [.10, 3.30, -85, .60], [-1.53, 3.70, -90, .60, .45], [-4.2, 1.86, 180, .44], [-4.2, .31, 180, .46], [-4.2, -1.28, 180, .60], [-3.72, -3.42, 50, .60], [-2.45, -2.72, 85, .60], [-.66, -1.88, -25, .60], [-1.27, -.57, -25, .54], [-1.2, 2.2, 60, .60], [.2, 1.0, 150, .60], [2.72, -.32, 222, .60], [1.35, -1.25, -119, .60], [-.08, -2.25, 205, .62]] },
 };
 for (const [id, c] of Object.entries(COURSES)) { c.id = id; c.gates.unshift([0, -3.02, 0, .66]); c.gates.push([0, -3.02, 180, .66]); }
 /** Whether a rock stands between the flags of a gate, or just before or behind it. */

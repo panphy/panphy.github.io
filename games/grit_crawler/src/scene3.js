@@ -3,8 +3,8 @@
 import * as THREE from 'three/webgpu';
 import { texture, uv, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, normalMap, attribute, uniform, varying, time, sin, clamp, max, min, pow, dot, normalize, abs, mx_noise_float, fract, floor, length, cameraPosition, cameraViewMatrix, equirectUV, positionWorldDirection, luminance, exp, sqrt, mod, instancedBufferAttribute, cross, step, pmremTexture } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { fbm, noise, sm, rand, reseed } from './world.js?v=20270101d'; import { bake, nrm, DT } from './scene.js?v=20270101d'; import { stone, plain } from './scene2.js?v=20270101d'; import { daisy, bush9, gnome } from './scene5.js?v=20270101d'; import { topple } from './topple.js?v=20270101d'; import { Weather } from './weather.js?v=20270101d'; import { parasol, surfboard, CLOTH } from './scene4.js?v=20270101d';
-import { HU, GZ, CELL, W as HALF } from './trail.js?v=20270101d';
+import { fbm, noise, sm, rand, reseed } from './world.js?v=20270101e'; import { bake, nrm, DT } from './scene.js?v=20270101e'; import { stone, plain } from './scene2.js?v=20270101e'; import { daisy, bush9, gnome } from './scene5.js?v=20270101e'; import { topple } from './topple.js?v=20270101e'; import { Weather } from './weather.js?v=20270101e'; import { parasol, surfboard, CLOTH } from './scene4.js?v=20270101e';
+import { HU, GZ, CELL, W as HALF } from './trail.js?v=20270101e';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), SPAN = 9, DIR = V(.57, .60, .56).normalize();
 
 export function trail(scene, T, w, Q, night, rain) {

@@ -1,9 +1,9 @@
 // Draws the loose things of a Time Trials map wherever loose.js has them, and says when something is knocked.
 import * as THREE from 'three/webgpu';
-import { texture, uv, vec2, vec3, float, mix, smoothstep, sin, abs, length, positionGeometry, mx_noise_float, normalGeometry } from 'three/tsl';
-import { bake, nrm } from './scene.js?v=20270101d';
+import { atan, fract, step, texture, uv, vec2, vec3, float, mix, smoothstep, sin, abs, length, positionGeometry, mx_noise_float, normalGeometry } from 'three/tsl';
+import { bake, nrm } from './scene.js?v=20270101e';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { plain } from './scene2.js?v=20270101d'; import { surfboard } from './scene4.js?v=20270101d';
+import { plain } from './scene2.js?v=20270101e'; import { surfboard } from './scene4.js?v=20270101e';
 
 const lathe = (L, n = 40) => new THREE.LatheGeometry(L.map(q => new THREE.Vector2(...q)), n), paint = (c, r, two) => { const m = new THREE.MeshStandardNodeMaterial({ side: two ? THREE.DoubleSide : THREE.FrontSide }); m.colorNode = c; m.roughnessNode = float(r); return m; };
 /** what each kind looks like: [shape, material], its foot at 0 */
@@ -34,25 +34,27 @@ const LOOK = {
   // three boards on two battens
   plank: (T, { a, b, c }) => { const L = [], w = a * 2 / 3, box = (x, y, z, X, Y, Z) => { const g = new THREE.BoxGeometry(x, y, z), p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv; g.translate(X, Y, Z); for (let i = 0; i < p.count; i++) Math.abs(n.getY(i)) > .5 ? t.setXY(i, p.getX(i) * 1.5 + Z, p.getZ(i) * 1.5) : Math.abs(n.getX(i)) > .5 ? t.setXY(i, p.getY(i) * 1.5, p.getZ(i) * 1.5) : t.setXY(i, p.getX(i) * 1.5, p.getY(i) * 1.5); L.push(g); }; for (const i of [-1, 0, 1]) box(w - .006, b * 2, c * 2 - [.012, 0, .02][i + 1], i * w, 0, 0); for (const z of [-.72, .72]) box(a * 2 - .03, .016, .05, 0, -b - .008, z * c); const m = new THREE.MeshStandardNodeMaterial(); m.colorNode = texture(T.wood, uv()).rgb.mul(vec3(1.08, .96, .80)); m.roughnessNode = float(.8); m.normalNode = nrm(T.wood_n, uv(), 1.3); return [[mergeGeometries(L), m]]; },
   // a length of steel pipe
-  pipe: (T, { a, b }) => { const g = new THREE.LatheGeometry([[b - .007, -a], [b - .001, -a], [b, -a + .002], [b, a - .002], [b - .001, a], [b - .007, a], [b - .007, -a]].map(q => new THREE.Vector2(...q)), 56); g.rotateZ(Math.PI / 2); const P = positionGeometry, rust = smoothstep(.50, .72, mx_noise_float(P.mul(vec3(6, 15, 15))).mul(.5).add(.5).add(mx_noise_float(P.mul(70)).mul(.12))), m = new THREE.MeshStandardNodeMaterial(); m.colorNode = mix(vec3(.34, .35, .36), vec3(.20, .075, .028), rust); m.roughnessNode = mix(float(.34), float(.9), rust); m.metalnessNode = rust.oneMinus().mul(.9); return [[g, m]]; },
+  pipe: (T, { a, b }) => { const g = new THREE.LatheGeometry([[b - .007, -a], [b - .001, -a], [b, -a + .002], [b, a - .002], [b - .001, a], [b - .007, a], [b - .007, -a]].map(q => new THREE.Vector2(...q)), 56); g.rotateZ(Math.PI / 2); const P = positionGeometry, rust = smoothstep(.50, .72, mx_noise_float(P.mul(vec3(6, 15, 15))).mul(.5).add(.5).add(mx_noise_float(P.mul(70)).mul(.12))), m = new THREE.MeshStandardNodeMaterial(); m.colorNode = mix(vec3(.34, .35, .36), vec3(.20, .075, .028), rust); m.roughnessNode = mix(float(.34), float(.9), rust); m.metalnessNode = rust.oneMinus().mul(.9); const W = []; for (const s of [-1, 1]) for (const e of [-1, 1]) { const H = new THREE.Shape([[.018, 0], [.118, 0], [.118, .046]].map(q => new THREE.Vector2(...q))), w = new THREE.ExtrudeGeometry(H, { depth: .055, bevelEnabled: false }); w.translate(0, -b, -.0275); w.rotateY(e > 0 ? -Math.PI / 2 : Math.PI / 2); w.translate(s * .14, 0, 0); W.push(w); } const wm = new THREE.MeshStandardNodeMaterial(); wm.colorNode = texture(T.wood, uv().mul(3)).rgb.mul(vec3(1.0, .82, .60)); wm.roughnessNode = float(.85); return [[g, m], [mergeGeometries(W), wm]]; },
   // a platform trolley: a ribbed rubber mat on a red frame, with four casters
-  cart9: (T, { a, b, c, y }) => {
+  cart9: (T, q) => { const { a, b, c, y } = q;
     const frame = [], dark = [], put = (L, g, X, Y, Z) => L.push(g.translate(X, Y, Z)), B = (x, y, z) => new THREE.BoxGeometry(x, y, z); for (const s of [-1, 1]) { put(frame, B(.022, b * 2 - .008, c * 2), s * (a - .011), -.004, 0); put(frame, B(a * 2, b * 2 - .008, .022), 0, -.004, s * (c - .011)); for (const e of [-1, 1]) { const X = s * (a - .055), Z = e * (c - .075), r = (y - b) / 2 + .008, f = B(.026, .010, .030); put(frame, f, X, -b - .003, Z); for (const k of [-1, 1]) put(frame, B(.003, r * 1.3, .016), X + k * .0125, -b - r * .55, Z); const w = new THREE.CylinderGeometry(r, r, .019, 26); w.rotateZ(Math.PI / 2); put(dark, w, X, -y + r, Z); } }
-    const mat = B(a * 2 - .046, .012, c * 2 - .046).translate(0, b - .006, 0), rib = sin(positionGeometry.x.mul(520)).mul(.5).add(.5), F = paint(vec3(.50, .030, .018).mul(mx_noise_float(positionGeometry.mul(40)).mul(.12).add(1)), .38), M = paint(vec3(.030).mul(rib.mul(.8).add(.55)), .85); return [[mergeGeometries(frame), F], [mergeGeometries(dark), paint(vec3(.022), .6)], [mat, M]];
+    // the elastic cord that pulls it home, hooked under the frame and on the deck behind: it grows as the trolley rolls away
+    const cord = new THREE.CylinderGeometry(.0055, .0055, 1, 10, 1).rotateX(Math.PI / 2).translate(0, 0, -.5), cm = paint(mix(vec3(.42, .17, .012), vec3(.03), step(.5, fract(positionGeometry.z.mul(26).add(atan(positionGeometry.y, positionGeometry.x).mul(.16))))), .7);
+    const mat = B(a * 2 - .046, .012, c * 2 - .046).translate(0, b - .006, 0), rib = sin(positionGeometry.x.mul(520)).mul(.5).add(.5), F = paint(vec3(.50, .030, .018).mul(mx_noise_float(positionGeometry.mul(40)).mul(.12).add(1)), .38), M = paint(vec3(.030).mul(rib.mul(.8).add(.55)), .85); return [[mergeGeometries(frame), F], [mergeGeometries(dark), paint(vec3(.022), .6)], [mat, M], [cord, cm, (M, Z) => M.multiply(Z.makeTranslation(0, -b - .012, .31 - c)).multiply(Z.makeScale(1, 1, q.s + .33))]];
   },
 };
 const shop = (T, n, metal) => T.shopG[n].map(q => [bake(q), plain(T, n, { metal, side: THREE.DoubleSide })]);
 
 export function things(world, kit, T, scene, props) {
-  const by = new Map(), M = new THREE.Matrix4(), Z = new THREE.Matrix4(); for (const q of world.mov) { const k = q.k === 'rock' || q.k === 'log' ? q.it.n : q.k; if (!by.has(k)) by.set(k, []); by.get(k).push(q); }
+  const by = new Map(), M = new THREE.Matrix4(), M1 = new THREE.Matrix4(), Z = new THREE.Matrix4(); for (const q of world.mov) { const k = q.k === 'rock' || q.k === 'log' ? q.it.n : q.k; if (!by.has(k)) by.set(k, []); by.get(k).push(q); }
   const sets = []; for (const [k, L] of by) {
-    let parts; if (k === 'cone') parts = [props.cones]; else { const look = LOOK[k] ? LOOK[k](T, L[0]) : [kit.rock(k)]; parts = look.map(([g, m]) => { m.shadowSide = THREE.FrontSide; /* so the shadow starts right at its foot */ const o = new THREE.InstancedMesh(g, m, L.length); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (!LOOK[k]) o.name = 'rock'; scene.add(o); return o; }); }
+    let parts; if (k === 'cone') parts = [props.cones]; else { const look = LOOK[k] ? LOOK[k](T, L[0]) : [kit.rock(k)]; parts = look.map(([g, m, fit]) => { m.shadowSide = THREE.FrontSide; /* so the shadow starts right at its foot */ const o = new THREE.InstancedMesh(g, m, L.length); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.fit = fit; if (!LOOK[k]) o.name = 'rock'; scene.add(o); return o; }); }
     sets.push({ L, parts, was: L.map(() => 0), done: L.map(() => false) });
   }
   const tick = () => {
     let loud = 0, say = null; for (const s of sets) { let moved = false; s.L.forEach((q, i) => {
       const v = Math.hypot(...q.v), hit = Math.abs(v - s.was[i]); s.was[i] = v; if (!q.asleep && hit > .16) { const g = Math.min(1, hit * .5) * Math.min(1, .45 + q.m * .4); if (g > loud) { loud = g; say = q.say; } } if (q.asleep && s.done[i]) return; s.done[i] = q.asleep; moved = true;
-      const R = q.R, p = q.p, it = q.it; if (q.sync && it.R === R) { const c = it.s; M.set(R[0] * c, R[1] * c, R[2] * c, it.x, R[3] * c, R[4] * c, R[5] * c, it.y, R[6] * c, R[7] * c, R[8] * c, it.z, 0, 0, 0, 1); } else M.set(R[0], R[1], R[2], p[0], R[3], R[4], R[5], p[1], R[6], R[7], R[8], p[2], 0, 0, 0, 1).multiply(Z.makeTranslation(0, q.lo, 0)); for (const o of s.parts) o.setMatrixAt(i, M);
+      const R = q.R, p = q.p, it = q.it; if (q.sync && it.R === R) { const c = it.s; M.set(R[0] * c, R[1] * c, R[2] * c, it.x, R[3] * c, R[4] * c, R[5] * c, it.y, R[6] * c, R[7] * c, R[8] * c, it.z, 0, 0, 0, 1); } else M.set(R[0], R[1], R[2], p[0], R[3], R[4], R[5], p[1], R[6], R[7], R[8], p[2], 0, 0, 0, 1).multiply(Z.makeTranslation(0, q.lo, 0)); for (const o of s.parts) o.setMatrixAt(i, o.fit ? o.fit(M1.copy(M), Z) : M);
     }); if (moved) for (const o of s.parts) o.instanceMatrix.needsUpdate = true; } return { loud, say };
   }; tick();
   return { tick, reset: () => { world.tidy(); for (const s of sets) { s.done.fill(false); s.was.fill(0); } tick(); } };
