@@ -58,7 +58,7 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .tile::after { content: ""; position: absolute; left: calc(2.6 * var(--k)); top: calc(2.4 * var(--k)); width: calc(29.4 * var(--k)); height: calc(38.6 * var(--k)); background: url(img/tiles.webp) calc(var(--col) * 12.5%) calc(var(--row) * 25%) / 900% 500%; mix-blend-mode: multiply; filter: brightness(1.05); }
 .tile.back::before { background-position-x: 100%; } .tile.back::after { display: none; }
 
-#seats, .round, .calls, .hint, .menu, .shout, .toast, .tally { filter: var(--tone); }
+#seats, .round, .calls, .hint, .menu, .shout, .toast, .counting { filter: var(--tone); }
 #seats { position: absolute; inset: 0; pointer-events: none; }
 .play.under { visibility: hidden; }
 
@@ -95,7 +95,7 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .round .piece { --z: calc(.86 * var(--u)); position: absolute; left: 0; top: 0; }
 .slip { display: block; margin: calc(5 * var(--u)) 0 0 calc(37 * var(--u)); padding: calc(3 * var(--u)) calc(9 * var(--u)) calc(3 * var(--u)) calc(17 * var(--u)); rotate: 1.6deg; font-family: var(--hand); font-size: calc(14 * var(--u)); line-height: calc(16.5 * var(--u)); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .slip > * { display: block; } .slip b { color: #bb2418; font-weight: 400; -webkit-text-stroke: .025em; }
-.slip, .hint, .toast, .notice, .tally { color: #1d3a6c; background: repeating-linear-gradient(#0000 0 calc(5.6 * var(--u)), #5696b047 calc(5.6 * var(--u)) calc(6.3 * var(--u))) #fbf5e0; border: calc(1.3 * var(--u)) solid #231528; border-radius: calc(1.5 * var(--u)); box-shadow: calc(2.6 * var(--u)) calc(2.6 * var(--u)) 0 #1a123866; }
+.slip, .hint, .toast, .notice, .counting { color: #1d3a6c; background: repeating-linear-gradient(#0000 0 calc(5.6 * var(--u)), #5696b047 calc(5.6 * var(--u)) calc(6.3 * var(--u))) #fbf5e0; border: calc(1.3 * var(--u)) solid #231528; border-radius: calc(1.5 * var(--u)); box-shadow: calc(2.6 * var(--u)) calc(2.6 * var(--u)) 0 #1a123866; }
 
 /* The player's tiles are drawn on the canvas; these buttons lie over them. */
 .hand button { position: absolute; bottom: 0; left: calc(var(--x) * var(--u)); width: calc(var(--w) * var(--u)); height: calc(80 * var(--u)); padding: 0; background: none; border: 0; border-radius: calc(8 * var(--u)); touch-action: none; }
@@ -116,7 +116,7 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .toast { position: absolute; left: 50%; top: 34%; translate: -50% -50%; rotate: -.8deg; pointer-events: none; display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(7 * var(--u)) calc(20 * var(--u)); font-size: calc(21 * var(--u)); white-space: nowrap; animation: pop .2s ease-out; }
 .toast .tile { --w: calc(30 * var(--u)); }
 /* What the dice came to, and then the count along the walls. */
-.tally { position: absolute; translate: -50% -50%; rotate: -2deg; pointer-events: none; min-width: calc(34 * var(--u)); padding: calc(3 * var(--u)) calc(7 * var(--u)); text-align: center; font-family: var(--hand); font-size: calc(24 * var(--u)); line-height: 1.15; font-variant-numeric: tabular-nums; -webkit-text-stroke: .025em; }
+.counting { position: absolute; translate: -50% -50%; rotate: -2deg; pointer-events: none; min-width: calc(34 * var(--u)); padding: calc(3 * var(--u)) calc(7 * var(--u)); text-align: center; font-family: var(--hand); font-size: calc(24 * var(--u)); line-height: 1.15; font-variant-numeric: tabular-nums; -webkit-text-stroke: .025em; }
 /* With friends: who is away, the last seconds, and a line that stays while something is wrong. */
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tag .name { max-width: 4.2em; } :lang(en) .tag .name { max-width: 6.4em; } .tag.out .name, .tag.out .score { opacity: .45; }
 .clock { position: absolute; left: 0; right: 0; bottom: 0; height: calc(4 * var(--u)); border-radius: 9px; background: #d8331f; opacity: 0; transform-origin: 0 50%; animation: run-down linear; } .tag .clock { left: calc(38 * var(--u)); right: calc(9 * var(--u)); bottom: calc(5 * var(--u)); height: calc(3 * var(--u)); } #seats > .clock { right: auto; bottom: calc(74 * var(--u)); } .calls .clock { left: 0; right: 0; bottom: calc(-5 * var(--u)); }
@@ -149,7 +149,7 @@ body.at-home { background: #7f9b8c; }
 :lang(en) { --hand: "Caveat", "Mahjong Hand", "Mahjong Hand Names", "Iansui", cursive; } /* Caveat is small for its size; font-size-adjust gives a font standing in for it the same height */
 .sheet-box:lang(en) { font-family: var(--hand); font-size-adjust: 0.3621875; font-size: calc(21 * var(--z)); font-weight: 600; line-height: 1.2; } .sheet-box:lang(en) :is(.choices, .key) { font-family: var(--font); font-size-adjust: none; font-size: calc(15.5 * var(--z)); }
 .sheet:lang(en) h2, .sheet:lang(en) h2 b { font-size: calc(36 * var(--z)); font-weight: 700; -webkit-text-stroke: 0; } .slip:lang(en) { font-size: calc(18 * var(--u)); font-weight: 600; } .hint > b:lang(en), .toast:lang(en), .notice:lang(en) { font-size: calc(21 * var(--u)); font-weight: 600; -webkit-text-stroke: 0; }
-.tally:lang(en) { font-size: calc(29 * var(--u)); font-weight: 700; -webkit-text-stroke: 0; }
+.counting:lang(en) { font-size: calc(29 * var(--u)); font-weight: 700; -webkit-text-stroke: 0; }
 .sheet-box:not(:lang(en)) { font-family: var(--hand); font-size: calc(19 * var(--z)); font-synthesis: none; -webkit-text-stroke: .03em; } .sheet-box:not(:lang(en)) p { line-height: 1.45; } .sheet-box:not(:lang(en)) :is(.choices, .key) { font-family: var(--font); font-size: calc(15.5 * var(--z)); -webkit-text-stroke: 0; }
 /* Sheets of squared paper. The paper is a picture whose corners keep their shape while its middle stretches. */
 .sheet { position: absolute; inset: 0; z-index: 5; display: flex; background: #120d2673; padding: calc(4px + var(--pt)) calc(8px + var(--pr)) calc(4px + var(--pb)) calc(8px + var(--pl)); }

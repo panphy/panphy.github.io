@@ -17,3 +17,11 @@ test('letters of a font are asked for once each, in an address that keeps them w
   assert.deepEqual(missing('Chiron Hei HK', '宜 忌宜A&'), ['&', 'A', '宜', '忌']);
   const url = new URL(request('Chiron Hei HK', ['&', '+', '#', '宜'])); assert.equal(url.searchParams.get('text'), '&+#宜'); assert.equal(url.searchParams.get('family'), 'Chiron Hei HK:wght@600..900');
 });
+
+test('nothing on the table shares its class with the sheets', () => {
+  // The count after the dice was once called .tally too, and moved the score table on the results sheet over the winning hand.
+  const html = readFileSync(new URL('../../mahjong.html', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('h(`div.tally'), 'the score table');
+  assert.doesNotMatch(html, /class="(?:[^"]* )?tally[ "]/);
+});
