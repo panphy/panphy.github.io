@@ -24,19 +24,19 @@ const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v)), RAD = Math.PI /
 const CELL = .05, X = 7.5, Z = 6.5, NX = Math.round(2 * X / CELL), NZ = Math.round(2 * Z / CELL);
 const FRAME = .02, STEPS = 24; // 24 physics steps in every 1/50 s
 /** Spots the driver has to go through on the way to a gate, where the cheapest way is not the one meant. */
-const VIA = { garden: { 19: [[5.35, 4.55]] }, wood: { 21: [[-2.2, 1.35]], 22: [[-2.2, -1.3]] } };
+const VIA = { garden: { 21: [[5.35, 4.55]] }, wood: { 21: [[-2.2, 1.35]], 22: [[-2.2, -1.3]] } };
 /** Narrow things to keep to the middle of, from one end to the other: x, z, x, z, and how far out to stay away from the edge. */
 const LANES = {
-  wood: [[-2.2, -1.35, -2.2, 1.35, .30], [-1.65, -1.626, -.42, -1.955, .34]],
+  wood: [[-2.2, -1.35, -2.2, 1.35, .30], [-1.65, -1.626, -.42, -1.955, .34], [1.55, -1.77, 2.85, -.50, .30], [-1.6, -2.70, -3.2, -2.70, .24]],
   canyon: [[1.0, 2.3, .3, 2.55, .3], [.3, 2.55, -1.2, 3.1, .3], [-1.2, 3.1, -2.3, 3.28, .3], [-2.3, 3.28, -3.1, 3.3, .3], [-3.5, 1.3, -3.8, 0, .02], [-3.8, 0, -3.42, -1, .02], [-3.42, -1, -3.62, -2.1, .02],
     [-2.9, -4.94, -1.5, -4.98, .24], [-1.5, -4.98, 0, -4.97, .24], [5.3, -.65, 5.3, .95, .26]],
   beach: [[2.6, -2.7, 2.6, 1.7, .36], [-.65, 1.45, -.85, -.25, .28], [-4.2, 1.75, -3.1, 1.75, .30]],
   garden: [[3.0, -1.7, 3.0, 1.0, .30], [4.95, -.95, 4.95, 2.75, .30], [3.25, 3.55, .15, 3.55, .24]],
-  shop: [[-4.2, -.1, -4.2, 3.1, .36], [-2.75, 3.7, -1.2, 3.7, .34], [2.7, 3.66, .5, 3.66, .2], [-4.2, -2.0, -4.2, -.5, .2], [-.89, -1.38, -1.61, .16, .20], [2.45, -.64, .3, -1.83, .22]],
+  shop: [[3.9, -2.15, 3.9, 2.9, .30], [-4.2, -.1, -4.2, 3.1, .36], [-2.75, 3.7, -1.2, 3.7, .34], [2.7, 3.66, .5, 3.66, .2], [-4.2, -2.0, -4.2, -.5, .2], [-.89, -1.38, -1.61, .16, .20], [2.45, -.64, .3, -1.83, .22]],
 };
 
 /** Gates where the truck is meant to go over something, by number. */
-const OVER = { wood: [19, 21, 22, 23], canyon: [16], beach: [10], garden: [4, 5], shop: [15, 19] };
+const OVER = { wood: [2, 16, 17, 19, 21, 22, 23], canyon: [16], beach: [3, 11, 16], garden: [3, 4, 5, 9, 18], shop: [4, 6, 8, 9, 10, 11, 15, 19] };
 /** Gates with something 15 cm tall in the way, leaving less than a truck's width to pass beside it. */
 function blocked(world, course) {
   const o = [0, 0, 1, 0, 1, 0, 0, null], tall = (x, z) => { const g = world.height(x, z); for (let y = g + .7; y > g + .15; y -= .01) { world.query(x, y, z, o); if (o[0] > 0) return true; } return false; }; world.around = world.mov;

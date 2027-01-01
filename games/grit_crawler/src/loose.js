@@ -1,7 +1,7 @@
 // The loose things on the Time Trials maps. Light ones stand where a corner can be cut; heavier ones lie in the way and have to be pushed.
-import { Loose, Rigid, Trail, Raft, Hinge, Spin } from './trail.js?v=20270101d';
+import { Loose, Rigid, Trail, Raft, Hinge, Spin } from './trail.js?v=20270101e';
 
-import { KNOB, FERRY } from './maps.js?v=20270101d';
+import { KNOB, FERRY } from './maps.js?v=20270101e';
 
 const { abs, hypot, sin, cos, max, min, sign, PI } = Math, D = PI / 180;
 /** box: width, height, length. cyl: radius at the foot, radius at the top, height. cg: how high the weight sits. m: kg, beside a truck of 3. */
@@ -34,7 +34,7 @@ const LAYOUT = {
   canyon: () => [...rocks([['n0', 1.42, -4.72, .30, 20], ['n4', 1.62, -4.45, .30, 100], ['n1', 1.78, -4.78, .32, 220], ['n3', 1.40, -4.98, .28, 60], ['n2', 1.92, -4.46, .24, 10]]), log('qlog0', 5.27, 1.55, .92, 0),
     ...[[3.42, -3.42], [-4.02, 2.42], [1.55, 3.75], [-3.10, -4.05]].flatMap(([x, z], i) => [['n3', .36], ['n1', .27], ['n0', .22], ['n4', .13]].map(([n, s], j) => ({ k: 'rock', n, x, z, s, yaw: i * 1.3 + j * 2.1, up: 0, stack: 1 })))],
   shop: () => [...row(-.50, 1.60, 130, [['carton', -.26, 0, 90], ['carton', .27, 0, 92], ['carton', .0, .335, 88]]), at('carton', -2.55, 1.1, 23), at('carton', -2.25, 1.62, 86), at('carton', -5.2, 3.3, 6), at('carton', -5.22, 3.28, 28, .335), at('carton', 3.3, 4.35, 17),
-    at('tyre', .28, -.98), at('tyre', -1.7, -1.35), at('tyre', .95, 1.55), at('tyre', 4.45, -4.2), at('stool', -.55, 4.22), at('stool', 2.9, -4.2), at('can', 2.45, .55, 52), at('toolbox', -1.02, .78, -34),
+    at('tyre', .28, -.98), at('tyre', -1.7, -1.35), at('tyre', .95, 1.55), at('tyre', 4.45, -4.2), at('stool', 5.0, 2.9), at('stool', 2.9, -4.2), at('can', 2.45, .55, 52), at('toolbox', -1.02, .78, -34),
     ...row(3.36, -2.88, 60, [['spray', -.16], ['spray', -.05, 0, 40, {}, .05], ['spray', .06], ['spray', .17, 0, 80, {}, .04]])],
   beach: () => [...pins(-.62, 2.32, 119), log('qlog0', 1.42, 3.17, .95, 175), at('pail', 1.20, .55, 40), at('pail', 1.42, -2.72, 100), at('pail', 1.62, -2.86, 10, 0, { flip: 1 }),
     ...rocks([['n0', 2.28, -2.62, .22, 40], ['n3', 2.42, -2.92, .24, 160], ['n1', 2.10, -2.88, .19, 280]])],
@@ -95,16 +95,16 @@ class Cart extends Hinge {
   vel(o) { o[0] = sin(this.yaw) * this.sp; o[1] = 0; o[2] = cos(this.yaw) * this.sp; return o; }
   take(P, x, y, z) { this.F += .5 * (x * sin(this.yaw) + z * cos(this.yaw)); this.hit = 1; }
   run(h) {
-    if (this.asleep && !this.hit) return; this.asleep = false; let v = this.sp + this.F / this.m * h; const f = ((this.hit ? .45 : .10) + .35 * abs(v)) / this.m * h; if (!this.hit && this.s) v -= .22 * h; /* the floor falls a little toward where it came from: empty, it rolls home */ v = abs(v) <= f ? 0 : v - sign(v) * f; this.F = 0; let s = this.s + v * h; if (s < 0 || s > this.reach) { s = s < 0 ? 0 : this.reach; v *= -.15; }
+    if (this.asleep && !this.hit) return; this.asleep = false; let v = this.sp + this.F / this.m * h; if (this.s) v -= .28 / this.m * h; /* an elastic cord pulls it home, too weak to move it with a truck on it */ const f = ((this.hit ? .30 : .08) + .30 * abs(v)) / this.m * h; v = abs(v) <= f ? 0 : v - sign(v) * f; this.F = 0; let s = this.s + v * h; if (s < 0 || s > this.reach) { s = s < 0 ? 0 : this.reach; v *= -.15; }
     this.s = s; this.sp = v; this.om = v * 9; /* for its sound */ this.x = this.p[0] = this.x0 + sin(this.yaw) * s; this.z = this.p[2] = this.z0 + cos(this.yaw) * s; if (!this.hit && !v && !s) this.asleep = true; this.hit = 0;
   }
 }
 /** The bigger things that move, one or two a map. Each belongs to a gate, so there is no way round. */
 const tips = (o, hold) => { const q = new Hinge({ pitch: 1, up: 0, back: 0, kind: 3, hold: -hold, ...o }); q.lim = Math.asin((o.y - o.b - o.g + .008) / o.c); q.rest = -q.lim; q.reset(); return q; }; // its near end comes back down by itself
 const PARTS = {
-  canyon: w => { const g = w.height(KNOB.x, KNOB.z - .7); return [tips({ k: 'slab', sort: 'slab', x: KNOB.x, y: g + KNOB.h + .026, z: KNOB.z, g, yaw: 16 * D, a: .33, b: .026, c: .66, J: 1.0, damp: 1.0, stop: 900, grip: 1, kind: 2 }, 1.2)]; },
-  wood: w => { const x = .10, z = .65, r = .12; return [new Spin({ k: 'trunk', sort: 'spin', x, z, y: w.height(x, z) + .115 - r, yaw: -120 * D, pitch: 1, up: 0, a: .68, b: r, c: r, lim: 9, rest: 0, J: .05, damp: .35, grip: .9, kind: 3 })]; },
-  shop: () => { const F = FERRY, l = .46, k = F.gap - 2 * l - .012, e = -k / 2, x = F.x + sin(F.yaw) * e, z = F.z + cos(F.yaw) * e; return [new Spin({ k: 'pipe', sort: 'spin', x: -1.27, z: -.57, y: .081, yaw: -25 * D, pitch: 1, up: 0, a: .33, b: .081, c: .081, lim: 9, rest: 0, J: .05, damp: 2, grip: .7, kind: 6 }), tips({ k: 'plank', sort: 'plank', x: -1.27, y: .162 + .016, z: -.57, g: 0, yaw: -25 * D, a: .235, b: .016, c: .76, J: .2, damp: .55, stop: 420, grip: .92 }, .35), new Cart({ k: 'cart9', sort: 'spin', x, z, x0: x, z0: z, y: F.y - .027, yaw: F.yaw, up: 0, a: .23, b: .027, c: l, m: 1.5, reach: k, lim: 0, grip: .9, kind: 6 })]; },
+  canyon: w => { const g = w.height(KNOB.x, KNOB.z - .7); return [tips({ k: 'slab', sort: 'slab', x: KNOB.x, y: g + KNOB.h + .026, z: KNOB.z, g, yaw: 16 * D, a: .33, b: .026, c: .66, J: 15, damp: 5, stop: 20000, grip: 1, kind: 2 }, 1.5)]; },
+  wood: w => { const x = .10, z = .65, r = .12; return [new Spin({ k: 'trunk', sort: 'spin', x, z, y: w.height(x, z) + .115 - r, yaw: -120 * D, pitch: 1, up: 0, a: .68, b: r, c: r, lim: 9, rest: 0, J: .28, damp: .38, grip: .9, kind: 3 })]; },
+  shop: () => { const F = FERRY, l = .46, k = F.gap - 2 * l - .012, e = -k / 2, x = F.x + sin(F.yaw) * e, z = F.z + cos(F.yaw) * e; return [new Spin({ k: 'pipe', sort: 'spin', x: -1.27, z: -.57, y: .081, yaw: -25 * D, pitch: 1, up: 0, a: .33, b: .081, c: .081, lim: 9, rest: 0, J: 1e6, damp: 0, grip: .7, kind: 6 }), tips({ k: 'plank', sort: 'plank', x: -1.27, y: .162 + .016, z: -.57, g: 0, yaw: -25 * D, a: .235, b: .016, c: .76, J: 1.6, damp: 1.2, stop: 5000, grip: .92 }, .35), new Cart({ k: 'cart9', sort: 'spin', x, z, x0: x, z0: z, y: F.y - .027, yaw: F.yaw, up: 0, a: .23, b: .027, c: l, m: 3, reach: k, lim: 0, grip: .9, kind: 6 })]; },
 };
 
 /** Stand a stone on whatever is under it, its weight over the middle. It would not stay there long, but it sleeps until something touches it. */

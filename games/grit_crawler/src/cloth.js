@@ -1,5 +1,5 @@
 // A towel on the sand: a net of small weights that hang together. A rolling tire holds it down, a spinning one drags it along and rucks it up.
-import { fbm } from './world.js?v=20270101d';
+import { fbm } from './world.js?v=20270101e';
 const { abs, hypot, max, min, sin, cos, sqrt, round } = Math, STEP = 1 / 90, LIFT = .008, WIDE = .030;
 /** where: { x, z, yaw, a, l }, its middle, heading, width and length. cell is the mesh of the net. */
 export class Cloth {
