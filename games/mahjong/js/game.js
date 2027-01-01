@@ -3,7 +3,7 @@
 
    A game is one plain object that survives JSON. Seats are 0 to 3 in playing order: seat + 1 is the
    player on the right, who plays next.
-     const game = startGame({ rounds: 4 });   the first dealer chosen by dice; newGame is told who it is
+     const game = startGame({ rounds: 4 });   the first dealer chosen by dice, thrown by seat 0 or the one given; newGame is told who it is
      deal(game);
      actions(game, seat)        what that seat may do now, [] when it is not asked
      act(game, seat, action)    does one of them and returns what happened, for the table to show
@@ -39,8 +39,8 @@ export function newGame(options = {}, firstDealer = 0) {
     scores: [0, 0, 0, 0], phase: 'idle'
   };
 }
-export function startGame(options, randomInt = secureInt) {
-  const dice = rollDice(randomInt); return { ...newGame(options, countedTo(0, dice)), firstThrow: { seat: 0, dice } };
+export function startGame(options, thrower = 0, randomInt = secureInt) {
+  const dice = rollDice(randomInt); return { ...newGame(options, countedTo(thrower, dice)), firstThrow: { seat: thrower, dice } };
 }
 export const seatWind = (game, seat) => distance(game.dealer, seat);
 

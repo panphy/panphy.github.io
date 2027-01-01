@@ -19,12 +19,12 @@ test('the dice choose the wall and the pair the tiles are taken from', () => {
 
 test('the count, to the right, ends at the first dealer, and each seat is about as likely', () => {
   assert.equal(countedTo(0, [1, 1, 1]), 2); assert.equal(countedTo(2, [1, 1, 1]), 0); assert.equal(countedTo(1, [4, 4, 1]), 1); // nine comes back to the first
-  const r = seededInt(11); const times = [0, 0, 0, 0]; for (let i = 0; i < 4000; i++) { const game = startGame({}, r); assert.equal(game.dealer, countedTo(0, game.firstThrow.dice)); times[game.dealer]++; }
+  const r = seededInt(11); const times = [0, 0, 0, 0]; for (let i = 0; i < 4000; i++) { const game = startGame({}, i % 4, r); assert.equal(game.firstThrow.seat, i % 4); assert.equal(game.dealer, countedTo(i % 4, game.firstThrow.dice)); times[game.dealer]++; }
   assert.ok(times.every((n) => n > 880 && n < 1120), times.join());
 });
 
 test('the throw for the dealer is shown with the first hand of a game and no other', () => {
-  const game = startGame({ flowerWins: false }, seededInt(3)); const { firstThrow } = game; assert.equal(game.dealer, game.firstDealer);
+  const game = startGame({ flowerWins: false }, 3, seededInt(3)); const { firstThrow } = game; assert.equal(game.dealer, game.firstDealer);
   deal(game); assert.deepEqual(view(game, 2).firstThrow, firstThrow);
   while (game.phase !== 'over') { const seat = [0, 1, 2, 3].find((s) => actions(game, s).length); const may = actions(game, seat); act(game, seat, may.find((a) => a.type === 'pass') ?? may.find((a) => a.type === 'discard')); }
   nextHand(game); deal(game); assert.equal('firstThrow' in view(game, 2), false);
