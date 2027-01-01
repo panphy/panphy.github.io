@@ -12,7 +12,7 @@ const WORDS = {
   finalScores: ['打完一場', 'Final scores'], seatWind: ['門風', 'Seat wind'],
   players: ['牌腳', 'Players'], face: ['頭像', 'Avatar'], pickFace: ['揀頭像', 'Choose an avatar'], random: ['隨機', 'Random'],
   mood: ['枱面', 'Table'], auto: ['每圈轉', 'By round'], sound: ['聲音', 'Sound'], music: ['音樂', 'Music'], on: ['開', 'On'], off: ['關', 'Off'],
-  tap: ['出牌', 'Discarding'], oneTap: ['撳一下', 'One tap'], twoTaps: ['撳兩下', 'Two taps'], showWaits: ['叫糊提示', 'Show waits'],
+  tap: ['出牌', 'Discarding'], oneTap: ['撳一下', 'One tap'], twoTaps: ['撳兩下', 'Two taps'], showWaits: ['叫糊提示', 'Show waits'], count: ['數牌動畫', 'Counting animation'],
   home: ['屋企', 'Home'], cafe: ['冰室', 'Cafe'], parlor: ['麻雀枱', 'Mahjong table'], rooftop: ['天台', 'Rooftop'],
   tiles: ['麻雀牌', 'Tiles'], withTable: ['跟枱面', 'With the table'], classic: ['經典', 'Classic'], bamboo: ['竹背', 'Bamboo'], sky: ['粉藍', 'Sky blue'], rosewood: ['酸枝', 'Rosewood'], pearl: ['貝母', 'Pearl'], orange: ['橙', 'Orange'],
   rounds: ['打幾多圈', 'Rounds'], rounds1: ['一圈', '1'], rounds2: ['兩圈', '2'], rounds4: ['四圈', '4'],
