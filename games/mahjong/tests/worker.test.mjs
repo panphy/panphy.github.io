@@ -4,14 +4,15 @@ import { registerHooks } from 'node:module';
 import test from 'node:test';
 
 registerHooks({ resolve: (name, context, next) => (name === 'cloudflare:workers' ? { url: 'data:text/javascript,export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }', shortCircuit: true } : next(name, context)) });
-let now = 1e12; Date.now = () => now;
+let now = 1e12; Date.now = () => now; let stored = null; // the saved table and the one in memory, looked at whenever anybody is told how it stands
 class Socket { // the server's end
   held = null; out = []; open = true; heard = null;
   serializeAttachment(x) { this.held = structuredClone(x); } deserializeAttachment() { return structuredClone(this.held); }
-  send(text) { assert.ok(this.open, 'sent to a closed connection'); this.out.push(JSON.parse(text)); } close(code) { this.open = false; this.code = code; }
+  send(text) { assert.ok(this.open, 'sent to a closed connection'); this.out.push(JSON.parse(text)); if (this.last.type === 'state') { const [saved, room] = stored(); early ||= JSON.stringify({ ...saved, active: 0 }) !== JSON.stringify({ ...room, active: 0 }); } } close(code) { this.open = false; this.code = code; }
   get last() { return this.out.at(-1); }
 }
-let made = null;
+let made = null, early = false; // early: somebody was told of a change before it was saved
+test.afterEach(() => { const was = early; early = false; assert.equal(was, false, 'told before it was saved'); });
 Object.assign(globalThis, { WebSocketRequestResponsePair: class {}, WebSocketPair: class { constructor() { this[0] = {}; this[1] = made = new Socket(); } }, Response: class { constructor(body, more) { Object.assign(this, more); } } });
 let timer = null; globalThis.setTimeout = (call, ms) => (timer = { call, at: now + ms }); globalThis.clearTimeout = (t) => { if (t && t === timer) timer = null; };
 const { Table } = await import('../server/worker.js'); const { choose } = await import('../js/bot.js');
@@ -21,6 +22,7 @@ async function table() {
   const storage = { kv: { get: (k) => structuredClone(kept.get(k)), put: (k, v) => { ctx.rows++; kept.set(k, structuredClone(v)); } }, getAlarm: async () => ctx.alarm, setAlarm: async (at) => { ctx.rows++; ctx.alarm = at; }, deleteAlarm: async () => { ctx.alarm = null; }, deleteAll: async () => kept.clear() };
   Object.assign(ctx, { storage, setWebSocketAutoResponse() {}, acceptWebSocket: (ws) => sockets.push(ws), getWebSockets: () => [...sockets], getWebSocketAutoResponseTimestamp: (ws) => ws.heard && new Date(ws.heard) }); // closed ones stay on the list: the slowest network there is
   let room = new Table(ctx, {}); await room.open('1204');
+  stored = () => [kept.get('room'), room.room];
   const sleep = () => { room = new Table(ctx, {}); return room; }; // what is not kept somewhere is forgotten
   const restart = () => { for (const ws of sockets.splice(0)) { ws.open = false; ws.held = null; } timer = null; return sleep(); };
   const say = (ws, message) => room.webSocketMessage(ws, JSON.stringify(message));
@@ -54,20 +56,21 @@ test('a silent page loses its connection but keeps its seat', async () => {
   assert.equal(ann.open, false); assert.ok(bo.open); assert.equal(bo.last.seats[0].here, false); assert.equal((await hello('Ann', { back: true })).last.seats[0].here, true); assert.ok(room.room);
 });
 
-test('a table asleep forgets nothing, though few moves are saved', async () => {
-  const t = await table(); const people = [await t.hello('Ann'), await t.hello('Bo')]; await t.say(people[0], { type: 'start' }); const { rows } = t.ctx; const first = t.room.room.move; let slept = 0;
-  await t.play(people, 15 * 60000, () => { if (timer || slept > 400) return; slept++; const was = JSON.stringify(t.room.room); assert.equal(JSON.stringify(t.sleep().room), was); });
-  const moves = t.room.room.move - first; assert.ok(slept > 100 && moves > 200); assert.ok(t.ctx.rows - rows < moves, `${t.ctx.rows - rows} rows for ${moves} moves`);
+test('a table asleep forgets nothing', async () => {
+  const t = await table(); const people = [await t.hello('Ann'), await t.hello('Bo')]; await t.say(people[0], { type: 'start' }); const first = t.room.room.move; let slept = 0;
+  await t.play(people, 15 * 60000, () => { if (timer || slept > 400) return; slept++; const was = structuredClone(t.room.room); assert.deepEqual(t.sleep().room, was); });
+  assert.ok(slept > 100 && t.room.room.move - first > 200);
 });
-test('a dropped connection that wakes the table still holds the last move', async () => {
-  const t = await table(); const ann = await t.hello('Ann'); await t.say(ann, { type: 'start' }); await t.play([ann], 60000); const { move, game } = t.room.room;
-  ann.open = false; const list = t.ctx.getWebSockets; t.ctx.getWebSockets = () => []; const room = t.sleep(); await room.webSocketClose(ann); t.ctx.getWebSockets = list;
-  assert.equal(room.room.move, move); assert.deepEqual(room.room.game, game); assert.notEqual(room.room.seats.find((s) => s.key).away, null);
-  assert.equal(t.sleep().room.seats.find((s) => s.key).away, room.room.seats.find((s) => s.key).away, 'and it is saved');
+test('a restart at any moment takes back nothing that anybody has seen', async () => {
+  const t = await table(); let people = [await t.hello('Ann'), await t.hello('Bo')]; await t.say(people[0], { type: 'start' }); const first = t.room.room.move;
+  for (let i = 0; i < 60; i++) {
+    await t.play(people, 1000 + i * 370); const { move, game } = structuredClone(t.room.room); const seen = people.map((ws) => ws.last);
+    t.restart(); assert.equal(t.room.room.move, move); assert.deepEqual(t.room.room.game, game); assert.ok(seen.every((state) => state.move <= move));
+    people = [await t.hello('Ann', { back: true }), await t.hello('Bo', { back: true })]; assert.ok(people.every((ws) => ws.last.seen && ws.last.move >= move));
+  }
+  assert.ok(t.room.room.move - first > 200, 'and the game goes on');
 });
-test('after a restart the hand goes back half a minute at most, and everyone can go on', async () => {
-  const t = await table(); let people = [await t.hello('Ann'), await t.hello('Bo')]; await t.say(people[0], { type: 'start' }); const past = [];
-  await t.play(people, 5 * 60000, () => past.push([now, t.room.room.game.wall.length, t.room.room.game.hands])); const { move } = t.room.room;
-  t.restart(); const { game } = t.room.room; assert.ok(past.some(([at, wall, hands]) => now - at <= 31000 && wall === game.wall.length && hands === game.hands)); assert.ok(t.room.room.move > move, 'no page may take it for a move it has seen');
-  people = [await t.hello('Ann', { back: true }), await t.hello('Bo', { back: true })]; assert.ok(people.every((ws) => ws.last.seen)); const on = t.room.room.move; await t.play(people, 60000); assert.ok(t.room.room.move > on + 5);
+test('a restart during a computer player\'s pause only makes it longer', async () => {
+  const t = await table(); const ann = await t.hello('Ann'); await t.say(ann, { type: 'start' }); for (let i = 0; i < 5000 && !timer; i++) await t.play([ann], 250); assert.ok(timer); const { move } = t.room.room;
+  t.restart(); const back = await t.hello('Ann', { back: true }); await t.pass(21000, [back]); assert.ok(t.room.room.move > move);
 });
