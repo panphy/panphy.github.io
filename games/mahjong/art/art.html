@@ -52,6 +52,19 @@ const en=location.search==='?t=tiles-en';if(en||location.search==='?t=tiles')out
 if(location.search==='?t=stamp'){let z=7;const rnd=()=>(z=z*16807%2147483647)/2147483647;const stamp=(k,cs,n)=>`<g transform="translate(${n*400+200} 200) rotate(-11)" mask="url(#m${n})"><rect x="-150" y="-150" width="300" height="300" rx="36" fill="none" stroke="${k}" stroke-width="19"/><rect x="-124" y="-124" width="248" height="248" rx="20" fill="none" stroke="${k}" stroke-width="7"/>${cs.map(([c,x,y,s,h=1])=>`<text transform="translate(${x} ${y}) scale(1 ${h})" y="${s*.36}" font-size="${s}" text-anchor="middle" fill="${k}" stroke="${k}" stroke-width="4" style="${WB}">${c}</text>`).join('')}</g><mask id="m${n}" maskUnits="userSpaceOnUse" x="-200" y="-200" width="400" height="400"><rect x="-200" y="-200" width="400" height="400" fill="#fff"/>${R(150,()=>`<ellipse cx="${rnd()*340-170}" cy="${rnd()*340-170}" rx="${rnd()*6}" ry="${rnd()*4}" fill="#000" opacity="${.35+rnd()*.6}"/>`)}</mask>`;
 const two=(k,w,n)=>stamp(k,[...w].map((c,i)=>[c,i*116-58,0,122,1.7]),n);
 out(1200,400,two('#cf2a1b','食糊',0)+two('#cf2a1b','自摸',1)+two('#2c5a8c','流局',2))}
+// The paper of a slip, crumpled once and smoothed flat again: folds that catch the light, a soft grain and loose fibers.
+// It is laid over the slip by multiplying, so untouched paper is white.
+if(location.search==='?t=slip'){const w=1440,h=600;let z=11;const rnd=()=>(z=z*48271%2147483647)/2147483647;
+const noise=(size)=>{const n=Math.ceil(w/size)+3;const v=Array.from({length:n*(Math.ceil(h/size)+3)},()=>rnd()*2-1);return(x,y)=>{x=x/size+1;y=y/size+1;const i=x|0,j=y|0;let u=x-i,t=y-j;u=u*u*(3-2*u);t=t*t*(3-2*t);const q=j*n+i;return(v[q]*(1-u)+v[q+1]*u)*(1-t)+(v[q+n]*(1-u)+v[q+n+1]*u)*t}};
+const wx=noise(90),wy=noise(90),fx=noise(17),fy=noise(17),stain=noise(150),cloud=noise(46);
+const folds=Array.from({length:30},()=>{const a=rnd()*Math.PI,x=rnd()*w,y=rnd()*h;const nx=Math.cos(a),ny=Math.sin(a);return{nx,ny,c:nx*x+ny*y,x,y,reach:170+rnd()*420,lit:(nx*.55+ny*.83)*(rnd()<.5?-1:1)*(.5+rnd()*.8)}});
+const c=Object.assign(document.createElement('canvas'),{width:w,height:h});const g=c.getContext('2d');const d=g.createImageData(w,h);
+for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k+=4){const px=x+wx(x,y)*15+fx(x,y)*2.6,py=y+wy(x,y)*15+fy(x,y)*2.6;let l=0;
+ for(const f of folds){const o=px*f.nx+py*f.ny-f.c;const far=Math.hypot(px-f.x,py-f.y)/f.reach;if(far>1)continue;const fade=(1-far)*(1-far*far);const near=Math.abs(o);l+=f.lit*fade*(o>0?1:-1)*(1.9*Math.exp(-near/5)+1.5*Math.exp(-near/42))-fade*.9*Math.exp(-near*near/2.2)}
+ const v=.958+l*.021+stain(x,y)*.012+cloud(x,y)*.007+(rnd()-.5)*.022;const dark=Math.max(0,1-v);d.data[k]=255*(1-dark*1.12);d.data[k+1]=255*(1-dark*1.1);d.data[k+2]=255*(1-dark*.86);d.data[k+3]=255}
+g.putImageData(d,0,0);g.lineCap='round';
+for(let i=0;i<420;i++){const x=rnd()*w,y=rnd()*h,a=rnd()*7,s=5+rnd()*13;g.strokeStyle=rnd()<.5?'#fff9':['#8a7f9a40','#b0906a45','#6f8ea045'][i%3];g.lineWidth=.7+rnd()*.8;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+Math.cos(a)*s*.6+rnd()*6-3,y+Math.sin(a)*s*.6+rnd()*6-3,x+Math.cos(a)*s,y+Math.sin(a)*s);g.stroke()}
+document.body.replaceChildren(c)}
 </script>
 </body>
 </html>
