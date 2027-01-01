@@ -90,16 +90,32 @@ export function sheet(parent, content, { label, name = '', stay = false, buttons
 /* Gives a button in a sheet a slip of paper that explains it, laid over the sheet: with the mouse over it, at a tap, or with the
    keyboard on it. A second tap, a tap elsewhere, scrolling or Escape takes the slip away. */
 let tip = null;
+const SLIP = new Image();
+// The paper of a slip, torn by hand all round. Sizes are in the units of --z, and the same slip is always torn the same way.
+function torn(w, h, seed) {
+  const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  // A tear wanders: wide drifts, and ever smaller turns within them.
+  const tear = (length) => {
+    const drifts = [[88, 1.7], [37, .8], [16, .42], [7, .22], [3, .12]].map(([step, size]) => [step, Array.from({ length: Math.ceil(length / step) + 2 }, () => (random() * 2 - 1) * size)]);
+    return Array.from({ length: Math.ceil(length / 1.5) + 1 }, (_, i) => Math.min(i * 1.5, length)).map((d) => [d, drifts.reduce((sum, [step, at]) => { const i = Math.floor(d / step); const t = d / step - i; return sum + at[i] + (at[i + 1] - at[i]) * t * t * (3 - 2 * t); }, 0)]);
+  };
+  const sides = [...tear(w), ...tear(h).map(([d, out]) => [w + out * .7, d]), ...tear(w).map(([d, out]) => [w - d, h + out]), ...tear(h).map(([d, out]) => [out * .7, h - d])];
+  const edge = `M${sides.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
+  const lines = Array.from({ length: Math.ceil(h / 7.3) }, (_, i) => `M-5 ${(i * 7.3 + 5.4).toFixed(1)}H${w + 5}`).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><clipPath id="torn"><path d="${edge}"/></clipPath><path class="shade" d="${edge}"/><path class="face" d="${edge}"/><path class="lines" clip-path="url(#torn)" d="${lines}"/><g class="paper" clip-path="url(#torn)"><image href="${SLIP.src}" x="-5" y="-5" width="${w + 10}" height="${h + 10}" preserveAspectRatio="${['xMin', 'xMid', 'xMax'][seed % 3]}${['YMin', 'YMid', 'YMax'][seed % 5 % 3]} slice"/></g><path class="edge" d="${edge}"/></svg>`;
+}
 export function tipped(button, content) {
+  SLIP.src ||= new URL('../img/slip.webp', import.meta.url).href;
   const shown = () => tip?.button === button;
   const lay = () => {
     if (shown()) return;
     tip?.drop();
     const box = button.closest('.sheet-box'); const slip = h('div.tip', { role: 'tooltip', id: 'tip' }, content()); const scrolled = button.closest('.page');
     box.append(slip); button.setAttribute('aria-describedby', 'tip');
+    const z = parseFloat(getComputedStyle(slip).fontSize) / 15.5; slip.insertAdjacentHTML('afterbegin', torn(slip.offsetWidth / z, slip.offsetHeight / z, [...button.textContent].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1e6, 7)));
     // Under the word, or over it where there is more room, and never off the screen.
     const place = () => {
-      const b = button.getBoundingClientRect(); const o = box.getBoundingClientRect(); const s = slip.getBoundingClientRect(); const gap = 4;
+      const b = button.getBoundingClientRect(); const o = box.getBoundingClientRect(); const s = slip.getBoundingClientRect(); const gap = 8;
       const under = innerHeight - b.bottom; const y = under >= s.height + gap * 2 || under >= b.top ? Math.min(b.bottom + gap, innerHeight - s.height - gap) : Math.max(gap, b.top - s.height - gap);
       slip.style.left = `${Math.max(gap, Math.min(b.left, innerWidth - s.width - gap)) - o.left}px`; slip.style.top = `${y - o.top}px`;
     };
