@@ -24,7 +24,7 @@ const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v)), RAD = Math.PI /
 const CELL = .05, X = 7.5, Z = 6.5, NX = Math.round(2 * X / CELL), NZ = Math.round(2 * Z / CELL);
 const FRAME = .02, STEPS = 24; // 24 physics steps in every 1/50 s
 /** Spots the driver has to go through on the way to a gate, where the cheapest way is not the one meant. */
-const VIA = { garden: { 21: [[5.35, 4.55]] }, wood: { 21: [[-2.2, 1.35]], 22: [[-2.2, -1.3]] } };
+const VIA = { garden: { 21: [[5.35, 4.55]], 22: [[6.32, .7], [4.0, -2.0]] }, wood: { 19: [[-2.2, 1.35]], 20: [[-2.2, -1.3]] }, canyon: { 2: [[3.0, -.65], [3.0, .2]], 3: [[2.95, .95], [2.75, 1.4], [2.2, 1.9], [1.5, 2.15]], 4: [[.65, 2.42], [.3, 2.55], [-.1, 2.70], [-.6, 2.88]], 5: [[-1.7, 3.18], [-2.3, 3.28], [-2.7, 3.3]], 11: [[3.75, -5.0], [4.25, -4.92], [4.52, -4.62], [4.60, -4.25], [4.62, -3.8], [4.80, -3.45], [5.32, -3.05]], 15: [[.95, 3.95]], 16: [[-.9, 1.5], [-.92, .9]], 17: [[-.9, -.15], [-.9, -1.0]] } };
 /** Narrow things to keep to the middle of, from one end to the other: x, z, x, z, and how far out to stay away from the edge. */
 const LANES = {
   wood: [[-2.2, -1.35, -2.2, 1.35, .30], [-1.65, -1.626, -.42, -1.955, .34], [1.55, -1.77, 2.85, -.50, .30], [-1.6, -2.70, -3.2, -2.70, .24]],
@@ -36,7 +36,7 @@ const LANES = {
 };
 
 /** Gates where the truck is meant to go over something, by number. */
-const OVER = { wood: [2, 16, 17, 19, 21, 22, 23], canyon: [16], beach: [3, 11, 16], garden: [3, 4, 5, 9, 18], shop: [4, 6, 8, 9, 10, 11, 15, 19] };
+const OVER = { wood: [2, 6, 15, 17, 19, 20], canyon: [2, 6, 10, 11, 12, 13, 15, 16], beach: [3, 9, 14], garden: [3, 4, 5, 9, 18], shop: [4, 6, 7, 8, 9, 10, 13, 17] };
 /** Gates with something 15 cm tall in the way, leaving less than a truck's width to pass beside it. */
 function blocked(world, course) {
   const o = [0, 0, 1, 0, 1, 0, 0, null], tall = (x, z) => { const g = world.height(x, z); for (let y = g + .7; y > g + .15; y -= .01) { world.query(x, y, z, o); if (o[0] > 0) return true; } return false; }; world.around = world.mov;
@@ -87,7 +87,7 @@ function drive(world, course, cost, throttle, from = 0) {
   truck.locked = [false, false]; truck.reset(sx, world.height(sx, sz) + .13, sz, sh); for (let i = 0; i < 900; i++) truck.step(); run.next = from;
   const way = []; let px = sx, pz = sz;
   for (let i = from; i < gates.length; i++) {
-    const [x, z, h, , via] = gates[i], s = Math.sin(h * RAD), c = Math.cos(h * RAD), a = [x - s * .36, z - c * .36], b = [x + s * .28, z + c * .28];
+    let [x, z, h, w] = gates[i]; const s = Math.sin(h * RAD), c = Math.cos(h * RAD); if (w > 1) { x += c * .5; z -= s * .5; } const a = [x - s * .36, z - c * .36], b = [x + s * .28, z + c * .28];
     const stops = [...(VIA[course.id]?.[i] || []), a]; for (const q of stops) { const r = route(cost, px, pz, q[0], q[1]); if (r.cost > 400) console.log(`   on the way to gate ${i}: hard going (${r.cost.toFixed(0)})`); for (let k = 3; k < r.points.length; k += 4) way.push(r.points[k]); way.push(q);[px, pz] = q; }
     way.push([x, z, i], b);[px, pz] = b;
   }

@@ -1,7 +1,7 @@
 // The loose things on the Time Trials maps. Light ones stand where a corner can be cut; heavier ones lie in the way and have to be pushed.
-import { Loose, Rigid, Trail, Raft, Hinge, Spin } from './trail.js?v=20270101e';
+import { Loose, Rigid, Trail, Raft, Hinge, Spin } from './trail.js?v=20270101f';
 
-import { KNOB, FERRY } from './maps.js?v=20270101e';
+import { KNOB, FERRY } from './maps.js?v=20270101f';
 
 const { abs, hypot, sin, cos, max, min, sign, PI } = Math, D = PI / 180;
 /** box: width, height, length. cyl: radius at the foot, radius at the top, height. cg: how high the weight sits. m: kg, beside a truck of 3. */
@@ -29,9 +29,11 @@ const pins = (x, z, head) => row(x, z, head, [[0, 0], [-1, 1], [1, 1], [-2, 2], 
 const rocks = L => L.map(([n, x, z, s, yaw = 0, up = 0]) => ({ k: 'rock', n, x, z, s, yaw: yaw * D, up }));
 const log = (n, x, z, s, head) => ({ k: 'log', n, x, z, s, yaw: head * D, up: 0 });
 const LAYOUT = {
-  wood: () => [...pile('billet', 2.80, -3.45, 185, 2), at('billet', 2.47, -3.36, 15), at('billet', 3.10, -3.58, 60), ...pile('billet', 4.70, -3.50, 235, 2), log('log0', -2.95, 4.50, .85, 84),
+  wood: () => [...pile('billet', 3.30, -2.35, 185, 2), at('billet', 2.97, -2.26, 15), at('billet', 3.60, -2.48, 60), ...pile('billet', 4.70, -3.50, 235, 2), log('log0', -2.95, 4.50, .85, 84),
     ...rocks([['b0', 5.05, -1.30, .24, 20], ['b2', 5.32, -1.42, .22, 130], ['b1', 5.18, -1.68, .26, 250], ['b5', 4.98, -1.02, .19, 80], ['b2', 5.42, -1.12, .18, 310]])],
-  canyon: () => [...rocks([['n0', 1.42, -4.72, .30, 20], ['n4', 1.62, -4.45, .30, 100], ['n1', 1.78, -4.78, .32, 220], ['n3', 1.40, -4.98, .28, 60], ['n2', 1.92, -4.46, .24, 10]]), log('qlog0', 5.27, 1.55, .92, 0),
+  canyon: () => [...rocks([['n0', 1.02, -4.74, .22, 20], ['n4', 1.24, -4.46, .20, 100], ['n1', 1.38, -4.84, .24, 220], ['n3', 1.12, -5.02, .21, 60], ['n2', 1.60, -4.60, .20, 10], ['n4', 1.62, -4.98, .21, 170], ['n0', .86, -4.50, .19, 260]]),
+    // what has fallen into the narrow gap
+    ...rocks([['n1', -3.56, .58, .28, 40], ['n4', -3.88, .30, .25, 150], ['n2', -3.60, -.02, .28, 20], ['n3', -3.80, -.34, .25, 100], ['n1', -3.44, -.70, .28, 200], ['n0', -3.66, -1.06, .27, 75], ['n3', -3.34, -1.34, .24, 165]]),
     ...[[3.42, -3.42], [-4.02, 2.42], [1.55, 3.75], [-3.10, -4.05]].flatMap(([x, z], i) => [['n3', .36], ['n1', .27], ['n0', .22], ['n4', .13]].map(([n, s], j) => ({ k: 'rock', n, x, z, s, yaw: i * 1.3 + j * 2.1, up: 0, stack: 1 })))],
   shop: () => [...row(-.50, 1.60, 130, [['carton', -.26, 0, 90], ['carton', .27, 0, 92], ['carton', .0, .335, 88]]), at('carton', -2.55, 1.1, 23), at('carton', -2.25, 1.62, 86), at('carton', -5.2, 3.3, 6), at('carton', -5.22, 3.28, 28, .335), at('carton', 3.3, 4.35, 17),
     at('tyre', .28, -.98), at('tyre', -1.7, -1.35), at('tyre', .95, 1.55), at('tyre', 4.45, -4.2), at('stool', 5.0, 2.9), at('stool', 2.9, -4.2), at('can', 2.45, .55, 52), at('toolbox', -1.02, .78, -34),
