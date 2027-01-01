@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>打返圈 art</title>
 <!-- © PanPhy Labs. All rights reserved. -->
-<!-- Draws the tile faces (?t=tiles), the brush lettering (?t=words) and the stamps (?t=stamp). make.mjs turns them into ../img/*.webp. -->
-<style>*{margin:0}body{overflow:hidden}svg{display:block}</style>
+<!-- Draws the tile faces (?t=tiles, and ?t=tiles-en with a number or letter in the corner for people who do not read Chinese), the brush lettering (?t=words) and the stamps (?t=stamp). make.mjs turns them into ../img/*.webp. -->
+<style>@font-face{font-family:"Mahjong Hand";src:url(../fonts/hand.ttf)}*{margin:0}body{overflow:hidden}svg{display:block}</style>
 </head>
 <body>
 <script>
@@ -46,7 +46,8 @@ const KS=[...R(9,i=>'m'+(i+1)+' ').trim().split(' '),...R(9,i=>'p'+(i+1)+' ').tr
 
 const out=(w,h,b)=>document.body.innerHTML=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${b}</svg>`;
 // Nine tiles to a row, in the order of the kinds in ../js/tiles.js; the last cell is blank.
-if(location.search==='?t=tiles')out(2160,1575,`<rect width="2160" height="1575" fill="${W}"/>`+KS.map((k,i)=>`<g transform="translate(${i%9*240} ${Math.floor(i/9)*315}) scale(2.4)"><g transform="translate(50 65.625) scale(.86) translate(-50 -65.5)">${face(k)}</g></g>`).join(''));
+const corner=i=>{const c=i<9?i+1:'ESWN'[i-27];return c?T(11,28,38,c,i<9?B:D,"font-family:'Mahjong Hand'",`stroke="${i<9?B:D}" stroke-width="2.2"`):''};
+const en=location.search==='?t=tiles-en';if(en||location.search==='?t=tiles')out(2160,1575,`<rect width="2160" height="1575" fill="${W}"/>`+KS.map((k,i)=>`<g transform="translate(${i%9*240} ${Math.floor(i/9)*315}) scale(2.4)"><g transform="translate(50 65.625) scale(.86) translate(-50 -65.5)">${face(k)}${en?corner(i):''}</g></g>`).join(''));
 // White lettering, one row of 160 px squares; ../style.css (.brush) knows where each word is.
 if(location.search==='?t=words')out(4000,160,[...'打返圈過上碰槓食糊自摸流局東南西北春夏秋冬梅蘭菊竹'].map((ch,i)=>`<text x="${i*160+80}" y="126" font-size="142" text-anchor="middle" fill="#fff" style="${WB}">${ch}</text>`).join(''));
 // Three rubber stamps for the score sheet, side by side: the ink is worn in places.

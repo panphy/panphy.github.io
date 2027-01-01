@@ -22,7 +22,7 @@ const WORDS = {
   multipleWins: ['一炮多響', 'Several winners'], single: ['截糊', 'One wins'], several: ['雙響、三響', 'All win'],
   singleNote: ['幾家同時食糊，只計最近出銃者的下家', 'If several can win on a discard, the next in turn does.'], severalNote: ['幾家同時食糊，全部都計', 'Everyone who can win on a discard does.'],
   dealerStaysOnDraw: ['流局之後', 'After a drawn hand'], passes: ['過莊', 'Deal passes'], stays: ['連莊', 'Dealer stays'],
-  liability: ['包自摸', 'Liability'], liabilityNote: ['供人第四組明牌或第三組三元牌，對方自摸時要一家付三家', 'Feed a fourth exposed set, or a third set of dragons, and you pay for all three if that player draws the win.'],
+  liability: ['包自摸', 'Liability'], liabilityNote: ['你打嘅牌畀人上或碰成第四組，或者碰齊中發白，之後佢自摸，三家要輸嘅分就由你一個包晒', 'If your discard gives someone their fourth open set, or their third set of dragons, and they then draw the winning tile, you pay for all three losers.'],
   flowerWins: ['花糊', 'Flower wins'], flowerWinsNote: ['摸到七隻或八隻花就可以食糊', 'Seven or eight flowers win.'],
   level: ['電腦程度', 'Computer players'], easy: ['新手', 'Beginner'], normal: ['普通', 'Normal'], hard: ['高手', 'Expert'],
   confirmNew: ['上局未打完，重新開枱會取代它。', 'This replaces the game you have not finished.'], failed: ['開不到枱，請檢查網絡再試。', 'The table did not load. Check your connection and try again.'], retry: ['再試', 'Try again'],
@@ -55,6 +55,41 @@ export const FAAN_TABLE = [
   [2, ['flowerSet', 'kongDraw']], [3, ['allPongs', 'halfFlush', 'sevenFlowers']], [5, ['smallDragons']], [6, ['smallWinds']], [7, ['fullFlush']], [8, ['bigDragons', 'doubleKongDraw']],
   [10, ['bigWinds', 'allHonors', 'allTerminals', 'hiddenPongs', 'nineGates', 'fourKongs', 'thirteenOrphans', 'heaven', 'earth', 'man', 'eightFlowers']]
 ];
+// How to make each, with an example where tiles say it better: see parse in tiles.js, with a space between sets.
+const HOW = {
+  allChows: ['四組都係順子，好似一二三，加一對眼。', 'Four runs of three in a suit, and a pair.', '123m 456p 234s 678s 55p'],
+  selfDraw: ['食糊嗰隻牌係自己摸返嚟。', 'Draw the winning tile yourself.'],
+  concealed: ['冇上、碰、槓過。食人哋打嘅牌都計。', 'Win without any chow, pong or kong. Winning on a discard still counts.'],
+  noFlowers: ['一隻花都冇摸到。', 'Draw no flower tiles.'],
+  ownFlower: ['摸到自己門風嘅花，每隻一番。東係春梅，南係夏蘭，西係秋菊，北係冬竹。', 'Draw a flower of your seat wind, 1 faan each. In order, two each for East, South, West and North:', '春梅 夏蘭 秋菊 冬竹'],
+  seatWind: ['三隻或者四隻自己門風。莊家係東，跟住係南、西、北。', 'Three or four of your seat wind. The dealer is East, and the next players in turn are South, West and North.'],
+  roundWind: ['三隻或者四隻當時嘅圈風。東風圈係東，跟住係南、西、北。', 'Three or four of the wind of the round: East in the first round, then South, West and North.'],
+  red: ['三隻或者四隻紅中。', 'Three or four red dragons.', '中中中'], green: ['三隻或者四隻發財。', 'Three or four green dragons.', '發發發'], white: ['三隻或者四隻白板。', 'Three or four white dragons.', '白白白'],
+  robKong: ['人哋碰咗，再摸到第四隻加槓，你就食佢嗰隻。', 'Win on the tile another player adds to an exposed pong to make a kong.'],
+  lastTile: ['摸牌牆最後一隻牌自摸。', 'Draw the last tile of the wall and win with it.'],
+  mixedTerminals: ['對對糊，全部係一、九同字牌。', 'All pongs, using only ones, nines, winds and dragons. Added to All pongs.', '111m 999p 東東東 發發發 99s'],
+  flowerSet: ['摸齊春夏秋冬，或者梅蘭菊竹。', 'Draw all four seasons, or all four plants.', '春夏秋冬 梅蘭菊竹'],
+  kongDraw: ['開槓之後，補返嚟嗰隻牌自摸。已經計埋自摸。', 'Make a kong, and win with the tile you draw to replace it. Self-draw is included.'],
+  allPongs: ['四組都係三隻或者四隻一樣嘅牌，加一對眼。', 'Four pongs or kongs, and a pair.', '222m 555p 888p 333s 77m'],
+  halfFlush: ['得一門牌，加字牌。', 'Only one suit, with winds or dragons.', '123p 567p 999p 南南南 中中'],
+  sevenFlowers: ['摸到七隻花就食糊。規則要開咗花糊。', 'Draw seven flowers and you win at once, if the rules have flower wins on.'],
+  smallDragons: ['中發白，兩款有三隻或者四隻，一款做眼。', 'Two kinds of dragon as pongs or kongs, and the third as the pair.', '中中中 發發發 白白 123m 678p'],
+  smallWinds: ['東南西北，三款有三隻或者四隻，一款做眼。', 'Three winds as pongs or kongs, and the fourth as the pair.', '東東東 南南南 西西西 北北 234s'],
+  fullFlush: ['全部係同一門牌，冇字牌。', 'Only one suit, with no winds or dragons.', '123s 345s 777s 678s 99s'],
+  bigDragons: ['中發白，每款都有三隻或者四隻。', 'All three dragons as pongs or kongs.', '中中中 發發發 白白白 456m 22p'],
+  doubleKongDraw: ['開槓補牌，即刻再開槓，再補嗰隻牌自摸。已經計埋自摸。', 'Make a kong, make another with the tile you draw to replace it, and win with the next. Self-draw is included.'],
+  bigWinds: ['東南西北，每款都有三隻或者四隻。', 'All four winds as pongs or kongs.', '東東東 南南南 西西西 北北北 55m'],
+  allHonors: ['全部係字牌。', 'Only winds and dragons.', '東東東 西西西 中中中 白白白 發發'],
+  allTerminals: ['全部係一同九，冇字牌。', 'Only ones and nines.', '111m 999m 111p 999s 11s'],
+  hiddenPongs: ['四組都係三隻或者四隻一樣嘅牌，全部自己摸返嚟。食人哋打嘅牌，只可以係做眼嗰隻。', 'Four pongs or concealed kongs, all drawn yourself. Only the pair may be finished with a discard.', '333m 666p 222s 888s 北北'],
+  nineGates: ['同一門牌，一同九各三隻，二到八各一隻，再加任何一隻。冇上、碰、槓過。', 'In one suit: three ones, three nines, one of each from two to eight, and any one more. No chow, pong or kong.', '1112345678999m 5m'],
+  fourKongs: ['四副槓，加一對眼。', 'Four kongs and a pair.', '3333m 7777p 2222s 東東東東 88s'],
+  thirteenOrphans: ['三門牌嘅一同九，加東南西北中發白，每款一隻，其中一款要有兩隻。', 'One of each: the ones and nines of all three suits, every wind and every dragon. Then a second of any of them.', '19m 19p 19s 東南西北 中發白 白'],
+  heaven: ['莊家起手十四隻牌就食糊。', 'The dealer wins with the first fourteen tiles.'],
+  earth: ['莊家打第一隻牌，閒家即刻食糊。', 'Win on the first discard of the dealer.'],
+  man: ['閒家第一次摸牌就自摸。', 'Win with your own first draw, when you are not the dealer.'],
+  eightFlowers: ['摸齊八隻花就食糊。規則要開咗花糊。', 'Draw all eight flowers, if the rules have flower wins on.', '春夏秋冬 梅蘭菊竹']
+};
 const YOU = ['你', 'You'];
 // The computer players are neighbors: a name, and what everyone on the floor calls someone of that age or trade. Some have names of their own kind.
 const NEIGHBORS = [
@@ -78,6 +113,7 @@ const FACES = {
 const WINDS = [['東', 'East'], ['南', 'South'], ['西', 'West'], ['北', 'North']];
 
 export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, YOU, NEIGHBORS, GUESTS, FACES, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
+export const howLetters = () => Object.values(HOW).map((how) => how[0]).join(''); // only on paper, in the handwriting font
 
 let lang = 0;
 export const setLanguage = (code) => { lang = code === 'en' ? 1 : 0; };
@@ -85,6 +121,7 @@ export const english = () => lang === 1;
 export const t = (key) => (WORDS[key] ?? LINES[key])[lang];
 export const faceName = (face) => FACES[face][lang];
 export const faanName = (key) => FAAN[key][lang];
+export const faanHow = (key) => [HOW[key][lang], HOW[key][2]]; // the words, and the example or undefined
 /* Four neighbors, one for each seat a computer may take, as [name, English name, face]: no name or title twice. The same seed gives the same
    four, so a table with friends goes by its code. faces: whoever has been chosen for a seat; seat 0 is the player's own, which nobody else gets. */
 export function neighbors(seed, faces = []) {

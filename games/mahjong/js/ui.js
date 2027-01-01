@@ -71,7 +71,7 @@ export function sheet(parent, content, { label, name = '', stay = false, buttons
     box, origin,
     close(replaced = false) {
       if (open !== self) return;
-      open = null; back.remove(); sizes.disconnect();
+      open = null; tip?.drop(); back.remove(); sizes.disconnect();
       for (const c of others) c.inert = false;
       document.removeEventListener('keydown', escape);
       if (!replaced && origin?.isConnected) origin.focus({ preventScroll: true });
@@ -87,6 +87,39 @@ export function sheet(parent, content, { label, name = '', stay = false, buttons
   }
   (box.querySelector('[data-first]') ?? box.querySelector('button, input'))?.focus({ preventScroll: true });
   return self;
+}
+/* Gives a button in a sheet a slip of paper that explains it, laid over the sheet: with the mouse over it, at a tap, or with the
+   keyboard on it. A second tap, a tap elsewhere, scrolling or Escape takes the slip away. */
+let tip = null;
+export function tipped(button, content) {
+  const shown = () => tip?.button === button;
+  const lay = () => {
+    if (shown()) return;
+    tip?.drop();
+    const box = button.closest('.sheet-box'); const slip = h('div.tip', { role: 'tooltip', id: 'tip' }, content()); const scrolled = button.closest('.page');
+    box.append(slip); button.setAttribute('aria-describedby', 'tip');
+    // Under the word, or over it where there is more room, and never off the screen.
+    const place = () => {
+      const b = button.getBoundingClientRect(); const o = box.getBoundingClientRect(); const s = slip.getBoundingClientRect(); const gap = 4;
+      const under = innerHeight - b.bottom; const y = under >= s.height + gap * 2 || under >= b.top ? Math.min(b.bottom + gap, innerHeight - s.height - gap) : Math.max(gap, b.top - s.height - gap);
+      slip.style.left = `${Math.max(gap, Math.min(b.left, innerWidth - s.width - gap)) - o.left}px`; slip.style.top = `${y - o.top}px`;
+    };
+    place();
+    const scrolls = () => { if (button.matches(':focus-visible')) place(); else drop(); }; // the keyboard itself brings a word into view
+    const away = (e) => { if (!button.contains(e.target)) drop(); }; const escape = (e) => { if (e.key === 'Escape') { e.stopPropagation(); drop(); } };
+    const drop = () => { slip.remove(); button.removeAttribute('aria-describedby'); scrolled.removeEventListener('scroll', scrolls); removeEventListener('resize', drop); removeEventListener('pointerdown', away, true); removeEventListener('keydown', escape, true); tip = null; };
+    scrolled.addEventListener('scroll', scrolls); addEventListener('resize', drop); addEventListener('pointerdown', away, true); addEventListener('keydown', escape, true);
+    tip = { button, drop };
+  };
+  const drop = () => { if (shown()) tip.drop(); };
+  let by = ''; // what pressed it
+  button.addEventListener('pointerdown', (e) => { by = e.pointerType; });
+  button.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') lay(); });
+  button.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') drop(); });
+  button.addEventListener('focus', () => { if (button.matches(':focus-visible')) lay(); });
+  button.addEventListener('blur', drop);
+  button.addEventListener('click', () => { if (shown() && by !== 'mouse') drop(); else lay(); by = ''; });
+  return button;
 }
 export const closeSheet = () => open?.close();
 

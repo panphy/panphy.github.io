@@ -2,6 +2,7 @@
    an outline. It knows nothing of the rules; layout.js tells it where every tile goes.
      const table = createTable(canvas, { onFrame });
      table.resize(width, height, inset)    inset: { left, right, top, bottom } kept clear of the notch
+     table.setFaces(english)               the tiles with numbers and letters in the corner, or without
      table.place(key, pose, options)       moves a tile there, making it if it is new
      table.remove(key)
      table.hop(key, { ms, arc, delay })    lifts a tile and puts it back
@@ -359,15 +360,18 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   }
   function wake() { dirty = true; if (!frame) frame = requestAnimationFrame(draw); }
 
-  const load = (tries) => new THREE.TextureLoader().load(new URL('../img/tiles.webp', import.meta.url).href, (texture) => {
+  // The tiles on the table keep their old faces until the new ones are here.
+  let faces = null;
+  const load = (name, tries) => new THREE.TextureLoader().load(new URL(`../img/${name}.webp`, import.meta.url).href, (texture) => {
+    if (name !== faces) { texture.dispose(); return; }
     texture.colorSpace = THREE.NoColorSpace; texture.flipY = false; texture.anisotropy = 8; texture.generateMipmaps = true;
-    texture.minFilter = THREE.LinearMipmapLinearFilter; shared.faces.value = texture; wake();
-  }, undefined, () => { if (tries) setTimeout(() => load(tries - 1), 1500); else onFail(); }); // without the faces of the tiles there is nothing to play with
-  load(3);
+    texture.minFilter = THREE.LinearMipmapLinearFilter; shared.faces.value?.dispose(); shared.faces.value = texture; wake();
+  }, undefined, () => { if (name !== faces) return; if (tries) setTimeout(() => load(name, tries - 1), 1500); else if (!shared.faces.value) onFail(); }); // without the faces of the tiles there is nothing to play with
+  function setFaces(english) { const name = english ? 'tiles-en' : 'tiles'; if (name !== faces) { faces = name; load(name, 3); } }
   canvas.addEventListener('webglcontextrestored', () => { unpainted = true; wake(); });
   setMood('home');
   return {
-    resize, setMood, setTiles, heldPose, project, under, place, hop, setDice, remove, bare, poseOf, wake,
+    resize, setMood, setTiles, setFaces, heldPose, project, under, place, hop, setDice, remove, bare, poseOf, wake,
     keys: () => [...held.keys()],
     get unit() { return unit; }, get area() { return area; }, get deep() { return deep; }, get inset() { return inset; },
     busy: () => { const now = performance.now(); return [...held.values()].some((t) => now < t.t0 + t.ms); },

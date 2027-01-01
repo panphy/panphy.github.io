@@ -21,10 +21,11 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/moods.js` | The four tables: light, colors, and which tiles and round each goes with |
 | `js/patterns.js` | What the tabletops and the six tile sets look like, as shader code |
 | `js/props3d.js` | The things on each table, modeled from simple solids |
-| `js/text.js` | All wording, in both languages, and the neighbors whose names the computer players take |
+| `js/text.js` | All wording, in both languages, how to make each hand in the 番數表 (`HOW`), and the neighbors whose names the computer players take |
 | `js/home.js`, `js/almanac.js`, `js/print.js`, `js/paper.js`, `js/jokes.js` | The start screen, see below |
 | `js/faces.js` | The eighteen portraits, drawn in code. An expression is a set of numbers that ease from one to the next |
 | `js/cast.js` | Whose portrait is where, and what each one makes of the game, from what everyone at the table can see |
+| `img/tiles.webp`, `img/tiles-en.webp` | The faces of the tiles. In English the 萬 tiles have a number in the corner and the winds a letter |
 | `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
 | `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
 | `js/music.js`, `audio/` | The music: four original tunes in random order, each with its own flourish for a win, played by instruments made in code, with no recordings |
@@ -40,7 +41,7 @@ The calendar shows the real day in Hong Kong: red on Sundays and general holiday
 
 The buttons, name plates, score paper and things on the table are pictures too, modeled in Blender and drawn four pixels to a base pixel. `buttons.webp` and `buttons-en.webp` have the same layout, with the words painted on, so new wording needs a new picture. `plate*`, `key*`, `tray` and `paper` stretch in the middle (`border-image`). `tile.webp` has a row for each tile set, in the order of `MAKES` in `js/patterns.js`: face, then back. The rest of the lettering is Chiron GoRound TC, from Google Fonts. `js/fonts.js` asks for the Chinese fonts by the letter, only those on the screen, which saves about 9 MB on a first visit; canvas and HTML text in a new font has to go through it.
 
-Chinese on notebook paper is 隨峰體Plus ([The Peak Font Plus 1.002](https://cjkfonts.io/blog/ThePeakFontPlus), SIL OFL 1.1, `fonts/hand-license.txt`). `fonts/hand.ttf` holds only the characters in the game. `fonts/hand-names.ttf`, made the same way, has common characters for players' names, and a browser fetches it only for a name that needs it; any others fall back to Iansui. English on paper is Caveat, from Google Fonts; it is small for its size, so `:lang(en)` rules make it larger. `tests/font.test.mjs` fails when new wording needs a character it lacks. Then make it again from the full font, with the characters `everyLetter()` in `js/text.js` gives, and those the font already has, in `chars.txt`:
+Chinese on notebook paper is 隨峰體Plus ([The Peak Font Plus 1.002](https://cjkfonts.io/blog/ThePeakFontPlus), SIL OFL 1.1, `fonts/hand-license.txt`). `fonts/hand.ttf` holds only the characters in the game. `fonts/hand-names.ttf`, made the same way, has common characters for players' names, and a browser fetches it only for a name that needs it; any others fall back to Iansui. English on paper is Caveat, from Google Fonts; it is small for its size, so `:lang(en)` rules make it larger. `tests/font.test.mjs` fails when new wording needs a character it lacks. Then make it again from the full font, with the characters `everyLetter()` and `howLetters()` in `js/text.js` give, and those the font already has, in `chars.txt`:
 
     hb-subset ThePeakFontPlus-Regular.ttf --text-file=chars.txt --no-hinting --name-IDs=0,13,14 --layout-features='' -o games/mahjong/fonts/hand.ttf
 
