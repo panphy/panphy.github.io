@@ -31,6 +31,7 @@ Everything here is network-only. The games are not listed on the PanPhy Labs hom
    the parent page's document inside the landing page's frame, as the games here do.
 2. In `index.html`, add a clip, a panel, a poster button and an entry in the JSON-LD list. The row of posters suits up
    to about six games.
-3. Make the clip from real gameplay: silent, about 8 seconds, H.264, under about 2 MB, with its first frame saved as a
-   WebP poster. Add a smaller one (`data-small`) if it is heavy for a phone.
+3. Make the clip from real gameplay: silent, 8 to 10 seconds like the others, H.264, about 2 MB at most, with its first frame saved as a
+   WebP poster. Show few scenes, each long enough to follow. Add a smaller one (`data-small`) if it is heavy for a phone. When you
+   replace a clip, raise the `?v=` on its links so visitors do not get the old one.
 4. Follow the skill `publish-app` for the sitemap, `llms.txt` and the link-preview card, skipping the homepage.
