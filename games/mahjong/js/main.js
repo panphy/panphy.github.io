@@ -361,10 +361,10 @@ async function throwFrom(seat, values, id) {
   const put = (frame) => table.setDice(frame.map((d) => ({ ...d, s }))); const last = frames.at(-1);
   const middle = last.reduce((sum, { p }) => sum + p[0] / 3, 0); const over = WALLS[0].p.clone(); const spot = over.clone();
   const seen = last.map(({ p }) => table.project(spot.fromArray(p))); const wide = Math.abs(table.project(spot.setX(spot.x + size)).x - seen[2].x); // the dice on the screen
-  let room = -Infinity; // the total stands close to the dice, but clear of them and of the walls
+  const names = plates(); let room = -Infinity; // the total stands close to the dice, but clear of them, the walls and the name plates
   for (let i = 0; i <= 24; i++) for (let j = 0; j <= 12; j++) {
     const at = table.project(spot.set(box[0] + size * 1.7 + (box[1] - box[0] - size * 3.4) * i / 24, box[2] + size * 1.2 + (box[3] - box[2] - size * 2.4) * j / 12, 0));
-    const free = Math.min(1, ...seen.map((d) => Math.max(Math.abs(at.x - d.x) / (38 + wide * .75), Math.abs(at.y - d.y) / (26 + wide * .8)))) - seen.reduce((sum, d) => sum + Math.hypot(at.x - d.x, at.y - d.y), 0) / 6000;
+    const free = Math.min(1, ...seen.map((d) => Math.max(Math.abs(at.x - d.x) / (38 + wide * .75), Math.abs(at.y - d.y) / (26 + wide * .8))), ...names.map((d) => Math.max(Math.abs(at.x - d.x) / (38 + d.w), Math.abs(at.y - d.y) / (26 + d.h)))) - seen.reduce((sum, d) => sum + Math.hypot(at.x - d.x, at.y - d.y), 0) / 6000;
     if (free > room) { room = free; over.copy(spot); }
   }
   const start = performance.now();
@@ -378,17 +378,27 @@ async function throwFrom(seat, values, id) {
   return id === run ? { last, box, size } : null;
 }
 
-// Counting to the total of the dice. The numbers stand next to the tiles, on the inner side of a wall, or on the outer one where a die lies
-// in the way of any of them. raise: lifts a tile of the walls, by its place in them.
+// Counting to the total of the dice. The numbers stand next to the tiles, on the inner side of a wall, or on the outer one where a die or a
+// name plate is in the way of any of them. Where neither side is clear, each number stands in the nearest place that is.
+// raise: lifts a tile of the walls, by its place in them.
 const counting = () => !calm.matches && settings.count;
 function beside(slots, { box, size, last }) {
-  const spots = (out) => slots.map(({ p, side }) => {
-    const within = (v, i, by) => Math.min(box[i + 1] - size * by, Math.max(box[i] + size * by, v)); const by = [.03, -.03, -.03, .03][side] * (out ? -1 : 1);
-    return side % 2 ? p.clone().setX(p.x + by).setY(within(p.y, 2, .6)) : p.clone().setY(p.y + by).setX(within(p.x, 0, 1.1));
-  });
-  const inner = spots(false); const at = (p) => table.project(p); const point = inner[0].clone();
-  const dice = last.map(({ p }) => at(point.fromArray(p))); const wide = Math.abs(at(point.setX(point.x + size)).x - dice[2].x);
-  return inner.some((p) => { const n = at(p); return dice.some((d) => Math.abs(n.x - d.x) < 24 + wide * .6 && Math.abs(n.y - d.y) < 19 + wide * .65); }) ? spots(true) : inner;
+  const point = WALLS[0].p.clone(); const at = (p) => table.project(p); const dice = last.map(({ p }) => at(point.fromArray(p)));
+  const wide = Math.abs(at(point.setX(point.x + size)).x - dice[2].x); const names = plates();
+  const clash = (p) => { // how deep a number there is in a die or a plate
+    const n = at(p); return Math.max(0, ...dice.map((d) => Math.min(24 + wide * .6 - Math.abs(n.x - d.x), 19 + wide * .65 - Math.abs(n.y - d.y))), ...names.map((d) => Math.min(24 + d.w - Math.abs(n.x - d.x), 19 + d.h - Math.abs(n.y - d.y))));
+  };
+  const spot = ({ p, side }, off, along = 0) => {
+    const within = (v, i, by) => Math.min(box[i + 1] - size * by, Math.max(box[i] + size * by, v)); const by = [off, -off, -off, off][side];
+    return side % 2 ? p.clone().setX(p.x + by).setY(within(p.y + along, 2, .6)) : p.clone().setY(p.y + by).setX(within(p.x + along, 0, 1.1));
+  };
+  for (const off of [.03, -.03]) { const spots = slots.map((slot) => spot(slot, off)); if (!spots.some(clash)) return spots; }
+  return slots.map((slot) => { const places = [0, .015, -.015, .03, -.03, .045, -.045, .06, -.06].flatMap((along) => [.03, .05, -.03].map((off) => spot(slot, off, along))); return places.find((p) => !clash(p)) ?? places.reduce((a, b) => (clash(b) < clash(a) ? b : a)); });
+}
+// The name plates and faces as the table's own places on the screen: the middle of each, and half its width and height.
+function plates() {
+  const { left, top } = play.getBoundingClientRect(); const u = table.unit;
+  return [...$('seats').querySelectorAll('.tag, .face')].map((el) => { const r = el.getBoundingClientRect(); return { x: (r.left + r.width / 2 - left) / u, y: (r.top + r.height / 2 - top) / u, w: r.width / 2 / u, h: r.height / 2 / u }; });
 }
 const raise = (state, place, arc, ms) => table.hop(`w${(place - firstOf(state) + 144) % 144}`, { arc, ms });
 async function countRound(state, from, total, felt, id) {
