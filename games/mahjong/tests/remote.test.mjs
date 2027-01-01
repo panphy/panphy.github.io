@@ -55,9 +55,9 @@ test('names and the host are turned, and the list as it is stays beside them', (
   assert.deepEqual(now.table, { you: 2, host: 2, seats: people });
 });
 
-test('whoever drew East is turned like every other seat', () => {
+test('whoever throws for the first dealer is turned like every other seat', () => {
   const game = startGame(); deal(game);
-  for (const you of [0, 1, 2, 3]) { const { seen } = turned(message(game, you)); assert.deepEqual(seen.draw, { east: (game.draw.east - you + 4) % 4, dice: game.draw.dice }); assert.equal(seen.dealer, (game.dealer - you + 4) % 4); }
+  for (const you of [0, 1, 2, 3]) { const { seen } = turned(message(game, you)); assert.deepEqual(seen.firstThrow, { seat: (4 - you) % 4, dice: game.firstThrow.dice }); assert.equal(seen.dealer, (game.dealer - you + 4) % 4); }
 });
 
 test('while others may be deciding, it looks like any other call', () => {

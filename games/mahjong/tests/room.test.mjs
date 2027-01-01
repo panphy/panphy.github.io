@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { choose } from '../js/bot.js';
 import { actions } from '../js/game.js';
-import { drawTime, openingTime } from '../js/open.js';
+import { firstTime, openingTime } from '../js/open.js';
 import { TIMES, away, cleanName, command, dueAt, enter, hostSeat, newRoom, stateFor, tick } from '../server/room.js';
 import { checkTable } from './simulate.mjs';
 
@@ -39,7 +39,7 @@ function run(room, now, stop, onStep = () => {}) {
 
 test('nobody is hurried while the first dealer is chosen, which happens once in a game', () => {
   const room = start(['Ann', 'Bo']); const { game } = room; const flowers = () => game.players.reduce((n, p) => n + p.flowers.length, 0) * 600;
-  assert.equal(room.since - T0, drawTime(game.draw.dice) + openingTime(game.dice) + flowers());
+  assert.equal(room.since - T0, firstTime(game.firstThrow.dice) + openingTime(game.dice) + flowers());
   let dealt = 0; run(room, T0, () => dealt, (done, now) => { command(room, key('Ann'), { type: 'here' }, now); if (done.events[0]?.type === 'deal') { dealt = now; assert.equal(room.since - now, openingTime(game.dice) + flowers()); } });
   assert.equal(game.hands, 2);
 });

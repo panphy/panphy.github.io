@@ -13,7 +13,7 @@
    Phases: 'turn' (game.turn plays), 'flower' (game.turn may win on flowers), 'claim' (others may
    call a tile), 'over' (hand finished), 'end' (game finished). */
 import { countKinds, isFlower, kindOf, secureInt, shuffledWall, suitOf, EAST, RED } from './tiles.js';
-import { drawSeats, rollDice } from './open.js';
+import { countedTo, rollDice } from './open.js';
 import { isThirteenOrphans, isWinningShape, pointsFor, scoreFlowers, scoreHand } from './score.js';
 
 export const DEFAULTS = {
@@ -40,7 +40,7 @@ export function newGame(options = {}, firstDealer = 0) {
   };
 }
 export function startGame(options, randomInt = secureInt) {
-  const { east, dice, dealer } = drawSeats(randomInt); return { ...newGame(options, dealer), draw: { east, dice } };
+  const dice = rollDice(randomInt); return { ...newGame(options, countedTo(0, dice)), firstThrow: { seat: 0, dice } };
 }
 export const seatWind = (game, seat) => distance(game.dealer, seat);
 
@@ -392,11 +392,11 @@ export function nextHand(game) {
 
 export function view(game, seat) {
   const open = game.phase === 'over' || game.phase === 'end';
-  const { options, firstDealer, dealer, round, repeats, hands, scores, phase, turn, last, result, draw } = game;
+  const { options, firstDealer, dealer, round, repeats, hands, scores, phase, turn, last, result, firstThrow } = game;
   const seen = { seat, options, firstDealer, dealer, round, repeats, hands, scores, phase, actions: actions(game, seat) };
   if (!game.players) return structuredClone(seen);
   return structuredClone({
-    ...seen, ...(draw && hands === 1 ? { draw } : {}), dice: game.dice, turn, last, result, wallLeft: game.wall.length,
+    ...seen, ...(firstThrow && hands === 1 ? { firstThrow } : {}), dice: game.dice, turn, last, result, wallLeft: game.wall.length,
     drawn: seat === turn || open ? game.drawn : null,
     // A concealed kong stays face down until the hand is over.
     players: game.players.map((p, i) => ({
