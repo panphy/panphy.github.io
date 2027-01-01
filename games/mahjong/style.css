@@ -175,7 +175,7 @@ body.at-home { background: #7f9b8c; }
 .how { padding: calc(5 * var(--z)) 0; margin: calc(-2 * var(--z)) 0; border: 0; background: none; color: inherit; font: inherit; cursor: help; } .how[aria-describedby] { color: #c4261a; }
 /* The slip that says how to make a hand. */
 .tip { position: absolute; z-index: 2; width: max-content; max-width: min(calc(474 * var(--z)), calc(100vw - 16px)); padding: calc(9 * var(--z)) calc(15 * var(--z)) calc(10 * var(--z)); pointer-events: none; color: #1d3a6c; text-wrap: pretty; }
-.tip > svg { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; overflow: visible; stroke-linejoin: round; } .tip .shade { fill: #1a123859; transform: translate(2.4px, 3px); } .tip .face { fill: #fdf8e3; } .tip .lines { stroke: #5696b04d; stroke-width: .7; } .tip .paper { mix-blend-mode: multiply; } .tip .edge { fill: none; stroke: #3a2c42; stroke-width: .8; }
+.tip > svg { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; overflow: visible; stroke-linejoin: round; } .tip .shade { fill: #1a123859; transform: translate(2.4px, 3px); } .tip .face { fill: #fffefb; } .tip .lines { stroke: #5696b04d; stroke-width: .7; } .tip .paper { mix-blend-mode: multiply; } .tip .edge { fill: none; stroke: #3a2c42; stroke-width: .8; }
 .tip p { margin: 0; } .example { display: flex; gap: calc(7 * var(--z)); margin-top: calc(6 * var(--z)); } .example span { display: flex; } .example .tile { --w: calc(23 * var(--z)); }
 
 /* Playing with friends: keys with words, a name and a code to write, and who has sat down. */
