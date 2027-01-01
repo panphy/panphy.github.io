@@ -4,6 +4,8 @@
      table.resize(width, height, inset)    inset: { left, right, top, bottom } kept clear of the notch
      table.place(key, pose, options)       moves a tile there, making it if it is new
      table.remove(key)
+     table.hop(key, { ms, arc, delay })    lifts a tile and puts it back
+     table.setDice([{ p, q, s }])          shows that many dice, p and q as lists of numbers (dice.js)
    A pose is { p: Vector3, q: Quaternion, s, face, held, mark, dim }. face is a kind (0–41) or -1 for blank.
    World units are meters, z is up and the player sits at −y. */
 import * as THREE from 'three';
@@ -11,8 +13,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { MOODS } from './moods.js';
 import { BODY, CLOTHS, MAKES, SHAPES } from './patterns.js';
 import { propsOf } from './props3d.js';
+import { SIDES } from './dice.js';
 
-export const TILE = { w: .030, h: .040, d: .0235 };
+export const TILE = { w: .030, h: .040, d: .0235 }; export const DIE = .0200;
 // The view was composed on a phone held sideways, 844 × 390: `unit` is the size of one of those pixels now.
 const BASE = { w: 844, h: 390 };
 const HALF_WIDTH = Math.tan(Math.PI / 8); // of the view, 45° across
@@ -112,6 +115,25 @@ const TILE_FRAGMENT = /* glsl */`
     color = vec4(paint(c, normalize(vNormal), vWorld, 0., vLook.y, rim), 1.);
     if (vLook.w > 0.) color.rgb = mix(color.rgb, vec3(dot(color.rgb, LUMA)) * .72, vLook.w * .55);
   }`;
+// Dice of white bone with hollow spots: a large red one, a red four and the others dark blue.
+const DIE_FRAGMENT = /* glsl */`
+  precision highp float; precision highp int;
+  in vec3 vAt, vNormal, vWorld, vShape; flat in vec4 vLook; out vec4 color; ${LIGHTING}
+  float spot(vec2 q, vec2 at, float r, float e) { return 1. - smoothstep(-e, e, length(q - at) - r); }
+  void main() {
+    vec3 p = vAt / ${(.5 * DIE).toFixed(5)}, n = normalize(vShape), a = abs(n); float m = max(a.x, max(a.y, a.z)), e = length(fwidth(p)) * .5; int side = 0; vec2 q;
+    ${Object.entries(SIDES).map(([value, d]) => { const i = d.findIndex(Boolean); return `if (n.${'xyz'[i]} * ${d[i]}. >= m - 1e-4) { side = ${value}; q = p.${['yz', 'xz', 'xy'][i]}; }`; }).join(' ')}
+    vec3 ink = side == 1 || side == 4 ? vec3(.80, .13, .10) : vec3(.11, .17, .33); float r = side == 1 ? .38 : side == 4 ? .215 : .185, d = side == 6 ? .48 : .44;
+    float in_ = 0., low = 0.; vec2 deep = vec2(r * .20);
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+      bool mid = i == 0 && j == 0, corner = i != 0 && j != 0;
+      bool there = side == 1 ? mid : side == 2 ? corner && i == j : side == 3 ? mid || (corner && i == j) : side == 4 ? corner : side == 5 ? mid || corner : j != 0;
+      if (there) { vec2 at = side == 6 ? vec2(float(i) * .50, float(j) * .36) : vec2(float(i), float(j)) * d; in_ = max(in_, spot(q, at, r, e)); low = max(low, spot(q, at + deep * .55, r * .80, e)); }
+    }
+    vec3 c = mix(vec3(.985, .970, .925), mix(ink * .62, ink, low), in_);
+    keep = .5; float rim = (1. - smoothstep(.90, .97, m)) * step(0., vNormal.z);
+    color = vec4(paint(c, normalize(vNormal), vWorld, 0., 0., rim), 1.);
+  }`;
 const PROP_VERTEX = /* glsl */`
   in vec3 tint; out vec3 vNormal, vWorld, vTint;
   void main() { vTint = tint; vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; vNormal = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }`;
@@ -180,11 +202,13 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
     new THREE.InstancedMesh(shape, material(ringVertex(false), RING_FRAGMENT, { ...stencil, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, colorWrite: false, depthWrite: false }), MAX),
     new THREE.InstancedMesh(shape, material(ringVertex(true), RING_FRAGMENT, { ...stencil, stencilFunc: THREE.NotEqualStencilFunc }), MAX)];
   rings.forEach((m, i) => { m.instanceMatrix = tiles.instanceMatrix; m.renderOrder = 10 + i; });
+  const cube = new RoundedBoxGeometry(DIE, DIE, DIE, 5, DIE * .2); cube.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(12), 4));
+  const dice = [new THREE.InstancedMesh(cube, material(TILE_VERTEX, DIE_FRAGMENT), 3), new THREE.InstancedMesh(cube, lines.material, 3)];
   let objects = propsOf('home');
   const ground = new THREE.PlaneGeometry(6, 6); ground.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(12).fill(-1), 3));
   const scene = new THREE.Scene();
   const things = new THREE.Mesh(objects, material(PROP_VERTEX, PROP_FRAGMENT, { side: THREE.DoubleSide }));
-  const onTable = [things, new THREE.Mesh(objects, material(outline(false), OUTLINE_FRAGMENT, { side: THREE.BackSide })), tiles, lines, ...rings];
+  const onTable = [things, new THREE.Mesh(objects, material(outline(false), OUTLINE_FRAGMENT, { side: THREE.BackSide })), tiles, lines, ...dice, ...rings];
   scene.add(new THREE.Mesh(ground, things.material), ...onTable);
   const top = new THREE.Scene(); top.add(new THREE.Mesh(ground, material(PROP_VERTEX, CLOTH_FRAGMENT))); top.children[0].frustumCulled = false;
   const painting = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); shared.painted.value = painting.texture;
@@ -192,8 +216,9 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   const casting = new THREE.Scene();
   const castTiles = new THREE.InstancedMesh(shape, material(shadowVertex(true), nothing), MAX);
   castTiles.instanceMatrix = tiles.instanceMatrix;
-  onTable.push(castTiles, new THREE.Mesh(objects, material(shadowVertex(false), nothing, { side: THREE.DoubleSide })));
-  casting.add(...onTable.slice(-2));
+  const castDice = new THREE.InstancedMesh(cube, castTiles.material, 3); dice.push(castDice); for (const m of dice) { m.instanceMatrix = dice[0].instanceMatrix; m.count = 0; }
+  onTable.push(castTiles, castDice, new THREE.Mesh(objects, material(shadowVertex(false), nothing, { side: THREE.DoubleSide })));
+  casting.add(...onTable.slice(-3));
   for (const s of [scene, casting]) s.traverse((o) => { o.frustumCulled = false; });
 
   const flat = new THREE.OrthographicCamera(-.52, .52, .34, -.34, .1, 3);
@@ -273,7 +298,13 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
     return { x: ((v.x + 1) / 2 * size.w - inset.left) / unit, y: ((1 - v.y) / 2 * size.h - inset.top) / unit };
   }
 
-  function place(key, pose, { from = null, ms = 260, delay = 0, arc = 0, turn = 0, even = false } = {}) {
+  // The other way round: the point of the table, or that far above it, seen there.
+  function under(x, y, z = 0) {
+    const ray = new THREE.Vector3((inset.left + x * unit) / size.w * 2 - 1, 1 - (inset.top + y * unit) / size.h * 2, .5).unproject(camera).sub(camera.position);
+    return ray.multiplyScalar((z - camera.position.z) / ray.z).add(camera.position);
+  }
+
+  function place(key, pose, { from = null, ms = 260, delay = 0, arc = 0, turn = 0, even = false, gentle = false } = {}) {
     const goal = { face: -1, held: 0, mark: 0, dim: 0, s: 1, ...pose };
     let tile = held.get(key);
     const now = performance.now();
@@ -281,15 +312,23 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
       Object.assign(tile.goal, goal); Object.assign(tile.now, { face: goal.face, mark: goal.mark, dim: goal.dim, held: goal.held }); wake(); return;
     }
     tile.start = { ...tile.now, p: tile.now.p.clone(), q: tile.now.q.clone() };
-    tile.goal = goal; tile.t0 = now + delay; tile.ms = ms; tile.arc = arc; tile.turn = turn; tile.even = even;
+    tile.goal = goal; tile.t0 = now + delay; tile.ms = ms; tile.arc = arc; tile.turn = turn; tile.even = even; tile.gentle = gentle;
     Object.assign(tile.now, { p: tile.start.p.clone(), q: tile.start.q.clone(), face: goal.face, mark: goal.mark, dim: goal.dim });
     wake();
+  }
+  function hop(key, { ms = 200, arc = .008, delay = 0 } = {}) {
+    const tile = held.get(key); if (!tile) return;
+    const at = { ...tile.goal, p: tile.goal.p.clone(), q: tile.goal.q.clone() }; Object.assign(tile, { start: at, t0: performance.now() + delay, ms, arc, turn: 0, even: true }); wake();
+  }
+  function setDice(list) {
+    list.forEach((d, i) => dice[0].setMatrixAt(i, matrix.compose(point.fromArray(d.p), spin.fromArray(d.q), scale.setScalar(Math.max(d.s, 1e-4))))); for (const m of dice) m.count = list.length;
+    dice[0].instanceMatrix.needsUpdate = true; wake();
   }
   const remove = (key) => { held.delete(key); wake(); };
   const bare = (on) => { for (const o of onTable) o.visible = !on; wake(); }; // nothing but the table itself
   const poseOf = (key) => held.get(key)?.now ?? null;
 
-  const matrix = new THREE.Matrix4(); const scale = new THREE.Vector3(); const spin = new THREE.Quaternion(); const X = new THREE.Vector3(1, 0, 0);
+  const matrix = new THREE.Matrix4(); const point = new THREE.Vector3(); const scale = new THREE.Vector3(); const spin = new THREE.Quaternion(); const X = new THREE.Vector3(1, 0, 0);
   function draw(now) {
     frame = 0;
     let moving = false; let i = 0;
@@ -297,7 +336,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
       const { start, goal } = tile;
       const t = tile.ms ? Math.min(1, Math.max(0, (now - tile.t0) / tile.ms)) : 1;
       if (t < 1) moving = true;
-      const e = tile.even ? t : 1 - (1 - t) ** 3;
+      const e = tile.even ? t : tile.gentle ? t * t * (3 - 2 * t) : 1 - (1 - t) ** 3;
       tile.now.p.lerpVectors(start.p, goal.p, e); tile.now.q.slerpQuaternions(start.q, goal.q, e);
       if (tile.arc) tile.now.p.z += Math.sin(Math.PI * e) * tile.arc;
       if (tile.turn && t < 1) tile.now.q.multiply(spin.setFromAxisAngle(X, Math.PI * tile.turn * (1 - e)));
@@ -328,7 +367,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   canvas.addEventListener('webglcontextrestored', () => { unpainted = true; wake(); });
   setMood('home');
   return {
-    resize, setMood, setTiles, heldPose, project, place, remove, bare, poseOf, wake,
+    resize, setMood, setTiles, heldPose, project, under, place, hop, setDice, remove, bare, poseOf, wake,
     keys: () => [...held.keys()],
     get unit() { return unit; }, get area() { return area; }, get deep() { return deep; }, get inset() { return inset; },
     busy: () => { const now = performance.now(); return [...held.values()].some((t) => now < t.t0 + t.ms); },

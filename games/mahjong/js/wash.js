@@ -3,7 +3,7 @@
      const wash = createWash({ w, h, box: [left, right, near, far], random });
      wash.step(seconds)   moves everything on and gives back the bumps of that moment, [{ x, y, hard }]
      wash.tiles           [{ x, y, a, up }]   up: 1 lying face up, 0 face down, between while it turns over
-     wash.rest()          the hands slow down and stop
+     wash.rest()          the hands slow down and stop, and turn over the last tiles that still show
      wash.hands           [{ x, y }] */
 const PALM = .062; const REACH = [.24, .38]; const DRAG = 2; const LIFT = .5; const HEAVY = .88; // sizes in the table's own measure (.02 is a tile's width), times in seconds
 export function createWash({ w, h, box, random, count = 144 }) {
@@ -90,11 +90,12 @@ export function createWash({ w, h, box, random, count = 144 }) {
       const v = Math.hypot(t.vx, t.vy); const slow = Math.max(0, 1 - (held ? .6 : 2.6) * dt / Math.max(v, 1e-6)); // the board takes the same speed off every moment
       t.vx *= slow; t.vy *= slow; const spin = Math.max(0, 1 - 45 * dt / Math.max(Math.abs(t.va), 1e-6)); t.va = Math.max(-5, Math.min(5, t.va * spin));
       t.x += t.vx * dt; t.y += t.vy * dt; t.a += t.va * dt;
+      if (calm && t.wait !== undefined && (t.wait -= dt) < 0) { t.turning = t.up > 0; t.wait = undefined; }
       if (t.turning) { t.up = Math.max(0, t.up - dt / .16); if (!t.up) t.turning = false; }
     }
     separate(22, bumps);
     return bumps;
   }
   separate(260, null);
-  return { tiles, hands, step, rest: () => { calm = true; } };
+  return { tiles, hands, step, rest: () => { calm = true; for (const t of tiles) if (t.up === 1) t.wait = random() * .22; } };
 }

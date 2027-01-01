@@ -7,7 +7,9 @@ import { ASCII, latinFont, letters, lettersOf } from './fonts.js';
 import { DEFAULTS, act, actions, deal, eventsFor, newGame, nextHand, seatWind, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
 import { createHome } from './home.js';
-import { HAND, HEAP, PILE, WALLS, heapPose, layout, pile, setUp, wallEnd } from './layout.js';
+import { throwDice } from './dice.js';
+import { PACE, TURNS, opening, turnTime, wallStart } from './open.js';
+import { HAND, HEAP, PILE, WALLS, carried, clearing, drawnAt, heapPose, layout, pile, setUp, wallEnd } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import { MAKES } from './patterns.js';
 import { SERVER, openTable, sit } from './remote.js';
@@ -15,7 +17,7 @@ import { ruleChoices } from './rules.js';
 import * as sound from './sound.js';
 import * as music from './music.js';
 import { createWash } from './wash.js';
-import { TILE, createTable } from './table3d.js';
+import { DIE, TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
 import { kindOf } from './tiles.js';
 import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture } from './ui.js';
@@ -302,20 +304,24 @@ async function handOver(id) {
   await wait(1300);
 }
 
-// Washes the tiles, builds the four walls and gives back where each wall tile stands. A tap hurries it along.
-let hurry = false;
-play.addEventListener('pointerdown', () => { hurry = true; });
+// The opening of a hand goes in parts: washing and building, the dice, the dealing. A tap ends the part that is showing. When the
+// others at the table are past it (rush), all of it ends.
+let hurry = false; let rush = false; let cut = null;
+const hasten = () => { hurry = true; cut?.(); };
+play.addEventListener('pointerdown', hasten);
+const pause = (ms) => (hurry || rush ? Promise.resolve() : new Promise((done) => { const end = () => { clearTimeout(timer); cut = null; done(); }; const timer = setTimeout(end, ms); cut = end; }));
+const nextFrame = () => new Promise(requestAnimationFrame);
+
 async function washTiles(id) {
-  hurry = false;
   const rub = sound.washing();
-  if (calm.matches) { rub.loud(.7); await wait(900); rub.stop(); return; }
+  if (calm.matches) { rub.loud(.7); await wait(1400); rub.stop(); return; }
   const wash = createWash({ w: TILE.w * HEAP.s + .0003, h: TILE.h * HEAP.s + .0003, box: HEAP.box, random: Math.random });
   const put = () => wash.tiles.forEach((t, i) => table.place(`w${i}`, heapPose(t, i), { ms: 0 }));
   put();
-  let before = performance.now(); const start = before;
-  while (performance.now() - start < 8000 && !hurry) {
-    if (performance.now() - start > 7550) wash.rest();
-    await new Promise(requestAnimationFrame);
+  let before = performance.now(); const start = before; let resting = false;
+  while (performance.now() - start < PACE.wash && !hurry && !rush) {
+    if (!resting && performance.now() - start > PACE.wash - 450) { resting = true; wash.rest(); }
+    await nextFrame();
     if (id !== run) { rub.stop(); return; }
     const now = performance.now(); const steps = Math.min(3, Math.max(1, Math.round((now - before) / 16.7))); before = now;
     for (let k = 0; k < steps; k++) rub.bumps(wash.step(1 / 60), HEAP.box[1]);
@@ -323,50 +329,111 @@ async function washTiles(id) {
     put();
   }
   rub.stop();
-  if (hurry) return;
-  // Everyone builds the wall in front of them from the tiles nearest to it, the lower row first.
+  if (hurry || rush) return;
+  // Everyone builds the wall in front of them from the tiles nearest to it, the lower row first. A tile keeps its face: on a slow
+  // device one may still be turning over.
   const free = new Set(wash.tiles.keys());
   const sides = [0, 1, 2, 3].map((side) => WALLS.map((slot, i) => ({ slot, i })).filter(({ slot }) => slot.side === side).sort((a, b) => a.slot.up - b.slot.up));
   for (let n = 0; n < 36; n++) for (const side of sides) {
     const { slot } = side[n]; let best = -1; let least = Infinity;
     for (const i of free) { const t = wash.tiles[i]; const d = Math.hypot(t.x - slot.p.x, t.y - slot.p.y); if (d < least) { least = d; best = i; } }
     free.delete(best);
-    table.place(`w${best}`, slot, slot.up ? { ms: 520, delay: 760 + (n % 18) * 12, arc: .03 } : { ms: 640, delay: (n % 18) * 8 });
+    table.place(`w${best}`, { ...slot, face: kindOf(best) }, slot.up ? { ms: 520, delay: 760 + (n % 18) * 12, arc: .03 } : { ms: 640, delay: (n % 18) * 8 });
   }
   sound.build();
-  for (let k = 0; k < 19 && !hurry; k++) { await wait(90); if (id !== run) return; }
+  await pause(PACE.build);
+}
+
+// A number over a point of the table.
+function tally(n, p) {
+  const el = $('tally'); el.hidden = n === null; if (n === null) return;
+  const at = table.project(p); el.textContent = n; el.style.left = `calc(${at.x} * var(--u))`; el.style.top = `calc(${at.y} * var(--u))`;
+}
+function clearTable() { for (const key of table.keys()) table.remove(key); table.setDice([]); tally(null); }
+
+// The dealer throws the dice, and the total is counted round the walls and then along one of them. Gives back where the dice lie.
+async function openWall(state, id) {
+  $('toast').hidden = true; // it would lie over the dice
+  const { total, first } = opening(state.dice, state.dealer); const s = HEAP.s / .66; const size = DIE * s;
+  const box = clearing(); const mid = [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2];
+  const reach = [[0, -1], [1, 0], [0, 1], [-1, 0]][state.dealer]; const from = [mid[0] + reach[0] * (box[1] - box[0]) * .36, mid[1] + reach[1] * (box[3] - box[2]) * .36];
+  const { frames, knocks } = throwDice(state.dice, { size, from, to: mid, box });
+  const put = (frame) => table.setDice(frame.map((d) => ({ ...d, s }))); const last = frames.at(-1);
+  const middle = last.reduce((sum, { p }) => sum.map((x, i) => x + p[i] / 3), [0, 0, 0]); const over = WALLS[0].p.clone().set(middle[0], middle[1], 0); over.x = Math.max(...last.map(({ p }) => p[0])) + size * 2.1;
+  const start = performance.now();
+  if (!calm.matches) while (!hurry && !rush) {
+    const at = (performance.now() - start) / 1000; const frame = frames[Math.floor(at * 60)]; if (!frame) break;
+    while (knocks[0]?.at <= at) sound.die(knocks.shift().hard, middle[0] * 2);
+    put(frame); await nextFrame(); if (id !== run) return null;
+  }
+  put(last); $('say').textContent = `${state.dice.join(' + ')} = ${total}`;
+  tally(total, over); await pause(calm.matches ? 1400 : Math.max(0, PACE.dice + PACE.look - (performance.now() - start))); if (id !== run) return null;
+  if (!calm.matches) {
+    const lift = (place, arc, ms) => table.hop(`w${(place - first + 144) % 144}`, { arc, ms });
+    for (let n = 1; n <= total && !hurry && !rush; n++) {
+      const seat = (state.dealer + n - 1) % 4; const wall = wallStart(seat); tally(n, WALLS[wall + 18].p); sound.counted(seat);
+      for (let i = 0; i < 36; i++) lift(wall + i, .007, 230);
+      await pause(PACE.wall); if (id !== run) return null;
+    }
+    const wall = wallStart((state.dealer + total - 1) % 4);
+    for (let n = 1; n <= total && !hurry && !rush; n++) {
+      const pair = wall + n * 2 - 2; tally(n, WALLS[pair].p); sound.counted(WALLS[pair].side, .12); lift(pair, .012, 260); lift(pair + 1, .012, 260);
+      await pause(PACE.pair); if (id !== run) return null;
+    }
+    await pause(PACE.stop); if (id !== run) return null;
+  }
+  tally(null);
+  return last;
 }
 
 async function dealHand(now, events, id) {
   flowersShown = [[], [], [], []]; pile.clear(); cast.start();
-  lifted = null; dealing = true;
+  lifted = null; dealing = true; spots = []; hurry = rush = false;
   seen = now;
-  for (const key of table.keys()) table.remove(key);
+  clearTable();
   $('seats').replaceChildren(); $('round').replaceChildren(); $('hand').replaceChildren(); $('hint').hidden = true;
   paintMood();
   toast(dealerLine(seen.round, seen.dealer, seen.repeats), -1, 1900);
   await washTiles(id);
   if (id !== run) return;
-  // Four tiles at a time go round the table, off the end of the wall.
-  const dealt = structuredClone(seen); for (const p of dealt.players) { dealt.wallLeft += p.flowers.length; p.flowers = []; } // the flowers have not been replaced yet
-  const poses = layout(dealt, table, {}); const still = calm.matches || hurry;
-  const hands = SEATS.map((seat) => [...poses.keys()].filter((key) => (seat === ME ? key.startsWith('t') : key.startsWith(`h${seat}-`))));
-  const from = {}; const times = []; let taken = 0;
-  for (let round = 0; hands.some((list) => list.length); round++) for (let k = 0; k < 4; k++) {
-    const seat = (seen.dealer + k) % 4; const four = hands[seat].splice(0, 4); if (!four.length) continue;
-    const delay = still ? 0 : 60 + times.length * 78; times.push({ at: (delay + (still ? 0 : 200)) / 1000, seat, count: four.length });
-    for (const key of four) from[key] = { ...WALLS[taken++], move: { delay, arc: .035 } };
+  // The hands as they were dealt, before any flower was replaced; the player's own in no order yet.
+  const dealt = structuredClone(seen); const mine = dealt.players[ME]; const later = events.flatMap((e) => (e.type === 'flowers' && e.seat === ME ? e.got : []));
+  mine.hand = [...mine.hand, ...mine.flowers].filter((tile) => !later.includes(tile)).map((tile) => [Math.random(), tile]).sort((a, b) => a[0] - b[0]).map(([, tile]) => tile);
+  for (const p of dealt.players) { dealt.wallLeft += p.flowers.length; p.flowers = []; }
+  const poses = layout(dealt, table, {});
+  clearTable(); for (let i = 0; i < 144; i++) table.place(`w${i}`, drawnAt(dealt, i), { ms: 0 });
+  const names = (left) => { const state = { ...dealt, wallLeft: left }; drawSeats(state); drawRound(state); }; names(144);
+  hurry = false; const dice = dealt.dice ? await openWall(dealt, id) : null; if (id !== run) return;
+
+  // Four tiles at a time are carried off together, held over the hand they go to, and set down in it.
+  hurry = false; let left = 144; const given = [0, 0, 0, 0];
+  for (const [i, { k, tiles }] of TURNS.entries()) {
+    const seat = (dealt.dealer + k) % 4; const slots = tiles.map((n) => drawnAt(dealt, n)); const time = turnTime(i);
+    const keys = tiles.map(() => { const n = given[seat]++; return seat === ME ? `t${mine.hand[n]}` : `h${seat}-${n}`; }); const goals = keys.map((key) => poses.get(key));
+    const to = goals.reduce((sum, { p }) => sum.add(p), slots[0].p.clone().setScalar(0)).divideScalar(goals.length);
+    if (seat === ME) to.copy(table.under(table.project(to).x, table.area.h - 112, .055)); else { const inward = [[0, 0], [-.03, 0], [0, -.03], [.03, 0]][seat]; to.x += inward[0]; to.y += inward[1]; to.z = .050; }
+    const over = carried(slots, to, seat); let quick = calm.matches || hurry || rush;
+    if (!quick) { tiles.forEach((n, j) => table.place(`w${n}`, over[j], { ms: time * .68, arc: .02, gentle: true })); await pause(time * .72); if (id !== run) return; quick = hurry || rush; }
+    tiles.forEach((n, j) => { const from = quick ? slots[j] : table.poseOf(`w${n}`); table.place(keys[j], goals[j], { from: { p: from.p.clone(), q: from.q.clone(), s: from.s }, ms: calm.matches ? 0 : 250, arc: quick ? .035 : 0 }); table.remove(`w${n}`); });
+    left -= tiles.length; if (!quick) { names(left); sound.deal([{ at: .17, seat, count: tiles.length }]); await pause(time * .28); if (id !== run) return; }
   }
-  for (const key of table.keys()) table.remove(key);
-  dealing = false; show({ state: dealt, from, ms: 250 });
-  sound.deal(times);
-  await wait(still ? 0 : times.length * 78 + 165); if (id !== run) return;
-  await wait(300);
+  if (hurry || rush || calm.matches) { sound.deal(SEATS.map((seat) => ({ at: .18, seat, count: 2 }))); await wait(calm.matches ? 0 : 260); } else await pause(200);
+  if (id !== run) return;
+  // The dealer takes the dice away, and the player puts the new hand in order.
+  dealing = false; mine.hand.sort((a, b) => a - b); show({ state: dealt, ms: 400 });
+  if (dice && !calm.matches) {
+    const away = handSpot(dealt.dealer).p; const start = performance.now();
+    for (let e = 0; e < 1;) { e = Math.min(1, (performance.now() - start) / 340); table.setDice(dice.map(({ p, q }) => ({ q, p: [p[0] + (away.x - p[0]) * e * e, p[1] + (away.y - p[1]) * e * e, p[2] + Math.sin(e * Math.PI / 2) * .04], s: HEAP.s / .66 * (1 - e ** 3) }))); await nextFrame(); if (id !== run) return; }
+  }
+  table.setDice([]); await wait(calm.matches ? 300 : 260); if (id !== run) return;
   dealt.undone = 0;
-  for (const e of events) if (e.type === 'flowers') for (const tile of e.tiles) {
+  for (const e of events) if (e.type === 'flowers') for (const [n, tile] of e.tiles.entries()) {
+    const own = e.seat === ME; let at;
+    if (own) { const { p, q, s } = table.poseOf(`t${tile}`); at = { p: p.clone(), q: q.clone(), s }; mine.hand = mine.hand.filter((x) => x !== tile); show({ state: dealt }); }
+    await flyFlower(e.seat, tile, at); if (id !== run) return;
+    const from = takeOne(dealt, 'back');
+    if (own) { mine.hand.push(e.got[n]); show({ state: dealt, from: calm.matches ? {} : { [`t${e.got[n]}`]: { ...from, move: { arc: .02, ms: 280 } } } }); sound.draw(ME); if (!calm.matches) await wait(300); } else if (!calm.matches) { table.place('f-new', handSpot(e.seat), { from, ms: 230, arc: .02 }); await wait(230); table.remove('f-new'); }
     if (id !== run) return;
-    await flyFlower(e.seat, tile); if (id !== run) return;
-    const from = takeOne(dealt, 'back'); if (!calm.matches) { table.place('f-new', handSpot(e.seat), { from, ms: 230, arc: .02 }); await wait(230); table.remove('f-new'); if (id !== run) return; }
   }
   show();
 }
@@ -493,7 +560,7 @@ function hangUp() { if (!link) return; link.close(); link = null; lobby = null; 
 function begin() {
   hangUp();
   game = newGame(settings.rules, Math.floor(Math.random() * 4)); crowd = nextCrowd; nextCrowd = someone(); chosen = wanted();
-  seen = null; for (const key of table.keys()) table.remove(key);
+  seen = null; clearTable();
   keepGame(); playOn();
 }
 
@@ -505,7 +572,7 @@ function leave() {
 // Clears the table and goes back to the start screen, whatever was going on.
 function toHome() {
   run++; stopAsking(); lifted = null; sound.hush(); paper?.close(); clock = null;
-  for (const key of table.keys()) table.remove(key);
+  clearTable();
   game = null; seen = null; room = null;
   $('toast').hidden = true; $('shout').hidden = true;
   for (const name of ['seats', 'round', 'hand']) $(name).replaceChildren();
@@ -530,7 +597,7 @@ function sitDown(code, { back = false, opened = false } = {}) {
   game = null;
   const mine = link = sit({
     code, key, name: settings.name, face: () => settings.face, back,
-    came: (state) => { if (state.move !== room?.move) hurry = true; }, // the others are past the deal
+    came: (state) => { if (state.move !== room?.move) { rush = true; cut?.(); } }, // the others are past the deal
     lost: (yes) => { mine.lost = yes; if (yes) { stopAsking(); mine.sent = null; } notice(); }, // a move on its way then may never have arrived
     ended: (why) => {
       if (why !== 'replaced') write(SEATED, null);
@@ -594,7 +661,7 @@ async function follow(mine, id, opened) {
 // The same people again, before another game.
 function toLobby() {
   paper?.close(); closeSheet(); stopAsking(); lifted = null; seen = null; clock = null;
-  for (const key of table.keys()) table.remove(key);
+  clearTable();
   play.hidden = true; home.hidden = false; dealing = false; scene.clean(); music.goTo('home'); notice(); paintMood(); drawHome(); stir();
 }
 
