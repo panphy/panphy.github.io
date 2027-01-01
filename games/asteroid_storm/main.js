@@ -2849,10 +2849,8 @@ function fitFullscreen() {
 
 // Full screen for the whole page (iPhone Safari has no Fullscreen API, so the button stays hidden there).
 const root = document.documentElement;
-// The landing page plays the game in its own frame, and then it is that page that fills the screen.
-const page = window.frameElement?.id === 'game' ? parent.document : document;
-const fullscreenElement = () => page.fullscreenElement || page.webkitFullscreenElement || null;
-if (page.fullscreenEnabled || page.webkitFullscreenEnabled) {
+const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
   fullscreenButton.hidden = false;
   const syncFullscreen = () => {
     const on = Boolean(fullscreenElement());
@@ -2864,16 +2862,16 @@ if (page.fullscreenEnabled || page.webkitFullscreenEnabled) {
     fullscreenButton.title = label;
   };
   fullscreenButton.addEventListener('click', () => {
-    if (fullscreenElement()) (page.exitFullscreen || page.webkitExitFullscreen).call(page);
+    if (fullscreenElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     else {
-      const target = page.documentElement;
+      const target = root;
       const request = target.requestFullscreen || target.webkitRequestFullscreen;
       Promise.resolve(request.call(target)).catch(() => {});
     }
   });
   window.addEventListener('resize', fitFullscreen);
-  page.addEventListener('fullscreenchange', syncFullscreen);
-  page.addEventListener('webkitfullscreenchange', syncFullscreen);
+  document.addEventListener('fullscreenchange', syncFullscreen);
+  document.addEventListener('webkitfullscreenchange', syncFullscreen);
   syncFullscreen();
 }
 

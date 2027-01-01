@@ -99,10 +99,6 @@
     footer a:hover { color: #ff8a70; }
     footer img { width: 34px; height: 34px; border-radius: 3px; }
 
-    /* Nothing of this page is drawn behind a game: macOS can flash a hidden video over it. */
-    .playing .page { display: none; }
-    #game { position: fixed; inset: var(--standalone-top) 0 0; z-index: 10; width: 100%; height: calc(100% - var(--standalone-top)); border: 0; background: var(--ink); }
-
     @media (max-width: 619px) {
       nav { width: 100%; gap: 12px; }
       nav button { flex: 0 1 148px; width: auto; min-width: 0; height: auto; aspect-ratio: 148 / 214; }
@@ -149,7 +145,7 @@
           <div class="panel">
             <p>Crawl a small RC truck over rocks, logs and swinging bridges. Clear obstacles to win trophies, or race the clock.</p>
             <div>
-              <a class="play" href="grit_crawler.html" aria-label="Play Grit Crawler"><svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20"><path d="M1 1.8v16.4a1 1 0 0 0 1.5.9l14-8.2a1 1 0 0 0 0-1.8L2.5.9A1 1 0 0 0 1 1.8z" fill="currentColor"/></svg>Play</a>
+              <a class="play" href="grit_crawler.html" target="_blank" rel="noopener" aria-label="Play Grit Crawler"><svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20"><path d="M1 1.8v16.4a1 1 0 0 0 1.5.9l14-8.2a1 1 0 0 0 0-1.8L2.5.9A1 1 0 0 0 1 1.8z" fill="currentColor"/></svg>Play</a>
             </div>
           </div>
         </section>
@@ -158,7 +154,7 @@
           <div class="panel">
             <p>Dodge asteroids, comets and black holes for as long as you can.</p>
             <div>
-              <a class="play" href="asteroid_storm.html" aria-label="Play Asteroid Storm">PLAY</a>
+              <a class="play" href="asteroid_storm.html" target="_blank" rel="noopener" aria-label="Play Asteroid Storm">PLAY</a>
             </div>
           </div>
         </section>
@@ -167,7 +163,7 @@
           <div class="panel">
             <p>Hong Kong Mahjong with up to three friends, or against the computer. In Chinese and English.</p>
             <div>
-              <a class="play" href="mahjong.html" aria-label="Play Hong Kong Mahjong"><svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20"><path d="M1 1.8v16.4a1 1 0 0 0 1.5.9l14-8.2a1 1 0 0 0 0-1.8L2.5.9A1 1 0 0 0 1 1.8z" fill="currentColor"/></svg>Play</a>
+              <a class="play" href="mahjong.html" target="_blank" rel="noopener" aria-label="Play Hong Kong Mahjong"><svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20"><path d="M1 1.8v16.4a1 1 0 0 0 1.5.9l14-8.2a1 1 0 0 0 0-1.8L2.5.9A1 1 0 0 0 1 1.8z" fill="currentColor"/></svg>Play</a>
             </div>
           </div>
         </section>
@@ -222,63 +218,6 @@
       for (const button of buttons) button.addEventListener('click', () => choose(button.dataset.game));
       still.addEventListener('change', () => choose(document.querySelector('nav [aria-pressed="true"]').dataset.game));
       choose('grit');
-
-      // Play opens the game in full screen. A browser leaves full screen when it changes page, so the game
-      // runs in a frame over this one. Where full screen is not possible (iPhones), Play is a plain link.
-      const root = document.documentElement;
-      const request = root.requestFullscreen || root.webkitRequestFullscreen;
-      const possible = request && (document.fullscreenEnabled || document.webkitFullscreenEnabled);
-      const title = document.title;
-      let scrolled = 0;
-
-      function close() {
-        const frame = document.getElementById('game');
-        if (!frame) return;
-        frame.remove();
-        root.classList.remove('playing');
-        scrollTo(0, scrolled);
-        document.title = title;
-        if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-        const { game } = document.querySelector('nav [aria-pressed="true"]').dataset;
-        choose(game);
-        document.getElementById(`panel-${game}`).focus({ preventScroll: true }); // so that Tab goes on from Play
-      }
-
-      function open(href) {
-        const frame = document.createElement('iframe');
-        frame.id = 'game';
-        frame.allow = 'autoplay; fullscreen; gamepad';
-        frame.src = href;
-        frame.addEventListener('load', () => {
-          const page = frame.contentDocument;
-          document.title = page.title;
-          frame.title = page.title;
-          frame.contentWindow.focus();
-          // The game's own links lead out of the frame: back here, or on to another page.
-          page.addEventListener('click', (event) => {
-            const link = event.target.closest?.('a[href]');
-            if (!link || link.target === '_blank') return;
-            event.preventDefault();
-            if (link.pathname === location.pathname) history.back();
-            else location.href = link.href;
-          });
-        });
-        document.body.append(frame);
-        for (const clip of document.querySelectorAll('.clip')) clip.pause();
-        scrolled = scrollY;
-        root.classList.add('playing');
-        history.pushState({ game: true }, '');
-        try { Promise.resolve(request.call(root)).catch(() => {}); } catch { /* the game still fills the window */ }
-      }
-
-      addEventListener('popstate', close);
-      if (possible) {
-        for (const link of document.querySelectorAll('.play')) link.addEventListener('click', (event) => {
-          if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          open(link.href);
-        });
-      }
     })();
   </script>
 </body>
