@@ -20,7 +20,7 @@ import { createWash } from './wash.js';
 import { DIE, TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanHow, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
 import { kindOf, parse, secureInt } from './tiles.js';
-import { choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture, tipped } from './ui.js';
+import { choice, closeSheet, h, lacquer, onTornPaper, pictureOf, piece, sheet, tilePicture, tipped } from './ui.js';
 
 const ME = 0; const SEATS = [0, 1, 2, 3];
 const $ = (id) => document.getElementById(id);
@@ -110,7 +110,9 @@ function show({ state = seen, ms = 260, from = {}, reveal = state.phase === 'ove
 }
 
 function drawRound(state) {
-  $('round').replaceChildren(h('span.slip', h('b', roundName(state.round)), h('span', count(state.wallLeft ?? 0))), piece('span', 'pieces', `cube${state.round}`));
+  if (!$('round').firstChild) $('round').append(h('span.slip'), h('span'));
+  const [slip, cube] = $('round').children; cube.replaceWith(piece('span', 'pieces', `cube${state.round}`));
+  onTornPaper(slip, table.unit, roundName(state.round), [h('b', roundName(state.round)), h('span', count(state.wallLeft ?? 0))]);
   spread();
 }
 // Along the top, a long name pushes what stands after it to the right.
@@ -176,7 +178,7 @@ function setClock(state) {
 function notice() {
   const el = $('notice'); const me = room?.seats[ME];
   const text = !link || play.hidden ? '' : link.lost ? t('lost') : me?.waiting ? t('nextTime') : me?.asleep ? t('asleep') : '';
-  el.hidden = !text; if (el.textContent !== text) el.textContent = text;
+  el.hidden = !text; if (text && el.textContent !== text) onTornPaper(el, table.unit, text, [text]);
 }
 
 function drawHint() {
@@ -191,16 +193,16 @@ function drawHint() {
   cast.ready(list.length > 0);
   if (!list.length) return;
   el.hidden = false;
-  el.replaceChildren(h('b', t('waiting')), ...list.map((w) => {
+  onTornPaper(el, table.unit, list.map((w) => w.kind).join(), [h('b', t('waiting')), ...list.map((w) => {
     const cheap = w.faan < seen.options.minFaan;
     return h(`span.wait${cheap ? '.poor' : ''}`, { title: `${tileName(w.kind)}, ${faanCount(w.faan)}` }, tilePicture(w.kind));
-  }), list.some((w) => w.faan < seen.options.minFaan) ? h('i', t('tooCheap')) : '');
+  }), list.some((w) => w.faan < seen.options.minFaan) ? h('i', t('tooCheap')) : '']);
 }
 
 function toast(text, kind = -1, ms = 1500) {
   const el = $('toast');
-  el.replaceChildren(h('span', text), kind >= 0 ? tilePicture(kind) : '');
-  el.hidden = false; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  el.hidden = false; onTornPaper(el, table.unit, text, [h('span', text), kind >= 0 ? tilePicture(kind) : '']);
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   clearTimeout(toast.timer); toast.timer = setTimeout(() => { el.hidden = true; }, ms);
 }
 function shout(seat, word) {
