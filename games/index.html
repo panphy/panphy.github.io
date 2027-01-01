@@ -62,7 +62,7 @@
 
     /* The games' panels share one place, so the page keeps its height whichever is shown. */
     .panels { flex: 0 1 460px; min-width: min(100%, 320px); display: grid; align-items: end; }
-    .panels section { grid-area: 1 / 1; min-width: 0; visibility: hidden; }
+    .panels section { grid-area: 1 / 1; min-width: 0; visibility: hidden; outline: none; }
     .panels section.on { visibility: visible; }
     .panel p { font-size: 21px; line-height: 1.35; font-weight: 700; }
     .panel div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 18px; }
@@ -89,6 +89,7 @@
 
     nav { display: flex; gap: 16px; align-items: flex-end; }
     nav button { position: relative; width: 148px; height: 214px; padding: 0; border: 5px solid var(--cream); border-radius: 12px; overflow: hidden; background: var(--ink); cursor: pointer; box-shadow: 0 8px 20px rgba(11, 31, 20, .35); transition: transform .25s, border-color .25s; }
+    nav button:focus-visible { outline-color: #ffc83a; } /* not the chosen game's color, or it has two borders alike */
     nav button[aria-pressed="true"] { border-color: var(--orange); transform: translateY(-12px); }
     nav .poster { width: 100%; height: 100%; object-fit: cover; }
     nav .name { position: absolute; left: 8px; bottom: 10px; width: 122px; height: auto; }
@@ -145,7 +146,7 @@
 
     <main>
       <div class="panels">
-        <section class="grit on" id="panel-grit">
+        <section class="grit on" id="panel-grit" tabindex="-1">
           <h2><img src="assets/grit-crawler-logo.webp" alt="Grit Crawler" width="1077" height="396"></h2>
           <div class="panel">
             <p>Crawl a small RC truck over rocks, logs and swinging bridges. Clear obstacles to win trophies, or race the clock.</p>
@@ -155,7 +156,7 @@
             </div>
           </div>
         </section>
-        <section class="storm" id="panel-storm">
+        <section class="storm" id="panel-storm" tabindex="-1">
           <h2><img src="assets/asteroid-storm-logo.png" alt="Asteroid Storm" width="1128" height="144"></h2>
           <div class="panel">
             <p>Dodge asteroids, comets and black holes for as long as you can.</p>
@@ -165,7 +166,7 @@
             </div>
           </div>
         </section>
-        <section class="mahjong" id="panel-mahjong">
+        <section class="mahjong" id="panel-mahjong" tabindex="-1">
           <h2><img src="assets/mahjong-logo.webp" alt="打返圈" width="1100" height="512"></h2>
           <div class="panel">
             <p>Hong Kong Mahjong with up to three friends, or against the computer. In Chinese and English.</p>
@@ -243,9 +244,9 @@
         scrollTo(0, scrolled);
         document.title = title;
         if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-        const button = document.querySelector('nav [aria-pressed="true"]');
-        choose(button.dataset.game);
-        button.focus({ preventScroll: true });
+        const { game } = document.querySelector('nav [aria-pressed="true"]').dataset;
+        choose(game);
+        document.getElementById(`panel-${game}`).focus({ preventScroll: true }); // so that Tab goes on from Play
       }
 
       function open(href) {
