@@ -7,7 +7,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/tiles.js` | The 144 tiles, shuffling |
 | `js/score.js` | Winning hands, faan, points |
 | `js/game.js` | One table: dealing, calls, payment, the deal passing on. Its header lists the functions |
-| `js/open.js` | Before the first hand, the wind tiles drawn for seats and the dice East throws for the first dealer (執位, 擲莊). Opening the wall: the dealer throws three dice once, and their total picks the wall and the pair the deal starts from. Also who takes which tiles, and how long the page takes over each part, which the table server waits for |
+| `js/open.js` | Before the first hand, the dice thrown for the first dealer (擲莊). Opening the wall: the dealer throws three dice once, and their total picks the wall and the pair the deal starts from. Also who takes which tiles, and how long the page takes over each part, which the table server waits for |
 | `js/bot.js` | The computer player. It is given only what a person in its seat could see |
 | `js/help.js` | The 叫糊 hint |
 | `js/main.js` | The page: runs a game or follows one on the table server, buttons, results, menus, saving |

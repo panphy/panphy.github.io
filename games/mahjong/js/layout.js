@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three';
 import { settle } from './settle.js';
 import { PLACES, THROWN } from './scatter.js';
 import { TILE } from './table3d.js';
-import { opening, wallStart } from './open.js';
+import { opening } from './open.js';
 import { kindOf } from './tiles.js';
 
 const Z = new Vector3(0, 0, 1); const X = new Vector3(1, 0, 0); const Y = new Vector3(0, 1, 0);
@@ -66,12 +66,6 @@ export const HEAP = { s: .66, box: [-.29, .29, -.115, .195] }; export const WALL
 export const heapPose = (t, i) => ({ // up: 1 face up, 0 face down, turning over between
   p: new Vector3(t.x, t.y, TILE.d * HEAP.s / 2 + Math.sin(Math.PI * t.up) * .013 + i * 2e-6), q: about(Z, t.a).multiply(about(Y, Math.PI * (1 - t.up))), s: HEAP.s, face: kindOf(i)
 });
-// The four wind tiles drawn for seats, large: in a ring in the middle, turned by `angle`, or `taken` to the seat each is in front of.
-export function windPose(seat, kind, { angle = 0, taken = false, up = 0 } = {}) {
-  const s = HEAP.s * 1.7; const [left, right, low, high] = clearing(); const way = angle + (seat - 1) * Math.PI / 2; const wall = wallStart(seat);
-  const at = taken ? WALLS[wall + 16].p.clone().add(WALLS[wall + 18].p).divideScalar(2) : new Vector3((left + right) / 2 + Math.cos(way) * TILE.h * s * .95, (low + high) / 2 + Math.sin(way) * TILE.h * s * .95, 0);
-  return { p: at.setZ(TILE.d * s / 2), q: about(Z, taken ? 0 : angle).multiply(about(Y, Math.PI * (1 - up))), s, face: kind };
-}
 let depth = null;
 export function setUp(table) { // for a table this deep
   const { deep } = table; const { slots, square } = walls(table); WALLS.splice(0, Infinity, ...slots);

@@ -13,7 +13,7 @@
    away, command and tick return null when nothing changed, else { events, to }: who to tell, a list of
    seats or 'all'. tick returns { closed } when the table should be cleared away. A `key` is the secret a device made for itself. It proves who is who, so it never leaves here. */
 import { DEFAULTS, act, actions, deal, eventsFor, nextHand, startGame, view } from '../js/game.js';
-import { drawTime, openingTime } from '../js/open.js';
+import { firstTime, openingTime } from '../js/open.js';
 import { LEVELS, choose } from '../js/bot.js';
 import { secureInt } from '../js/tiles.js';
 
@@ -186,7 +186,7 @@ function dealNext(room, now) {
   return moved(room, deal(room.game), now);
 }
 
-const dealTime = ({ hands, draw, dice }) => (hands === 1 ? drawTime(draw.dice) : 0) + openingTime(dice);
+const dealTime = ({ hands, firstThrow, dice }) => (hands === 1 ? firstTime(firstThrow.dice) : 0) + openingTime(dice);
 
 function moved(room, events, now) {
   room.move++;

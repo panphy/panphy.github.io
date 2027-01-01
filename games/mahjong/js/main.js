@@ -9,7 +9,7 @@ import { tooCheap, waiting } from './help.js';
 import { createHome } from './home.js';
 import { throwDice } from './dice.js';
 import { PACE, TURNS, opening, totalOf, turnTime, wallStart } from './open.js';
-import { HAND, HEAP, PILE, WALLS, carried, clearing, drawnAt, firstOf, heapPose, layout, pile, setUp, wallEnd, windPose } from './layout.js';
+import { HAND, HEAP, PILE, WALLS, carried, clearing, drawnAt, firstOf, heapPose, layout, pile, setUp, wallEnd } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import { MAKES } from './patterns.js';
 import { SERVER, openTable, sit } from './remote.js';
@@ -19,7 +19,7 @@ import * as music from './music.js';
 import { createWash } from './wash.js';
 import { DIE, TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
-import { EAST, kindOf } from './tiles.js';
+import { kindOf } from './tiles.js';
 import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture } from './ui.js';
 
 const ME = 0; const SEATS = [0, 1, 2, 3];
@@ -128,10 +128,10 @@ function drawSeats(state) {
   const acting = state.phase === 'turn' || state.phase === 'flower' ? state.turn : null;
   cast.follow(state, SEATS.map(absent));
   const plates = SEATS.map((seat) => {
-    const wind = seatWind(state, seat); const deals = seat === state.dealer && state.phase !== 'idle'; const score = state.scores[seat]; const out = absent(seat);
+    const wind = state.phase === 'idle' ? null : seatWind(state, seat); const deals = seat === state.dealer; const score = state.scores[seat]; const out = absent(seat);
     return h(`div.seat.seat${seat}${acting === seat ? '.acting' : ''}`, cast.seat(seat),
       h(`div.tag${acting === seat ? '.now' : ''}${out ? '.out' : ''}`, out ? { title: t('out') } : null, acting === seat && seat !== ME ? clockBar() : null,
-        piece('span', 'pieces', `wind${wind}${deals ? 'd' : ''}`, { role: 'img', 'aria-label': `${windName(wind)}${deals ? `, ${t('dealer')}` : ''}` }),
+        wind === null ? null : piece('span', 'pieces', `wind${wind}${deals ? 'd' : ''}`, { role: 'img', 'aria-label': `${windName(wind)}${deals ? `, ${t('dealer')}` : ''}` }),
         h('span.name', playerName(seat)), h(`span.score${score < 0 ? '.minus' : ''}`, score > 0 ? `+${score}` : `${score}`.replace('-', '−'))),
       h('div.flowers', flowersShown[seat].map((f) => {
         const kind = kindOf(f);
@@ -304,8 +304,8 @@ async function handOver(id) {
   await wait(1300);
 }
 
-// The opening of a hand goes in parts: the seats and the first dealer before the first hand, washing and building, the dice, the dealing. A tap ends the part that is showing. When the
-// others at the table are past it (rush), all of it ends.
+// The opening of a hand goes in parts: washing and building, the dice (before the first hand also those that choose the dealer), and the
+// dealing. A tap ends the part that is showing. When the others at the table are past it (rush), all of it ends.
 let hurry = false; let rush = false; let cut = null;
 const hasten = () => { hurry = true; cut?.(); };
 play.addEventListener('pointerdown', hasten);
@@ -416,27 +416,10 @@ async function openWall(state, id) {
   return felt.last;
 }
 
-// Before the first hand everyone draws one of the four winds for a seat: East, and then to the right South, West and North.
-async function drawWinds(state, id) {
-  const kind = (seat) => EAST + (seat - state.draw.east + 4) % 4; const put = (seat, where, move) => table.place(`e${seat}`, windPose(seat, kind(seat), where), move);
-  const start = performance.now(); const ring = 1300;
-  if (!calm.matches) {
-    while (!hurry && !rush && performance.now() - start < ring) {
-      const t = (performance.now() - start) / ring; for (const s of SEATS) put(s, { angle: Math.PI * 2 * t * t * (3 - 2 * t) }, { ms: 0 });
-      await nextFrame(); if (id !== run) return;
-    }
-    for (const s of SEATS) { const seat = (state.draw.east + s) % 4; put(seat, { taken: true }, { ms: 380, arc: .02, gentle: true }); if (!hurry && !rush) sound.draw(seat); await pause(170); if (id !== run) return; }
-    await pause(330); if (id !== run) return;
-  }
-  for (const s of SEATS) { put(s, { taken: true, up: 1 }, { ms: calm.matches ? 0 : 340, arc: .03, gentle: true }); if (!hurry && !rush) sound.flower(s); }
-  $('say').textContent = tileName(kind(ME)); drawSeats(state);
-  await pause(calm.matches ? 1800 : Math.max(0, PACE.draw - (performance.now() - start)));
-}
-
-// Then East throws the dice, and the count round the table ends at the first dealer.
+// Before the first hand the dice choose the first dealer: the count round the table ends there.
 async function chooseDealer(state, id) {
-  const { east, dice } = state.draw; const felt = await throwFrom(east, dice, id); if (!felt) return;
-  if (counting()) await countRound(state, east, totalOf(dice), felt, id);
+  const { seat, dice } = state.firstThrow; const felt = await throwFrom(seat, dice, id); if (!felt) return;
+  if (counting()) await countRound(state, seat, totalOf(dice), felt, id);
 }
 
 async function dealHand(now, events, id) {
@@ -447,8 +430,7 @@ async function dealHand(now, events, id) {
   $('seats').replaceChildren(); $('round').replaceChildren(); $('hand').replaceChildren(); $('hint').hidden = true;
   paintMood();
   const say = (ms) => toast(dealerLine(seen.round, seen.dealer, seen.repeats), -1, ms);
-  const drawn = seen.draw ? { ...seen, dealer: seen.draw.east, phase: 'idle' } : null; // the winds as they were drawn, while there is no dealer
-  if (drawn) { await drawWinds(drawn, id); if (id !== run) return; clearTable(); $('seats').replaceChildren(); hurry = false; } else say(1900);
+  const choosing = Boolean(seen.firstThrow); if (!choosing) say(1900);
   await washTiles(id);
   if (id !== run) return;
   // The hands as they were dealt, before any flower was replaced; the player's own in no order yet.
@@ -458,8 +440,8 @@ async function dealHand(now, events, id) {
   const poses = layout(dealt, table, {});
   clearTable(); for (let i = 0; i < 144; i++) table.place(`w${i}`, drawnAt(dealt, i), { ms: 0 });
   const names = (left) => { const state = { ...dealt, wallLeft: left }; drawSeats(state); drawRound(state); };
-  if (drawn) {
-    hurry = false; drawSeats(drawn); await chooseDealer(dealt, id); if (id !== run) return;
+  if (choosing) {
+    hurry = false; drawSeats({ ...dealt, phase: 'idle' }); await chooseDealer(dealt, id); if (id !== run) return;
     hurry = false; tally(null); table.setDice([]); names(144); say(PACE.mark); await pause(PACE.mark); if (id !== run) return;
   }
   names(144); hurry = false; const dice = dealt.dice ? await openWall(dealt, id) : null; if (id !== run) return;
