@@ -19,7 +19,7 @@ import * as music from './music.js';
 import { createWash } from './wash.js';
 import { DIE, TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
-import { kindOf } from './tiles.js';
+import { kindOf, secureInt } from './tiles.js';
 import { brush, choice, closeSheet, h, lacquer, pictureOf, piece, sheet, tilePicture } from './ui.js';
 
 const ME = 0; const SEATS = [0, 1, 2, 3];
@@ -610,7 +610,7 @@ function hangUp() { if (!link) return; link.close(); link = null; lobby = null; 
 
 function begin() {
   hangUp();
-  game = startGame(settings.rules); crowd = nextCrowd; nextCrowd = someone(); chosen = wanted();
+  game = startGame(settings.rules, secureInt(4)); crowd = nextCrowd; nextCrowd = someone(); chosen = wanted();
   seen = null; clearTable();
   keepGame(); playOn();
 }

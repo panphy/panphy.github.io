@@ -1,5 +1,5 @@
-/* Before the first hand (擲莊): seat 0 throws three dice, and their total is counted round the table from there, to the right. Where it
-   ends sits the first dealer.
+/* Before the first hand (擲莊): somebody, chosen by chance, throws three dice, and their total is counted round the table from
+   there, to the right. Where it ends sits the first dealer.
    Opening the wall, as at a Hong Kong table: the dealer throws three dice once. Their total is counted round the walls, the
    dealer's own first and then to the right, and again along the wall it ends at, from its right-hand end. The tiles are taken from
    the next pair on, clockwise: four at a time three times round, then one each, the dealer's two with a pair between them (跳牌). */
