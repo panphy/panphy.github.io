@@ -9,11 +9,13 @@
  * The driver plans the easiest way between gates over a height map, so a course it finishes is possible, not fast.
  */
 import fs from 'node:fs';
-import { World } from '../src/world.js';
-import { Truck } from '../src/physics.js';
-import { COURSES, START } from '../src/maps.js';
-import { loosen } from '../src/loose.js';
-import { Trial, pack, unpack, poseAt, posts } from '../src/trial.js';
+// The same copies of the code that the game's own files ask for. Without the version there would be two of each, and the rocks would land elsewhere.
+const src = async name => import(`../src/${name}.js${fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').match(/\?v=\w+/)[0]}`);
+const { World } = await src('world');
+const { Truck } = await src('physics');
+const { COURSES, START } = await src('maps');
+const { loosen } = await src('loose');
+const { Trial, pack, unpack, poseAt, posts } = await src('trial');
 
 const args = process.argv.slice(2);
 const opt = (name, or) => { const i = args.indexOf('--' + name); return i < 0 ? or : args[i + 1] ?? ''; };
@@ -31,6 +33,14 @@ const LANES = {
   garden: [[3.0, -1.7, 3.0, 1.0, .30], [4.95, -.95, 4.95, 2.75, .30], [3.25, 3.55, .15, 3.55, .24]],
   shop: [[-4.2, -.1, -4.2, 3.1, .36], [-2.75, 3.7, -1.2, 3.7, .34], [2.7, 3.66, .5, 3.66, .2], [-4.2, -2.0, -4.2, -.5, .2]],
 };
+
+/** Gates where the truck is meant to go over something, by number. */
+const OVER = { wood: [20, 21, 22], beach: [10], garden: [4, 5] };
+/** Gates with something 15 cm tall in the way, leaving less than a truck's width to pass beside it. */
+function blocked(world, course) {
+  const o = [0, 0, 1, 0, 1, 0, 0, null], tall = (x, z) => { const g = world.height(x, z); for (let y = g + .7; y > g + .15; y -= .01) { world.query(x, y, z, o); if (o[0] > 0) return true; } return false; }; world.around = world.mov;
+  return course.gates.map(([x, z, h], i) => { const S = Math.sin(h * RAD), C = Math.cos(h * RAD); for (let f = -.65; f < .66; f += .05) { let free = 0, most = 0; for (let s = -.28; s < .29; s += .04) { free = tall(x + S * f + C * s, z + C * f - S * s) ? 0 : free + .04; most = Math.max(most, free); } if (most < .30) return i; } return 0; }).filter(i => i && i < course.gates.length - 1 && !OVER[course.id]?.includes(i));
+}
 
 /** How hard each spot is to cross: 1 is flat ground, hundreds is a wall. */
 function survey(world, course) {
@@ -108,7 +118,7 @@ if (import.meta.main ?? process.argv[1].endsWith('course.mjs')) {
     if (opt('map') && opt('map') !== id) continue;
     const world = loosen(new World(file(id === 'canyon' || id === 'beach' ? 'shapes2.bin' : 'shapes.bin'), id)), cost = survey(world, course); let ok = 0;
     let long = 0, p = START; for (const g of course.gates) { long += Math.hypot(g[0] - p[0], g[1] - p[1]); p = g; }
-    console.log(`${id}: ${course.gates.length - 2} gates, ${long.toFixed(0)} m from gate to gate`);
+    console.log(`${id}: ${course.gates.length - 2} gates, ${long.toFixed(0)} m from gate to gate`); const shut = blocked(world, course); if (shut.length) { failed++; console.log(`  something stands in gate ${shut.join(', ')}`); }
     for (const t of (opt('speed') || '.45,.55,.65').split(',').map(Number)) {
       const r = drive(world, course, cost, t, from); if (r.ok) ok++;
       const g = r.ok ? unpack(pack(r.run.rec)) : 0, e = g && poseAt(g, r.run.t);

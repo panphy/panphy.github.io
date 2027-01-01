@@ -1,7 +1,7 @@
 // The four places. Each one says how its land lies, what the ground is made of, and what people have left there.
-import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20270101b';
-import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20270101b';
-import { fbm, noise, sm, rand, reseed, streamZ } from './world.js?v=20270101b';
+import { SEA, sand, ground as beachKind, place as beachPlace } from './beach.js?v=20270101c';
+import { lawn, ground as gardenKind, place as gardenPlace, pond, YARD } from './garden.js?v=20270101c';
+import { fbm, noise, sm, rand, reseed, streamZ } from './world.js?v=20270101c';
 const { abs, hypot, max, min, sin, cos, floor, PI } = Math, D = PI / 180;
 const smax = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return max(a, b) + h * h * k * .25; };
 const dome = (x, z, cx, cz, rx, rz, h, e = .35) => h * sm(1, e, hypot((x - cx) / rx, (z - cz) / rz));
@@ -30,6 +30,7 @@ const place = {
     A('n1', 1.25, -.35, .62, .16, .6); A('n2', 4.35, .2, .9, .16, 2); A('n3', 3.7, -.65, .55, .12, 1); A('n0', -2.05, -.75, .7, .10, 2.2); A('n4', -.1, 1.55, .5, .14, .4); A('n3', -5.1, 2.3, 1.1, .14, .5); A('n2', -5.4, .3, 1.0, .18, 1.2); A('n0', .4, 4.5, 1.3, .12, .2); A('n1', -4.7, -3.2, .7, .16, 4); A('qlog0', 1.75, -1.25, 1.25, .035, .95);
     const N = ['n0', 'n1', 'n2', 'n3', 'n4'], lane = (x, z) => { let d = 9; for (const c of ROUTES) { let p = [0, -3.72]; for (const g of [[0, -3.02], ...c, [0, -3.02]]) { const ux = g[0] - p[0], uz = g[1] - p[1], t = min(1, max(0, ((x - p[0]) * ux + (z - p[1]) * uz) / (ux * ux + uz * uz + 1e-6))); d = min(d, hypot(x - p[0] - ux * t, z - p[1] - uz * t)); p = g; } } return d; };
     for (let i = 0, n = 0; i < 3000 && n < 30; i++) { const x = (rand() * 2 - 1) * 6.6, z = (rand() * 2 - 1) * 5.6, s = .16 + rand() * rand() * .5; if (lane(x, z) < .42 + s * .5 || hypot(x, z + 3.5) < 1 || along(x, z, SLOT, O)[0] < .9) continue; if (w.items.some(p => hypot(p.x - x, p.z - z) < (p.s + s) * .5)) continue; A(N[rand() * 5 | 0], x, z, s, .12 + rand() * .1, rand() * 6.28, (rand() - .5) * .3, (rand() - .5) * .3); n++; }
+    w.items = w.items.filter(p => !inGate(COURSES.canyon, p)); // the scatter keeps off the routes, but not off every gate
     for (let i = 0, n = 0; i < 6000 && n < 110; i++) { const x = (rand() * 2 - 1) * 6.4, z = (rand() * 2 - 1) * 5.5, s = .035 + rand() * rand() * .10; if (canyon(x, z) > .16 || lane(x, z) < .16 || hypot(x, z + 3.7) < .5) continue; A(N[rand() * 5 | 0], x, z, s, .14, rand() * 6.28, (rand() - .5) * .8, (rand() - .5) * .8); n++; }
     for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + rand() * .2, r = 1.0 + rand() * .16; A(N[rand() * 5 | 0], cos(a) * 7.1 * r, sin(a) * 6.1 * r, .6 + rand() * .9, .14, rand() * 6.28, (rand() - .5) * .2, (rand() - .5) * .2); }
     w.off = (x, z, r = 0) => hypot(x, z + 3.7) > .6 + r && lane(x, z) > .2 + r;
@@ -88,3 +89,5 @@ export const COURSES = {
   shop: { gates: [[1.25, -2.50, 80, .60], [2.75, -3.05, 82, .60], [3.80, -2.55, 5, .60], [3.75, 3.25, -25, .62], [2.75, 3.68, -90, .60], [.55, 3.68, -90, .60], [-.75, 3.0, -110, .60], [-3.2, 3.70, -90, .58], [-4.9, 2.6, 180, .62], [-4.2, -.45, 180, .60], [-4.2, -2.55, 180, .62], [-3.72, -3.42, 50, .60], [-2.5, -2.62, 80, .60], [-.75, -1.6, 20, .60], [-1.6, .2, -20, .60], [-1.2, 2.2, 60, .60], [.2, 1.0, 150, .60], [2.55, -.55, 190, .60], [.95, -1.45, -95, .60], [0, -1.95, 180, .62]] },
 };
 for (const [id, c] of Object.entries(COURSES)) { c.id = id; c.gates.unshift([0, -3.02, 0, .66]); c.gates.push([0, -3.02, 180, .66]); }
+/** Whether a rock stands between the flags of a gate, or just before or behind it. */
+export const inGate = (c, { x, z, s }) => c.gates.some(([a, b, h, w]) => { const S = sin(h * D), C = cos(h * D), on = (x - a) * S + (z - b) * C, off = (x - a) * C - (z - b) * S; return s > .2 && abs(on) < .55 + s * .4 && abs(off) < w * .3 + s * .25; });

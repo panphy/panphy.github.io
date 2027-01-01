@@ -12,9 +12,11 @@
  * Run it after any change to an obstacle, the truck or the pool. It needs Node 22 or later and nothing else.
  */
 import fs from 'node:fs';
-import { Trail, KINDS, LEN, MID, deal } from '../src/trail.js';
-import { Truck } from '../src/physics.js';
-import POOL from '../src/pool.js';
+// The same copies of the code that the game's own files ask for. Without the version there would be two of each, and the rocks would land elsewhere.
+const src = async name => import(`../src/${name}.js${fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').match(/\?v=\w+/)[0]}`);
+const { Trail, KINDS, LEN, MID, deal } = await src('trail');
+const { Truck } = await src('physics');
+const { default: POOL } = await src('pool');
 
 const args = process.argv.slice(2);
 const opt = name => { const i = args.indexOf('--' + name); return i < 0 ? null : args[i + 1] ?? ''; };
