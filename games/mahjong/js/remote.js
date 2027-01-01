@@ -23,7 +23,7 @@ export function turned(message) {
   state.seen = { ...seen, seat: 0, dealer: to(seen.dealer), firstDealer: to(seen.firstDealer), scores: round(seen.scores) };
   if (!seen.players) return state;
   Object.assign(state.seen, {
-    turn: to(seen.turn), last: seen.last && { ...seen.last, seat: to(seen.last.seat) },
+    ...(seen.draw ? { draw: { ...seen.draw, east: to(seen.draw.east) } } : {}), turn: to(seen.turn), last: seen.last && { ...seen.last, seat: to(seen.last.seat) },
     phase: seen.phase === 'wait' ? 'claim' : seen.phase, // others may be deciding: the same to look at
     players: round(seen.players).map((p) => ({ ...p, melds: p.melds.map((m) => ({ ...m, from: to(m.from) })) })),
     result: seen.result && { ...seen.result, from: to(seen.result.from), change: round(seen.result.change), winners: seen.result.winners.map((w) => ({ ...w, seat: to(w.seat) })) }

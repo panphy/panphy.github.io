@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { choose } from '../js/bot.js';
-import { act, actions, deal, eventsFor, newGame, nextHand, view } from '../js/game.js';
+import { act, actions, deal, eventsFor, newGame, nextHand, startGame, view } from '../js/game.js';
 import { sit, turned } from '../js/remote.js';
 
 const SEATS = [0, 1, 2, 3];
@@ -53,6 +53,11 @@ test('names and the host are turned, and the list as it is stays beside them', (
   assert.deepEqual(now.names, ['Cy', 3, 'Ann', 1]);
   assert.equal(now.host, 0);
   assert.deepEqual(now.table, { you: 2, host: 2, seats: people });
+});
+
+test('whoever drew East is turned like every other seat', () => {
+  const game = startGame(); deal(game);
+  for (const you of [0, 1, 2, 3]) { const { seen } = turned(message(game, you)); assert.deepEqual(seen.draw, { east: (game.draw.east - you + 4) % 4, dice: game.draw.dice }); assert.equal(seen.dealer, (game.dealer - you + 4) % 4); }
 });
 
 test('while others may be deciding, it looks like any other call', () => {

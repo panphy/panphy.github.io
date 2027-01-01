@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deal, newGame, view } from '../js/game.js';
-import { TURNS, opening, rollDice } from '../js/open.js';
+import { act, actions, deal, newGame, nextHand, startGame, view } from '../js/game.js';
+import { TURNS, drawSeats, opening, rollDice } from '../js/open.js';
 import { SIDES, rotate, throwDice } from '../js/dice.js';
 import { createWash } from '../js/wash.js';
 import { seededInt } from '../js/tiles.js';
@@ -15,6 +15,21 @@ test('the dice choose the wall and the pair the tiles are taken from', () => {
   assert.equal(opening([2, 2, 4], 0).first, 36 + 16); // eight: the wall on the left, from its ninth pair
   assert.equal(opening([2, 2, 4], 2).seat, 1);
   assert.equal(opening([6, 6, 6], 0).first, 0); // the whole wall on the right is counted, so the next one opens
+});
+
+test('the count from East, to the right, ends at the first dealer, and each seat is as likely', () => {
+  const given = (...list) => () => list.shift(); // a seat for East, and each die less one
+  assert.deepEqual(drawSeats(given(2, 0, 0, 0)), { east: 2, dice: [1, 1, 1], dealer: 0 }); // three: East, the next, and the one after
+  assert.equal(drawSeats(given(1, 3, 3, 0)).dealer, 1); // nine comes back to East
+  const r = seededInt(11); const times = [0, 0, 0, 0]; for (let i = 0; i < 4000; i++) times[drawSeats(r).dealer]++;
+  assert.ok(times.every((n) => n > 880 && n < 1120), times.join());
+});
+
+test('the draw is shown with the first hand of a game and no other', () => {
+  const game = startGame({ flowerWins: false }, seededInt(3)); const { draw } = game; assert.equal(game.dealer, game.firstDealer);
+  deal(game); assert.deepEqual(view(game, 2).draw, draw);
+  while (game.phase !== 'over') { const seat = [0, 1, 2, 3].find((s) => actions(game, s).length); const may = actions(game, seat); act(game, seat, may.find((a) => a.type === 'pass') ?? may.find((a) => a.type === 'discard')); }
+  nextHand(game); deal(game); assert.equal('draw' in view(game, 2), false);
 });
 
 test('tiles are taken in the order the rules deal them', () => {
