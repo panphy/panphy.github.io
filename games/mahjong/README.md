@@ -80,7 +80,7 @@ Then open `http://localhost:8000/games/mahjong.html`; each player needs a separa
 
 ## Rules
 
-They follow the Hong Kong Mahjong Association's general rules (香港麻雀總例, 2025), with 半辣上 points and 10 faan as the limit. Rules that differ between tables are the options in `DEFAULTS` (`game.js`).
+They follow the Hong Kong Mahjong Association's general rules ([香港麻雀總例](https://docs.google.com/document/d/1TgdYpE_5Qiht_lBco3BqN_ijZJDRWugwzRzv946raq0/edit), 2025; a copy may be in `reference/`, which stays local because the association holds the copyright), with 半辣上 points and 10 faan as the limit. Rules that differ between tables are the options in `DEFAULTS` (`game.js`).
 
 | Faan | Hands |
 | --- | --- |
