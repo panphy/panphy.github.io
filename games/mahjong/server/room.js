@@ -134,6 +134,10 @@ function obey(room, seat, me, message, now) {
       const action = actions(room.game, seat).find((a) => same(a, message.action));
       return action ? play(room, seat, action, now) : null;
     }
+    case 'choosing': // which of several ways to 上 or 槓: as long as for a discard, counted from the same moment
+      if (room.stage !== 'play' || room.game.phase !== 'claim' || !playing(room, me) || message.move !== room.move || me.choosing === room.move || !actions(room.game, seat).length) return null;
+      me.choosing = room.move;
+      return { events: [], to: [seat] };
     case 'ready':
       if (room.stage !== 'play' || room.game.phase !== 'over' || me.ready || !playing(room, me) || message.move !== room.move) return null;
       me.ready = true;
@@ -142,6 +146,10 @@ function obey(room, seat, me, message, now) {
       if (!isFace(message.face) || message.face === me.face) return null;
       me.face = message.face;
       return { events: [], to: 'all' };
+    case 'hand': // takes each tile from the wall themselves, so that the time it takes says nothing about who could call the last one
+      if (typeof message.hand !== 'boolean' || message.hand === Boolean(me.hand)) return null;
+      me.hand = message.hand;
+      return { events: [], to: [seat] };
     case 'leave': return leaveSeat(room, seat, now);
     case 'remove': {
       const other = room.seats[message.seat];
@@ -205,6 +213,7 @@ function moved(room, events, now) {
 
 function play(room, seat, action, now) {
   const asking = room.game.phase === 'claim';
+  room.game.byHand = room.seats.map((s) => Boolean(s.hand) && awake(s) && playing(room, s));
   const events = act(room.game, seat, action);
   // Others are still thinking about the tile. Only the one who answered hears of it, or the rest would learn who could call.
   if (asking && room.game.phase === 'claim' && !events.length) return { events, to: [seat] };
@@ -229,7 +238,7 @@ function deadline(room, seat) {
   const s = room.seats[seat];
   const computer = room.since + (room.game.phase === 'claim' ? 0 : room.think);
   if (!playing(room, s) || s.missed >= TIMES.asleep) return { at: computer, by: 'computer' };
-  const limit = TIMES.pace[room.options.pace][room.game.phase === 'claim' ? 'claim' : 'turn'];
+  const limit = TIMES.pace[room.options.pace][room.game.phase === 'claim' && s.choosing !== room.move ? 'claim' : 'turn'];
   const clock = limit === null ? null : room.since + limit;
   if (s.away !== null) {
     const taken = Math.max(computer, s.away + TIMES.grace);

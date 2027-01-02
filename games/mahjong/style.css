@@ -1,5 +1,5 @@
 /* --u is one pixel of the 844 × 390 screen the table was composed on, at the size it is shown now. */
-@font-face { font-family: "Mahjong Hand"; src: url(fonts/hand.ttf?v=9); size-adjust: 110%; font-display: swap; } @font-face { font-family: "Mahjong Hand Names"; src: url(fonts/hand-names.ttf?v=2); size-adjust: 110%; font-display: swap; } /* 隨峰體Plus, cut down to the words of the game, and to common characters in names (loaded only when one is needed): see README.md. At 110% its characters are as tall as those of the other fonts. */
+@font-face { font-family: "Mahjong Hand"; src: url(fonts/hand.ttf?v=10); size-adjust: 110%; font-display: swap; } @font-face { font-family: "Mahjong Hand Names"; src: url(fonts/hand-names.ttf?v=2); size-adjust: 110%; font-display: swap; } /* 隨峰體Plus, cut down to the words of the game, and to common characters in names (loaded only when one is needed): see README.md. At 110% its characters are as tall as those of the other fonts. */
 :root {
   --ink: #2b2140; --u: 1px; --hand: "Mahjong Hand", "Mahjong Hand Names", "Caveat", "Iansui", "Kaiti TC", "BiauKai", "PingFang HK", cursive; --sheet-u: 1; --font: "Chiron GoRound TC", "PingFang HK", "PingFang TC", "Noto Sans HK", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
   --standalone-top-bg: #7f9b8c; --pt: max(env(safe-area-inset-top) - var(--standalone-top, 0px), env(fullscreen-inset-top, 0px)); --pr: env(safe-area-inset-right); --pb: env(safe-area-inset-bottom); --pl: env(safe-area-inset-left);
@@ -8,13 +8,15 @@ body[data-mood="home"] { --tone: none; --line: #2f5752; --table: #9ccfb8; }
 body[data-mood="cafe"] { --tone: none; --line: #2c4a3f; --table: #d9dcd7; }
 body[data-mood="rooftop"] { --tone: brightness(.97) saturate(.88) hue-rotate(-6deg); --line: #2c2850; --table: #a58d86; }
 body[data-mood="parlor"] { --tone: none; --line: #12302f; --table: #2f7f6c; }
+body[data-mood="store"] { --tone: none; --line: #27435c; --table: #b9d6e2; }
+body[data-mood="stall"] { --tone: none; --line: #171a33; --table: #2b2f52; }
 
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 /* The game sizes its own writing to the screen. Set on every element: the Claude app and other web views put a larger text size on the page itself. */
 *, ::before, ::after { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important; }
 body { background: var(--table); color: var(--ink); font-family: var(--font); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; } .app { touch-action: none; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid #ffd45c; outline-offset: 2px; box-shadow: 0 0 0 3px var(--line); }
 .by-hand :focus-visible { outline: none !important; box-shadow: none !important; } /* only the keyboard needs to see where it is */
@@ -23,9 +25,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 
 @media (max-height: 500px) { :root { --standalone-top: 0px !important; } } /* a phone on its side has no status bar to keep clear of (standalone-top.css) */
 .app { position: fixed; left: 0; top: var(--standalone-top, 0px); width: 100%; height: calc(100% - var(--standalone-top, 0px)); overflow: hidden; }
-/* The game is played with the screen on its side. Held upright, the page only asks to be turned. */
+/* The game is played with the screen on its side. A phone or tablet held upright only asks to be turned; a tall window on a computer shows the game across its middle. */
 .upright { display: none; }
-@media (orientation: portrait) {
+@media (orientation: portrait) and (pointer: coarse) {
   .app { visibility: hidden; }
   .upright { position: fixed; inset: 0; z-index: 99; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; color: #fff8e6; background: radial-gradient(circle at 50% 42%, #3aa876, #23805a 62%, #1b6a4c); }
   .upright svg { width: min(52vw, 240px); height: auto; margin-bottom: 14px; overflow: visible; }
@@ -92,6 +94,7 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .slip, .hint, .toast, .notice { color: #1d3a6c; } .slip > * { display: block; } .slip b { color: #bb2418; font-weight: 400; -webkit-text-stroke: .025em; }
 
 /* The player's tiles are drawn on the canvas; these buttons lie over them. */
+.draw { position: absolute; left: calc((var(--x) - 40) * var(--u)); top: calc((var(--y) - 36) * var(--u)); width: calc(80 * var(--u)); height: calc(72 * var(--u)); padding: 0; border: 0; background: none; border-radius: calc(8 * var(--u)); } .draw.whole { inset: 0; width: auto; height: auto; }
 .hand button { position: absolute; bottom: 0; left: calc(var(--x) * var(--u)); width: calc(var(--w) * var(--u)); height: calc(80 * var(--u)); padding: 0; background: none; border: 0; border-radius: calc(8 * var(--u)); touch-action: none; }
 .hand button:focus-visible { outline-offset: -3px; box-shadow: none; }
 
@@ -111,8 +114,9 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .toast .tile { --w: calc(30 * var(--u)); }
 /* What the dice came to, and then the count along the walls. */
 .counting { position: absolute; translate: -50% -50%; pointer-events: none; font: 900 calc(40 * var(--u))/1 var(--font); font-variant-numeric: tabular-nums; color: #fff6e4; } .counting.whole { font-size: calc(58 * var(--u)); color: #ef6f55; }
-.counting b { position: relative; display: block; padding: .2em; font-weight: inherit; paint-order: stroke fill; -webkit-text-stroke: calc(8 * var(--u)) #231528; animation: count .16s cubic-bezier(.2, 1.6, .5, 1); } @keyframes count { from { transform: scale(.6); } }
-.counting b::before { content: attr(data-n); position: absolute; z-index: -1; left: .2em; top: calc(.2em + 3 * var(--u)); color: #231528; } /* its shadow: with a filter here, inside the one for the tone, Safari cuts the numbers up */
+.counting b { position: relative; display: block; padding: .2em; font-weight: inherit; animation: count .16s cubic-bezier(.2, 1.6, .5, 1); } @keyframes count { from { transform: scale(.6); } }
+.counting span { visibility: hidden; } .counting svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; } .counting text { text-anchor: middle; dominant-baseline: central; fill: currentColor; stroke: #231528; stroke-width: calc(8 * var(--u)); stroke-linejoin: round; paint-order: stroke; }
+.counting .shade { fill: #231528; transform: translateY(calc(3 * var(--u))); } /* with a filter here, inside the one for the tone, Safari cuts the numbers up */
 /* With friends: who is away, the last seconds, and a line that stays while something is wrong. */
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tag .name { max-width: 4.2em; } :lang(en) .tag .name { max-width: 6.4em; } .tag.out .name, .tag.out .score { opacity: .45; }
 .clock { position: absolute; left: 0; right: 0; bottom: 0; height: calc(4 * var(--u)); border-radius: 9px; background: #d8331f; opacity: 0; transform-origin: 0 50%; animation: run-down linear; } .tag .clock { left: calc(38 * var(--u)); right: calc(9 * var(--u)); bottom: calc(5 * var(--u)); height: calc(3 * var(--u)); } #seats > .clock { right: auto; bottom: calc(74 * var(--u)); } .calls .clock { left: 0; right: 0; bottom: calc(-5 * var(--u)); }
@@ -185,6 +189,7 @@ body.at-home { background: #7f9b8c; }
 .line { width: 100%; height: calc(46 * var(--z)); padding: 0 calc(6 * var(--z)); border: 0; border-bottom: calc(2 * var(--z)) solid #1d3a78; border-radius: 0; background: #fffdf2b3; color: #1d3a78; font: 400 max(16px, calc(22 * var(--z))) var(--hand); -webkit-user-select: text; user-select: text; } .line.code { letter-spacing: .5em; font-variant-numeric: tabular-nums; }
 .pad { display: grid; grid-template-columns: repeat(6, 1fr); } .pad .key span { min-width: 0; padding: 0 0 calc(5 * var(--z)); }
 .lobby { display: grid; grid-template-columns: minmax(0, 1fr) calc(258 * var(--z)); gap: 0 calc(18 * var(--z)); } .head { display: flex; align-items: center; justify-content: space-between; } .number { letter-spacing: .08em; white-space: nowrap; } .number span + span { margin-left: .24em; } .feet { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; } .hold { align-self: center; padding: 0 calc(12 * var(--z)); font-weight: 700; } .desk .hold { max-width: calc(250 * var(--z)); overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; } button.piece:disabled { opacity: .5; }
+.lobby .setting { grid-template-columns: 1fr auto; align-items: center; padding: 0 0 calc(3 * var(--z)); } .lobby .setting-name { padding: 0; } .lobby .choices { flex-wrap: nowrap; } .lobby .choices span { min-width: 0; padding-inline: calc(13 * var(--z)) calc(14 * var(--z)); white-space: nowrap; }
 .sitters { list-style: none; padding: 0; } .sitters li { display: flex; align-items: center; gap: calc(7 * var(--z)); height: calc(47 * var(--z)); border-top: 1px solid #1d3a7840; font-weight: 700; } .sitters .name { font-size: 1.15em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sitters .piece { --z: calc(.2px * var(--sheet-u)); position: static; } .sitters li.free .piece { opacity: .18; } .sitters li.free .name, .sitters li.out .name { opacity: .5; } .sitters i { flex: none; font-style: normal; font-size: .86em; color: #c4261a; } .sitters .key { margin-left: auto; font-size: .86em; } .sitters .key span { height: calc(46 * var(--z)); }
 .invite { display: flex; align-items: center; gap: calc(22 * var(--z)); padding: calc(5 * var(--z)) calc(6 * var(--z)); } .qr { flex: none; width: calc(228 * var(--z)); rotate: -.8deg; filter: drop-shadow(calc(4 * var(--z)) calc(4 * var(--z)) 0 #1a123833); } .qr svg { display: block; } .links { display: grid; } .link { -webkit-user-select: all; user-select: all; font-size: .84em; word-break: break-all; } .invite.with > div:last-child { width: calc(300 * var(--z)); }
 .rule-list { font-size: .92em; } :lang(en) .rule-list { font-size: .86em; } :lang(en) .rule-list dd { padding-right: .2em; } .rule-list div { display: flex; justify-content: space-between; gap: .8em; line-height: calc(26.5 * var(--z)); white-space: nowrap; border-bottom: 1px solid #1d3a7840; } .rule-list dd { margin: 0; font-weight: 700; }
@@ -212,7 +217,10 @@ body.at-home { background: #7f9b8c; }
 .final { padding: calc(8 * var(--z)) calc(26 * var(--z)) 0 calc(14 * var(--z)); } .final h2 { font-size: calc(35 * var(--z)); } .final ol { list-style: none; padding: calc(8 * var(--z)) 0 0; } .scores .name { display: inline-block; max-width: 4.6em; vertical-align: bottom; padding-right: .14em; } :lang(en) .scores .name { max-width: 6.2em; } .winner h2 .name { max-width: 6em; padding-right: .1em; }
 .final li { display: grid; grid-template-columns: calc(54 * var(--z)) 5em 1fr 3.6em; align-items: center; gap: calc(12 * var(--z)); height: calc(51 * var(--z)); font-size: 1.16em; border-bottom: calc(1 * var(--z)) solid #1d3a7840; } .final li.me .name { text-decoration: underline calc(2 * var(--z)) #c4261a; text-underline-offset: .22em; } .final li b { font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
 .bar { height: calc(20 * var(--z)); } .bar i { display: block; height: 100%; border: calc(1.6 * var(--z)) solid #1d3a78; border-radius: 3% 1% 4% 1% / 14% 6% 10% 8%; background: repeating-linear-gradient(118deg, #1d3a78 0 calc(1.5 * var(--z)), #0000 0 calc(5 * var(--z))); } .bar i.minus { border-color: #c4261a; background: repeating-linear-gradient(118deg, #c4261a 0 calc(1.5 * var(--z)), #0000 0 calc(5 * var(--z))); }
-@media (prefers-reduced-motion: reduce) { .shout, .toast, .counting b { animation: none; } }
+/* It is still your turn: the edge of the screen breathes. */
+.nudge { position: absolute; inset: 0; z-index: 6; pointer-events: none; box-shadow: inset 0 0 0 calc(3 * var(--u)) #ffc933, inset 0 0 calc(26 * var(--u)) calc(5 * var(--u)) #ffb61fb8; animation: breathe 3.2s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .shout, .toast, .counting b, .nudge { animation: none; } }
 
 /* Choosing faces. The one chosen has a pencil ring, like a choice on the calendar. */
 .cast { display: flex; flex-wrap: wrap; gap: calc(3 * var(--z)) calc(10 * var(--z)); } .sitter { --f: calc(70 * var(--z)); position: relative; display: grid; justify-items: center; padding: 0 calc(2 * var(--z)); border: 0; background: none; color: inherit; font: inherit; font-weight: 700; line-height: 1.25; cursor: pointer; } .sitter:active .face { transform: translateY(2px); } @media (hover: hover) { .sitter:hover .face { filter: brightness(1.05); } }

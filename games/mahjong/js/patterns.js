@@ -65,7 +65,28 @@ export const CLOTHS = /* glsl */`
     c = mix(c, vec3(.30, .20, .18), edge1(W * .5 - .0017 - abs(f), length(fwidth(p)) * .55));
     vec2 nail = vec2(abs(p.x) - .372, abs(f) - .024); return mix(c, vec3(.36, .33, .34), edge1(length(nail) - .0030, length(fwidth(p)) * .55));
   }
+  // The store's counter: little square glass tiles, pale blue with white, and here and there a pink or a deeper blue one.
+  vec3 mosaic(vec2 p) {
+    float e = length(fwidth(p)) * .55; const float S = .0165; vec2 g = p / S, i = floor(g), q = (fract(g) - .5) * S; float pick = hash(i + 3.), tone = hash(i + 31.);
+    vec3 c = pick < .50 ? vec3(.660, .815, .890) : pick < .80 ? vec3(.800, .895, .930) : pick < .935 ? vec3(.925, .950, .945) : pick < .972 ? vec3(.905, .640, .665) : vec3(.420, .640, .780);
+    c *= .975 + .05 * tone; vec2 b = abs(q) - S * .5 + .0011; float d = length(max(b, 0.)) + min(max(b.x, b.y), 0.) - .0006;
+    c = mix(c, c * 1.06 + .02, edge1(max(d + .0032, -(q.x + q.y) - .0005), e) * step(.72, tone));
+    return mix(vec3(.560, .680, .735), c, edge1(d, e));
+  }
+  // The food stall's folding table: painted sheet iron, chipped, in the light of two neon signs.
+  vec3 iron(vec2 p) {
+    float e = length(fwidth(p)) * .55; p.y -= deep * .5; float far = .190 + deep * .5; vec2 q = p - vec2(0., .025);
+    vec3 c = vec3(.235, .300, .470) * (1. + .05 * (step(.60, cloud(p * vec2(9., 5.))) - step(cloud(p * vec2(9., 5.) + 30.), .36)));
+    vec2 k = turned(q, .46); float wob = .006 * sin(k.x * 38.) + .004 * sin(k.x * 91. + 1.);
+    c = mix(c, vec3(.640, .330, .560), cut(abs(k.y - .135 + wob) - .030) * .50); c = mix(c, vec3(.860, .450, .640), cut(abs(k.y - .135 + wob) - .0125) * .45);
+    c = mix(c, vec3(.200, .520, .640), cut(abs(k.y + .120 - wob) - .034) * .50); c = mix(c, vec3(.330, .740, .800), cut(abs(k.y + .120 - wob) - .0135) * .42);
+    float d = box(q, vec2(.372, far), .030); float worn = cloud(p * 46. + 9.);
+    c = mix(c, vec3(.150, .190, .330), cut(abs(d + .012) - .0016)); c = mix(c, vec3(.330, .410, .590), cut(abs(d + .0155) - .0011));
+    c = mix(c, vec3(.690, .720, .760), step(.735 + smoothstep(0., .10, -d) * .07, worn)); c = mix(c, vec3(.450, .300, .300), step(.765 + smoothstep(0., .10, -d) * .07, worn));
+    return mix(vec3(.140, .130, .235), c, cut(d));
+  }
   vec3 tabletop(int cloth, vec2 p) {
+    if (cloth == 5) return mosaic(p); if (cloth == 6) return iron(p);
     if (cloth == 1) return checked(p); if (cloth == 2) return terrazzo(p); if (cloth == 3) return felt(p); return planks(p);
   }`;
 export const BODY = /* glsl */`
