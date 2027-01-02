@@ -11,7 +11,7 @@ import { throwDice } from './dice.js';
 import { PACE, TURNS, opening, totalOf, turnTime, wallStart } from './open.js';
 import { HAND, HEAP, PILE, WALLS, carried, clearing, drawnAt, firstOf, heapPose, layout, pile, setUp, wallEnd } from './layout.js';
 import { MOODS } from './moods.js';
-import { MAKES } from './patterns.js';
+import { FRONTS, MAKES } from './patterns.js';
 import { CODE, SERVER, openTable, sit } from './remote.js';
 import { ruleChoices } from './rules.js';
 import * as sound from './sound.js';
@@ -35,9 +35,9 @@ const DAY = 'panphy-mahjong-day'; // the last page of the calendar shown
 const PLAYER = 'panphy-mahjong-player'; const SEATED = 'panphy-mahjong-table'; // who this device is to the table server, and the code of the table it sits at
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing: play on without saving */ } };
-const settings = { language: 'zh', mood: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, count: true, byHand: false, sayings: true, name: '', face: null, cast: [null, null, null], pace: 'normal', rules: {}, ...read(SETTINGS) };
+const settings = { language: 'zh', mood: 'auto', front: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, count: true, byHand: false, sayings: true, name: '', face: null, cast: [null, null, null], pace: 'normal', rules: {}, ...read(SETTINGS) };
 settings.rules = { ...DEFAULTS, ...settings.rules };
-if (!MOODS[settings.mood]) settings.mood = 'auto'; if (!MAKES.includes(settings.tiles)) settings.tiles = 'auto'; // names from before
+if (!MOODS[settings.mood]) settings.mood = 'auto'; if (!MAKES.includes(settings.tiles)) settings.tiles = 'auto'; if (!FRONTS.includes(settings.front)) settings.front = 'auto'; // names from before
 settings.cast = [0, 1, 2].map((i) => (known(settings.cast?.[i]) ? settings.cast[i] : null));
 if (!known(settings.face)) { settings.face = someFace(settings.cast); write(SETTINGS, settings); } // a new player starts with any of them
 const keepSettings = () => write(SETTINGS, settings);
@@ -94,17 +94,18 @@ function stir() { scene.move(!home.hidden && !document.hidden, calm.matches); }
 calm.addEventListener('change', stir);
 
 // A table and a set of tiles for each game, by chance but the same whenever it is opened, and for everyone at a table with friends.
+// On the start screen, those of the game to come, so that its tiles are here before it is.
 function atRandom() {
-  const random = seededInt(link ? Number(link.code) * 4 + (seen.firstDealer + (room?.you ?? 0)) % 4 : crowd); const moods = Object.keys(MOODS);
-  return [moods[random(moods.length)], MAKES[random(MAKES.length)]];
+  const random = seededInt(!seen ? savedGame()?.crowd ?? nextCrowd : link ? Number(link.code) * 4 + (seen.firstDealer + (room?.you ?? 0)) % 4 : crowd); const moods = Object.keys(MOODS);
+  return [moods[random(moods.length)], MAKES[random(MAKES.length)], FRONTS[random(FRONTS.length)]];
 }
 function paintMood() {
-  const [anyTable, anySet] = seen ? atRandom() : ['home', MAKES[0]];
-  const name = settings.mood === 'auto' ? anyTable : settings.mood; const tiles = settings.tiles === 'auto' ? anySet : settings.tiles;
-  document.body.dataset.mood = name; document.body.dataset.tiles = tiles;
+  const [anyTable, anySet, anyFront] = atRandom();
+  const name = settings.mood === 'auto' ? anyTable : settings.mood; const front = settings.front === 'auto' ? anyFront : settings.front; const tiles = settings.tiles === 'auto' ? anySet : settings.tiles;
+  document.body.dataset.mood = name; document.body.dataset.tiles = tiles; document.body.dataset.front = front;
   document.body.classList.toggle('at-home', !home.hidden);
   const edge = home.hidden ? MOODS[name].table : '#7f9b8c'; document.querySelector('meta[name="theme-color"]').content = edge; document.documentElement.style.setProperty('--standalone-top-bg', edge);
-  table?.setMood(name); table?.setTiles(tiles);
+  table?.setMood(name); table?.setTiles(tiles); table?.setFaces(['tiles', ...(front === FRONTS[0] ? [] : [front]), ...(english() ? ['en'] : [])].join('-'));
 }
 
 // Puts the tiles, name tags and hints where `state` (by default what the player sees now) has them.
@@ -873,12 +874,14 @@ function pickFace(seat, back) {
 }
 // How this player draws at a table with friends, asked before the game and changed in the settings.
 const byHand = (send) => () => choice(t('drawing'), [{ value: false, label: t('drawAuto') }, { value: true, label: t('drawHand') }], settings.byHand, (value) => { settings.byHand = value; keepSettings(); send({ type: 'hand', hand: value }); });
+const tileFront = (front) => { const el = tilePicture(18); el.dataset.front = front; el.setAttribute('aria-hidden', 'true'); return el; };
 const tileBack = (set) => { const el = tilePicture(-1); el.dataset.tiles = set; el.setAttribute('aria-hidden', 'true'); return el; };
 function settingsSheet(back) {
   const set = (key, after = () => {}) => (value) => { settings[key] = value; keepSettings(); after(); };
   sheet(app, [h('h2', t('settings')),
     h('div.setting', h('span.setting-name', t('face')), h('div.cast', faceButton(ME, () => settingsSheet(back)))),
     choice(t('mood'), ['auto', ...Object.keys(MOODS)].map((m) => ({ value: m, label: t(m === 'auto' ? 'random' : m) })), settings.mood, set('mood', paintMood)),
+    choice(t('front'), [{ value: 'auto', label: t('random') }, ...FRONTS.map((f) => ({ value: f, label: [tileFront(f), t(f)] }))], settings.front, set('front', paintMood)),
     choice(t('tiles'), [{ value: 'auto', label: t('random') }, ...MAKES.map((m) => ({ value: m, label: [tileBack(m), t(m)] }))], settings.tiles, set('tiles', paintMood)),
     link ? byHand(link.send)() : null,
     link ? choice(t('sayings'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.sayings, set('sayings', () => talk.follow())) : null,
@@ -936,7 +939,7 @@ function drawHome() {
 
 function speak() {
   setLanguage(settings.language);
-  document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK'; table?.setFaces(english());
+  document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK'; paintMood();
   $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'small', 'calendar'));
   if (home.hidden) { if (seen && !dealing) show({ ms: 0 }); if (answer) drawCalls(seen.actions); notice(); paper?.refresh(); } else drawHome();
 }
@@ -962,7 +965,7 @@ play.addEventListener('pointerdown', keepAwake);
 try {
   table = createTable($('table'), { onFail: () => sheet(app, h('p.message', t('failed')), { label: t('failed'), name: '.narrow', stay: true, buttons: [lacquer('retry', t('retry'), { onclick: () => location.reload() })] }) });
   const resized = () => { if (sizeNow() !== sized) resize(); }; addEventListener('resize', resized); visualViewport?.addEventListener('resize', resized);
-  table.setFaces(english()); resize(); paintMood(); drawHome(); stir(); $('homeNote').replaceChildren();
+  resize(); paintMood(); drawHome(); stir(); $('homeNote').replaceChildren();
   if (SERVER) {
     const seat = read(SEATED)?.code; const asked = new URLSearchParams(location.search).get('table')?.match(CODE)?.[0]; // from a friend's link
     if (location.search) history.replaceState(null, '', location.pathname);

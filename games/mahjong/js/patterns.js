@@ -112,3 +112,5 @@ export const BODY = /* glsl */`
     return mix(front, rear, back);
   }`;
 export const MAKES = ['classic', 'bamboo', 'sky', 'rosewood', 'pearl', 'orange'];
+// What is painted on the faces: each but the first has its own pictures, ../img/tiles-<front>.webp and, in English, tiles-<front>-en.webp.
+export const FRONTS = ['print', 'brush', 'city', 'food'];

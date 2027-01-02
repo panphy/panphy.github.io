@@ -95,7 +95,7 @@ export function createTalk({ app, layer, button, cast, faceAt, unit, send, on, s
     // The player's portrait on a sheet that hides the table.
     onSheet(panel) {
       if (!on()) return;
-      const el = h('button.own', { 'aria-label': t('sayings'), title: t('sayings'), 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: open }, cast.portrait(faceAt(0)), sign()); panel.box.parentElement.append(el); over(el, panel.box.parentElement);
+      const el = h('button.speaker', { 'aria-label': t('sayings'), title: t('sayings'), 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: open }, cast.portrait(faceAt(0)), sign()); panel.box.parentElement.append(el); over(el, panel.box.parentElement);
     },
     shut, clear() { shut(); button.hidden = true; for (const seat of [...said.keys()]) hush(seat); }
   };

@@ -1,5 +1,5 @@
 /* --u is one pixel of the 844 × 390 screen the table was composed on, at the size it is shown now. */
-@font-face { font-family: "Mahjong Hand"; src: url(fonts/hand.ttf?v=12); size-adjust: 110%; font-display: swap; } @font-face { font-family: "Mahjong Hand Names"; src: url(fonts/hand-names.ttf?v=2); size-adjust: 110%; font-display: swap; } /* 隨峰體Plus, cut down to the words of the game, and to common characters in names (loaded only when one is needed): see README.md. At 110% its characters are as tall as those of the other fonts. */
+@font-face { font-family: "Mahjong Hand"; src: url(fonts/hand.ttf?v=13); size-adjust: 110%; font-display: swap; } @font-face { font-family: "Mahjong Hand Names"; src: url(fonts/hand-names.ttf?v=2); size-adjust: 110%; font-display: swap; } /* 隨峰體Plus, cut down to the words of the game, and to common characters in names (loaded only when one is needed): see README.md. At 110% its characters are as tall as those of the other fonts. */
 :root {
   --ink: #2b2140; --u: 1px; --hand: "Mahjong Hand", "Mahjong Hand Names", "Caveat", "Iansui", "Kaiti TC", "BiauKai", "PingFang HK", cursive; --sheet-u: 1; --font: "Chiron GoRound TC", "PingFang HK", "PingFang TC", "Noto Sans HK", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
   --standalone-top-bg: #7f9b8c; --pt: max(env(safe-area-inset-top) - var(--standalone-top, 0px), env(fullscreen-inset-top, 0px)); --pr: env(safe-area-inset-right); --pb: env(safe-area-inset-bottom); --pl: env(safe-area-inset-left);
@@ -51,8 +51,10 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .tile { --w: 24px; --k: calc(var(--w) / 35.5); position: relative; isolation: isolate; display: inline-block; width: var(--w); height: calc(49 * var(--k)); flex: none; }
 .tile::before { content: ""; position: absolute; left: calc(-4 * var(--k)); top: calc(-4.2 * var(--k)); width: calc(46 * var(--k)); height: calc(60 * var(--k)); background: url(img/tile.webp?v=2) 0 calc(var(--set, 0) * 20%) / 200% 600%; }
 [data-tiles="classic"] { --set: 0; } [data-tiles="bamboo"] { --set: 1; } [data-tiles="sky"] { --set: 2; } [data-tiles="rosewood"] { --set: 3; } [data-tiles="pearl"] { --set: 4; } [data-tiles="orange"] { --set: 5; }
-.tile::after { content: ""; position: absolute; left: calc(2.6 * var(--k)); top: calc(2.4 * var(--k)); width: calc(29.4 * var(--k)); height: calc(38.6 * var(--k)); background: url(img/tiles.webp) calc(var(--col) * 12.5%) calc(var(--row) * 25%) / 900% 500%; mix-blend-mode: multiply; filter: brightness(1.05); }
-[data-mood] .tile:lang(en)::after { background-image: url(img/tiles-en.webp); } /* with numbers and letters in the corner */
+.tile::after { content: ""; position: absolute; left: calc(2.6 * var(--k)); top: calc(2.4 * var(--k)); width: calc(29.4 * var(--k)); height: calc(38.6 * var(--k)); background: var(--faces) calc(var(--col) * 12.5%) calc(var(--row) * 25%) / 900% 500%; mix-blend-mode: multiply; filter: brightness(1.05); }
+/* What is on the faces; in English with numbers and letters in the corner. */
+[data-front="print"] { --faces: url(img/tiles.webp); } [data-front="brush"] { --faces: url(img/tiles-brush.webp); } [data-front="city"] { --faces: url(img/tiles-city.webp); } [data-front="food"] { --faces: url(img/tiles-food.webp); }
+[data-front="print"]:lang(en) { --faces: url(img/tiles-en.webp); } [data-front="brush"]:lang(en) { --faces: url(img/tiles-brush-en.webp); } [data-front="city"]:lang(en) { --faces: url(img/tiles-city-en.webp); } [data-front="food"]:lang(en) { --faces: url(img/tiles-food-en.webp); }
 .tile.back::before { background-position-x: 100%; } .tile.back::after { display: none; }
 
 #seats, .round, .calls, .hint, .menu, .shout, .toast, .counting { filter: var(--tone); }
@@ -83,6 +85,7 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .flowers { display: flex; min-height: calc(31.2 * var(--u)); padding: 0 calc(3 * var(--u)); } .flower:not(:last-child) { margin-right: calc(-4 * var(--u)); } .seat2 .flower:not(:last-child) { margin-right: min(-4 * var(--u), (150 - 27.6 * var(--n)) * var(--u) / max(1, var(--n) - 1)); } /* more than six beside the name close up */
 .flower { position: relative; flex: none; width: calc(27.6 * var(--u)); height: calc(31.2 * var(--u)); background: url(img/chips.webp) 0 0 / calc(58.44 * var(--u)) calc(31.2 * var(--u)); } .flower.own { background-position: calc(-29.22 * var(--u)) 0; }
 .flower::before { content: ""; position: absolute; left: calc(5.3 * var(--u)); top: calc(4.45 * var(--u)); width: calc(16.8 * var(--u)); height: calc(16.8 * var(--u)); background: url(img/flowers.svg) calc(var(--i) / 7 * 100%) 0 / 800% 100%; }
+[data-front="city"] .flower::before { background-image: url(img/flowers-city.svg); } [data-front="food"] .flower::before { background-image: url(img/flowers-food.svg); }
 
 /* English names are long, so the score goes under them. */
 :lang(en) .tag { height: calc(50 * var(--u)); display: grid; align-content: center; gap: 0; padding-bottom: calc(4 * var(--u)); border-image-source: url(img/plate-tall.webp); font-size: calc(13.5 * var(--u)); line-height: 1.22; } :lang(en) .tag.now { border-image-source: url(img/plate-tall-now.webp); } :lang(en) .tag .piece { top: calc(4 * var(--u)); }
@@ -218,7 +221,7 @@ body.at-home { background: #7f9b8c; }
 .bar { height: calc(20 * var(--z)); } .bar i { display: block; height: 100%; border: calc(1.6 * var(--z)) solid #1d3a78; border-radius: 3% 1% 4% 1% / 14% 6% 10% 8%; background: repeating-linear-gradient(118deg, #1d3a78 0 calc(1.5 * var(--z)), #0000 0 calc(5 * var(--z))); } .bar i.minus { border-color: #c4261a; background: repeating-linear-gradient(118deg, #c4261a 0 calc(1.5 * var(--z)), #0000 0 calc(5 * var(--z))); }
 /* What friends say (js/talk.js): bubbles over the table, and over the score sheet, where the portraits come with them. */
 .sayings { position: absolute; inset: 0; pointer-events: none; } .under .sayings { visibility: visible; z-index: 6; }
-.talk { position: absolute; padding: 0; border: 0; border-radius: 50%; background: none; } .can { position: absolute; right: -6%; top: -3%; width: 36%; } .can svg { display: block; overflow: visible; fill: #fffdf8; stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; } .can .shade { display: none; } .can::after { content: ""; position: absolute; left: 22%; right: 22%; top: 31%; height: 14%; background: radial-gradient(circle closest-side, #1d3a6c 90%, #0000) 0 0 / 33.3% 100%; } .saying :is(.talk, .own) .can { visibility: hidden; }
+.talk { position: absolute; padding: 0; border: 0; border-radius: 50%; background: none; } .can { position: absolute; right: -6%; top: -3%; width: 36%; } .can svg { display: block; overflow: visible; fill: #fffdf8; stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; } .can .shade { display: none; } .can::after { content: ""; position: absolute; left: 22%; right: 22%; top: 31%; height: 14%; background: radial-gradient(circle closest-side, #1d3a6c 90%, #0000) 0 0 / 33.3% 100%; } .saying :is(.talk, .speaker) .can { visibility: hidden; }
 .face.talking { scale: 1.18; }
 .sayings > .face { position: absolute; transform-origin: 0 0; } .sayings > .from1 { transform-origin: 100% 0; } .sayings > .from0 { transform-origin: 100% 100%; } .play:not(.under) .sayings > .face { display: none; }
 .bubble, .phrases { position: absolute; font-family: var(--hand); color: #1d3a6c; white-space: nowrap; line-height: 1.15; } .bubble:not(:lang(en)), .phrases:not(:lang(en)) { -webkit-text-stroke: .025em; }
@@ -227,7 +230,7 @@ body.at-home { background: #7f9b8c; }
 .phrases { z-index: 7; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: calc(6 * var(--u)) calc(9 * var(--u)) calc(7 * var(--u)); } .phrases > svg { z-index: -1; } .phrases { isolation: isolate; }
 .phrases button { --f: calc(60 * var(--u)); min-width: calc(84 * var(--u)); padding: calc(3 * var(--u)) calc(5 * var(--u)); display: grid; justify-items: center; border: 0; border-radius: calc(14 * var(--u)); background: none; color: inherit; font: inherit; font-size: calc(19 * var(--u)); } .phrases button:lang(en) { font-size: calc(22 * var(--u)); } .phrases button:active { background: #ffe9a8; } .phrases button:disabled { opacity: .4; }
 @media (hover: hover) { .phrases button:hover:not(:disabled) { background: #fff1c4; } }
-.own { position: absolute; z-index: 2; padding: 0; border: 0; background: none; border-radius: 50%; } .own .face { width: 100%; } .saying .own .face { visibility: hidden; }
+.speaker { position: absolute; z-index: 2; padding: 0; border: 0; background: none; border-radius: 50%; } .speaker .face { width: 100%; } .saying .speaker .face { visibility: hidden; }
 
 /* It is still your turn: the edge of the screen breathes (remind in js/main.js). */
 .nudge { position: absolute; inset: 0; z-index: 4; pointer-events: none; box-shadow: inset 0 0 calc(100 * var(--u)) calc(6 * var(--u)) #ffb01f80, inset 0 0 calc(34 * var(--u)) #ffb92ab0; }
