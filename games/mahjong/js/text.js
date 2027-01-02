@@ -33,7 +33,7 @@ const WORDS = {
   confirmNew: ['上局未打完，重新開枱會取代它。', 'This replaces the game you have not finished.'], failed: ['開不到枱，請檢查網絡再試。', 'The table did not load. Check your connection and try again.'], retry: ['再試', 'Try again'],
   alone: ['自己打', 'Play alone'], open: ['開枱', 'Host a table'], join: ['戥腳', 'Join a table'], sit: ['戥腳', 'Join'], name: ['你個名', 'Your name'], code: ['枱號', 'Table'], erase: ['刪除', 'Delete'],
   connecting: ['連線中…', 'Connecting…'], lobby: ['等人齊', 'Waiting to start'], computer: ['電腦', 'Computer'], host: ['枱主', 'Host'], remove: ['請走', 'Remove'], usualRules: ['還原預設', 'Default rules'], ruleSet: ['規則', 'Rules'], invite: ['約朋友', 'Invite friends'], send: ['傳連結', 'Send link'], copy: ['複製連結', 'Copy link'], copied: ['複製咗', 'Copied'], sure: ['確定？', 'Sure?'], qr: ['戥腳二維碼', 'QR code to join'],
-  pace: ['限時', 'Time limit'], pace_normal: ['正常', 'Normal'], pace_slow: ['慢慢打', 'Slow'], pace_none: ['不限時', 'None'],
+  pace: ['限時', 'Time limit'], pace_normal: ['打快啲', 'Quick'], pace_slow: ['慢慢打', 'Slow'], pace_none: ['不限時', 'None'],
   pace_normalNote: ['出牌 20 秒，上、碰、槓、食糊 8 秒', '20 seconds to discard, 8 to claim a tile.'], pace_slowNote: ['出牌 45 秒，上、碰、槓、食糊 20 秒', '45 seconds to discard, 20 to claim a tile.'],
   lost: ['斷咗線，重新連線中…', 'Connection lost. Reconnecting…'], asleep: ['電腦幫緊你打，撳一下自己打返', 'The computer is playing for you. Tap to take over.'], waitHost: ['等枱主批准…', 'Waiting for the host…'], letIn: ['好呀', 'Let them in'], turnAway: ['唔得', 'No'], out: ['電腦代打', 'Computer playing'],
   why_none: ['搵唔到呢張枱，請檢查枱號', 'No table has this code.'], why_full: ['呢張枱已經夠人', 'This table is full.'], why_over: ['呢場已經打完', 'This game is over.'], why_removed: ['枱主請咗你離開', 'The host removed you from the table.'],

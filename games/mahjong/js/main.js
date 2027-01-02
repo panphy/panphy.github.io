@@ -35,7 +35,8 @@ const DAY = 'panphy-mahjong-day'; // the last page of the calendar shown
 const PLAYER = 'panphy-mahjong-player'; const SEATED = 'panphy-mahjong-table'; // who this device is to the table server, and the code of the table it sits at
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing: play on without saving */ } };
-const settings = { language: 'zh', mood: 'auto', front: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, count: true, byHand: false, sayings: true, name: '', face: null, cast: [null, null, null], pace: 'normal', rules: {}, ...read(SETTINGS) };
+const kept = read(SETTINGS) ?? {};
+const settings = { language: 'zh', mood: 'auto', front: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, count: true, byHand: false, sayings: true, name: '', face: null, cast: [null, null, null], limit: kept.pace === 'none' ? 'none' : 'slow', rules: {}, ...kept }; // `pace` was the limit's name while the quick one was usual, and everybody has it kept
 settings.rules = { ...DEFAULTS, ...settings.rules };
 if (!MOODS[settings.mood]) settings.mood = 'auto'; if (!MAKES.includes(settings.tiles)) settings.tiles = 'auto'; if (!FRONTS.includes(settings.front)) settings.front = 'auto'; // names from before
 settings.cast = [0, 1, 2].map((i) => (known(settings.cast?.[i]) ? settings.cast[i] : null));
@@ -725,14 +726,14 @@ async function follow(mine, id, opened) {
     if (first) {
       first = false; mine.sat = true; $('homeNote').replaceChildren(); write(SEATED, { code: mine.code }); keepAwake();
       mine.send({ type: 'hand', hand: settings.byHand }); // the server says nothing when it knows
-      if (opened) mine.send({ type: 'options', options: { ...settings.rules, pace: settings.pace } });
+      if (opened) mine.send({ type: 'options', options: { ...settings.rules, pace: settings.limit } });
     }
     const news = state.move !== shown; const next = shown !== null && state.move === shown + 1;
     room = state; setPeople(state.names, mine.code); lettersOf(state.names); setClock(state);
     if (state.stage === 'lobby') {
       if (!play.hidden) toLobby();
       shown = state.move; mine.sent = null;
-      lobby ??= lobbySheet(app, { send: mine.send, leave: () => { lobby.close(); lobby = null; leave(); }, portrait: sitter, byHand: byHand(mine.send), changed: ({ pace = settings.pace, ...rules }) => { settings.pace = pace; Object.assign(settings.rules, rules); keepSettings(); } });
+      lobby ??= lobbySheet(app, { send: mine.send, leave: () => { lobby.close(); lobby = null; leave(); }, portrait: sitter, byHand: byHand(mine.send), changed: ({ pace = settings.limit, ...rules }) => { settings.limit = pace; Object.assign(settings.rules, rules); keepSettings(); } });
       lobby.draw(state);
       continue;
     }

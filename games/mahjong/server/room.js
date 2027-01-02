@@ -47,7 +47,7 @@ const empty = () => ({ key: null, name: null });
 
 export function newRoom(code, now) {
   return {
-    code, stage: 'lobby', options: { ...DEFAULTS, pace: 'normal' }, seats: SEATS.map(empty),
+    code, stage: 'lobby', options: { ...DEFAULTS, pace: 'slow' }, seats: SEATS.map(empty),
     game: null, move: 0, joined: 0, asking: null, removed: [], host: null, since: now, think: TIMES.think[0], active: now
   };
 }

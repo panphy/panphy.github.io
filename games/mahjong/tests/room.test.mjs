@@ -17,7 +17,7 @@ function open(names, options = {}) {
   return room;
 }
 function start(names, options) {
-  const room = open(names, options);
+  const room = open(names, { pace: 'normal', ...options });
   assert.ok(command(room, key(names[0]), { type: 'start' }, T0));
   return room;
 }
@@ -128,7 +128,7 @@ test('names are tidied', () => {
 });
 
 test('only the host changes the rules or starts, and only to rules that exist', () => {
-  const room = open(['Ann', 'Bo']);
+  const room = open(['Ann', 'Bo']); assert.equal(room.options.pace, 'slow');
   assert.equal(command(room, key('Bo'), { type: 'start' }, T0), null);
   assert.equal(command(room, key('Bo'), { type: 'options', options: { minFaan: 1 } }, T0), null);
   command(room, key('Ann'), { type: 'options', options: { minFaan: 1, rounds: 99, __proto__: { a: 1 }, pace: 'none', level: 'cheat', nonsense: 1 } }, T0);
