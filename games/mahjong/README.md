@@ -61,7 +61,7 @@ The second plays whole games between computer players and checks the table after
 
 ## Table server
 
-For up to four people with a four-digit code; `mahjong.html?table=1204` opens the page with the code filled in. It runs on Cloudflare's free plan as the Worker `panphy-mahjong`. `SERVER` in `js/remote.js` says which server a page uses: the live one on `panphy.app`, one on this computer when the page is opened here, and none elsewhere, where only 自己打 works. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
+For up to four people with a six-digit code; `mahjong.html?table=482915` opens the page with the code filled in. It runs on Cloudflare's free plan as the Worker `panphy-mahjong`. `SERVER` in `js/remote.js` says which server a page uses: the live one on `panphy.app`, one on this computer when the page is opened here, and none elsewhere, where only 自己打 works. `server/room.js` holds a table's seats, clocks and dropouts, with no network, and its header lists the functions. `server/worker.js` runs it on Cloudflare, one Durable Object to a table, and lists the messages. `server/wrangler.jsonc` names the pages allowed to connect.
 
 - A dropped player keeps the seat; a computer player moves for them after a few seconds. The game stands still when nobody is awake.
 - A player's avatar travels as a short word (`face`), so a new portrait needs no change to the server. Friends on a server or page that says nothing of it get one picked from their name.

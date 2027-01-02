@@ -39,3 +39,4 @@ ibdpphy/local_reference/
 *.tmp
 *~
 chrome-profile/
+.wrangler/

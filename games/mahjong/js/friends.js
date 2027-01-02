@@ -1,9 +1,11 @@
 // Sheets for playing with friends: how to play, a name and a code, and the table before the start.
+import { CODE } from './remote.js';
 import { ruleChoices, ruleList } from './rules.js';
 import { t } from './text.js';
 import { closeSheet, h, key, lacquer, piece, qrPicture, sheet } from './ui.js';
 
 const LETTERS = 12; // the longest name the server keeps
+const DIGITS = 6; // in a table's code
 
 export function messageSheet(app, text, back = closeSheet) {
   sheet(app, h('p.message', text), { label: text, name: '.narrow', buttons: [lacquer('back', t('back'), { onclick: back })] });
@@ -13,10 +15,10 @@ export function messageSheet(app, text, back = closeSheet) {
 export function whoSheet(app, { joining, name, code = '', face, back, go }) {
   const who = h('input.line', { type: 'text', maxlength: LETTERS * 2, autocomplete: 'nickname', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: joining ? 'next' : 'go', value: name });
   // inputmode none: the keys below are for fingers, and a phone's own keyboard would cover them.
-  const number = joining ? h('input.line.code', { type: 'text', inputmode: 'none', autocomplete: 'off', maxlength: 4, value: code }) : null;
-  const press = (digit) => { number.value = digit === null ? number.value.slice(0, -1) : `${number.value}${digit}`.slice(0, 4); check(); };
+  const number = joining ? h('input.line.code', { type: 'text', inputmode: 'none', autocomplete: 'off', value: code }) : null;
+  const press = (digit) => { number.value = digit === null ? number.value.slice(0, -1) : `${number.value}${digit}`.slice(0, DIGITS); check(); };
   const pad = joining ? h('div.pad', [1, 2, 3, 4, 5, null, 6, 7, 8, 9, 0].map((d) => key(d === null ? '⌫' : `${d}`, { 'aria-label': d === null ? t('erase') : `${d}`, onclick: () => press(d) }))) : null;
-  const ready = () => who.value.trim() && (!joining || /^\d{4}$/.test(number.value));
+  const ready = () => who.value.trim() && (!joining || CODE.test(number.value));
   const word = joining ? 'sit' : 'open'; const send = lacquer(word, t(word), { onclick: () => submit() }); const busy = h('p.hold', { role: 'status' });
   const check = () => { send.disabled = !ready(); };
   function submit() {
@@ -26,7 +28,7 @@ export function whoSheet(app, { joining, name, code = '', face, back, go }) {
   }
   const trim = () => { const letters = [...who.value]; if (letters.length > LETTERS) who.value = letters.slice(0, LETTERS).join(''); check(); };
   who.addEventListener('input', (e) => { if (e.isComposing) check(); else trim(); }); who.addEventListener('compositionend', trim); trim();
-  number?.addEventListener('input', () => { number.value = number.value.replace(/\D/g, ''); check(); });
+  number?.addEventListener('input', () => { number.value = number.value.replace(/\D/g, '').slice(0, DIGITS); check(); });
   for (const box of [who, number]) box?.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.isComposing) return; if (ready()) submit(); else if (box === who) number?.focus(); });
   const portrait = face(() => ({ name: who.value, code: number?.value }));
   const panel = sheet(app, h('div.asker', portrait, h('div.who', h('label', h('span', t('name')), who), joining ? h('label', h('span', t('code')), number) : null, pad)),
@@ -47,7 +49,8 @@ function sitters({ you, host, seats }, remove, portrait) {
     i === you ? h('i', t('you')) : i === host ? h('i', t('host')) : null,
     you === host && s && i !== you ? key(t('remove'), { 'aria-label': `${t('remove')} ${s.name}`, data: { id: `out${i}` }, onclick: ask(i) }) : null)));
 }
-const codeLine = (code) => h('h2', `${t('code')} `, h('b.number', { 'aria-label': [...code].join(' ') }, code));
+// In two halves, easier to read out.
+export const codeLine = (code, tag = 'h2') => h(tag, `${t('code')} `, h('b.number', { 'aria-label': [...code].join(' ') }, [code.slice(0, code.length / 2), code.slice(code.length / 2)].map((half) => h('span', half))));
 
 const linkTo = (code) => `${location.origin}${location.pathname}?table=${code}`;
 

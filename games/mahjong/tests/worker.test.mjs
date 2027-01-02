@@ -13,15 +13,15 @@ class Socket { // the server's end
 }
 let made = null, early = false; // early: somebody was told of a change before it was saved
 test.afterEach(() => { const was = early; early = false; assert.equal(was, false, 'told before it was saved'); });
-Object.assign(globalThis, { WebSocketRequestResponsePair: class {}, WebSocketPair: class { constructor() { this[0] = {}; this[1] = made = new Socket(); } }, Response: class { constructor(body, more) { Object.assign(this, more); } } });
+Object.assign(globalThis, { WebSocketRequestResponsePair: class {}, WebSocketPair: class { constructor() { this[0] = {}; this[1] = made = new Socket(); } }, Response: class { constructor(body, more) { Object.assign(this, more); } static json(body, more) { return { status: 200, ...more, body }; } } });
 let timer = null; globalThis.setTimeout = (call, ms) => (timer = { call, at: now + ms }); globalThis.clearTimeout = (t) => { if (t && t === timer) timer = null; };
-const { Table } = await import('../server/worker.js'); const { choose } = await import('../js/bot.js');
+const { default: server, Table } = await import('../server/worker.js'); const { choose } = await import('../js/bot.js');
 
 async function table() {
   timer = null; const sockets = []; const kept = new Map(); const ctx = { rows: 0, alarm: null };
   const storage = { kv: { get: (k) => structuredClone(kept.get(k)), put: (k, v) => { ctx.rows++; kept.set(k, structuredClone(v)); } }, getAlarm: async () => ctx.alarm, setAlarm: async (at) => { ctx.rows++; ctx.alarm = at; }, deleteAlarm: async () => { ctx.alarm = null; }, deleteAll: async () => kept.clear() };
   Object.assign(ctx, { storage, setWebSocketAutoResponse() {}, acceptWebSocket: (ws) => sockets.push(ws), getWebSockets: () => [...sockets], getWebSocketAutoResponseTimestamp: (ws) => ws.heard && new Date(ws.heard) }); // closed ones stay on the list: the slowest network there is
-  let room = new Table(ctx, {}); await room.open('1204');
+  let room = new Table(ctx, {}); await room.open('482915');
   stored = () => [kept.get('room'), room.room];
   const sleep = () => { room = new Table(ctx, {}); return room; }; // what is not kept somewhere is forgotten
   const restart = () => { for (const ws of sockets.splice(0)) { ws.open = false; ws.held = null; } timer = null; return sleep(); };
@@ -73,4 +73,10 @@ test('a restart at any moment takes back nothing that anybody has seen', async (
 test('a restart during a computer player\'s pause only makes it longer', async () => {
   const t = await table(); const ann = await t.hello('Ann'); await t.say(ann, { type: 'start' }); for (let i = 0; i < 5000 && !timer; i++) await t.play([ann], 250); assert.ok(timer); const { move } = t.room.room;
   t.restart(); const back = await t.hello('Ann', { back: true }); await t.pass(21000, [back]); assert.ok(t.room.room.move > move);
+});
+test('a table gets six digits, and only whole codes reach one', async () => {
+  const asked = []; const env = { ORIGINS: 'https://here', OPENING: { limit: async () => ({ success: true }) }, JOINING: { limit: async () => ({ success: true }) }, TABLES: { getByName: (code) => { asked.push(code); return { open: async () => asked.length > 2, fetch: async () => ({ status: 101 }) }; } } };
+  const ask = (path, more = {}) => server.fetch({ url: `https://server${path}`, method: 'GET', ...more, headers: new Headers({ Origin: 'https://here', Upgrade: 'websocket' }) }, env);
+  const { body } = await ask('/tables', { method: 'POST' }); assert.equal(asked.length, 3, 'a code in use is passed over'); assert.ok(asked.every((code) => /^\d{6}$/.test(code))); assert.equal(body.code, asked[2]);
+  for (const [code, status] of [['482915', 101], ['1204', 101], ['48291', 404], ['4829156', 404], ['48291a', 404]]) assert.equal((await ask(`/tables/${code}`)).status, status, code);
 });

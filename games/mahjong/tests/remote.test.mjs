@@ -83,13 +83,13 @@ const lobby = (move) => ({ ...message(null, 0), stage: 'lobby', move });
 const setup = (t, options = {}) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const net = network(); const log = [];
-  const link = sit({ code: '1204', key: 'k'.repeat(20), name: 'Ann', server: 'http://here', Socket: net.Socket, lost: (yes) => log.push(yes ? 'lost' : 'back'), ended: (why) => log.push(why), ...options });
+  const link = sit({ code: '482915', key: 'k'.repeat(20), name: 'Ann', server: 'http://here', Socket: net.Socket, lost: (yes) => log.push(yes ? 'lost' : 'back'), ended: (why) => log.push(why), ...options });
   return { ...net, log, link };
 };
 
 test('a dropped connection comes back to the same seat', async (t) => {
   const { made, log, link } = setup(t);
-  assert.equal(made[0].url, 'ws://here/tables/1204');
+  assert.equal(made[0].url, 'ws://here/tables/482915');
   made[0].open(); assert.equal(JSON.parse(made[0].sent[0]).back, false);
   made[0].say(lobby(1)); made[0].say(lobby(2));
   assert.equal(link.waiting(), 2);

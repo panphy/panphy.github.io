@@ -4,6 +4,7 @@
 // The table server, for the pages it lets in (ORIGINS in server/wrangler.jsonc). Elsewhere there is only the computer to play.
 export const SERVER = { 'panphy.app': 'https://panphy-mahjong.panphy.workers.dev', localhost: 'http://localhost:8791', '127.0.0.1': 'http://localhost:8791' }[globalThis.location?.hostname] ?? '';
 const PROTOCOL = 1; // the same as in server/room.js
+export const CODE = /^(\d{6}|\d{4})$/; // a table's code; four digits only for tables from before it grew
 const PING = 10000; const PATIENCE = 8000; // a connection that leaves a ping unanswered this long is dead
 const AGAIN = [500, 1500, 3000, 6000, 10000, 15000]; // before each new attempt
 const TRIES = 4; // to get in at all; someone already seated never gives up
