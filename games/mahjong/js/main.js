@@ -354,9 +354,10 @@ async function washTiles(id) {
 }
 
 // A number over a point of the table.
+// In SVG, as only its outlines have round corners: others grow spikes.
 function tally(n, p, whole = false) {
   const el = $('tally'); el.hidden = n === null; if (n === null) return;
-  const at = table.project(p); el.innerHTML = `<b><span>${n}</span><svg><text class="shade" x="50%" y="50%">${n}</text><text x="50%" y="50%">${n}</text></svg></b>`; // SVG, as only its outlines have round corners: others grow spikes el.classList.toggle('whole', whole); el.style.left = `calc(${at.x} * var(--u))`; el.style.top = `calc(${at.y} * var(--u))`;
+  const at = table.project(p); el.innerHTML = `<b><span>${n}</span><svg><text class="shade" x="50%" y="50%">${n}</text><text x="50%" y="50%">${n}</text></svg></b>`; el.classList.toggle('whole', whole); el.style.left = `calc(${at.x} * var(--u))`; el.style.top = `calc(${at.y} * var(--u))`;
 }
 function clearTable() { for (const key of table.keys()) table.remove(key); table.setDice([]); tally(null); }
 
