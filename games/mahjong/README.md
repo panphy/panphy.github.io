@@ -25,6 +25,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/home.js`, `js/almanac.js`, `js/print.js`, `js/paper.js`, `js/jokes.js` | The start screen, see below |
 | `js/faces.js` | The eighteen portraits, drawn in code. An expression is a set of numbers that ease from one to the next |
 | `js/cast.js` | Whose portrait is where, and what each one makes of the game, from what everyone at the table can see |
+| `js/talk.js` | At a table with friends, the phrases behind the player's own portrait, and the speech bubbles |
 | `img/tiles.webp`, `img/tiles-en.webp` | The faces of the tiles. In English the 萬 tiles have a number in the corner and the winds a letter |
 | `img/slip.webp` | The creased paper of the how-to slips and the cards on the table; `torn` in `js/ui.js` draws their torn edges |
 | `img/flowers.svg` | The simplified flowers on the small tiles beside a name, drawn by hand |

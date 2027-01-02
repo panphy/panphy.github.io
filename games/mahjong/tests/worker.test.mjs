@@ -80,3 +80,12 @@ test('a table gets six digits, and only whole codes reach one', async () => {
   const { body } = await ask('/tables', { method: 'POST' }); assert.equal(asked.length, 3, 'a code in use is passed over'); assert.ok(asked.every((code) => /^\d{6}$/.test(code))); assert.equal(body.code, asked[2]);
   for (const [code, status] of [['482915', 101], ['1204', 101], ['48291', 404], ['4829156', 404], ['48291a', 404]]) assert.equal((await ask(`/tables/${code}`)).status, status, code);
 });
+test('a phrase reaches the others, once in a while, and is never saved', async () => {
+  const { ctx, say, connect, hello, pass } = await table(); const ann = await hello('Ann'); const bo = await hello('Bo'); const stranger = await connect();
+  await say(ann, { type: 'say', word: 'nice' }); assert.equal(bo.last.type, 'state'); // not before the game
+  await say(ann, { type: 'start' }); const rows = ctx.rows; const states = ann.out.length; const seat = ann.last.you;
+  await say(ann, { type: 'say', word: 'nice' }); assert.deepEqual(bo.last, { type: 'say', seat, word: 'nice' });
+  await say(ann, { type: 'say', word: 'sorry' }); await say(bo, { type: 'say', word: '<b>' }); await say(bo, { type: 'say', word: ['nice'] }); await say(bo, { type: 'say' }); await say(stranger, { type: 'say', word: 'nice' });
+  assert.equal(bo.out.filter((m) => m.type === 'say').length, 1); assert.equal(ann.out.length, states); assert.deepEqual(stranger.out, []); assert.equal(ctx.rows, rows);
+  await pass(4000, [ann, bo]); await say(ann, { type: 'say', word: 'sorry' }); assert.equal(bo.out.filter((m) => m.type === 'say').at(-1).word, 'sorry');
+});

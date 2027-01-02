@@ -45,10 +45,10 @@ export async function openTable() {
      waiting()     how many have come that next() has not given yet
      send(message) true if it could be sent
      close()       hangs up without a word
-   lost(true) is called when the connection drops and lost(false) when it is back, came() when a state arrives and
-   ended(why) once, when there is no way back in. */
-export function sit({ code, key, name, face = () => null, back = false, server = SERVER, Socket = globalThis.WebSocket, came = () => {}, lost = () => {}, ended = () => {} }) {
-  const queue = []; let taker = null; let ws = null; let over = false; let seated = back; let failed = 0; let down = false;
+   lost(true) is called when the connection drops and lost(false) when it is back, came() when a state arrives,
+   said({ seat, word }) when somebody else says something, and ended(why) once, when there is no way back in. */
+export function sit({ code, key, name, face = () => null, back = false, server = SERVER, Socket = globalThis.WebSocket, came = () => {}, said = () => {}, lost = () => {}, ended = () => {} }) {
+  const queue = []; let taker = null; let ws = null; let over = false; let seated = back; let failed = 0; let down = false; let you = 0;
   let timer = 0; let pinger = 0; let pinged = 0;
   const finish = (why) => { if (over) return; close(); ended(why); };
 
@@ -63,7 +63,9 @@ export function sit({ code, key, name, face = () => null, back = false, server =
       if (data === 'pong') return;
       const message = JSON.parse(data);
       if (message.type === 'refused') { finish(message.why); return; }
+      if (message.type === 'say') { said({ seat: (message.seat - you + 4) % 4, word: message.word }); return; }
       if (message.type !== 'state') return;
+      you = message.you;
       seated = true; failed = 0;
       if (down) { down = false; lost(false); }
       const state = { ...turned(message), at: performance.now() };
