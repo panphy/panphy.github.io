@@ -520,7 +520,7 @@ const GLOW = [[255, 200, 0], [255, 112, 0], [255, 20, 12]]; const [SLOW, FAST] =
 let nudge = 0; let breath = null;
 function remind() {
   clearTimeout(nudge); breath?.cancel(); breath = null; $('nudge').hidden = true;
-  if (answer) nudge = setTimeout(() => { $('nudge').hidden = false; breathe(performance.now(), Math.min(14000, clock ? (clock.at - performance.now()) * .6 : Infinity)); }, Math.min(8000, clock ? (clock.at - performance.now()) / 2 : Infinity));
+  if (answer) nudge = setTimeout(() => { $('nudge').hidden = false; $('nudge').classList.toggle('timed', Boolean(clock)); breathe(performance.now(), Math.min(14000, clock ? (clock.at - performance.now()) / 2 : Infinity)); }, Math.min(8000, clock ? (clock.at - performance.now()) / 2 : Infinity));
 }
 function breathe(from, span) {
   const heat = Math.min(1, (performance.now() - from) / Math.max(1, span)); const step = heat < .5 ? 0 : 1; const mix = heat * 2 - step;
