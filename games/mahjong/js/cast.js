@@ -47,6 +47,7 @@ export function createCast({ faceAt, still }) {
     seat: (seat) => { const it = seats[seat]; it.face.name = faceAt(seat); wake(); return it.el; },
     // One more portrait, for a sheet: it keeps moving for as long as it is on the page.
     portrait(name, mood = 'calm', label = null) { const it = add(name, label); it.face.set(mood); it.face.settle(); it.el.react = (what, s) => { it.face.react(what, s); wake(); }; return it.el; },
+    react(seat, mood, s) { seats[seat].face.react(mood, s); wake(); },
     cover(yes) { covered = yes; wake(); },
     start() { last = [{}]; ended = false; ready = false; asking = null; for (const s of [0, 1, 2, 3]) set(s, 'calm'); },
     ready(yes) { if (ready !== yes) { ready = yes; this.follow(...last); } },

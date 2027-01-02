@@ -52,8 +52,8 @@ export function cleanName(name) {
   return [...text].slice(0, 12).join('');
 }
 
-// The page decides what the faces are; here one is only a short word that the others are told.
-const isFace = (face) => typeof face === 'string' && /^[a-z]{2,12}$/.test(face);
+// The page decides what the faces and the phrases are; here one is only a short word that the others are told.
+export const isWord = (word) => typeof word === 'string' && /^[a-z]{2,12}$/.test(word);
 
 // ---- who is at the table ----
 
@@ -91,7 +91,7 @@ export function enter(room, { key, name, face, back }, now) {
     room.seats[seat] = { key, name: tidy, joined: room.joined++, from: room.stage === 'play' ? room.game.hands + 1 : 0 };
   }
   resume(room, now);
-  if (isFace(face)) room.seats[seat].face = face;
+  if (isWord(face)) room.seats[seat].face = face;
   Object.assign(room.seats[seat], { away: null, missed: 0, ready: room.seats[seat].ready ?? false });
   room.active = now;
   setHost(room, now);
@@ -143,7 +143,7 @@ function obey(room, seat, me, message, now) {
       me.ready = true;
       return { events: [], to: 'all' };
     case 'face':
-      if (!isFace(message.face) || message.face === me.face) return null;
+      if (!isWord(message.face) || message.face === me.face) return null;
       me.face = message.face;
       return { events: [], to: 'all' };
     case 'hand': // takes each tile from the wall themselves, so that the time it takes says nothing about who could call the last one

@@ -4,7 +4,7 @@
      GET  /tables/482915     a WebSocket to it
 
    The first message must be { type: 'hello', protocol, key, name, back }. Later ones: act, choosing, hand, ready, leave,
-   remove, options, start, again (room.js), or 'here' to show somebody is awake. The text "ping" is answered "pong"
+   remove, options, start, again (room.js), 'here' to show somebody is awake, or say, a phrase for the others to see. The text "ping" is answered "pong"
    without waking the table; a page that has sent none for a while is treated as gone.
    Every change is saved before anyone is told of it, so that a restart by Cloudflare can never take back a move
    that somebody has seen.
@@ -12,13 +12,14 @@
    moved only when it would ring too late, and a short wait is a timer, which keeps the table awake. */
 import { DurableObject } from 'cloudflare:workers';
 import { secureInt } from '../js/tiles.js';
-import { PROTOCOL, away, command, dueAt, enter, newRoom, stateFor, tick } from './room.js';
+import { PROTOCOL, away, command, dueAt, enter, isWord, newRoom, stateFor, tick } from './room.js';
 
 const SILENT = 35000;  // pages ping every 10 s
 const CHECK = 20000;   // how often silence is looked for while a person is awaited
 const HELLO = 10000;   // how long a new connection has to say who it is
 const SOCKETS = 8;     // connections to one table that have not said so yet
 const SAVES = 20; const SAVED = 4000; // changes of face, hand or options that one connection may make in a row, and how long until one more
+const SAID = 4000;     // between two phrases from one person
 const SOON = 1400;     // waits up to this long are timers: most of the computer players' pauses
 const CODE = /^\/tables\/(\d{6}|\d{4})$/; // four digits: tables from before codes grew
 export const CLOSE = { refused: 4001, replaced: 4002, closed: 4003, noisy: 4008 };
@@ -89,6 +90,7 @@ export class Table extends DurableObject {
     if (message === null || typeof message !== 'object') return;
     const held = ws.deserializeAttachment() ?? {}; const { key } = held;
     if (!key) { if (message.type === 'hello') await this.hello(ws, message, now); return; }
+    if (message.type === 'say') { this.pass(ws, held, message.word, now); return; }
     // Each of these is saved, and the day's share of saved rows is for playing.
     if (message.type === 'face' || message.type === 'hand' || message.type === 'options') {
       const spent = Math.max(0, (held.spent ?? 0) - (now - (held.last ?? now)) / SAVED);
@@ -105,6 +107,17 @@ export class Table extends DurableObject {
     if (gone) for (const other of this.socketsOf(gone)) this.refuse(other, message.type === 'leave' ? 'left' : 'removed');
     this.send(done, now);
     await this.settle();
+  }
+
+  // Tells the others what somebody says. It changes nothing at the table, so nothing is saved.
+  pass(ws, held, word, now) {
+    const seat = this.room.seats.findIndex((s) => s.key === held.key);
+    if (seat < 0 || this.room.stage === 'lobby' || !isWord(word) || now - (held.said ?? 0) < SAID) return;
+    ws.serializeAttachment({ ...held, said: now });
+    for (const other of this.ctx.getWebSockets()) {
+      if (other === ws || !other.deserializeAttachment()?.key) continue;
+      try { other.send(JSON.stringify({ type: 'say', seat, word })); } catch { /* closing; its close event follows */ }
+    }
   }
 
   async hello(ws, { protocol, key, name, face, back }, now) {
