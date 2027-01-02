@@ -32,10 +32,11 @@ test('a flower of the own seat keeps to its place', () => {
 });
 
 test('every front of the tiles has its pictures in both languages', () => {
-  const css = readFileSync(at('style.css'), 'utf8');
+  const css = readFileSync(at('style.css'), 'utf8'); const [, version] = css.match(/url\(img\/tiles\.webp\?v=(\d+)\)/); // one number in the three places that load them
   for (const front of FRONTS) for (const en of ['', '-en']) {
     const file = `img/tiles${front === FRONTS[0] ? '' : `-${front}`}${en}.webp`; assert.ok(existsSync(at(file)), file);
-    assert.ok(css.includes(`[data-front="${front}"]${en ? ':lang(en)' : ''} { --faces: url(${file}); }`), file);
+    assert.ok(css.includes(`[data-front="${front}"]${en ? ':lang(en)' : ''} { --faces: url(${file}?v=${version}); }`), file);
   }
+  assert.ok(page.includes(`.webp?v=${version}\` }));`), 'the early request in the page'); assert.ok(readFileSync(at('js/table3d.js'), 'utf8').includes(`img/\${name}.webp?v=${version}\``), 'the table');
   assert.match(page, new RegExp(`\\[${FRONTS.map((f) => `'${f}'`).join(', ')}\\]\\.includes`), 'the early request in the page');
 });

@@ -53,8 +53,8 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 [data-tiles="classic"] { --set: 0; } [data-tiles="bamboo"] { --set: 1; } [data-tiles="sky"] { --set: 2; } [data-tiles="rosewood"] { --set: 3; } [data-tiles="pearl"] { --set: 4; } [data-tiles="orange"] { --set: 5; }
 .tile::after { content: ""; position: absolute; left: calc(2.6 * var(--k)); top: calc(2.4 * var(--k)); width: calc(29.4 * var(--k)); height: calc(38.6 * var(--k)); background: var(--faces) calc(var(--col) * 12.5%) calc(var(--row) * 25%) / 900% 500%; mix-blend-mode: multiply; filter: brightness(1.05); }
 /* What is on the faces; in English with numbers and letters in the corner. */
-[data-front="print"] { --faces: url(img/tiles.webp); } [data-front="brush"] { --faces: url(img/tiles-brush.webp); } [data-front="city"] { --faces: url(img/tiles-city.webp); } [data-front="food"] { --faces: url(img/tiles-food.webp); }
-[data-front="print"]:lang(en) { --faces: url(img/tiles-en.webp); } [data-front="brush"]:lang(en) { --faces: url(img/tiles-brush-en.webp); } [data-front="city"]:lang(en) { --faces: url(img/tiles-city-en.webp); } [data-front="food"]:lang(en) { --faces: url(img/tiles-food-en.webp); }
+[data-front="print"] { --faces: url(img/tiles.webp?v=2); } [data-front="brush"] { --faces: url(img/tiles-brush.webp?v=2); } [data-front="city"] { --faces: url(img/tiles-city.webp?v=2); } [data-front="food"] { --faces: url(img/tiles-food.webp?v=2); }
+[data-front="print"]:lang(en) { --faces: url(img/tiles-en.webp?v=2); } [data-front="brush"]:lang(en) { --faces: url(img/tiles-brush-en.webp?v=2); } [data-front="city"]:lang(en) { --faces: url(img/tiles-city-en.webp?v=2); } [data-front="food"]:lang(en) { --faces: url(img/tiles-food-en.webp?v=2); }
 .tile.back::before { background-position-x: 100%; } .tile.back::after { display: none; }
 
 #seats, .round, .calls, .hint, .menu, .shout, .toast, .counting { filter: var(--tone); }
@@ -100,8 +100,8 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .hand button { position: absolute; bottom: 0; left: calc(var(--x) * var(--u)); width: calc(var(--w) * var(--u)); height: calc(80 * var(--u)); padding: 0; background: none; border: 0; border-radius: calc(8 * var(--u)); touch-action: none; }
 .hand button:focus-visible { outline-offset: -3px; box-shadow: none; }
 
-.calls { position: absolute; right: calc(max(50% - 368 * var(--u), 66 * var(--u))); bottom: calc(86 * var(--u)); display: flex; align-items: center; gap: calc(1 * var(--u)); } .calls.above { bottom: calc(144 * var(--u)); }
-.tray { height: calc(60 * var(--u)); display: flex; align-items: center; gap: calc(2 * var(--u)); padding: 0 calc(16 * var(--u)) calc(3 * var(--u)) calc(14 * var(--u)); background: none; border: 0 solid transparent; border-image: url(img/tray.webp) 0 72 0 60 fill / 0 calc(18 * var(--u)) 0 calc(15 * var(--u)); } .tray .tile { --w: calc(25 * var(--u)); }
+.calls { position: absolute; right: calc(max(50% - 368 * var(--u), 66 * var(--u))); bottom: calc(86 * var(--u)); display: flex; align-items: flex-end; gap: calc(1 * var(--u)); } .calls.above { bottom: calc(144 * var(--u)); }
+.tray { height: calc(70 * var(--u)); margin-bottom: calc(1 * var(--u)); display: flex; align-items: center; gap: calc(2 * var(--u)); padding: 0 calc(16 * var(--u)) calc(10 * var(--u)) calc(14 * var(--u)); background: none; border: 0 solid transparent; border-image: url(img/tray.webp) 60 72 96 60 fill / calc(15 * var(--u)) calc(18 * var(--u)) calc(24 * var(--u)) calc(15 * var(--u)); } .tray .tile { --w: calc(25 * var(--u)); }
 .tray:active { transform: translateY(2px); }
 .peek { position: absolute; right: calc(max(50% - 368 * var(--u), 66 * var(--u))); bottom: calc(80 * var(--u)); }
 

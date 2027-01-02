@@ -64,7 +64,7 @@
   <script>{ // the language, and the tiles the player has chosen, asked for early
     let kept = null; try { kept = JSON.parse(localStorage.getItem('panphy-mahjong-settings')); } catch { /* not kept */ }
     const en = kept?.language === 'en'; if (en) document.documentElement.lang = 'en';
-    if (['print', 'brush', 'city', 'food'].includes(kept?.front)) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', crossOrigin: '', href: `mahjong/img/tiles${kept.front === 'print' ? '' : `-${kept.front}`}${en ? '-en' : ''}.webp` }));
+    if (['print', 'brush', 'city', 'food'].includes(kept?.front)) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', crossOrigin: '', href: `mahjong/img/tiles${kept.front === 'print' ? '' : `-${kept.front}`}${en ? '-en' : ''}.webp?v=2` }));
   }</script>
   <link rel="stylesheet" href="mahjong/style.css?v=20270102q">
   <link rel="preload" as="image" href="mahjong/img/home/room.webp">
