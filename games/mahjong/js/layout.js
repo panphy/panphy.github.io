@@ -131,7 +131,7 @@ export const wallEnd = (end) => { const { i, side, up, ...pose } = (end === 'bac
 let standing = [];
 export function layout(seen, table, { lifted = null, reveal = false, refused = [] } = {}) {
   const poses = new Map(); const rows = racks(table);
-  standing = wallOf(seen); standing.forEach(({ i, side, up, ...pose }, k) => poses.set(`w${i}`, seen.mayDraw && !k ? { ...pose, mark: 1 } : pose));
+  standing = wallOf(seen); standing.forEach(({ i, side, up, ...pose }, k) => poses.set(`w${i}`, pose));
   const place = (seat) => (seat - seen.seat + 4) % 4;
   const lying = new Set(seen.players.flatMap((p) => p.discards));
   for (const tile of thrown.keys()) if (!lying.has(tile)) thrown.delete(tile);

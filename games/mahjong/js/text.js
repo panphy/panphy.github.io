@@ -11,7 +11,7 @@ const WORDS = {
   table: ['睇枱面', 'See the table'], result: ['睇結果', 'See the result'], total: ['總分', 'Total'], thisHand: ['今局', 'This hand'], faan: ['番', 'faan'], limit: ['爆棚', 'Limit'],
   finalScores: ['打完一場', 'Final scores'], seatWind: ['門風', 'Seat wind'],
   players: ['牌腳', 'Players'], face: ['頭像', 'Avatar'], pickFace: ['揀頭像', 'Choose an avatar'], random: ['隨機', 'Random'],
-  mood: ['枱面', 'Table'], drawing: ['摸牌', 'Draw'], drawAuto: ['自動', 'Automatic'], drawHand: ['自己摸', 'By hand'], takeTile: ['撳牌牆摸牌', 'Tap the wall to draw'], sound: ['聲音', 'Sound'], music: ['音樂', 'Music'], on: ['開', 'On'], off: ['關', 'Off'],
+  mood: ['枱面', 'Table'], drawing: ['摸牌', 'Draw'], drawAuto: ['自動', 'Automatic'], drawHand: ['自己摸', 'By hand'], take: ['摸', 'Draw'], sound: ['聲音', 'Sound'], music: ['音樂', 'Music'], on: ['開', 'On'], off: ['關', 'Off'],
   tap: ['出牌', 'Discarding'], oneTap: ['撳一下', 'One tap'], twoTaps: ['撳兩下', 'Two taps'], showWaits: ['叫糊提示', 'Show waits'], count: ['數牌動畫', 'Counting animation'],
   home: ['屋企', 'Home'], cafe: ['冰室', 'Cafe'], parlor: ['麻雀枱', 'Mahjong table'], rooftop: ['天台', 'Rooftop'], store: ['士多', 'Corner store'], stall: ['大排檔', 'Night food stall'],
   tiles: ['麻雀牌', 'Tiles'], classic: ['經典', 'Classic'], bamboo: ['竹背', 'Bamboo'], sky: ['粉藍', 'Sky blue'], rosewood: ['酸枝', 'Rosewood'], pearl: ['貝母', 'Pearl'], orange: ['橙', 'Orange'],

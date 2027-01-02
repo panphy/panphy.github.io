@@ -43,7 +43,7 @@ html[lang|="en"] .upright [lang|="zh"], html:not([lang|="en"]) .upright [lang="e
 
 /* Painted things, each cut from a picture by js/ui.js (piece); --z is the size of one base pixel of the picture. */
 .piece { --z: var(--u); display: block; flex: none; width: calc(var(--w) * var(--z)); height: calc(var(--h) * var(--z)); padding: 0; border: 0; background: no-repeat calc(var(--x) * var(--z) * -1) calc(var(--y) * var(--z) * -1) / calc(var(--sheet) * var(--z)) auto; }
-.of-buttons { background-image: url(img/buttons.webp); } :lang(en) .of-buttons { background-image: url(img/buttons-en.webp); } .of-pieces { background-image: url(img/pieces.webp); } .of-props { background-image: url(img/props.webp?v=2); } .of-small { background-image: url(img/small.webp); } .of-friends { background-image: url(img/friends.webp); } :lang(en) .of-friends { background-image: url(img/friends-en.webp); }
+.of-buttons { background-image: url(img/buttons.webp?v=2); } :lang(en) .of-buttons { background-image: url(img/buttons-en.webp?v=2); } .of-pieces { background-image: url(img/pieces.webp); } .of-props { background-image: url(img/props.webp?v=2); } .of-small { background-image: url(img/small.webp); } .of-friends { background-image: url(img/friends.webp); } :lang(en) .of-friends { background-image: url(img/friends-en.webp); }
 button.piece { transition: transform .08s, filter .12s; } button.piece:focus-visible { border-radius: calc(11 * var(--z)); outline-offset: -3px; box-shadow: none; } button.piece:active { transform: translateY(calc(3 * var(--z))); filter: brightness(.93); }
 @media (hover: hover) { button.piece:hover:not(:active) { filter: brightness(1.08); } }
 
@@ -94,11 +94,10 @@ button.piece { transition: transform .08s, filter .12s; } button.piece:focus-vis
 .slip, .hint, .toast, .notice { color: #1d3a6c; } .slip > * { display: block; } .slip b { color: #bb2418; font-weight: 400; -webkit-text-stroke: .025em; }
 
 /* The player's tiles are drawn on the canvas; these buttons lie over them. */
-.draw { position: absolute; left: calc((var(--x) - 40) * var(--u)); top: calc((var(--y) - 36) * var(--u)); width: calc(80 * var(--u)); height: calc(72 * var(--u)); padding: 0; border: 0; background: none; border-radius: calc(8 * var(--u)); } .draw.whole { inset: 0; width: auto; height: auto; }
 .hand button { position: absolute; bottom: 0; left: calc(var(--x) * var(--u)); width: calc(var(--w) * var(--u)); height: calc(80 * var(--u)); padding: 0; background: none; border: 0; border-radius: calc(8 * var(--u)); touch-action: none; }
 .hand button:focus-visible { outline-offset: -3px; box-shadow: none; }
 
-.calls { position: absolute; right: calc(max(50% - 368 * var(--u), 66 * var(--u))); bottom: calc(80 * var(--u)); display: flex; align-items: center; gap: calc(1 * var(--u)); }
+.calls { position: absolute; right: calc(max(50% - 368 * var(--u), 66 * var(--u))); bottom: calc(80 * var(--u)); display: flex; align-items: center; gap: calc(1 * var(--u)); } .calls.above { bottom: calc(138 * var(--u)); }
 .tray { height: calc(60 * var(--u)); display: flex; align-items: center; gap: calc(2 * var(--u)); padding: 0 calc(16 * var(--u)) calc(3 * var(--u)) calc(14 * var(--u)); background: none; border: 0 solid transparent; border-image: url(img/tray.webp) 0 72 0 60 fill / 0 calc(18 * var(--u)) 0 calc(15 * var(--u)); } .tray .tile { --w: calc(25 * var(--u)); }
 .tray:active { transform: translateY(2px); }
 .peek { position: absolute; right: calc(max(50% - 368 * var(--u), 66 * var(--u))); bottom: calc(80 * var(--u)); }
@@ -217,10 +216,9 @@ body.at-home { background: #7f9b8c; }
 .final { padding: calc(8 * var(--z)) calc(26 * var(--z)) 0 calc(14 * var(--z)); } .final h2 { font-size: calc(35 * var(--z)); } .final ol { list-style: none; padding: calc(8 * var(--z)) 0 0; } .scores .name { display: inline-block; max-width: 4.6em; vertical-align: bottom; padding-right: .14em; } :lang(en) .scores .name { max-width: 6.2em; } .winner h2 .name { max-width: 6em; padding-right: .1em; }
 .final li { display: grid; grid-template-columns: calc(54 * var(--z)) 5em 1fr 3.6em; align-items: center; gap: calc(12 * var(--z)); height: calc(51 * var(--z)); font-size: 1.16em; border-bottom: calc(1 * var(--z)) solid #1d3a7840; } .final li.me .name { text-decoration: underline calc(2 * var(--z)) #c4261a; text-underline-offset: .22em; } .final li b { font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
 .bar { height: calc(20 * var(--z)); } .bar i { display: block; height: 100%; border: calc(1.6 * var(--z)) solid #1d3a78; border-radius: 3% 1% 4% 1% / 14% 6% 10% 8%; background: repeating-linear-gradient(118deg, #1d3a78 0 calc(1.5 * var(--z)), #0000 0 calc(5 * var(--z))); } .bar i.minus { border-color: #c4261a; background: repeating-linear-gradient(118deg, #c4261a 0 calc(1.5 * var(--z)), #0000 0 calc(5 * var(--z))); }
-/* It is still your turn: the edge of the screen breathes. */
-.nudge { position: absolute; inset: 0; z-index: 6; pointer-events: none; box-shadow: inset 0 0 0 calc(3 * var(--u)) #ffc933, inset 0 0 calc(26 * var(--u)) calc(5 * var(--u)) #ffb61fb8; animation: breathe 3.2s ease-in-out infinite; }
-@keyframes breathe { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .shout, .toast, .counting b, .nudge { animation: none; } }
+/* It is still your turn: the edge of the screen breathes (remind in js/main.js). */
+.nudge { position: absolute; inset: 0; z-index: 6; pointer-events: none; box-shadow: inset 0 0 calc(100 * var(--u)) calc(6 * var(--u)) #ffb01f80, inset 0 0 calc(34 * var(--u)) #ffb92ab0; }
+@media (prefers-reduced-motion: reduce) { .shout, .toast, .counting b { animation: none; } }
 
 /* Choosing faces. The one chosen has a pencil ring, like a choice on the calendar. */
 .cast { display: flex; flex-wrap: wrap; gap: calc(3 * var(--z)) calc(10 * var(--z)); } .sitter { --f: calc(70 * var(--z)); position: relative; display: grid; justify-items: center; padding: 0 calc(2 * var(--z)); border: 0; background: none; color: inherit; font: inherit; font-weight: 700; line-height: 1.25; cursor: pointer; } .sitter:active .face { transform: translateY(2px); } @media (hover: hover) { .sitter:hover .face { filter: brightness(1.05); } }

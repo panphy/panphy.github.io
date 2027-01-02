@@ -147,7 +147,7 @@ function drawSeats(state) {
         return h(`span.flower${(kind - 34) % 4 === wind ? '.own' : ''}`, { role: 'img', 'aria-label': tileName(kind), title: tileName(kind), style: `--i:${kind - 34}` });
       })));
   });
-  const mine = (acting === ME || state.mayDraw) && spots.length ? clockBar() : null; // the player's own runs along the top of the tiles
+  const mine = acting === ME && spots.length ? clockBar() : null; // the player's own runs along the top of the tiles
   if (mine) { const end = spots.at(-1); mine.style.left = `calc(${spots[0].x} * var(--u))`; mine.style.width = `calc(${end.x + end.w - spots[0].x} * var(--u))`; }
   $('seats').replaceChildren(plates[0], plates[3], plates[2], plates[1], mine ?? '');
   if (acting !== grown) { grown = acting; if (acting !== null && !calm.matches) plates[acting].firstChild.animate({ scale: [.81, 1.05, 1] }, { duration: 260, easing: 'ease-out' }); }
@@ -189,17 +189,18 @@ function notice() {
 }
 
 function drawHint() {
-  const el = $('hint');
+  const el = $('hint'); const calls = $('calls'); calls.classList.remove('above');
   el.hidden = true;
   if (!settings.waits) cast.ready(false);
-  if (!settings.waits || !seen?.players || !['turn', 'flower', 'claim'].includes(seen.phase) || $('calls').children.length) return;
+  if (!settings.waits || !seen?.players || !['turn', 'flower', 'claim'].includes(seen.phase)) return;
+  const drawing = seen.mayDraw && seen.actions.length === 1; if (calls.children.length && !drawing) return; // the button to draw comes every turn, so the hint stays and the button goes above it
   const { hand } = seen.players[ME];
   let list = [];
   if (hand.length % 3 === 1) list = waiting(seen, hand);
   else if (lifted !== null) list = waiting(seen, hand.filter((x) => x !== lifted));
   cast.ready(list.length > 0);
   if (!list.length) return;
-  el.hidden = false;
+  el.hidden = false; calls.classList.toggle('above', Boolean(drawing));
   onTornPaper(el, table.unit, list.map((w) => w.kind).join(), [h('b', t('waiting')), ...list.map((w) => {
     const cheap = w.faan < seen.options.minFaan;
     return h(`span.wait${cheap ? '.poor' : ''}`, { title: `${tileName(w.kind)}, ${faanCount(w.faan)}` }, tilePicture(w.kind));
@@ -504,34 +505,26 @@ function askPlayer() {
   return new Promise((done) => {
     answer = (action) => { stopAsking(); done(action); };
     cast.ask(!link); remind();
-    drawCalls(seen.actions); askDraw();
+    drawCalls(seen.actions);
     drawHint();
     if (seen.phase === 'turn' && seen.drawn !== null && tooCheap(seen)) toast(t('tooCheap'));
   });
 }
 
-// Drawing by hand: the next tile of the wall glows, and a tap takes it. With nothing to call, a tap anywhere on the table does.
-let taught = 0;
-function askDraw() {
-  if (!seen.mayDraw) return;
-  const el = $('draw'); const calls = $('calls').childElementCount > 0; const at = table.project(wallEnd('front').p);
-  el.setAttribute('aria-label', t('takeTile')); el.classList.toggle('whole', !calls); el.style.setProperty('--x', at.x); el.style.setProperty('--y', at.y); el.hidden = false;
-  el.onclick = () => answer?.({ type: 'pass' });
-  if (!calls) el.focus({ preventScroll: true });
-  if (taught++ < 2) toast(t('takeTile'), -1, 2200);
-}
-
-// Someone who has done nothing for a while on their turn sees the edge of the screen breathe, until they touch something.
-let nudge = 0;
+// Someone who has done nothing for a while on their turn sees the edge of the screen breathe, faster and faster, until they touch something.
+let nudge = 0; let breath = null;
 function remind() {
-  clearTimeout(nudge); $('nudge').hidden = true;
-  if (answer) nudge = setTimeout(() => { $('nudge').hidden = false; }, Math.min(8000, clock ? (clock.at - performance.now()) / 2 : Infinity));
+  clearTimeout(nudge); breath?.cancel(); breath = null; $('nudge').hidden = true;
+  if (answer) nudge = setTimeout(() => { $('nudge').hidden = false; breathe(3200); }, Math.min(8000, clock ? (clock.at - performance.now()) / 2 : Infinity));
+}
+function breathe(ms) {
+  if (calm.matches) return;
+  breath = $('nudge').animate({ opacity: [0, 1, 0] }, { duration: ms, easing: 'ease-in-out' }); breath.onfinish = () => breathe(Math.max(1100, ms * .86));
 }
 for (const touch of ['pointerdown', 'keydown']) addEventListener(touch, () => { if (answer) remind(); });
 
 function stopAsking() {
-  answer = null; remind(); $('calls').replaceChildren(); $('draw').hidden = true;
-  if (seen?.mayDraw) { seen.mayDraw = false; show({ ms: 0 }); }
+  answer = null; remind(); $('calls').replaceChildren(); if (seen?.mayDraw) seen.mayDraw = false;
   if (!dealing && seen?.players?.[ME].hand.length % 3 === 1) drawHint(); // it stays between turns, and comes back where the buttons were
 }
 
@@ -539,9 +532,8 @@ function drawCalls(list) {
   const box = $('calls');
   const kinds = [...new Set(list.map((a) => a.type))].filter((x) => x !== 'discard');
   const order = ['pass', 'chow', 'pong', 'kong', 'win', 'flowerWin'];
-  const word = (type) => (type === 'win' && seen.phase === 'turn' ? 'selfWin' : type);
+  const word = (type) => (type === 'win' && seen.phase === 'turn' ? 'selfWin' : type === 'pass' && seen.mayDraw ? 'take' : type); // drawing by hand, letting the tile go is taking the next one
   const button = (type, onclick) => lacquer(type === 'flowerWin' ? 'win' : word(type), t(word(type)), { onclick });
-  if (seen.mayDraw && list.length === 1) return; // only the draw: see askDraw
   const main = () => box.replaceChildren(seen.phase === 'turn' || !kinds.length ? '' : clockBar() ?? '', ...order.filter((x) => kinds.includes(x)).map((type) => {
     const options = list.filter((a) => a.type === type);
     return button(type, () => { if (options.length === 1) answer(options[0]); else pick(type, options); });

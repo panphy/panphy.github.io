@@ -156,7 +156,7 @@ const outline = (instanced) => /* glsl */`
     gl_Position = a;
   }`;
 const OUTLINE_FRAGMENT = 'precision highp float; uniform vec3 line; out vec4 color; void main() { color = vec4(line, 1.); }';
-// The latest discard glows, and so does the tile to be drawn by hand. They are drawn last, over their neighbors: first the tile's own shape is marked in the stencil, then the
+// The latest discard glows. It is drawn last, over its neighbors: first the tile's own shape is marked in the stencil, then the
 // light goes everywhere round it, from the widest and faintest layer to a bright line, a little nearer the eye than it is, so that
 // only the tiles in the hand can cover it. The place of the tile is modelMatrix; `layer` is how wide and how strong.
 const LAYERS = [...Array.from({ length: 12 }, (_, i) => [22 - 17 * i / 11, .035 + .012 * i]), [4.4, 1]];
@@ -204,7 +204,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   const solid = new RoundedBoxGeometry(TILE.w, TILE.h, TILE.d, 4, .0036);
   const inside = material(glowVertex(false), nothing, { ...over, side: THREE.DoubleSide, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, colorWrite: false });
   const light = material(glowVertex(true), GLOW_FRAGMENT, { ...over, stencilFunc: THREE.NotEqualStencilFunc });
-  const glowing = [0, 1].map(() => { const g = new THREE.Group(); g.add(new THREE.Mesh(solid, inside), new THREE.Mesh(halo, light)); g.matrixAutoUpdate = false; g.children.forEach((m, k) => { m.renderOrder = 10 + k; m.frustumCulled = false; }); return g; }); // the latest discard, and the tile to be drawn by hand
+  const latest = new THREE.Group(); latest.add(new THREE.Mesh(solid, inside), new THREE.Mesh(halo, light)); latest.matrixAutoUpdate = false; latest.children.forEach((m, k) => { m.renderOrder = 10 + k; m.frustumCulled = false; });
   const cube = new RoundedBoxGeometry(DIE, DIE, DIE, 5, DIE * .2); cube.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(12), 4));
   const dice = [new THREE.InstancedMesh(cube, material(TILE_VERTEX, DIE_FRAGMENT), 3), new THREE.InstancedMesh(cube, lines.material, 3)];
   let objects = propsOf('home');
@@ -212,7 +212,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   const scene = new THREE.Scene();
   const things = new THREE.Mesh(objects, material(PROP_VERTEX, PROP_FRAGMENT, { side: THREE.DoubleSide }));
   const onTable = [things, new THREE.Mesh(objects, material(outline(false), OUTLINE_FRAGMENT, { side: THREE.BackSide })), tiles, lines, ...dice];
-  scene.add(new THREE.Mesh(ground, things.material), ...onTable, ...glowing);
+  scene.add(new THREE.Mesh(ground, things.material), ...onTable, latest);
   const top = new THREE.Scene(); top.add(new THREE.Mesh(ground, material(PROP_VERTEX, CLOTH_FRAGMENT))); top.children[0].frustumCulled = false;
   const painting = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); shared.painted.value = painting.texture;
   let unpainted = true; const pixels = new THREE.Vector2();
@@ -334,7 +334,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   const matrix = new THREE.Matrix4(); const point = new THREE.Vector3(); const scale = new THREE.Vector3(); const spin = new THREE.Quaternion(); const X = new THREE.Vector3(1, 0, 0);
   function draw(now) {
     frame = 0;
-    let moving = false; let i = 0; let lit = 0; for (const g of glowing) g.visible = false;
+    let moving = false; let i = 0; latest.visible = false;
     for (const tile of held.values()) {
       const { start, goal } = tile;
       const t = tile.ms ? Math.min(1, Math.max(0, (now - tile.t0) / tile.ms)) : 1;
@@ -346,7 +346,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
       tile.now.s = start.s + (goal.s - start.s) * e; tile.now.held = t < .5 ? start.held : goal.held;
       if (i >= MAX) break;
       tiles.instanceMatrix.array.set(matrix.compose(tile.now.p, tile.now.q, scale.setScalar(Math.max(tile.now.s, 1e-4))).elements, i * 16);
-      if (tile.now.mark && !bared && lit < glowing.length) { const g = glowing[lit++]; g.visible = true; g.matrix.copy(matrix); g.matrixWorldNeedsUpdate = true; }
+      if (tile.now.mark && !bared) { latest.visible = true; latest.matrix.copy(matrix); latest.matrixWorldNeedsUpdate = true; }
       look.array.set([tile.now.face, tile.now.held, tile.now.mark, tile.now.dim], i * 4);
       i++;
     }
