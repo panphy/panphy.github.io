@@ -7,7 +7,7 @@
    It follows several plans at once (any hand, one suit with or without honors, all pongs, 十三么), counts
    how many tiles each still needs, and weighs that against the faan the plan is likely to reach, so it
    does not end up with a hand too cheap to win. */
-import { EAST, KINDS, RED, countKinds, isHonor, isTerminal, kindOf, flowerWind, rankOf, secureInt, suitOf } from './tiles.js';
+import { EAST, FLOWER, KINDS, RED, countKinds, isHonor, isTerminal, kindOf, flowerWind, rankOf, secureInt, suitOf } from './tiles.js';
 
 // ---- how far a hand is from winning ----
 
@@ -90,12 +90,13 @@ function facts(seen) {
   const wind = (seen.seat - seen.dealer + 4) % 4;
   const flowers = me.flowers.map(kindOf);
   const own = flowers.filter((f) => flowerWind(f) === wind).length;
+  const sets = [FLOWER, FLOWER + 4].filter((first) => [0, 1, 2, 3].every((i) => flowers.includes(first + i))).length;
   const visible = new Array(KINDS).fill(0);
   for (const p of seen.players) {
     for (const t of p.discards) visible[kindOf(t)]++;
-    for (const m of p.melds) for (const t of m.tiles) if (t !== null) visible[kindOf(t)]++;
+    for (const m of p.melds) for (const t of m.tiles) visible[kindOf(t)]++;
   }
-  return { wind, visible, flowerFaan: flowers.length ? own : 1, min: seen.options.minFaan, round: seen.round, keen: null };
+  return { wind, visible, flowerFaan: flowers.length ? own + sets : 1, min: seen.options.minFaan, round: seen.round, keen: null };
 }
 
 // How much a hand of so many faan pays, on a scale of doublings, also between whole faan.
@@ -109,7 +110,7 @@ function worthOf(faan) {
 function costOf(counts, melds, f, detail = true) {
   const n = melds.length;
   const worth = (k) => (k >= RED ? 1 : 0) + (k === EAST + f.wind ? 1 : 0) + (k === EAST + f.round ? 1 : 0);
-  let sure = f.flowerFaan + (n ? 0 : 1);
+  let sure = f.flowerFaan;
   let hoped = 0;
   for (const m of melds) if (m.type !== 'chow') sure += worth(m.kind);
   for (let k = EAST; k < KINDS; k++) {
@@ -120,11 +121,11 @@ function costOf(counts, melds, f, detail = true) {
   const plans = [];
   const plan = (away, faan, held, awayOf) => {
     const short = Math.max(0, f.min - faan);
-    plans.push({ cost: away * 100 + short * 95 - (f.keen ? f.keen.big * worthOf(Math.max(faan, f.min)) : Math.min(faan, 10) * 4), away, held, awayOf });
+    plans.push({ cost: away * 100 + short * 150 - (f.keen ? f.keen.big * worthOf(Math.max(faan, f.min)) : Math.min(faan, 10) * 4), away, held, awayOf });
   };
   const standard = (c) => tilesAway(c, n);
   const chows = melds.every((m) => m.type === 'chow') ? 0.5 : 0;
-  plan(standard(counts), sure + hoped + chows + 0.35, counts, standard);
+  plan(standard(counts), sure + hoped + chows - 0.1, counts, standard);
   for (let suit = 0; suit < 3; suit++) {
     if (meldKinds.some((k) => !isHonor(k) && suitOf(k) !== suit)) continue;
     const half = onlySuit(counts, suit, true);
@@ -176,7 +177,7 @@ function dangers(seen, counts, f) {
     const seat = (seen.seat + turn) % 4;
     const p = seen.players[seat];
     const thrown = countKinds(p.discards.map(kindOf));
-    const sets = infoOf(p.melds.filter((m) => m.tiles[0] !== null));
+    const sets = infoOf(p.melds);
     const near = Math.min(1, [0.12, 0.2, 0.42, 0.75, 1][p.melds.length] + late * late * 0.45); // how likely this player needs one more tile
     // Holding to one suit shows in the sets, and in never throwing that suit.
     const suits = [...new Set(sets.filter((m) => !isHonor(m.kind)).map((m) => suitOf(m.kind)))];

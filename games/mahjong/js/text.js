@@ -43,7 +43,7 @@ const LINES = {
   come: [(code) => `打返圈，枱號 ${code}`, (code) => `Hong Kong Mahjong, table ${code}`],
   waitNext: [(names) => `等 ${names.join('、')}`, (names) => `Waiting for ${names.join(', ')}`]
 };
-const FAAN = {
+const FAAN = { // concealed and man are no longer counted, but a game saved before 2027-01-02 may show them
   allChows: ['平糊', 'All chows'], selfDraw: ['自摸', 'Self-draw'], concealed: ['門前清', 'Fully concealed'], noFlowers: ['無花', 'No flowers'], ownFlower: ['正花', 'Own flower'],
   seatWind: ['門風', 'Seat wind'], roundWind: ['圈風', 'Round wind'], red: ['紅中', 'Red dragon'], green: ['發財', 'Green dragon'], white: ['白板', 'White dragon'], robKong: ['搶槓', 'Robbing a kong'],
   lastTile: ['海底撈月', 'Last tile'], mixedTerminals: ['花么九', 'Ones, nines and honors'], flowerSet: ['一台花', 'Set of four flowers'], kongDraw: ['槓上開花', 'Win after a kong'],
@@ -53,15 +53,14 @@ const FAAN = {
   heaven: ['天糊', 'Heavenly hand'], earth: ['地糊', 'Earthly hand'], man: ['人糊', 'First-draw win'], eightFlowers: ['大花糊', 'Eight flowers']
 };
 export const FAAN_TABLE = [
-  [1, ['allChows', 'selfDraw', 'concealed', 'noFlowers', 'ownFlower', 'seatWind', 'roundWind', 'red', 'green', 'white', 'robKong', 'lastTile', 'mixedTerminals']],
-  [2, ['flowerSet', 'kongDraw']], [3, ['allPongs', 'halfFlush', 'sevenFlowers']], [5, ['smallDragons']], [6, ['smallWinds']], [7, ['fullFlush']], [8, ['bigDragons', 'doubleKongDraw']],
-  [10, ['bigWinds', 'allHonors', 'allTerminals', 'hiddenPongs', 'nineGates', 'fourKongs', 'thirteenOrphans', 'heaven', 'earth', 'man', 'eightFlowers']]
+  [1, ['allChows', 'selfDraw', 'noFlowers', 'ownFlower', 'flowerSet', 'seatWind', 'roundWind', 'red', 'green', 'white', 'robKong', 'lastTile', 'mixedTerminals']],
+  [2, ['kongDraw']], [3, ['allPongs', 'halfFlush', 'sevenFlowers']], [5, ['smallDragons']], [7, ['fullFlush']], [8, ['bigDragons']],
+  [10, ['smallWinds', 'bigWinds', 'allHonors', 'allTerminals', 'hiddenPongs', 'nineGates', 'fourKongs', 'doubleKongDraw', 'thirteenOrphans', 'heaven', 'earth', 'eightFlowers']]
 ];
 // How to make each, with an example where tiles say it better: see parse in tiles.js, with a space between sets.
 const HOW = {
   allChows: ['四組都係順子，好似一二三，加一對眼。', 'Four runs of three in a suit, and a pair.', '123m 456p 234s 678s 55p'],
   selfDraw: ['食糊嗰隻牌係自己摸返嚟。', 'Draw the winning tile yourself.'],
-  concealed: ['冇上、碰、槓過。食人哋打嘅牌都計。', 'Win without any chow, pong or kong. Winning on a discard still counts.'],
   noFlowers: ['一隻花都冇摸到。', 'Draw no flower tiles.'],
   ownFlower: ['摸到自己門風嘅花，每隻一番。東係春梅，南係夏蘭，西係秋菊，北係冬竹。', 'Draw a flower of your seat wind, 1 faan each. In order, two each for East, South, West and North:', '春梅 夏蘭 秋菊 冬竹'],
   seatWind: ['三隻或者四隻自己門風。莊家係東，跟住係南、西、北。', 'Three or four of your seat wind. The dealer is East, and the next players in turn are South, West and North.'],
@@ -70,7 +69,7 @@ const HOW = {
   robKong: ['人哋碰咗，再摸到第四隻加槓，你就食佢嗰隻。', 'Win on the tile another player adds to an exposed pong to make a kong.'],
   lastTile: ['摸牌牆最後一隻牌自摸。', 'Draw the last tile of the wall and win with it.'],
   mixedTerminals: ['對對糊，全部係一、九同字牌。', 'All pongs, using only ones, nines, winds and dragons. Added to All pongs.', '111m 999p 東東東 發發發 99s'],
-  flowerSet: ['摸齊春夏秋冬，或者梅蘭菊竹。', 'Draw all four seasons, or all four plants.', '春夏秋冬 梅蘭菊竹'],
+  flowerSet: ['摸齊春夏秋冬，或者梅蘭菊竹。自己門風嗰隻再計正花。', 'Draw all four seasons, or all four plants. Your own flower among them counts as well.', '春夏秋冬 梅蘭菊竹'],
   kongDraw: ['開槓之後，補返嚟嗰隻牌自摸。已經計埋自摸。', 'Make a kong, and win with the tile you draw to replace it. Self-draw is included.'],
   allPongs: ['四組都係三隻或者四隻一樣嘅牌，加一對眼。', 'Four pongs or kongs, and a pair.', '222m 555p 888p 333s 77m'],
   halfFlush: ['得一門牌，加字牌。', 'Only one suit, with winds or dragons.', '123p 567p 999p 南南南 中中'],
@@ -83,13 +82,12 @@ const HOW = {
   bigWinds: ['東南西北，每款都有三隻或者四隻。', 'All four winds as pongs or kongs.', '東東東 南南南 西西西 北北北 55m'],
   allHonors: ['全部係字牌。', 'Only winds and dragons.', '東東東 西西西 中中中 白白白 發發'],
   allTerminals: ['全部係一同九，冇字牌。', 'Only ones and nines.', '111m 999m 111p 999s 11s'],
-  hiddenPongs: ['四組都係三隻或者四隻一樣嘅牌，全部自己摸返嚟。食人哋打嘅牌，只可以係做眼嗰隻。', 'Four pongs or concealed kongs, all drawn yourself. Only the pair may be finished with a discard.', '333m 666p 222s 888s 北北'],
+  hiddenPongs: ['四組都係三隻一樣嘅牌，全部自己摸返嚟，冇開過槓。食人哋打嘅牌，只可以係做眼嗰隻。', 'Four pongs, all drawn yourself, and no kong. Only the pair may be finished with a discard.', '333m 666p 222s 888s 北北'],
   nineGates: ['同一門牌，一同九各三隻，二到八各一隻，再加任何一隻。冇上、碰、槓過。', 'In one suit: three ones, three nines, one of each from two to eight, and any one more. No chow, pong or kong.', '1112345678999m 5m'],
   fourKongs: ['四副槓，加一對眼。', 'Four kongs and a pair.', '3333m 7777p 2222s 東東東東 88s'],
   thirteenOrphans: ['三門牌嘅一同九，加東南西北中發白，每款一隻，其中一款要有兩隻。', 'One of each: the ones and nines of all three suits, every wind and every dragon. Then a second of any of them.', '19m 19p 19s 東南西北 中發白 白'],
   heaven: ['莊家起手十四隻牌就食糊。', 'The dealer wins with the first fourteen tiles.'],
   earth: ['莊家打第一隻牌，閒家即刻食糊。', 'Win on the first discard of the dealer.'],
-  man: ['閒家第一次摸牌就自摸。', 'Win with your own first draw, when you are not the dealer.'],
   eightFlowers: ['摸齊八隻花就食糊。規則要開咗花糊。', 'Draw all eight flowers, if the rules have flower wins on.', '春夏秋冬 梅蘭菊竹']
 };
 const YOU = ['你', 'You'];

@@ -51,9 +51,9 @@ export function deal(game, wall = shuffledWall(secureInt), dice = rollDice()) { 
   if (game.phase !== 'idle') throw new Error('The last hand is not finished');
   Object.assign(game, {
     dice, wall: wall.slice(), turn: game.dealer, phase: 'turn', drawn: null, claim: null, result: null,
-    kongs: 0, anyMeld: false, discarded: 0, last: null, banned: [], hands: game.hands + 1,
+    kongs: 0, flowerDraw: null, anyMeld: false, discarded: 0, last: null, banned: [], hands: game.hands + 1,
     players: SEATS.map(() => ({
-      hand: [], melds: [], flowers: [], discards: [], passed: [], turns: 0, liable: null, waitingFlowers: false
+      hand: [], melds: [], flowers: [], discards: [], passed: [], letGo: [], turns: 0, liable: null, waitingFlowers: false
     }))
   });
   const order = SEATS.map((i) => after(game.dealer, i));
@@ -103,6 +103,8 @@ function draw(game, end, events) {
   const seat = game.turn;
   const p = game.players[seat];
   p.passed = [];
+  p.letGo = [];
+  game.flowerDraw = null;
   if (!game.wall.length) { finish(game, null, events); return; }
   const tile = end === 'front' ? game.wall.shift() : game.wall.pop();
   if (!isFlower(tile)) {
@@ -113,6 +115,7 @@ function draw(game, end, events) {
     return;
   }
   p.flowers.push(tile);
+  game.flowerDraw = { kongs: game.kongs, lastTile: !game.wall.length }; // what 花糊 may add
   game.kongs = 0; // a flower breaks the link to a kong
   events.push({ type: 'flowers', seat, tiles: [tile], got: [] });
   if (mayFlowerWin(game, p)) { game.phase = 'flower'; game.drawn = null; return; }
@@ -121,7 +124,7 @@ function draw(game, end, events) {
 
 // ---- what a player may do ----
 
-const meldInfo = (m) => ({ type: m.type, kind: Math.min(...m.tiles.map(kindOf)), concealed: m.concealed });
+const meldInfo = (m) => ({ type: m.type, kind: Math.min(...m.tiles.map(kindOf)) });
 
 // The score if this seat won now, or null. source: { self } for a drawn tile, or { tile, robbed } for one taken.
 function scoreFor(game, seat, source) {
@@ -132,7 +135,7 @@ function scoreFor(game, seat, source) {
   if (!isWinningShape(countKinds(hand), p.melds.length)) return null;
   let first = null;
   if (!game.anyMeld) {
-    if (source.self && p.turns === 1 && !p.discards.length) first = seat === game.dealer ? 'heaven' : 'man';
+    if (source.self && p.turns === 1 && !p.discards.length && seat === game.dealer) first = 'heaven';
     else if (!source.self && !source.robbed && game.discarded === 1 && seat !== game.dealer) first = 'earth';
   }
   return scoreHand({
@@ -168,6 +171,7 @@ function claimOptions(game, seat, tile, from) {
   const list = [];
   if (!p.passed.includes(kind) && mayWin(game, seat, { tile })) list.push({ type: 'win' });
   if (!game.wall.length) return list; // the last discard can only be won on
+  if (p.letGo?.includes(kind) && bringsLiability(game, p, kind)) return list;
   const same = p.hand.filter((t) => kindOf(t) === kind);
   if (same.length === 3) list.push({ type: 'kong', kind });
   if (same.length >= 2) list.push({ type: 'pong' });
@@ -208,7 +212,7 @@ function flowerChoice(game, seat, action, events) {
   const dealt = p.waitingFlowers; // flowers dealt at the start are already replaced
   p.waitingFlowers = false;
   if (action.type === 'flowerWin') {
-    finish(game, { seats: [seat], from: null, scores: [scoreFlowers(p.flowers.length)], tile: null, flowers: true }, events);
+    finish(game, { seats: [seat], from: null, scores: [scoreFlowers(p.flowers.length, game.flowerDraw ?? {})], tile: null, flowers: true }, events);
   } else if (dealt && seat === game.dealer) game.phase = 'turn';
   else draw(game, dealt ? 'front' : 'back', events);
 }
@@ -218,6 +222,8 @@ function discard(game, seat, tile, events) {
   p.hand.splice(p.hand.indexOf(tile), 1);
   sortHand(p);
   p.discards.push(tile);
+  p.passed.push(kindOf(tile)); // holding a hand that waits for it, this player has just let it go
+  (p.letGo ??= []).push(kindOf(tile));
   game.drawn = null;
   game.banned = [];
   game.kongs = 0;
@@ -249,7 +255,9 @@ function rank(game, seat, type) {
 function answer(game, seat, action, events) {
   const p = game.players[seat];
   // 過水: after letting a winning tile go, the same tile cannot be won on before this player next draws.
+  // It can still be called, unless that would make somebody liable (包自摸).
   if (action.type !== 'win' && game.claim.options[seat].some((a) => a.type === 'win')) p.passed.push(kindOf(game.claim.tile));
+  if (action.type === 'pass') (p.letGo ??= []).push(kindOf(game.claim.tile));
   game.claim.answers[seat] = action;
   settle(game, events);
 }
@@ -290,8 +298,8 @@ function takeTile(game, seat, action, claim, events) {
     : p.hand.filter((t) => kindOf(t) === kind).slice(0, action.type === 'kong' ? 3 : 2);
   p.hand = p.hand.filter((t) => !need.includes(t));
   game.players[claim.from].discards.pop();
-  p.melds.push({ type: action.type, tiles: [...need, claim.tile].sort((a, b) => a - b), taken: claim.tile, from: claim.from, concealed: false });
-  noteLiability(game, seat, claim.from);
+  if (bringsLiability(game, p, kind)) p.liable = claim.from;
+  p.melds.push({ type: action.type, tiles: [...need, claim.tile].sort((a, b) => a - b), taken: claim.tile, from: claim.from });
   Object.assign(game, { turn: seat, phase: 'turn', drawn: null, kongs: 0, anyMeld: true });
   p.waitingFlowers = false;
   p.turns++;
@@ -305,21 +313,18 @@ function takeTile(game, seat, action, claim, events) {
   if (action.type === 'kong') { game.banned = []; game.kongs = 1; draw(game, 'back', events); }
 }
 
-// 包自摸: whoever gives the fourth exposed set, or the third exposed set of dragons, pays for all three
+// 包自摸: whoever gives the fourth set on the table, or the third set of dragons, pays for all three
 // if that player then draws the winning tile. A later one replaces an earlier one.
-function noteLiability(game, seat, from) {
-  if (!game.options.liability) return;
-  const melds = game.players[seat].melds.filter((m) => !m.concealed); // a concealed kong lies face down
-  const dragons = melds.filter((m) => kindOf(m.tiles[0]) >= RED);
-  if (melds.length === 4 || (dragons.length === 3 && dragons.includes(melds.at(-1)))) game.players[seat].liable = from;
-}
+// A 暗槓 is one of the sets, but nobody gave it.
+const bringsLiability = (game, p, kind) => game.options.liability
+  && (p.melds.length === 3 || (kind >= RED && p.melds.filter((m) => kindOf(m.tiles[0]) >= RED).length === 2));
 
 function ownKong(game, seat, kind, events) {
   const p = game.players[seat];
   const added = p.melds.some((m) => m.type === 'pong' && kindOf(m.tiles[0]) === kind);
   const tile = p.hand.findLast((t) => kindOf(t) === kind);
   events.push({ type: 'kongCall', seat, kind, added });
-  // An added kong can be robbed; a concealed one only by 十三么.
+  // An added kong can be robbed; a 暗槓 only by 十三么.
   ask(game, { type: 'rob', tile, from: seat, kind }, (other) => {
     const q = game.players[other];
     if (q.passed.includes(kind) || !mayWin(game, other, { tile, robbed: true })) return [];
@@ -334,7 +339,7 @@ function completeKong(game, seat, kind, events) {
   const own = p.hand.filter((t) => kindOf(t) === kind);
   p.hand = p.hand.filter((t) => kindOf(t) !== kind);
   if (pong) Object.assign(pong, { type: 'kong', added: own[0], tiles: [...pong.tiles, own[0]].sort((a, b) => a - b) });
-  else p.melds.push({ type: 'kong', tiles: own, from: null, concealed: true });
+  else p.melds.push({ type: 'kong', tiles: own, from: null });
   sortHand(p);
   Object.assign(game, { turn: seat, drawn: null, anyMeld: true, kongs: game.kongs + 1 });
   events.push({ type: 'kong', seat, from: null, meld: pong ? p.melds.indexOf(pong) : p.melds.length - 1 });
@@ -399,20 +404,16 @@ export function view(game, seat) {
   return structuredClone({
     ...seen, ...(firstThrow && hands === 1 ? { firstThrow } : {}), dice: game.dice, turn, last, result, wallLeft: game.wall.length,
     drawn: seat === turn || open ? game.drawn : null,
-    // A concealed kong stays face down until the hand is over.
     players: game.players.map((p, i) => ({
-      hand: i === seat || open ? p.hand : null, count: p.hand.length,
-      melds: i === seat || open ? p.melds : p.melds.map((m) => (m.concealed ? { ...m, tiles: [null, null, null, null] } : m)),
-      flowers: p.flowers, discards: p.discards
+      hand: i === seat || open ? p.hand : null, count: p.hand.length, melds: p.melds, flowers: p.flowers, discards: p.discards
     })),
     ...(open ? { wall: game.wall } : {})
   });
 }
 
-// What one player may know of what happened: not the tiles others draw or put in a concealed kong.
+// What one player may know of what happened: not the tiles others draw.
 export const eventsFor = (events, seat) => events.map((e) => {
   if (e.type === 'draw' && e.seat !== seat) return { ...e, tile: null };
   if (e.type === 'flowers' && e.seat !== seat) return { ...e, got: e.got.map(() => null) };
-  if (e.type === 'kongCall' && !e.added && e.seat !== seat) return { ...e, kind: null };
   return e;
 });

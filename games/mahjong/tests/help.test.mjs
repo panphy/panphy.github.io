@@ -23,10 +23,10 @@ test('a two-sided wait counts the tiles in sight', () => {
   assert.ok(found['一萬'][1] >= 7, 'one suit is worth at least 7 faan');
 });
 
-test('tiles in open sets are in sight, face-down ones are not', () => {
+test('tiles in open sets are in sight, those of a 暗槓 too', () => {
   const take = dealer(); const hand = take('東東南南');
-  const melds = ['111m', '999m', '999p'].map((x) => ({ type: 'pong', tiles: take(x), concealed: false }));
-  const seen = table({ hand, melds }, [{ melds: [{ type: 'kong', tiles: [null, null, null, null], concealed: true }], discards: take('東') }, {}, {}]);
+  const melds = ['111m', '999m', '999p'].map((x) => ({ type: 'pong', tiles: take(x) }));
+  const seen = table({ hand, melds }, [{ melds: [{ type: 'kong', tiles: take('7777s') }], discards: take('東') }, {}, {}]);
   const found = read(waiting(seen, hand));
   assert.deepEqual(Object.keys(found).sort(), ['東', '南'].sort());
   assert.equal(found['東'][0], 1); assert.equal(found['南'][0], 2);

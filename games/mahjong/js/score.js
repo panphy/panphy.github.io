@@ -81,7 +81,7 @@ function flowerFaan(flowers, seatWind) {
   const own = flowers.filter((f) => flowerWind(f) === seatWind).length;
   if (own) items.push(['ownFlower', own]);
   for (const first of [FLOWER, FLOWER + 4]) {
-    if ([0, 1, 2, 3].every((i) => flowers.includes(first + i))) items.push(['flowerSet', 2]);
+    if ([0, 1, 2, 3].every((i) => flowers.includes(first + i))) items.push(['flowerSet', 1]);
   }
   return items;
 }
@@ -89,10 +89,10 @@ function flowerFaan(flowers, seatWind) {
 const limitHand = (...keys) => ({ faan: LIMIT, items: keys.map((key) => [key, LIMIT]), limit: true });
 
 /* The faan of a finished hand, or null when its tiles do not win.
-     hand: kinds held, with the winning tile. melds: [{ type: 'chow' | 'pong' | 'kong', kind, concealed }],
+     hand: kinds held, with the winning tile. melds: [{ type: 'chow' | 'pong' | 'kong', kind }],
      a chow's kind being its lowest tile. flowers: flower kinds. seatWind, roundWind: 0 東 … 3 北.
      win: { kind, self, robbed, lastTile, kongs, first }. kongs counts the kongs just made in a row before
-     this draw; first is 'heaven', 'earth' or 'man' for a win on the opening tiles.
+     this draw; first is 'heaven' or 'earth' for a win on the opening tiles.
    Returns { faan, items: [[key, faan]], limit }. Of several readings, the best counts. */
 export function scoreHand({ hand, melds = [], flowers = [], seatWind, roundWind, win }) {
   const counts = countKinds(hand);
@@ -110,6 +110,7 @@ export function scoreHand({ hand, melds = [], flowers = [], seatWind, roundWind,
   if (!orphans && !suits.size) limits.push('allHonors');
   if (!orphans && all.every(isTerminal)) limits.push('allTerminals');
   if (melds.length === 4 && melds.every((m) => m.type === 'kong')) limits.push('fourKongs');
+  if (win.self && win.kongs >= 2) limits.push('doubleKongDraw');
 
   let best = null;
   for (const { pair, sets } of readings) {
@@ -119,12 +120,11 @@ export function scoreHand({ hand, melds = [], flowers = [], seatWind, roundWind,
     const dragons = pongs.filter((k) => k >= RED);
     const own = limits.slice();
     if (winds.length === 4) own.push('bigWinds');
-    if (melds.every((m) => m.concealed) && pongs.length === 4 && (win.self || pair === win.kind)) own.push('hiddenPongs');
+    if (winds.length === 3 && pair >= EAST && pair < RED) own.push('smallWinds');
+    if (!melds.length && pongs.length === 4 && (win.self || pair === win.kind)) own.push('hiddenPongs');
     const items = [];
     const add = (key, faan) => items.push([key, faan]);
-    const smallWinds = winds.length === 3 && pair >= EAST && pair < RED;
-    if (smallWinds) add('smallWinds', 6); // 混一色 is part of it
-    if (suits.size === 1) { if (!honors) add('fullFlush', 7); else if (!smallWinds) add('halfFlush', 3); }
+    if (suits.size === 1) { if (honors) add('halfFlush', 3); else add('fullFlush', 7); }
     if (pongs.length === 4) {
       add('allPongs', 3);
       if (all.every(isOrphan)) add('mixedTerminals', 1);
@@ -135,10 +135,8 @@ export function scoreHand({ hand, melds = [], flowers = [], seatWind, roundWind,
     else for (const k of dragons) add(['red', 'green', 'white'][k - RED], 1);
     if (winds.includes(EAST + seatWind)) add('seatWind', 1);
     if (winds.includes(EAST + roundWind)) add('roundWind', 1);
-    if (!melds.length) add('concealed', 1);
     if (win.self) {
-      if (win.kongs >= 2) add('doubleKongDraw', 8);
-      else if (win.kongs === 1) add('kongDraw', 2);
+      if (win.kongs) add('kongDraw', 2);
       else add('selfDraw', 1);
       if (win.lastTile) add('lastTile', 1);
     }
@@ -155,6 +153,13 @@ export function scoreHand({ hand, melds = [], flowers = [], seatWind, roundWind,
   return best;
 }
 
-// 花糊: seven flowers, or all eight. Always paid as a self-draw, and nothing is added to it.
-export const scoreFlowers = (count) =>
-  (count >= 8 ? limitHand('eightFlowers') : { faan: 3, items: [['sevenFlowers', 3]], limit: false });
+// 花糊: seven flowers, or all eight. Always paid as a self-draw, without a faan for it. The last flower may add 海底撈月 or
+// 槓上開花, which is one faan here, or be the 槓上槓 limit.
+export function scoreFlowers(count, { lastTile = false, kongs = 0 } = {}) {
+  if (count >= 8) return limitHand('eightFlowers');
+  const items = [['sevenFlowers', 3]];
+  if (kongs >= 2) return { faan: LIMIT, items: [...items, ['doubleKongDraw', LIMIT]], limit: true };
+  if (kongs) items.push(['kongDraw', 1]);
+  if (lastTile) items.push(['lastTile', 1]);
+  return { faan: items.reduce((sum, [, n]) => sum + n, 0), items, limit: false };
+}

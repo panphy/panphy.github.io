@@ -122,15 +122,15 @@ test('the faan of an ordinary win, seat and round winds, and payment by the disc
   drop(game, 0, '5p');
   does(game, 2, 'win');
   const w = game.result.winners[0];
-  assert.deepEqual(Object.fromEntries(w.items), { halfFlush: 3, roundWind: 1, concealed: 1, noFlowers: 1 });
-  assert.deepEqual(game.result.change, [-64, 0, 64, 0]);
-  assert.equal(w.points, 64);
+  assert.deepEqual(Object.fromEntries(w.items), { halfFlush: 3, roundWind: 1, noFlowers: 1 });
+  assert.deepEqual(game.result.change, [-48, 0, 48, 0]);
+  assert.equal(w.points, 48);
 });
 
 test('too few faan: no 食糊 is offered', () => {
   const hands = [DEAL, '147s258m369m南西中白', '234s456m78p5p5p北北北', '147m2468s369m西發白'];
   const build = (minFaan) => { const g = table({ hands, draws: '3s 3s 3s 東', options: { minFaan } }); drop(g, 0, '南'); quiet(g, (x) => x.phase === 'turn' && x.turn === 0 && x.players[0].turns === 2); drop(g, 0, '9p'); return g; };
-  assert.ok(!has(build(3), 2, 'win')); // 門前清 and 無花 make two
+  assert.ok(!has(build(3), 2, 'win')); // 無花 makes one
   assert.ok(has(build(1), 2, 'win'));
 });
 
@@ -163,14 +163,45 @@ test('過水: a tile let go cannot be won on again before one\'s own turn', () =
   assert.deepEqual(game.players[2].passed, []);
 });
 
+// Three players whose hands say little, for the one being tested: seat 1 waits for 5p.
+const FIVE = ['123456789m東東東5p', '147s258m36p5p南西中發', '147p2468s369m發白白'];
+const passAll = (game) => { while (game.phase === 'claim') act(game, [0, 1, 2, 3].find((s) => actions(game, s).length), { type: 'pass' }); };
+
+test('a winning tile drawn and thrown cannot be won on when the next player follows with the same', () => {
+  const game = table({ hands: ['159m9p19s南南西西北北中發', ...FIVE], draws: '5p中', options: { minFaan: 1 } });
+  drop(game, 0, '9p'); passAll(game);
+  assert.ok(has(game, 1, 'win'));
+  drop(game, 1, '5p'); passAll(game);
+  drop(game, 2, '5p');
+  assert.ok(!has(game, 1, 'win'));
+});
+
+test('包自摸: a 暗槓 is one of the four sets, and a tile let go cannot then be called for the fourth', () => {
+  const build = (liability) => {
+    const game = table({ hands: ['159m5p19s南南西西北北中發', '123456789m東東東9s', '147s258m5p5p36p南西中', '147p2468s369m發白白'], draws: '5p', options: { liability } });
+    const p = game.players[2]; const set = (kind, n, from) => ({ type: n === 4 ? 'kong' : 'pong', tiles: Array.from({ length: n }, (_, i) => kind * 4 + i), from });
+    p.melds = [set(8, 4, null), set(20, 3, 3), set(21, 3, 3)];
+    p.hand = [...p.hand.filter((t) => kindOf(t) === 13), ...p.hand.filter((t) => kindOf(t) > 27).slice(0, 2)];
+    return game;
+  };
+  const game = build(true);
+  drop(game, 0, '5p'); does(game, 2, 'pong');
+  assert.equal(game.players[2].liable, 0);
+  for (const liability of [true, false]) {
+    const later = build(liability);
+    drop(later, 0, '5p'); passAll(later);
+    drop(later, 1, '5p');
+    assert.equal(has(later, 2, 'pong'), !liability);
+  }
+});
+
 test('自摸 is paid by all three', () => {
   const game = table({ hands: FOUR, draws: '9s5p' });
   drop(game, 0, '北');
   quiet(game, (g) => g.phase === 'turn' && g.turn === 2);
-  // 地 and 天 are over, but this is the seat's first draw: 人糊
-  does(game, 2, 'win');
-  assert.equal(game.result.winners[0].items[0][0], 'man');
-  assert.deepEqual(game.result.change, [-128, -128, 384, -128]);
+  does(game, 2, 'win'); // on the seat's first draw, which is nothing special
+  assert.deepEqual(Object.fromEntries(game.result.winners[0].items), { halfFlush: 3, roundWind: 1, selfDraw: 1, noFlowers: 1 });
+  assert.deepEqual(game.result.change, [-32, -32, 96, -32]);
 });
 
 test('天糊, but not after a concealed kong', () => {
@@ -219,7 +250,7 @@ test('letting 搶槓 go completes the kong, which draws from the back', () => {
   const kong = actions(game, 0).find((a) => a.type === 'kong');
   act(game, 0, kong);
   assert.equal(game.phase, 'turn'); // a concealed kong cannot be robbed by an ordinary hand
-  assert.deepEqual([game.players[0].melds[0].type, game.players[0].melds[0].concealed, kindOf(game.drawn)], ['kong', true, 8]);
+  assert.deepEqual([game.players[0].melds[0].type, game.players[0].melds[0].from, kindOf(game.drawn)], ['kong', null, 8]);
 });
 
 test('十三么 may rob a concealed kong', () => {
@@ -233,7 +264,7 @@ test('十三么 may rob a concealed kong', () => {
 
 test('包自摸: whoever gives the third dragon set pays for all three', () => {
   for (const liability of [true, false]) {
-    const game = table({ hands: ['中發白19m19p19s東南西北2m', '147s258m369m南西北7s', '中中發發白白123m55p78s', '147m2468s369m西北8s'], options: { liability } });
+    const game = table({ hands: ['中發白19m19p19s東南西北2m', '147s258m369m南西北7s', '中中發發白白123m55p78s', '147m2468s369m西北8s'], draws: '9s9s9s9p9p9p', options: { liability } }); // no 白 comes up in between
     // 中 and 發 from the dealer, then 白 from the dealer too, seat 2 taking each in turn.
     drop(game, 0, '中'); does(game, 2, 'pong'); drop(game, 2, '5p');
     quiet(game, (g) => g.phase === 'turn' && g.turn === 0);
@@ -340,13 +371,10 @@ test('a player is never sent what others hold', () => {
   }
 });
 
-test('a concealed kong is face down to the others until the hand is over', () => {
+test('a 暗槓 is open to everyone', () => {
   const game = table({ hands: ['5555p159m19s19p東南西', '147s258m369m南西北中', '147s258m369m南西北中', '147m2468s369m西北白'], back: '2m' });
   const events = does(game, 0, 'kong');
-  assert.deepEqual(view(game, 1).players[0].melds[0].tiles, [null, null, null, null]);
-  assert.equal(eventsFor(events, 1)[0].kind, null);
-  assert.deepEqual(view(game, 0).players[0].melds[0].tiles.map(kindOf), [13, 13, 13, 13]);
-  game.phase = 'over';
+  assert.equal(eventsFor(events, 1)[0].kind, 13);
   assert.deepEqual(view(game, 1).players[0].melds[0].tiles.map(kindOf), [13, 13, 13, 13]);
 });
 

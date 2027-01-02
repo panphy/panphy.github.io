@@ -150,15 +150,15 @@ export function layout(seen, table, { lifted = null, reveal = false, refused = [
   function rack(p, seat, at) {
     const r = rows[at]; let x = r.x; let y = r.y;
     const q = about(Z, r.turn).multiply(TURN[at]);
-    const lay = (key, face, { up = 0, stand = false, back = false } = {}) => poses.set(key, {
+    const lay = (key, face, { up = 0, stand = false } = {}) => poses.set(key, {
       p: new Vector3(x, y, (stand ? TILE.h / 2 : TILE.d / 2 + up * TILE.d) * r.s),
-      q: stand ? q.clone().multiply(UP) : back ? q.clone().multiply(OVER) : q.clone(), s: r.s, face
+      q: stand ? q.clone().multiply(UP) : q.clone(), s: r.s, face
     });
     const step = (n = 1) => { x += r.step[0] * n; y += r.step[1] * n; };
-    p.melds.forEach((m, i) => {
+    p.melds.forEach((m) => {
       m.tiles.slice(0, 3).forEach((tile, j) => {
-        lay(tile === null ? `m${seat}-${i}-${j}` : `t${tile}`, tile === null ? -1 : kindOf(tile), { back: m.concealed && tile === null });
-        if (m.type === 'kong' && j === 1) lay(m.tiles[3] === null ? `m${seat}-${i}-3` : `t${m.tiles[3]}`, m.tiles[3] === null ? -1 : kindOf(m.tiles[3]), { up: 1, back: m.tiles[3] === null });
+        lay(`t${tile}`, kindOf(tile));
+        if (m.type === 'kong' && j === 1) lay(`t${m.tiles[3]}`, kindOf(m.tiles[3]), { up: 1 });
         step();
       });
       step(r.gap);
@@ -182,7 +182,7 @@ export function layout(seen, table, { lifted = null, reveal = false, refused = [
     const y = table.area.h - HAND.y;
     p.melds.forEach((m) => {
       m.tiles.slice(0, 3).forEach((tile, j) => {
-        poses.set(`t${tile}`, table.heldPose(x + small / 2, y + 9, small * .985, { face: kindOf(tile), flip: m.concealed }));
+        poses.set(`t${tile}`, table.heldPose(x + small / 2, y + 9, small * .985, { face: kindOf(tile) }));
         if (m.type === 'kong' && j === 1) poses.set(`t${m.tiles[3]}`, table.heldPose(x + small / 2, y - 6, small, { face: kindOf(m.tiles[3]), near: .9 }));
         x += small;
       });

@@ -85,8 +85,9 @@ export function enter(room, { key, name, face, back }, now) {
     if (room.stage === 'end') return { error: 'over' };
     const tidy = cleanName(name);
     if (!tidy) return { error: 'name' };
-    seat = room.seats.findIndex((s) => !person(s));
-    if (seat < 0) return { error: 'full' };
+    const free = SEATS.filter((i) => !person(room.seats[i]));
+    if (!free.length) return { error: 'full' };
+    seat = room.stage === 'lobby' ? free[0] : free[secureInt(free.length)];
     room.seats[seat] = { key, name: tidy, joined: room.joined++, from: room.stage === 'play' ? room.game.hands + 1 : 0 };
   }
   resume(room, now);
@@ -171,9 +172,15 @@ const same = (a, b) => a.type === b?.type && (a.tile ?? null) === (b.tile ?? nul
 
 // ---- playing ----
 
+// Who sits next to whom, whichever seat comes first.
+const circle = (room) => { const keys = room.seats.map((s) => s.key); const first = keys.indexOf(keys.filter(Boolean).sort()[0]); return SEATS.map((i) => keys[(first + i) % 4] ?? '').join(); };
+
 function start(room, now) {
-  // 執位: everyone, computer players too, gets a seat by chance. The dice choose the first dealer.
-  for (let i = 3; i > 0; i--) { const j = secureInt(i + 1); [room.seats[i], room.seats[j]] = [room.seats[j], room.seats[i]]; }
+  // 執位: everyone, computer players too, gets a seat by chance, but the same people are not left as they sat in the last game.
+  // The dice choose the first dealer.
+  do for (let i = 3; i > 0; i--) { const j = secureInt(i + 1); [room.seats[i], room.seats[j]] = [room.seats[j], room.seats[i]]; }
+  while (room.seats.filter(person).length > 1 && circle(room) === room.sat);
+  room.sat = circle(room);
   for (const s of room.seats) if (person(s)) s.from = 0;
   const { pace, ...rules } = room.options;
   room.game = startGame(rules);

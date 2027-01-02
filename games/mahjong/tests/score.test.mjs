@@ -9,7 +9,7 @@ import { KINDS, countKinds, nameOf, parse, seededInt } from '../js/tiles.js';
 const kind = (text) => parse(text)[0];
 const pong = (text) => ({ type: 'pong', kind: kind(text) });
 const chow = (text) => ({ type: 'chow', kind: kind(text) });
-const kong = (text, concealed = false) => ({ type: 'kong', kind: kind(text), concealed });
+const kong = (text) => ({ type: 'kong', kind: kind(text) });
 // Scores a hand for the East seat in the East round unless told otherwise; the last tile written is the winning one.
 // One flower of another seat's is held, so flowers add nothing by themselves.
 function score(hand, { melds = [], flowers = '夏', seat = 1, round = 2, ...win } = {}) {
@@ -28,7 +28,7 @@ test('one faan', () => {
   const open = [chow('1m'), chow('4p')];
   assert.deepEqual(items(score('789s234p東東', { ...plain, melds: open })), { allChows: 1 }); // honors as eyes are allowed
   assert.deepEqual(items(score('789s234p東東', { ...plain, melds: open, self: true })), { allChows: 1, selfDraw: 1 });
-  assert.deepEqual(items(score('123m456p789s234p55p', plain)), { allChows: 1, concealed: 1 });
+  assert.deepEqual(items(score('123m456p789s234p55p', plain)), { allChows: 1 }); // 門前清 is only for games without flowers
   assert.deepEqual(items(score('789s234p東東', { melds: open, flowers: '' })), { allChows: 1, noFlowers: 1 });
   assert.deepEqual(items(score('789s234p東東', { melds: open, flowers: '夏蘭冬' })), { allChows: 1, ownFlower: 2 });
   assert.deepEqual(items(score('789s55p中中中', { ...plain, melds: open })), { red: 1 });
@@ -42,16 +42,13 @@ test('one faan', () => {
   assert.deepEqual(items(score('789s55p北北北', { ...plain, melds: open, self: true, lastTile: true })), { selfDraw: 1, lastTile: 1 });
 });
 
-test('a concealed kong ends 門前清', () => {
-  assert.equal(items(score('123m456p55p789s', { ...plain, melds: [kong('9m', true)] })).concealed, undefined);
-});
-
 test('flowers and kong draws', () => {
   const melds = [chow('1m'), chow('4p')];
-  assert.deepEqual(items(score('789s55p北北北', { melds, flowers: '春夏秋冬' })), { ownFlower: 1, flowerSet: 2 });
+  assert.deepEqual(items(score('789s55p北北北', { melds, flowers: '春夏秋冬' })), { ownFlower: 1, flowerSet: 1 });
   assert.deepEqual(items(score('789s55p北北北', { melds: [chow('1m'), kong('4p')], ...plain, self: true, kongs: 1 })), { kongDraw: 2 });
-  assert.equal(score('789s55p北北北', { melds: [chow('1m'), kong('4p')], ...plain, self: true, kongs: 2 }).faan, 8);
   assert.deepEqual([scoreFlowers(7).faan, scoreFlowers(8).faan], [3, 10]);
+  assert.deepEqual(items(scoreFlowers(7, { kongs: 1, lastTile: true })), { sevenFlowers: 3, kongDraw: 1, lastTile: 1 }); // no 自摸
+  assert.deepEqual([scoreFlowers(7, { kongs: 2 }).faan, scoreFlowers(8, { kongs: 1, lastTile: true }).faan], [10, 10]);
 });
 
 test('three faan and more', () => {
@@ -60,7 +57,6 @@ test('three faan and more', () => {
   assert.deepEqual(items(score('999s東東北北北', { ...plain, melds: [pong('1m'), pong('1p')] })), { allPongs: 3, mixedTerminals: 1 });
   assert.deepEqual(items(score('789s中中發發發', { ...plain, melds: [chow('1m'), pong('白')] })), { smallDragons: 5 });
   assert.deepEqual(items(score('789s55p中中中', { ...plain, melds: [pong('發'), pong('白')] })), { bigDragons: 8 });
-  assert.deepEqual(items(score('789m東東北北北', { ...plain, melds: [pong('南'), pong('西')], seat: 0, flowers: '夏', round: 0 })), { smallWinds: 6 });
   assert.deepEqual(items(score('789m55m234m', { ...plain, melds: [chow('1m'), pong('4m')] })), { fullFlush: 7 });
   assert.deepEqual(items(score('55m333m999m', { ...plain, melds: [pong('1m'), pong('東')] })), { halfFlush: 3, allPongs: 3 });
   assert.equal(score('55m333m999m', { ...plain, melds: [pong('1m'), pong('7m')] }).faan, 10); // 7 + 3
@@ -78,20 +74,20 @@ test('limit hands', () => {
   limit('19m19p19s東南西北中發白1m', 'thirteenOrphans');
   limit('東東東南南南西西北北北西55m', 'bigWinds');
   limit('55m北北北', 'bigWinds', { melds: [pong('東'), pong('南'), kong('西')] });
+  limit('789s東東北北北', 'smallWinds', { melds: [pong('南'), pong('西')] });
+  limit('789s55p北北北', 'doubleKongDraw', { melds: [chow('1m'), kong('4p')], self: true, kongs: 2 });
   limit('中中發發發', 'allHonors', { melds: [pong('東'), pong('南'), kong('白')] });
   limit('99s111m', 'allTerminals', { melds: [pong('9m'), pong('1p'), pong('9p')] });
-  limit('55m', 'fourKongs', { melds: [kong('1m'), kong('2p'), kong('3s', true), kong('東')] });
+  limit('55m', 'fourKongs', { melds: [kong('1m'), kong('2p'), kong('3s'), kong('東')] });
   limit('123m456p789s55p東東東', 'heaven', { self: true, first: 'heaven' });
   limit('123m456p789s55p東東東', 'earth', { first: 'earth' });
-  limit('123m456p789s55p東東東', 'man', { self: true, first: 'man' });
 });
 
 test('坎坎糊: a discard may only complete the pair', () => {
   assert.equal(score('111m444p777s北北北55p', plain).faan, 10);
   assert.equal(items(score('55p444p777s北北北111m', plain)).allPongs, 3); // the last pong came from a discard
   assert.equal(score('55p444p777s北北北111m', { ...plain, self: true }).faan, 10);
-  // 暗槓 is one of the four, 明槓 is not.
-  assert.ok(items(score('55p444p777s111m', { ...plain, self: true, melds: [kong('9m', true)] })).hiddenPongs);
+  // No kong, not even 暗槓.
   assert.equal(items(score('55p444p777s111m', { ...plain, self: true, melds: [kong('9m')] })).hiddenPongs, undefined);
 });
 
