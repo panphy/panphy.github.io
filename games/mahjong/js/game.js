@@ -241,7 +241,10 @@ function ask(game, claim, optionsFor, events) {
     const list = optionsFor(seat);
     if (list.length) options[seat] = list;
   }
-  game.claim = { ...claim, options, answers: {} };
+  // Somebody who draws by hand (byHand, set by the table server) is asked too, whether or not the tile is any use to them.
+  const next = after(claim.from); const draws = claim.type === 'discard' && game.wall.length && game.byHand?.[next] ? next : null;
+  if (draws !== null) options[draws] ??= [];
+  game.claim = { ...claim, options, answers: {}, ...(draws !== null ? { draws } : {}) };
   game.phase = 'claim';
   settle(game, events);
 }
@@ -257,7 +260,7 @@ function answer(game, seat, action, events) {
   // 過水: after letting a winning tile go, the same tile cannot be won on before this player next draws.
   // It can still be called, unless that would make somebody liable (包自摸).
   if (action.type !== 'win' && game.claim.options[seat].some((a) => a.type === 'win')) p.passed.push(kindOf(game.claim.tile));
-  if (action.type === 'pass') (p.letGo ??= []).push(kindOf(game.claim.tile));
+  if (action.type === 'pass' && game.claim.options[seat].length) (p.letGo ??= []).push(kindOf(game.claim.tile));
   game.claim.answers[seat] = action;
   settle(game, events);
 }
@@ -270,7 +273,7 @@ function settle(game, events) {
   if (waiting.some((seat) => claim.options[seat].some((a) => {
     const r = rank(game, seat, a.type);
     return r > best || (a.type === 'win' && r === best);
-  }))) return;
+  })) || (!best && waiting.length)) return;
   game.claim = null;
   const chosen = answers.filter((a) => a.rank === best && best > 0).sort((a, b) => distance(claim.from, a.seat) - distance(claim.from, b.seat));
   if (!chosen.length) { carryOn(game, claim, events); return; }
@@ -403,7 +406,7 @@ export function view(game, seat) {
   if (!game.players) return structuredClone(seen);
   return structuredClone({
     ...seen, ...(firstThrow && hands === 1 ? { firstThrow } : {}), dice: game.dice, turn, last, result, wallLeft: game.wall.length,
-    drawn: seat === turn || open ? game.drawn : null,
+    drawn: seat === turn || open ? game.drawn : null, ...(phase === 'claim' && game.claim.draws === seat && seen.actions.length ? { mayDraw: true } : {}),
     players: game.players.map((p, i) => ({
       hand: i === seat || open ? p.hand : null, count: p.hand.length, melds: p.melds, flowers: p.flowers, discards: p.discards
     })),

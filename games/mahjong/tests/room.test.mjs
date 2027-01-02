@@ -64,6 +64,37 @@ test('choosing between ways to 上 gives the time of a discard, once, and nobody
   if (room.move === move) assert.equal(dueAt(room, later), since + 20000);
 });
 
+test('who draws by hand is asked for every tile before theirs, called or not, and nobody else is told', () => {
+  const room = start(['Ann', 'Bo'], { pace: 'none' }); const ann = at(room, 'Ann'); let now = T0; let plain = 0; let drawn = 0; let calls = 0;
+  assert.deepEqual(command(room, key('Ann'), { type: 'hand', hand: true }, T0), { events: [], to: [ann] });
+  assert.equal(command(room, key('Ann'), { type: 'hand', hand: true }, T0), null); assert.equal(command(room, key('Ann'), { type: 'hand', hand: 1 }, T0), null);
+  for (let i = 0; i < 6000 && room.stage === 'play'; i++) {
+    const { game } = room;
+    if (game.phase === 'over') { for (const n of ['Ann', 'Bo']) command(room, key(n), { type: 'ready', move: room.move }, now); tick(room, now); continue; }
+    const mine = stateFor(room, ann, [], now).seen;
+    if (mine.mayDraw) {
+      { const other = stateFor(room, at(room, 'Bo'), [], now); assert.ok(!('mayDraw' in other.seen)); assert.ok(!JSON.stringify(other).includes('draws')); if (!other.seen.actions.length) assert.equal(other.seen.phase, 'wait'); }
+      const left = game.wall.length; const letGo = game.players[ann].letGo.length;
+      if (mine.actions.length > 1) calls++; else plain++;
+      const done = command(room, key('Ann'), { type: 'act', move: room.move, action: { type: 'pass' } }, now);
+      if (mine.actions.length === 1 && game.phase !== 'claim') { drawn++; assert.ok(game.wall.length < left); assert.equal(game.players[ann].letGo.length, 0); } else if (game.phase === 'claim') { assert.deepEqual(done.to, [ann]); if (mine.actions.length === 1) assert.equal(game.players[ann].letGo.length, letGo); }
+      checkTable(game); continue;
+    }
+    const asked = [0, 1, 2, 3].find((s) => actions(game, s).length && room.seats[s].key);
+    if (asked === undefined) { now = Math.max(now, dueAt(room, now)); tick(room, now); } else command(room, room.seats[asked].key, { type: 'act', move: room.move, action: choose(stateFor(room, asked, [], now).seen) }, now);
+    checkTable(room.game);
+  }
+  assert.ok(plain > 50 && drawn > 50 && calls > 3, `${plain} ${drawn} ${calls}`);
+});
+
+test('drawing by hand never holds up a table: the clock draws, and so does whoever stands in', () => {
+  const room = start(['Ann']); const ann = at(room, 'Ann'); command(room, key('Ann'), { type: 'hand', hand: true }, T0);
+  let now = run(room, T0, () => stateFor(room, ann, [], room.since).seen.mayDraw); const { since, move } = room;
+  assert.ok(dueAt(room, now) <= since + TIMES.pace.normal.claim);
+  now = run(room, now, () => room.move !== move); assert.ok(now <= since + TIMES.pace.normal.claim);
+  away(room, key('Ann'), now); run(room, now + 1, () => room.stage !== 'play' || room.game.hands > 1);
+});
+
 test('people sit down, the first is the host, and a fifth is refused', () => {
   const room = open(['Ann', 'Bo', 'Cy', 'Di']);
   assert.equal(hostSeat(room, T0), 0);

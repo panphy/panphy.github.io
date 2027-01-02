@@ -147,5 +147,41 @@ function rooftop() {
   const plate = [lathe([[0, .001], [.058, .001], [.082, .008], [.0805, .0098], [.058, .0045], [0, .0045]], '#dfe9ec'), lathe([[.0765, .0086], [.0790, .0096]], '#3f78a8')];
   return [...at(bottle, -.150, .232, 0, .4, .92), ...at(fan, -.262, .212, 0, .40, 1), ...at(plate, .262, .250), ...at(slice(), .255, .287, .0072, -.56), ...at(slice(), .271, .290, .0072, .60)];
 }
-const SETS = { home, cafe, parlor, rooftop }; const made = {};
+// The corner store: a jar of sweets, two more beside it, a lollipop and some marbles.
+function store() {
+  const SWEETS = ['#e4574f', '#f3c64a', '#5bb07a', '#f2f0ea', '#e78fb0', '#5c9fd0']; let z = 11; const random = () => (z = z * 16807 % 2147483647) / 2147483647;
+  const sweet = (x, y, h, c, turn, k = 1) => at([blob(.0078, 1.15, 1, .9, c, 16), ...[-1, 1].map((s) => tinted(new THREE.ConeGeometry(.0058, .0085, 10).rotateZ(s * Math.PI / 2).translate(s * .0125, 0, 0), c)), tinted(new THREE.TorusGeometry(.0077, .0011, 6, 20).rotateY(Math.PI / 2), c === '#f2f0ea' ? '#e4574f' : '#f7f4ee')], x, y, h, turn, k);
+  const jar = [lathe([[0, 0], [.036, 0], [.040, .004], [.040, .012]], '#a9cfd6'), lathe([[.0405, .0125], [.0405, .0600], [.0370, .0700], [.0300, .0760]], '#cfe6e6'), lathe([[.0300, .0760], [.0325, .0765], [.0325, .0800], [.0300, .0805]], '#a9cfd6'), lathe([[.0340, .0800], [.0350, .0810], [.0350, .0930], [.0330, .0950], [0, .0955]], '#d8483c'), lathe([[.0351, .0845], [.0356, .0850], [.0356, .0862], [.0351, .0867]], '#a5302a')];
+  // Sweets against the glass, as flat as they look through it.
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 15; i++) { const a = (i + row * .5) / 15 * Math.PI * 2; const g = blob(.0076, .96, .30, .86, SWEETS[(i * 5 + row * 2) % 6], 14); jar.push(g.rotateY((random() - .5) * .6).translate(0, -.0398, .0200 + row * .0128).rotateZ(a)); }
+  jar.push(...[-.28, .9].map((a) => tinted(new THREE.PlaneGeometry(.0030, .030).rotateX(Math.PI / 2).translate(0, -.0424, .045).rotateZ(a), '#f6fbfa')));
+  const spiral = (turn) => Array.from({ length: 60 }, (_, i) => { const t = i / 59; const a = turn + t * 9.6; const r = .0016 + t * .0212; return [Math.cos(a) * r, Math.sin(a) * r, .0098 - t * .0012]; });
+  const pop = [blob(.0250, 1, 1, .22, '#f7efe6', 40).translate(0, 0, .0055), tube(spiral(0), .0019, '#e4574f', 120), tube(spiral(2.1), .0019, '#f0a9be', 120), tube(spiral(4.2), .0019, '#f3c64a', 120), tube([[0, -.024, .0050], [0, -.082, .0030]], .0021, '#fbf8f0', 8)];
+  const marble = (x, y, r, c, d) => [blob(r, 1, 1, 1, c, 24).translate(x, y, r), tinted(new THREE.TorusGeometry(r * .80, r * .24, 8, 28, 2.4).rotateX(.9).rotateZ(x * 90).translate(x, y, r * 1.08), d)];
+  return [...at(jar, -.245, .242, 0, .1, 1.08), ...sweet(-.172, .236, .0072, '#e4574f', .5), ...sweet(-.186, .207, .0072, '#5bb07a', -.5), ...at(pop, .206, .244, 0, .62), ...marble(.266, .238, .0100, '#5fb0c9', '#f5f3ea'), ...marble(.290, .222, .0100, '#e07b57', '#f9e3a0'), ...marble(.296, .252, .0100, '#6fb58a', '#f5f3ea'), ...marble(.250, .212, .0100, '#e9ecec', '#d8483c')];
+}
+// The food stall at night: a bowl of noodles with its spoon, a pair of chopsticks and a plate of 煎釀三寶.
+function stall() {
+  const WHITE = '#f1f1ec'; const RED = '#d2402f'; let z = 5; const random = () => (z = z * 16807 % 2147483647) / 2147483647;
+  const bowl = [lathe([[0, 0], [.024, 0], [.025, .006], [.042, .018], [.055, .036], [.0605, .0520], [.0595, .0532], [.0560, .0480]], WHITE), lathe([[.0590, .0455], [.0603, .0480], [.0612, .0508]], RED), lathe([[.0480, .0265], [.0502, .0288]], RED), disc(.0575, .0460, '#d99a52'), disc(.0545, .0463, '#e4ad68')];
+  for (let i = 0; i < 26; i++) { const a = random() * 6.28; const r = .012 + random() * .020; const pts = Array.from({ length: 9 }, (_, k) => { const b = a + k * .42; const q = r + .0045 * Math.sin(k * 1.3 + i); return [Math.cos(b) * q - .006, Math.sin(b) * q - .004, .0480 + .0045 * Math.sin(k * .8 + i) + .006 * (1 - r / .032)]; }); bowl.push(tube(pts, .00155, i % 3 ? '#f4d98c' : '#ecc76e', 30)); }
+  for (const [x, y, a] of [[.026, .018, .4], [.030, -.014, 2], [-.030, .026, 4]]) bowl.push(...at([blob(.0115, 1.05, .92, .72, '#f6e7cf', 20), blob(.0060, 1, .8, .5, '#eebfa4', 14).translate(.002, 0, .0062), blob(.0070, 1.5, .5, .3, '#f9efdd', 12).translate(.0125, .002, -.001)], x, y, .0505, a));
+  for (let i = 0; i < 13; i++) bowl.push(at([lathe([[.0012, 0], [.0024, 0], [.0024, .0016], [.0012, .0016], [.0012, 0]], i % 2 ? '#5fae57' : '#8cc96a', 12)], (random() - .5) * .060, (random() - .5) * .056, .0535, 0)[0]);
+  const spoon = [blob(.0135, 1.25, .85, .45, WHITE).translate(0, 0, .0062), tinted(new THREE.SphereGeometry(.0108, 24, 12).rotateX(Math.PI / 2).scale(1.25, .82, .10).translate(0, 0, .0112), '#cdd4da'), horn([[.013, .0070, .0042], [.030, .0100, .0038], [.052, .0150, .0042]], WHITE), horn([[.049, .0145, .0044], [.053, .0153, .0042]], RED, 4)];
+  // 煎釀三寶: green pepper, eggplant and red sausage, each with a cushion of fish paste fried golden on top.
+  const plate = [lathe([[0, .001], [.034, .001], [.037, .003], [.052, .0095], [.0508, .0112], [.0360, .0052], [0, .0046]], WHITE), lathe([[.0478, .0094], [.0500, .0106]], '#3f8f7c')];
+  const shaped = (parts, half, thin) => parts.map((g) => { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const t = q.getX(i) / half; q.setY(i, q.getY(i) * (1 - thin * t - thin * .5 * t * t)); } return g; }); // narrower toward one end
+  // Fried golden on the flat top, unevenly, and pale at the sides.
+  const wave = (x, y) => Math.sin(x * 5.1 + y * 2.3 + z) + Math.sin(y * 6.7 - x * 1.9 + z * .7) + .6 * Math.sin(x * 12.7 + y * 9.1);
+  const paste = (long, wide, h) => { z = z * 1.37 % 50; const g = blob(.01, 1, 1, 1, '#f6e4b8', 150); const q = g.attributes.position; const c = g.attributes.tint;
+    for (let i = 0; i < q.count; i += 3) { const x = (q.getX(i) + q.getX(i + 1) + q.getX(i + 2)) / .03; const y = (q.getY(i) + q.getY(i + 1) + q.getY(i + 2)) / .03; const r = Math.hypot(x, y) + .035 * wave(x, y); const on = r > .84 ? null : r < .66 && wave(x * .8 + 3, y * .8) > .75 ? [.74, .47, .20] : [.88, .64, .30]; if (on) for (let k = 0; k < 3; k++) c.setXYZ(i + k, ...on); }
+    return [g.scale(long, wide, .46).translate(0, 0, h)]; };
+  const pepper = () => [...shaped([tinted(new THREE.SphereGeometry(.01, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).rotateX(Math.PI / 2).scale(2.05, 1.30, .82).translate(0, 0, .0082), '#2f8a3e'), tinted(new THREE.TorusGeometry(.0100, .0010, 8, 40).scale(1.98, 1.24, 1).translate(0, 0, .0083), '#7ccf62'), ...paste(1.72, 1.02, .0080)], .0205, .26), horn([[-.0190, .0085, .0024], [-.0235, .0098, .0018], [-.0265, .0118, .0017]], '#5c8f3a', 12, 10)];
+  const eggplant = () => [lathe([[0, 0], [.0146, 0], [.0156, .0010], [.0156, .0078], [.0146, .0086], [0, .0086]], '#6b3a94'), disc(.0137, .00865, '#f1e8c6'), ...paste(1.14, 1.08, .0088)].map((g) => g.scale(1.16, .92, 1));
+  const sausage = () => [tinted(new THREE.CapsuleGeometry(.0076, .030, 8, 24).rotateZ(Math.PI / 2).translate(0, 0, .0074), '#e0472f'), ...paste(1.72, .50, .0112)];
+  for (const [what, x, y, a] of [[pepper, -.021, .013, .45], [pepper, -.017, -.012, .30], [eggplant, .016, .021, .35], [eggplant, .026, -.002, .35], [sausage, .010, -.025, .30]]) plate.push(...at(what(), x, y, .0052, a));
+  const stick = (turn, x) => at([tinted(new THREE.CylinderGeometry(.0026, .0016, .130, 10).translate(0, 0, .0030), '#c8563f'), tinted(new THREE.CylinderGeometry(.0028, .0026, .020, 10).translate(0, .056, .0030), '#f3c64a')], x, .246, 0, turn);
+  return [...at(bowl, -.250, .238, 0, .3, 1.02), ...at(spoon, -.168, .226, 0, .9), ...stick(.30, .172), ...stick(.42, .184), ...at(plate, .262, .236, 0, .1, 1.08)];
+}
+const SETS = { home, cafe, parlor, rooftop, store, stall }; const made = {};
 export const propsOf = (name) => (made[name] ??= mergeGeometries(SETS[name]()));

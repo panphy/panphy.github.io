@@ -18,7 +18,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/layout.js` | Where every tile goes: the walls, the hands, and the discards in a pile in the middle of the walls, the latest raised above the rest. `WALLS` runs clockwise from the player's own right-hand end, and `drawnAt` says where the n-th tile drawn stands, after the dice; what replaces a flower or completes a kong comes off its end, and `undone` in a state counts those not taken yet |
 | `js/scatter.js` | The places in that pile, none touching, made by `node games/mahjong/art/scatter.mjs` |
 | `js/table3d.js` | Draws the table with Three.js |
-| `js/moods.js` | The four tables: light, colors, and which tiles and round each goes with |
+| `js/moods.js` | The six tables: light and colors |
 | `js/patterns.js` | What the tabletops and the six tile sets look like, as shader code |
 | `js/props3d.js` | The things on each table, modeled from simple solids |
 | `js/text.js` | All wording, in both languages, how to make each hand in the 番數表 (`HOW`), and the neighbors whose names the computer players take |
@@ -49,7 +49,7 @@ Chinese on notebook paper is 隨峰體Plus ([The Peak Font Plus 1.002](https://c
 
 All the modules carry one version in the import map of `mahjong.html`, with `style.css` and `main.js`: raise it everywhere after a change, or a returning player gets old and new files together. `tests/page.test.mjs` checks this.
 
-The page shows only what `view` and `eventsFor` give seat 0, from the game in the page or from the table server. The screen is composed at 844 × 390 (`--u` is one of those pixels); held upright, the page only asks to be turned (`.upright` in `style.css`), with the table ready behind it. A taller screen gets a deeper table and a steeper view of it, so the table always reaches from the names to the player's own tiles: `resize` in `table3d.js` works out the depth (`table.deep`), and `layout.js` moves the others' tiles out and spreads the discards (`js/settle.js`) to match. A phone on its side has depth 0. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
+The page shows only what `view` and `eventsFor` give seat 0, from the game in the page or from the table server. The screen is composed at 844 × 390 (`--u` is one of those pixels); held upright, the page only asks to be turned (`.upright` in `style.css`), with the table ready behind it. A taller screen gets a deeper table and a steeper view of it, so the table always reaches from the names to the player's own tiles: `resize` in `table3d.js` works out the depth (`table.deep`), and `layout.js` moves the others' tiles out and spreads the discards (`js/settle.js`) to match. A phone on its side has depth 0. Nothing may move the page itself: `main.js` stops every drag outside a long sheet, and puts back a page that an iPhone's keyboard pushed up. The game in progress is saved after every move as `panphy-mahjong-game` in local storage, and the settings as `panphy-mahjong-settings`.
 
 `tiles.js`, `open.js`, `score.js`, `game.js`, `bot.js` and `help.js` have no screen, clock or network, so the browser and a table server can run the same rules. `game.js` holds every hand: send a player only `view` and `eventsFor`.
 

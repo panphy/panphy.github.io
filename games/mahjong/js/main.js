@@ -34,7 +34,7 @@ const DAY = 'panphy-mahjong-day'; // the last page of the calendar shown
 const PLAYER = 'panphy-mahjong-player'; const SEATED = 'panphy-mahjong-table'; // who this device is to the table server, and the code of the table it sits at
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* private browsing: play on without saving */ } };
-const settings = { language: 'zh', mood: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, count: true, name: '', face: null, cast: [null, null, null], pace: 'normal', rules: {}, ...read(SETTINGS) };
+const settings = { language: 'zh', mood: 'auto', tiles: 'auto', sound: true, music: true, oneTap: false, waits: true, count: true, byHand: false, name: '', face: null, cast: [null, null, null], pace: 'normal', rules: {}, ...read(SETTINGS) };
 settings.rules = { ...DEFAULTS, ...settings.rules };
 if (!MOODS[settings.mood]) settings.mood = 'auto'; if (!MAKES.includes(settings.tiles)) settings.tiles = 'auto'; // names from before
 settings.cast = [0, 1, 2].map((i) => (known(settings.cast?.[i]) ? settings.cast[i] : null));
@@ -67,13 +67,15 @@ function inset() {
   const s = getComputedStyle(probe);
   return Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, parseFloat(s[`padding-${side}`]) || 0]));
 }
+const touch = matchMedia('(pointer: coarse)');
 let sized = ''; const sizeNow = () => JSON.stringify([innerWidth, innerHeight, app.offsetTop, devicePixelRatio, inset()]);
 function resize() {
   sized = sizeNow();
-  const w = Math.max(innerWidth, innerHeight); const h_ = Math.min(innerWidth, innerHeight) - app.offsetTop; // held upright, the page only asks to be turned (style.css), and the table is ready for that
+  const room_ = innerHeight - app.offsetTop; const held = touch.matches && innerHeight > innerWidth; // held upright, the page only asks to be turned (style.css), and the table is ready for that
+  const w = held ? innerHeight : innerWidth; const h_ = held ? innerWidth - app.offsetTop : Math.min(room_, innerWidth); // never taller than it is wide
   const keep = inset();
   for (const side of ['top', 'right', 'bottom', 'left']) app.style.setProperty(`--p${side[0]}`, `${keep[side]}px`);
-  app.style.width = `${w}px`; app.style.height = `${h_}px`;
+  app.style.width = `${w}px`; app.style.height = `${h_}px`; app.style.translate = held ? '' : `0 ${Math.floor((room_ - h_) / 2)}px`;
   table?.resize(w, h_, keep); scene.fit();
   if (!table) return;
   const u = table.unit; setUp(table);
@@ -145,7 +147,7 @@ function drawSeats(state) {
         return h(`span.flower${(kind - 34) % 4 === wind ? '.own' : ''}`, { role: 'img', 'aria-label': tileName(kind), title: tileName(kind), style: `--i:${kind - 34}` });
       })));
   });
-  const mine = acting === ME && spots.length ? clockBar() : null; // the player's own runs along the top of the tiles
+  const mine = (acting === ME || state.mayDraw) && spots.length ? clockBar() : null; // the player's own runs along the top of the tiles
   if (mine) { const end = spots.at(-1); mine.style.left = `calc(${spots[0].x} * var(--u))`; mine.style.width = `calc(${end.x + end.w - spots[0].x} * var(--u))`; }
   $('seats').replaceChildren(plates[0], plates[3], plates[2], plates[1], mine ?? '');
   if (acting !== grown) { grown = acting; if (acting !== null && !calm.matches) plates[acting].firstChild.animate({ scale: [.81, 1.05, 1] }, { duration: 260, easing: 'ease-out' }); }
@@ -354,7 +356,7 @@ async function washTiles(id) {
 // A number over a point of the table.
 function tally(n, p, whole = false) {
   const el = $('tally'); el.hidden = n === null; if (n === null) return;
-  const at = table.project(p); el.replaceChildren(h('b', { 'data-n': n }, String(n))); el.classList.toggle('whole', whole); el.style.left = `calc(${at.x} * var(--u))`; el.style.top = `calc(${at.y} * var(--u))`;
+  const at = table.project(p); el.innerHTML = `<b><span>${n}</span><svg><text class="shade" x="50%" y="50%">${n}</text><text x="50%" y="50%">${n}</text></svg></b>`; // SVG, as only its outlines have round corners: others grow spikes el.classList.toggle('whole', whole); el.style.left = `calc(${at.x} * var(--u))`; el.style.top = `calc(${at.y} * var(--u))`;
 }
 function clearTable() { for (const key of table.keys()) table.remove(key); table.setDice([]); tally(null); }
 
@@ -500,15 +502,35 @@ async function dealHand(now, events, id) {
 function askPlayer() {
   return new Promise((done) => {
     answer = (action) => { stopAsking(); done(action); };
-    cast.ask(!link);
-    drawCalls(seen.actions);
+    cast.ask(!link); remind();
+    drawCalls(seen.actions); askDraw();
     drawHint();
     if (seen.phase === 'turn' && seen.drawn !== null && tooCheap(seen)) toast(t('tooCheap'));
   });
 }
 
+// Drawing by hand: the next tile of the wall glows, and a tap takes it. With nothing to call, a tap anywhere on the table does.
+let taught = 0;
+function askDraw() {
+  if (!seen.mayDraw) return;
+  const el = $('draw'); const calls = $('calls').childElementCount > 0; const at = table.project(wallEnd('front').p);
+  el.setAttribute('aria-label', t('takeTile')); el.classList.toggle('whole', !calls); el.style.setProperty('--x', at.x); el.style.setProperty('--y', at.y); el.hidden = false;
+  el.onclick = () => answer?.({ type: 'pass' });
+  if (!calls) el.focus({ preventScroll: true });
+  if (taught++ < 2) toast(t('takeTile'), -1, 2200);
+}
+
+// Someone who has done nothing for a while on their turn sees the edge of the screen breathe, until they touch something.
+let nudge = 0;
+function remind() {
+  clearTimeout(nudge); $('nudge').hidden = true;
+  if (answer) nudge = setTimeout(() => { $('nudge').hidden = false; }, Math.min(8000, clock ? (clock.at - performance.now()) / 2 : Infinity));
+}
+for (const touch of ['pointerdown', 'keydown']) addEventListener(touch, () => { if (answer) remind(); });
+
 function stopAsking() {
-  answer = null; $('calls').replaceChildren();
+  answer = null; remind(); $('calls').replaceChildren(); $('draw').hidden = true;
+  if (seen?.mayDraw) { seen.mayDraw = false; show({ ms: 0 }); }
   if (!dealing && seen?.players?.[ME].hand.length % 3 === 1) drawHint(); // it stays between turns, and comes back where the buttons were
 }
 
@@ -518,6 +540,7 @@ function drawCalls(list) {
   const order = ['pass', 'chow', 'pong', 'kong', 'win', 'flowerWin'];
   const word = (type) => (type === 'win' && seen.phase === 'turn' ? 'selfWin' : type);
   const button = (type, onclick) => lacquer(type === 'flowerWin' ? 'win' : word(type), t(word(type)), { onclick });
+  if (seen.mayDraw && list.length === 1) return; // only the draw: see askDraw
   const main = () => box.replaceChildren(seen.phase === 'turn' || !kinds.length ? '' : clockBar() ?? '', ...order.filter((x) => kinds.includes(x)).map((type) => {
     const options = list.filter((a) => a.type === type);
     return button(type, () => { if (options.length === 1) answer(options[0]); else pick(type, options); });
@@ -663,7 +686,7 @@ function sitDown(code, { back = false, opened = false } = {}) {
   const mine = link = sit({
     code, key, name: settings.name, face: () => settings.face, back,
     came: (state) => { if (state.move !== room?.move) { rush = true; cut?.(); } }, // the others are past the deal
-    lost: (yes) => { mine.lost = yes; if (yes) { stopAsking(); mine.sent = null; } notice(); }, // a move on its way then may never have arrived
+    lost: (yes) => { mine.lost = yes; if (yes) { stopAsking(); mine.sent = null; } else mine.send({ type: 'hand', hand: settings.byHand }); notice(); }, // a move on its way then may never have arrived
     ended: (why) => {
       if (why !== 'replaced') write(SEATED, null);
       link = null; lobby = null; $('homeNote').replaceChildren();
@@ -684,6 +707,7 @@ async function follow(mine, id, opened) {
     if (id !== run) return;
     if (first) {
       first = false; mine.sat = true; $('homeNote').replaceChildren(); write(SEATED, { code: mine.code }); keepAwake();
+      mine.send({ type: 'hand', hand: settings.byHand }); // the server says nothing when it knows
       if (opened) mine.send({ type: 'options', options: { ...settings.rules, pace: settings.pace } });
     }
     const news = state.move !== shown; const next = shown !== null && state.move === shown + 1;
@@ -691,7 +715,7 @@ async function follow(mine, id, opened) {
     if (state.stage === 'lobby') {
       if (!play.hidden) toLobby();
       shown = state.move; mine.sent = null;
-      lobby ??= lobbySheet(app, { send: mine.send, leave: () => { lobby.close(); lobby = null; leave(); }, portrait: sitter, changed: ({ pace = settings.pace, ...rules }) => { settings.pace = pace; Object.assign(settings.rules, rules); keepSettings(); } });
+      lobby ??= lobbySheet(app, { send: mine.send, leave: () => { lobby.close(); lobby = null; leave(); }, portrait: sitter, byHand: byHand(mine.send), changed: ({ pace = settings.pace, ...rules }) => { settings.pace = pace; Object.assign(settings.rules, rules); keepSettings(); } });
       lobby.draw(state);
       continue;
     }
@@ -848,6 +872,8 @@ function pickFace(seat, back) {
   sheet(app, [h('h2', t('pickFace')), h('div.cast.all', seat === ME ? null : option(null), WHO.map(option))], { label: t('pickFace'), name: '.faces', buttons: [lacquer('back', t('back'), { onclick: () => done(false) })] });
   app.querySelector('.cast.all [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
 }
+// How this player draws at a table with friends, asked before the game and changed in the settings.
+const byHand = (send) => () => choice(t('drawing'), [{ value: false, label: t('drawAuto') }, { value: true, label: t('drawHand') }], settings.byHand, (value) => { settings.byHand = value; keepSettings(); send({ type: 'hand', hand: value }); });
 const tileBack = (set) => { const el = tilePicture(-1); el.dataset.tiles = set; el.setAttribute('aria-hidden', 'true'); return el; };
 function settingsSheet(back) {
   const set = (key, after = () => {}) => (value) => { settings[key] = value; keepSettings(); after(); };
@@ -855,6 +881,7 @@ function settingsSheet(back) {
     h('div.setting', h('span.setting-name', t('face')), h('div.cast', faceButton(ME, () => settingsSheet(back)))),
     choice(t('mood'), ['auto', ...Object.keys(MOODS)].map((m) => ({ value: m, label: t(m === 'auto' ? 'random' : m) })), settings.mood, set('mood', paintMood)),
     choice(t('tiles'), [{ value: 'auto', label: t('random') }, ...MAKES.map((m) => ({ value: m, label: [tileBack(m), t(m)] }))], settings.tiles, set('tiles', paintMood)),
+    link ? byHand(link.send)() : null,
     choice(t('tap'), [{ value: false, label: t('twoTaps') }, { value: true, label: t('oneTap') }], settings.oneTap, set('oneTap')),
     choice(t('showWaits'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.waits, set('waits', drawHint)),
     choice(t('count'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.count, set('count')),
@@ -919,6 +946,10 @@ letters('Chiron GoRound TC', everyLetter() + ASCII); lettersOf([settings.name]);
 resize(); speak(); stir(); sound.setSound(settings.sound); music.setMusic(settings.music);
 for (const [type, by] of [['pointerdown', true], ['keydown', false]]) addEventListener(type, () => document.documentElement.classList.toggle('by-hand', by), true);
 const wakeSound = () => { if (settings.sound || settings.music) sound.wakeSound(); else sound.restSound(); };
+// Nothing moves the page itself, on an iPhone least of all: only a long sheet scrolls, and a keyboard that pushed the page up puts it back.
+addEventListener('touchmove', (e) => { const page = e.target.closest?.('.page, input'); if (e.cancelable && !(page && page.scrollHeight > page.clientHeight)) e.preventDefault(); }, { passive: false });
+const settle = () => { if ((scrollX || scrollY) && !document.activeElement?.matches('input')) scrollTo(0, 0); };
+for (const moved of ['focusout', 'scroll', 'resize']) addEventListener(moved, () => setTimeout(settle, 60));
 for (const touch of ['pointerdown', 'click', 'keydown']) addEventListener(touch, wakeSound); // a finger counts only once it is lifted
 document.addEventListener('visibilitychange', () => { stir(); if (document.visibilityState === 'visible') { wakeSound(); table?.wake(); keepAwake(); } else sound.restSound(); });
 let lock = null; let locking = false; const mayStayOn = () => !play.hidden || Boolean(link);

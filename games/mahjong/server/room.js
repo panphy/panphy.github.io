@@ -146,6 +146,10 @@ function obey(room, seat, me, message, now) {
       if (!isFace(message.face) || message.face === me.face) return null;
       me.face = message.face;
       return { events: [], to: 'all' };
+    case 'hand': // takes each tile from the wall themselves, so that the time it takes says nothing about who could call the last one
+      if (typeof message.hand !== 'boolean' || message.hand === Boolean(me.hand)) return null;
+      me.hand = message.hand;
+      return { events: [], to: [seat] };
     case 'leave': return leaveSeat(room, seat, now);
     case 'remove': {
       const other = room.seats[message.seat];
@@ -209,6 +213,7 @@ function moved(room, events, now) {
 
 function play(room, seat, action, now) {
   const asking = room.game.phase === 'claim';
+  room.game.byHand = room.seats.map((s) => Boolean(s.hand) && awake(s) && playing(room, s));
   const events = act(room.game, seat, action);
   // Others are still thinking about the tile. Only the one who answered hears of it, or the rest would learn who could call.
   if (asking && room.game.phase === 'claim' && !events.length) return { events, to: [seat] };

@@ -69,7 +69,7 @@ export function inviteSheet(app, { code, table = null, portrait, remove, back })
 }
 
 /* The table before the start. draw(message) shows a state from the server; `sent` sends one back. */
-export function lobbySheet(app, { send, leave, portrait, changed }) {
+export function lobbySheet(app, { send, leave, portrait, byHand, changed }) {
   const page = h('div.lobby'); const feet = h('div.feet'); let last = ''; let now = null; let over = false; let panel = null;
   const show = () => { over = false; panel = sheet(app, page, { label: t('lobby'), stay: true, name: '.waiting', buttons: [feet] }); };
   const back = () => { last = ''; show(); draw(now); }; // drawn anew, as portraits stop once they are off the page
@@ -89,7 +89,7 @@ export function lobbySheet(app, { send, leave, portrait, changed }) {
     if (is === last) return;
     last = is;
     const held = document.activeElement?.dataset?.id;
-    page.replaceChildren(h('div', h('div.head', codeLine(message.code), lacquer('invite', t('invite'), { data: { id: 'invite' }, onclick: invite })), sitters(message.table, (seat) => send({ type: 'remove', seat }), portrait)), ruleList(message.options));
+    page.replaceChildren(h('div', h('div.head', codeLine(message.code), lacquer('invite', t('invite'), { data: { id: 'invite' }, onclick: invite })), sitters(message.table, (seat) => send({ type: 'remove', seat }), portrait)), h('div', byHand(), ruleList(message.options)));
     feet.replaceChildren(lacquer('leave', t('leave'), { data: { id: 'leave' }, onclick: leave }),
       ...(mine ? [lacquer('ruleSet', t('ruleSet'), { data: { id: 'rules' }, onclick: rules }), lacquer('deal', t('deal'), { data: { id: 'deal' }, onclick: () => send({ type: 'start' }) })] : [h('p.hold', t('waitStart')(seats[host]?.name ?? ''))]));
     panel.box.querySelector(`[data-id="${held ?? (mine ? 'deal' : 'leave')}"]`)?.focus({ preventScroll: true });

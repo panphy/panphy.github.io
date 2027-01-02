@@ -156,17 +156,18 @@ const outline = (instanced) => /* glsl */`
     gl_Position = a;
   }`;
 const OUTLINE_FRAGMENT = 'precision highp float; uniform vec3 line; out vec4 color; void main() { color = vec4(line, 1.); }';
-// The ring round the latest discard is drawn last, over its neighbors: first the tile's own shape is marked in the stencil, then
-// the ring goes everywhere round it, a little nearer the eye than it is, so that only the tiles in the hand can cover it.
-const ringVertex = (grown) => /* glsl */`
-  in vec4 look; uniform vec2 screen; uniform float width;
+// The latest discard glows, and so does the tile to be drawn by hand. They are drawn last, over their neighbors: first the tile's own shape is marked in the stencil, then the
+// light goes everywhere round it, from the widest and faintest layer to a bright line, a little nearer the eye than it is, so that
+// only the tiles in the hand can cover it. The place of the tile is modelMatrix; `layer` is how wide and how strong.
+const LAYERS = [...Array.from({ length: 12 }, (_, i) => [22 - 17 * i / 11, .035 + .012 * i]), [4.4, 1]];
+const glowVertex = (grown) => /* glsl */`
+  ${grown ? 'in vec2 layer; out vec2 light;' : ''} uniform vec2 screen; uniform float width;
   void main() {
-    if (look.z < .5) { gl_Position = vec4(2., 2., 2., 1.); return; }
-    mat4 m = viewMatrix * modelMatrix * instanceMatrix; vec4 p = m * vec4(position, 1.), a = projectionMatrix * p;
-    ${grown ? 'vec4 b = projectionMatrix * m * vec4(position + normal * .001, 1.); vec2 d = (b.xy / b.w - a.xy / a.w) * screen; float l = length(d); a.xy += (l > 1e-6 ? d / l : vec2(0.)) * width * 3.6 / screen * a.w;' : ''}
+    mat4 m = viewMatrix * modelMatrix; vec4 p = m * vec4(position, 1.), a = projectionMatrix * p;
+    ${grown ? 'light = layer; vec4 b = projectionMatrix * m * vec4(position + normal * .001, 1.); vec2 d = (b.xy / b.w - a.xy / a.w) * screen; float l = length(d); a.xy += (l > 1e-6 ? d / l : vec2(0.)) * width * layer.x / screen * a.w;' : ''}
     vec4 near = projectionMatrix * vec4(p.xyz * (1. - .045 / length(p.xyz)), 1.); a.z = near.z / near.w * a.w; gl_Position = a;
   }`;
-const RING_FRAGMENT = 'precision highp float; out vec4 color; void main() { color = vec4(.88, .19, .12, 1.); }';
+const GLOW_FRAGMENT = 'precision highp float; in vec2 light; out vec4 color; void main() { color = vec4(mix(vec3(1., .66, .08), vec3(1., .79, .20), step(1., light.y)), light.y); }';
 const shadowVertex = (instanced) => /* glsl */`
   ${instanced ? 'in vec4 look;' : ''}
   void main() { ${instanced ? 'if (look.y > .5) { gl_Position = vec4(2., 2., 2., 1.); return; }' : ''}
@@ -198,19 +199,20 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   const tiles = new THREE.InstancedMesh(shape, material(TILE_VERTEX, TILE_FRAGMENT), MAX);
   const lines = new THREE.InstancedMesh(shape, material(outline(true), OUTLINE_FRAGMENT, { side: THREE.BackSide }), MAX);
   lines.instanceMatrix = tiles.instanceMatrix;
-  const stencil = { stencilWrite: true, stencilRef: 1, side: THREE.DoubleSide };
-  const rings = [
-    new THREE.InstancedMesh(shape, material(ringVertex(false), RING_FRAGMENT, { ...stencil, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, colorWrite: false, depthWrite: false }), MAX),
-    new THREE.InstancedMesh(shape, material(ringVertex(true), RING_FRAGMENT, { ...stencil, stencilFunc: THREE.NotEqualStencilFunc }), MAX)];
-  rings.forEach((m, i) => { m.instanceMatrix = tiles.instanceMatrix; m.renderOrder = 10 + i; });
+  const halo = new THREE.InstancedBufferGeometry().copy(shape); halo.deleteAttribute('look'); halo.instanceCount = LAYERS.length; halo.setAttribute('layer', new THREE.InstancedBufferAttribute(new Float32Array(LAYERS.flat()), 2));
+  const over = { stencilWrite: true, stencilRef: 1, depthWrite: false, transparent: true };
+  const solid = new RoundedBoxGeometry(TILE.w, TILE.h, TILE.d, 4, .0036);
+  const inside = material(glowVertex(false), nothing, { ...over, side: THREE.DoubleSide, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, colorWrite: false });
+  const light = material(glowVertex(true), GLOW_FRAGMENT, { ...over, stencilFunc: THREE.NotEqualStencilFunc });
+  const glowing = [0, 1].map(() => { const g = new THREE.Group(); g.add(new THREE.Mesh(solid, inside), new THREE.Mesh(halo, light)); g.matrixAutoUpdate = false; g.children.forEach((m, k) => { m.renderOrder = 10 + k; m.frustumCulled = false; }); return g; }); // the latest discard, and the tile to be drawn by hand
   const cube = new RoundedBoxGeometry(DIE, DIE, DIE, 5, DIE * .2); cube.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(12), 4));
   const dice = [new THREE.InstancedMesh(cube, material(TILE_VERTEX, DIE_FRAGMENT), 3), new THREE.InstancedMesh(cube, lines.material, 3)];
   let objects = propsOf('home');
   const ground = new THREE.PlaneGeometry(6, 6); ground.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(12).fill(-1), 3));
   const scene = new THREE.Scene();
   const things = new THREE.Mesh(objects, material(PROP_VERTEX, PROP_FRAGMENT, { side: THREE.DoubleSide }));
-  const onTable = [things, new THREE.Mesh(objects, material(outline(false), OUTLINE_FRAGMENT, { side: THREE.BackSide })), tiles, lines, ...dice, ...rings];
-  scene.add(new THREE.Mesh(ground, things.material), ...onTable);
+  const onTable = [things, new THREE.Mesh(objects, material(outline(false), OUTLINE_FRAGMENT, { side: THREE.BackSide })), tiles, lines, ...dice];
+  scene.add(new THREE.Mesh(ground, things.material), ...onTable, ...glowing);
   const top = new THREE.Scene(); top.add(new THREE.Mesh(ground, material(PROP_VERTEX, CLOTH_FRAGMENT))); top.children[0].frustumCulled = false;
   const painting = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); shared.painted.value = painting.texture;
   let unpainted = true; const pixels = new THREE.Vector2();
@@ -326,13 +328,13 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
     dice[0].instanceMatrix.needsUpdate = true; wake();
   }
   const remove = (key) => { held.delete(key); wake(); };
-  const bare = (on) => { for (const o of onTable) o.visible = !on; wake(); }; // nothing but the table itself
+  const bare = (on) => { for (const o of onTable) o.visible = !on; bared = on; wake(); }; let bared = false; // nothing but the table itself
   const poseOf = (key) => held.get(key)?.now ?? null;
 
   const matrix = new THREE.Matrix4(); const point = new THREE.Vector3(); const scale = new THREE.Vector3(); const spin = new THREE.Quaternion(); const X = new THREE.Vector3(1, 0, 0);
   function draw(now) {
     frame = 0;
-    let moving = false; let i = 0;
+    let moving = false; let i = 0; let lit = 0; for (const g of glowing) g.visible = false;
     for (const tile of held.values()) {
       const { start, goal } = tile;
       const t = tile.ms ? Math.min(1, Math.max(0, (now - tile.t0) / tile.ms)) : 1;
@@ -344,10 +346,11 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
       tile.now.s = start.s + (goal.s - start.s) * e; tile.now.held = t < .5 ? start.held : goal.held;
       if (i >= MAX) break;
       tiles.instanceMatrix.array.set(matrix.compose(tile.now.p, tile.now.q, scale.setScalar(Math.max(tile.now.s, 1e-4))).elements, i * 16);
+      if (tile.now.mark && !bared && lit < glowing.length) { const g = glowing[lit++]; g.visible = true; g.matrix.copy(matrix); g.matrixWorldNeedsUpdate = true; }
       look.array.set([tile.now.face, tile.now.held, tile.now.mark, tile.now.dim], i * 4);
       i++;
     }
-    for (const m of [tiles, lines, castTiles, ...rings]) m.count = i;
+    for (const m of [tiles, lines, castTiles]) m.count = i;
     tiles.instanceMatrix.needsUpdate = true; look.needsUpdate = true;
     if (shared.faces.value) {
       if (unpainted) { renderer.getDrawingBufferSize(pixels); painting.setSize(pixels.x, pixels.y); renderer.setRenderTarget(painting); renderer.clear(); renderer.render(top, camera); unpainted = false; }
