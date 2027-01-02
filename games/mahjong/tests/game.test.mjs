@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act, actions, deal, eventsFor, newGame, nextHand, view } from '../js/game.js';
+import { refused } from '../js/help.js';
 import { kindOf, parse, seededInt, shuffledWall } from '../js/tiles.js';
 import { checkTable, playGame } from './simulate.mjs';
 
@@ -81,6 +82,8 @@ test('食換: the tile taken, or the other end of the run, cannot go straight ou
   act(game, 1, actions(game, 1).find((a) => a.type === 'chow' && a.tiles.map(kindOf).join() === '4,5'));
   const out = new Set(actions(game, 1).map((a) => kindOf(a.tile)));
   assert.ok(!out.has(3) && !out.has(6) && out.has(12));
+  assert.deepEqual(refused(view(game, 1)).map(kindOf), [3, 6], 'and the page shows which');
+  assert.deepEqual(refused(view(game, 0)), [], 'only on the turn itself');
 });
 
 test('食糊 on a discard: 全銃 and 半銃', () => {

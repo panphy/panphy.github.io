@@ -129,7 +129,7 @@ function wallOf(seen) {
 }
 export const wallEnd = (end) => { const { i, side, up, ...pose } = (end === 'back' ? standing.at(-1) : standing[0]) ?? { ...PILE() }; return pose; }; // where the next tile is drawn from
 let standing = [];
-export function layout(seen, table, { lifted = null, reveal = false } = {}) {
+export function layout(seen, table, { lifted = null, reveal = false, refused = [] } = {}) {
   const poses = new Map(); const rows = racks(table);
   standing = wallOf(seen); for (const { i, side, up, ...pose } of standing) poses.set(`w${i}`, pose);
   const place = (seat) => (seat - seen.seat + 4) % 4;
@@ -192,7 +192,7 @@ export function layout(seen, table, { lifted = null, reveal = false } = {}) {
     hand.forEach((tile) => {
       if (tile === drawn) x += HAND.gap;
       const up = tile === lifted;
-      poses.set(`t${tile}`, table.heldPose(x + w / 2, y - (up ? 13 : 0), w * .985, { face: kindOf(tile) }));
+      poses.set(`t${tile}`, table.heldPose(x + w / 2, y - (up ? 13 : 0), w * .985, { face: kindOf(tile), dim: refused.includes(tile) ? 1 : 0 }));
       spots.push({ tile, x, w });
       x += w;
     });

@@ -9,7 +9,7 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/game.js` | One table: dealing, calls, payment, the deal passing on. Its header lists the functions |
 | `js/open.js` | Before the first hand, the dice thrown for the first dealer (擲莊). Opening the wall: the dealer throws three dice once, and their total picks the wall and the pair the deal starts from. Also who takes which tiles, and how long the page takes over each part, which the table server waits for |
 | `js/bot.js` | The computer player. It is given only what a person in its seat could see |
-| `js/help.js` | The 叫糊 hint |
+| `js/help.js` | The 叫糊 hint, and which tiles may not go out |
 | `js/main.js` | The page: runs a game or follows one on the table server, buttons, results, menus, saving |
 | `js/remote.js` | The connection to the table server: comes back after a dropout, and turns the seats so that the player is seat 0 |
 | `js/friends.js` | The sheets for a name, a code, an invitation and the table before the start |
@@ -96,7 +96,7 @@ They follow the Hong Kong Mahjong Association's general rules (香港麻雀總�
 Cases that are easy to get wrong:
 
 - 過水: a tile let go cannot be won on again until that player next draws. Other tiles can.
-- 食換 is not allowed: after 上 or 碰, the tile taken, or the one at the other end of the run, cannot go straight out.
+- 食換 is not allowed: after 上 or 碰, the tile taken, or the one at the other end of the run, cannot go straight out. These tiles turn gray, and touching one says why.
 - No 槓 straight after 上 or 碰, nor when the wall is empty.
 - 槓上開花 does not count if a flower came between the kong and the winning tile.
 - 海底撈月 is for drawing the last tile, not for winning on the last discard.

@@ -5,7 +5,7 @@ import { WHO } from './faces.js';
 import { codeLine, inviteSheet, lobbySheet, messageSheet, whoSheet } from './friends.js';
 import { ASCII, latinFont, letters, lettersOf } from './fonts.js';
 import { DEFAULTS, act, actions, deal, eventsFor, nextHand, seatWind, startGame, view } from './game.js';
-import { tooCheap, waiting } from './help.js';
+import { refused, tooCheap, waiting } from './help.js';
 import { createHome } from './home.js';
 import { throwDice } from './dice.js';
 import { PACE, TURNS, opening, totalOf, turnTime, wallStart } from './open.js';
@@ -101,7 +101,7 @@ function paintMood() {
 // Puts the tiles, name tags and hints where `state` (by default what the player sees now) has them.
 function show({ state = seen, ms = 260, from = {}, reveal = state.phase === 'over' || state.phase === 'end' } = {}) {
   if (!state?.players || !table) return;
-  const poses = layout(state, table, { lifted, reveal });
+  const poses = layout(state, table, { lifted, reveal, refused: refused(state) });
   const time = calm.matches ? 0 : ms;
   for (const key of table.keys()) if (!poses.has(key) && !key.startsWith('f')) table.remove(key);
   for (const [key, pose] of poses) table.place(key, pose, { ms: time, from: from[key] ?? null, ...(from[key]?.move ?? {}) });
@@ -152,12 +152,12 @@ function drawHand(state) {
   const box = $('hand');
   const buttons = new Map([...box.children].map((b) => [Number(b.dataset.tile), b]));
   const open = state.phase !== 'over' && state.phase !== 'end';
-  const wanted = open ? spots : [];
+  const wanted = open ? spots : []; const stays = refused(state);
   for (const [tile, b] of buttons) if (!wanted.some((s) => s.tile === tile)) b.remove();
   wanted.forEach((s, i) => {
     const b = buttons.get(s.tile) ?? h('button', { data: { tile: s.tile } });
     b.style.setProperty('--x', s.x); b.style.setProperty('--w', s.w);
-    b.setAttribute('aria-label', tileName(kindOf(s.tile))); b.setAttribute('aria-pressed', String(s.tile === lifted));
+    b.setAttribute('aria-label', tileName(kindOf(s.tile))); b.setAttribute('aria-pressed', String(s.tile === lifted)); b.setAttribute('aria-disabled', String(stays.includes(s.tile)));
     if (box.children[i] !== b) box.insertBefore(b, box.children[i] ?? null);
   });
 }
@@ -529,7 +529,10 @@ function drawCalls(list) {
 }
 
 const mayDiscard = (tile) => (answer && seen.phase === 'turn' ? seen.actions.find((a) => a.type === 'discard' && a.tile === tile) : null);
-function lift(tile) { if (lifted === tile) return; lifted = tile; sound.lift(); show({ ms: 110 }); }
+function lift(tile) {
+  if (answer && refused(seen).includes(tile)) { const why = t(seen.players[ME].melds.at(-1).type === 'chow' ? 'afterChow' : 'afterPong'); toast(why, -1, 2600); $('say').textContent = why; }
+  if (lifted === tile) return; lifted = tile; sound.lift(); show({ ms: 110 });
+}
 function throwTile(tile) { const action = mayDiscard(tile); if (action) { lifted = null; answer(action); } else if (answer && seen.phase === 'turn') { lift(tile); shake(tile); } }
 function shake(tile) { $('hand').querySelector(`[data-tile="${tile}"]`)?.animate([{ transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'none' }], 160); }
 

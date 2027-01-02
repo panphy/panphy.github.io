@@ -7,7 +7,7 @@ const WORDS = {
   menu: ['選單', 'Menu'], full_on: ['全螢幕', 'Full screen'], full_off: ['離開全螢幕', 'Exit full screen'], leave: ['返主頁', 'Main menu'], play: ['繼續打', 'Keep playing'],
   you: ['你', 'You'], left: ['餘', 'Left'], dealer: ['莊', 'Dealer'], hand: ['你的牌', 'Your tiles'], points: ['分', 'points'],
   pass: ['過', 'Pass'], chow: ['上', 'Chow'], pong: ['碰', 'Pong'], kong: ['槓', 'Kong'], win: ['食糊', 'Win'], selfWin: ['自摸', 'Win'], flowerWin: ['食糊', 'Win'],
-  waiting: ['叫', 'Waiting'], tooCheap: ['未夠番', 'Not enough faan'], draw: ['流局', 'Drawn hand'], next: ['下一局', 'Next hand'], finish: ['睇總分', 'Final scores'], again: ['再打過', 'Play again'],
+  waiting: ['叫', 'Waiting'], tooCheap: ['未夠番', 'Not enough faan'], afterChow: ['上完唔可以即刻打呢隻，下次先打得', 'Not straight after a chow. You can throw it next turn.'], afterPong: ['碰完唔可以即刻打呢隻，下次先打得', 'Not straight after a pong. You can throw it next turn.'], draw: ['流局', 'Drawn hand'], next: ['下一局', 'Next hand'], finish: ['睇總分', 'Final scores'], again: ['再打過', 'Play again'],
   table: ['睇枱面', 'See the table'], result: ['睇結果', 'See the result'], total: ['總分', 'Total'], thisHand: ['今局', 'This hand'], faan: ['番', 'faan'], limit: ['爆棚', 'Limit'],
   finalScores: ['打完一場', 'Final scores'], seatWind: ['門風', 'Seat wind'],
   players: ['牌腳', 'Players'], face: ['頭像', 'Avatar'], pickFace: ['揀頭像', 'Choose an avatar'], random: ['隨機', 'Random'],
