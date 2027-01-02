@@ -19,7 +19,7 @@ import * as music from './music.js';
 import { createWash } from './wash.js';
 import { DIE, TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanHow, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
-import { kindOf, parse, secureInt } from './tiles.js';
+import { kindOf, parse, secureInt, seededInt } from './tiles.js';
 import { choice, closeSheet, h, lacquer, onTornPaper, pictureOf, piece, sheet, tilePicture, tipped } from './ui.js';
 
 const ME = 0; const SEATS = [0, 1, 2, 3];
@@ -90,8 +90,13 @@ function stir() { scene.move(!home.hidden && !document.hidden, calm.matches); }
 calm.addEventListener('change', stir);
 
 const mood = () => settings.mood !== 'auto' ? settings.mood : seen ? ROUND_MOODS[seen.round] : 'home';
+// Another set of tiles for each round, by chance but the same whenever this game is opened.
+function anySet() {
+  const random = seededInt(link ? Number(link.code) + (seen?.firstDealer ?? 0) : crowd);
+  return MAKES.map((name) => [random(1e9), name]).sort((a, b) => a[0] - b[0])[seen?.round ?? 0][1];
+}
 function paintMood() {
-  const name = mood(); const tiles = settings.tiles === 'auto' ? MOODS[name].tiles : settings.tiles;
+  const name = mood(); const tiles = settings.tiles === 'auto' ? anySet() : settings.tiles;
   document.body.dataset.mood = name; document.body.dataset.tiles = tiles;
   document.body.classList.toggle('at-home', !home.hidden);
   const edge = home.hidden ? MOODS[name].table : '#7f9b8c'; document.querySelector('meta[name="theme-color"]').content = edge; document.documentElement.style.setProperty('--standalone-top-bg', edge);
@@ -848,7 +853,7 @@ function settingsSheet(back) {
   sheet(app, [h('h2', t('settings')),
     h('div.setting', h('span.setting-name', t('face')), h('div.cast', faceButton(ME, () => settingsSheet(back)))),
     choice(t('mood'), ['auto', ...Object.keys(MOODS)].map((m) => ({ value: m, label: t(m) })), settings.mood, set('mood', paintMood)),
-    choice(t('tiles'), [{ value: 'auto', label: t('withTable') }, ...MAKES.map((m) => ({ value: m, label: [tileBack(m), t(m)] }))], settings.tiles, set('tiles', paintMood)),
+    choice(t('tiles'), [{ value: 'auto', label: t('random') }, ...MAKES.map((m) => ({ value: m, label: [tileBack(m), t(m)] }))], settings.tiles, set('tiles', paintMood)),
     choice(t('tap'), [{ value: false, label: t('twoTaps') }, { value: true, label: t('oneTap') }], settings.oneTap, set('oneTap')),
     choice(t('showWaits'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.waits, set('waits', drawHint)),
     choice(t('count'), [{ value: true, label: t('on') }, { value: false, label: t('off') }], settings.count, set('count')),
