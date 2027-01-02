@@ -5,7 +5,7 @@ import { isWinningShape, scoreHand, waits } from './score.js';
 const mine = (seen) => {
   const p = seen.players[seen.seat];
   return {
-    melds: p.melds.map((m) => ({ type: m.type, kind: Math.min(...m.tiles.map(kindOf)), concealed: m.concealed })),
+    melds: p.melds.map((m) => ({ type: m.type, kind: Math.min(...m.tiles.map(kindOf)) })),
     flowers: p.flowers.map(kindOf), seatWind: (seen.seat - seen.dealer + 4) % 4, roundWind: seen.round
   };
 };
@@ -16,7 +16,7 @@ export function waiting(seen, hand) {
   const me = mine(seen);
   const kinds = hand.map(kindOf);
   const sight = countKinds(kinds);
-  for (const p of seen.players) for (const t of [...p.discards, ...p.melds.flatMap((m) => m.tiles)]) if (t !== null) sight[kindOf(t)]++;
+  for (const p of seen.players) for (const t of [...p.discards, ...p.melds.flatMap((m) => m.tiles)]) sight[kindOf(t)]++;
   return waits(kinds, me.melds.length).map((kind) => ({
     kind, left: Math.max(0, 4 - sight[kind]),
     faan: scoreHand({ ...me, hand: [...kinds, kind], win: { kind, self: false, robbed: false, lastTile: false, kongs: 0, first: null } })?.faan ?? 0

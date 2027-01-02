@@ -80,29 +80,29 @@ Then open `http://localhost:8000/games/mahjong.html`; each player needs a separa
 
 ## Rules
 
-They follow the Hong Kong Mahjong Association's general rules ([香港麻雀總例](https://docs.google.com/document/d/1TgdYpE_5Qiht_lBco3BqN_ijZJDRWugwzRzv946raq0/edit), 2025; a copy may be in `reference/`, which stays local because the association holds the copyright), with 半辣上 points and 10 faan as the limit. Rules that differ between tables are the options in `DEFAULTS` (`game.js`).
+They follow this edition of the Hong Kong Mahjong Association's general rules ([香港麻雀總例](https://docs.google.com/document/d/1TgdYpE_5Qiht_lBco3BqN_ijZJDRWugwzRzv946raq0/edit), 2025; a copy may be in `reference/`, which stays local because the association holds the copyright), with 半辣上 points at half its scale and 10 faan as the limit. The association's 2026 tournament edition differs in places. Rules that differ between tables are the options in `DEFAULTS` (`game.js`).
 
 | Faan | Hands |
 | --- | --- |
-| 1 | 平糊, 自摸, 門前清, 無花, each 正花, 門風, 圈風, 中, 發, 白, 搶槓, 海底撈月, 花么九 (added to 對對糊) |
-| 2 | 一台花, 槓上開花 (自摸 included) |
+| 1 | 平糊, 自摸, 無花, each 正花, 一台花 (正花 added), 門風, 圈風, 中, 發, 白, 搶槓, 海底撈月, 花么九 (added to 對對糊) |
+| 2 | 槓上開花 (自摸 included) |
 | 3 | 對對糊, 混一色, 花糊 (seven flowers) |
 | 5 | 小三元 (dragons included) |
-| 6 | 小四喜 (混一色 included) |
 | 7 | 清一色 |
-| 8 | 大三元 (dragons included), 槓上槓 (自摸 included) |
-| 10 | 大四喜, 字一色, 清么九, 坎坎糊, 九子連環, 十八羅漢, 十三么, 天糊, 地糊, 人糊, 大花糊 |
+| 8 | 大三元 (dragons included) |
+| 10 | 小四喜, 大四喜, 字一色, 清么九, 坎坎糊, 九子連環, 十八羅漢, 槓上槓, 十三么, 天糊, 地糊, 大花糊 |
 
 Cases that are easy to get wrong:
 
-- 過水: a tile let go cannot be won on again until that player next draws. Other tiles can.
+- 過水: a tile let go, or drawn and thrown, cannot be won on until that player next draws. Other tiles can. It can still be called, unless that would make somebody liable under 包自摸.
 - 食換 is not allowed, unless the house rule `swapCalls` is on: after 上 or 碰, the tile taken, or the one at the other end of the run, cannot go straight out. These tiles turn gray, and touching one says why.
 - No 槓 straight after 上 or 碰, nor when the wall is empty.
 - 槓上開花 does not count if a flower came between the kong and the winning tile.
 - 海底撈月 is for drawing the last tile, not for winning on the last discard.
-- 坎坎糊 may take a discard only to complete the pair, and its sets may be 暗槓. 九子連環 may take one only when waiting on all nine tiles.
-- 搶槓 is paid as a self-draw, all of it by the player who made the kong. Only 十三么 may rob a 暗槓.
-- 包自摸 covers the fourth exposed set and the third exposed set of dragons; a 暗槓 is not one of them. A later one replaces an earlier one.
-- 七對子 is not used, and the dealer gets no extra faan.
+- 坎坎糊 may take a discard only to complete the pair, and has no kong, not even 暗槓. 九子連環 may take one only when waiting on all nine tiles.
+- 搶槓 is paid as a self-draw, all of it by the player who made the kong. Only 十三么 may rob a 暗槓, which lies open for all to see.
+- 包自摸 covers the fourth set on the table and the third set of dragons. A 暗槓 counts as one of them, but nobody is liable for it. A later one replaces an earlier one.
+- 花糊 may add 海底撈月 or 槓上開花 (one faan here), but not 自摸.
+- 七對子 and 人糊 are not used, 門前清 is only for games without flowers, and the dealer gets no extra faan.
 
 © PanPhy Labs. All rights reserved.

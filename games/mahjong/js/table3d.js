@@ -290,7 +290,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
     const near = more.near ?? 1; // below 1: in front of the other held tiles, at the same size
     ray.multiplyScalar(-HELD_DEPTH * near / ray.z);
     const p = ray.applyMatrix4(camera.matrixWorld);
-    const q = camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), more.flip ? .2 + Math.PI : -.20));
+    const q = camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -.20));
     return { p, q, s: w * near * 2 * HELD_DEPTH * HALF_WIDTH / BASE.w / TILE.w, held: 1, ...more };
   }
   // Where a point of the table appears, in base pixels of the clear area.
