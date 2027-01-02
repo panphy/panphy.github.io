@@ -10,7 +10,8 @@ const RULES = {
   payment: [{ value: 'full', label: 'full', note: 'fullNote' }, { value: 'half', label: 'half', note: 'halfNote' }],
   multipleWins: [{ value: false, label: 'single', note: 'singleNote' }, { value: true, label: 'several', note: 'severalNote' }],
   dealerStaysOnDraw: [{ value: false, label: 'passes' }, { value: true, label: 'stays' }],
-  liability: flag('liabilityNote'), flowerWins: flag('flowerWinsNote')
+  liability: flag('liabilityNote'), flowerWins: flag('flowerWinsNote'),
+  swapCalls: [{ value: false, label: 'notAllowed', note: 'noSwapNote' }, { value: true, label: 'allowed', note: 'swapNote' }]
 };
 const PACE = { pace: ['normal', 'slow', 'none'].map((value) => ({ value, label: `pace_${value}`, ...(value === 'none' ? {} : { note: `pace_${value}Note` }) })) };
 const shown = (options) => Object.entries({ ...RULES, ...('pace' in options ? PACE : {}) }).filter(([key]) => key in options);

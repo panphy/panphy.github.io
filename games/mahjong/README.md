@@ -96,7 +96,7 @@ They follow the Hong Kong Mahjong Association's general rules (香港麻雀總�
 Cases that are easy to get wrong:
 
 - 過水: a tile let go cannot be won on again until that player next draws. Other tiles can.
-- 食換 is not allowed: after 上 or 碰, the tile taken, or the one at the other end of the run, cannot go straight out. These tiles turn gray, and touching one says why.
+- 食換 is not allowed, unless the house rule `swapCalls` is on: after 上 or 碰, the tile taken, or the one at the other end of the run, cannot go straight out. These tiles turn gray, and touching one says why.
 - No 槓 straight after 上 or 碰, nor when the wall is empty.
 - 槓上開花 does not count if a flower came between the kong and the winning tile.
 - 海底撈月 is for drawing the last tile, not for winning on the last discard.
