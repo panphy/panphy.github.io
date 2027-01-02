@@ -24,6 +24,7 @@ export const DEFAULTS = {
   dealerStaysOnDraw: false, // after 流局
   liability: true,    // 包自摸: twelve tiles and three dragons
   flowerWins: true,   // 花糊
+  swapCalls: false,   // 食換: straight after 上 or 碰, letting go of a tile that does the same as the one taken
   level: 'normal'     // how well the computer plays: 'easy', 'normal' or 'hard' (bot.js)
 };
 const SEATS = [0, 1, 2, 3];
@@ -295,9 +296,9 @@ function takeTile(game, seat, action, claim, events) {
   p.waitingFlowers = false;
   p.turns++;
   events.push({ type: action.type, seat, from: claim.from, tile: claim.tile, meld: p.melds.length - 1 });
-  // 食換 is not allowed: the tile taken, or the one at the other end of the run, cannot go straight out.
-  game.banned = [kind];
-  if (action.type === 'chow') {
+  // Without 食換, the tile taken, or the one at the other end of the run, cannot go straight out.
+  game.banned = game.options.swapCalls ? [] : [kind];
+  if (action.type === 'chow' && !game.options.swapCalls) {
     const [a, b] = action.tiles.map(kindOf);
     if (b - a === 1) for (const other of [a - 1, b + 1]) if (other >= 0 && suitOf(other) === suitOf(kind)) game.banned.push(other);
   }

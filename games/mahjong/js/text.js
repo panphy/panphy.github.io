@@ -24,6 +24,8 @@ const WORDS = {
   dealerStaysOnDraw: ['流局之後', 'After a drawn hand'], passes: ['過莊', 'Deal passes'], stays: ['連莊', 'Dealer stays'],
   liability: ['包自摸', 'Liability'], liabilityNote: ['你打嘅牌畀人上或碰成第四組，或者碰齊中發白，之後佢自摸，三家要輸嘅分就由你一個包晒', 'If your discard gives someone their fourth open set, or their third set of dragons, and they then draw the winning tile, you pay for all three losers.'],
   flowerWins: ['花糊', 'Flower wins'], flowerWinsNote: ['摸到七隻或八隻花就可以食糊', 'Seven or eight flowers win.'],
+  swapCalls: ['食換', 'Swapping'], notAllowed: ['唔可以', 'Not allowed'], allowed: ['可以', 'Allowed'],
+  noSwapNote: ['上完或碰完，唔可以即刻打返同一隻牌，或者嗰組牌另一頭嘅牌', 'Straight after a call, you can’t throw the same tile, or the one at the other end of the run.'], swapNote: ['上完或碰完，打任何一隻都得', 'After a call, you can throw any tile.'],
   level: ['電腦程度', 'Computer players'], easy: ['新手', 'Beginner'], normal: ['普通', 'Normal'], hard: ['高手', 'Expert'],
   confirmNew: ['上局未打完，重新開枱會取代它。', 'This replaces the game you have not finished.'], failed: ['開不到枱，請檢查網絡再試。', 'The table did not load. Check your connection and try again.'], retry: ['再試', 'Try again'],
   alone: ['自己打', 'Play alone'], open: ['開枱', 'Host a table'], join: ['戥腳', 'Join a table'], sit: ['戥腳', 'Join'], name: ['你個名', 'Your name'], code: ['枱號', 'Table'], erase: ['刪除', 'Delete'],

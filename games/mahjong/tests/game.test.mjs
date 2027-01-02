@@ -86,6 +86,16 @@ test('食換: the tile taken, or the other end of the run, cannot go straight ou
   assert.deepEqual(refused(view(game, 0)), [], 'only on the turn itself');
 });
 
+test('食換 as a house rule: anything may go out after 上 or 碰', () => {
+  for (const type of ['chow', 'pong']) {
+    const game = table({ hands: ['4m147p258s東東南南西西北', '56m47m47p258s南西北發', '44m69m369p147s東中發', '18m258p369s西北中發白'], options: { swapCalls: true } });
+    drop(game, 0, '4m');
+    const seat = type === 'chow' ? 1 : 2; if (type === 'chow') for (const s of [2, 3]) if (actions(game, s).length) act(game, s, { type: 'pass' });
+    act(game, seat, actions(game, seat).find((a) => a.type === type));
+    assert.equal(actions(game, seat).filter((a) => a.type === 'discard').length, game.players[seat].hand.length); assert.deepEqual(refused(view(game, seat)), []);
+  }
+});
+
 test('食糊 on a discard: 全銃 and 半銃', () => {
   for (const [payment, change] of [['full', [-256, 0, 256, 0]], ['half', [-128, -64, 256, -64]]]) {
     const game = table({ hands: FOUR, options: { payment } });

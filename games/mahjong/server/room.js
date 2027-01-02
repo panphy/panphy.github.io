@@ -35,7 +35,7 @@ const SHOW = { flowers: 600, discard: 500, draw: 250, chow: 650, pong: 650, kong
 
 const CHOICES = {
   rounds: [1, 2, 3, 4], minFaan: [1, 3], payment: ['full', 'half'], multipleWins: [true, false],
-  dealerStaysOnDraw: [true, false], liability: [true, false], flowerWins: [true, false], level: LEVELS, pace: Object.keys(TIMES.pace)
+  dealerStaysOnDraw: [true, false], liability: [true, false], flowerWins: [true, false], swapCalls: [true, false], level: LEVELS, pace: Object.keys(TIMES.pace)
 };
 const SEATS = [0, 1, 2, 3];
 const empty = () => ({ key: null, name: null });
