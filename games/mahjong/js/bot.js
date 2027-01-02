@@ -1,7 +1,8 @@
 /* The computer player. It is given view(game, seat), so it knows only what a person in that seat would.
-   choose(seen) returns one of seen.actions, at the level in seen.options.level: 'easy' sometimes lets a useful
-   tile go or misses a call, 'normal' plays its own hand well, and 'hard' thinks one draw ahead, goes for hands
-   that pay more and, while its own is far off, keeps back tiles that others are likely to win on.
+   choose(seen) returns one of seen.actions, at the level in seen.options.level. 'steady' plays its own hand well;
+   it is nobody's choice, but stands in for people who have dropped out. 'normal' and 'easy' are the same player
+   being careless (CARELESS), so that a beginner can keep up. 'hard' thinks one draw ahead, goes for hands that pay
+   more and, while its own is far off, keeps back tiles that others are likely to win on.
 
    It follows several plans at once (any hand, one suit with or without honors, all pongs, 十三么), counts
    how many tiles each still needs, and weighs that against the faan the plan is likely to reach, so it
@@ -151,8 +152,9 @@ function costOf(counts, melds, f, detail = true) {
 }
 
 export const LEVELS = ['easy', 'normal', 'hard'];
-const SLIP = 70;   // easy: how far a discard may be from the best, in the units of costOf
-const MISSED = 30; // easy: calls not noticed, in a hundred
+// slip: how far a discard may be from the best, in the units of costOf. missed: calls not noticed, in a hundred.
+// unseen: tiles just drawn that go straight out without a thought, in a hundred, but never once the hand is waiting.
+const CARELESS = { easy: { slip: 70, missed: 50, unseen: 25 }, normal: { slip: 0, missed: 40, unseen: 30 } };
 // hard: how much danger weighs, by how many tiles its own hand still needs, and the danger it takes in its stride
 const CARE = [0, 0, 60, 150];
 const CALM = 1.5;
@@ -271,6 +273,7 @@ export function choose(seen, random = secureInt, level = seen.options.level ?? '
   const win = list.find((a) => a.type === 'win' || a.type === 'flowerWin');
   if (win) return win;
   const me = seen.players[seen.seat];
+  const careless = CARELESS[level];
   const f = facts(seen);
   if (level === 'hard') f.keen = f.min < 3 ? KEEN.quick : KEEN.big;
   const melds = infoOf(me.melds);
@@ -278,8 +281,9 @@ export function choose(seen, random = secureInt, level = seen.options.level ?? '
 
   if (seen.phase === 'turn') {
     const discards = list.filter((a) => a.type === 'discard');
-    let extra = null;
-    if (level === 'easy') extra = () => random(SLIP);
+    const drawn = discards.find((a) => a.tile === seen.drawn);
+    if (careless && drawn && !list.some((a) => a.type === 'kong') && tilesAway(counts, melds.length) > 0 && random(100) < careless.unseen) return drawn;
+    let extra = careless?.slip ? () => random(careless.slip) : null;
     if (level === 'hard') {
       const care = CARE[Math.min(3, Math.max(0, tilesAway(counts, melds.length)))];
       const risk = care ? dangers(seen, counts, f) : null;
@@ -300,7 +304,7 @@ export function choose(seen, random = secureInt, level = seen.options.level ?? '
   const pass = list.find((a) => a.type === 'pass');
   if (seen.phase !== 'claim') return pass;
   const kind = kindOf(seen.last.tile);
-  if (level === 'easy' && random(100) < MISSED) return pass;
+  if (careless && random(100) < careless.missed) return pass;
   let best = { action: pass, cost: costOf(counts, melds, f) - (f.keen?.call ?? 45) }; // a call must gain clearly
   for (const action of list) {
     if (action.type === 'pass') continue;

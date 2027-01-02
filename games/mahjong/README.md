@@ -57,7 +57,7 @@ The page shows only what `view` and `eventsFor` give seat 0, from the game in th
     node games/mahjong/tests/simulate.mjs 100 1 '{"minFaan":1}'
     node games/mahjong/tests/levels.mjs hard normal 600
 
-The second plays whole games between computer players and checks the table after every move. Pull request checks run only the first, so run both after a change. The third shows which of two computer levels is stronger, for changes to `bot.js`; a few hundred games are needed to tell.
+The second plays whole games between computer players and checks the table after every move. Pull request checks run only the first, so run both after a change. The third shows which of two computer levels is stronger (`steady` is the one that stands in for people who drop out), for changes to `bot.js`; a few hundred games are needed to tell.
 
 ## Table server
 
