@@ -20,7 +20,7 @@ const shown = (options) => Object.entries({ ...RULES, ...('pace' in options ? PA
 // changed({ key: value }) is called for each choice made. A time limit is offered if `options` has one. When something differs
 // from the usual rules, a button at the end puts them all back.
 export function ruleChoices(options, changed) {
-  const usual = { ...DEFAULTS, pace: 'normal' }; const odd = () => shown(options).filter(([key]) => options[key] !== usual[key]).map(([key]) => [key, usual[key]]);
+  const usual = { ...DEFAULTS, pace: 'slow' }; const odd = () => shown(options).filter(([key]) => options[key] !== usual[key]).map(([key]) => [key, usual[key]]);
   const box = h('div'); const set = (changes) => { Object.assign(options, changes); changed(changes); };
   const back = h('div.setting', h('span'), h('div', key(t('usualRules'), { onclick: () => { set(Object.fromEntries(odd())); draw(); box.querySelector('input:checked').focus(); } })));
   const draw = () => {

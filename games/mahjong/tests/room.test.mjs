@@ -4,7 +4,7 @@ import test from 'node:test';
 import { choose } from '../js/bot.js';
 import { actions } from '../js/game.js';
 import { firstTime, openingTime } from '../js/open.js';
-import { TIMES, away, cleanName, command, dueAt, enter, hostSeat, newRoom, stateFor, tick } from '../server/room.js';
+import { TIMES, away, cleanName, command, dueAt, enter, hostSeat, newRoom, stateFor, tick, withdraw } from '../server/room.js';
 import { checkTable } from './simulate.mjs';
 
 const key = (name) => `${name}-secret-secret-secret`;
@@ -17,11 +17,14 @@ function open(names, options = {}) {
   return room;
 }
 function start(names, options) {
-  const room = open(names, options);
+  const room = open(names, { pace: 'normal', ...options });
   assert.ok(command(room, key(names[0]), { type: 'start' }, T0));
   return room;
 }
 const at = (room, name) => room.seats.findIndex((s) => s.key === key(name));
+// Somebody new asks to join a game that has started, and the host answers.
+const ask = (room, name, now = T0) => enter(room, { key: key(name), name }, now);
+const admit = (room, by, yes = true, now = T0) => command(room, key(by), { type: 'admit', id: room.asking?.id, yes }, now);
 // Lets time pass until `stop`, or until nothing is due. Returns the time.
 function run(room, now, stop, onStep = () => {}) {
   for (let i = 0; i < 20000; i++) {
@@ -106,14 +109,14 @@ test('people sit down, the first is the host, and a fifth is refused', () => {
   }
 });
 
-test('someone who sits down in the last hand sees the final scores, and can go on as host', () => {
+test('someone who sits down after the last hand sees the scores, and can go on as host', () => {
   let room = start(['Ann'], { rounds: 1 }); let last; const here = (done, now) => { command(room, key('Ann'), { type: 'here' }, now); if (room.game.phase === 'over') last = [structuredClone(room), now]; };
   run(room, T0, () => room.stage === 'end', here);
   let now; [room, now] = last; // back to when the last hand was over
-  enter(room, { key: key('Bo'), name: 'Bo' }, now); const bo = () => stateFor(room, at(room, 'Bo'), [], now);
-  assert.equal(bo().seen, null);
+  ask(room, 'Bo', now); admit(room, 'Ann', true, now); const bo = () => stateFor(room, at(room, 'Bo'), [], now);
+  assert.equal(bo().seen.phase, 'over');
   now = run(room, now, () => room.stage === 'end');
-  assert.equal(bo().seen.phase, 'end'); assert.equal(bo().seats.some((s) => s?.waiting), false);
+  assert.equal(bo().seen.phase, 'end'); assert.deepEqual(ask(room, 'Cy', now), { error: 'over' });
   command(room, key('Ann'), { type: 'leave' }, now); assert.equal(bo().host, at(room, 'Bo'));
   assert.ok(command(room, key('Bo'), { type: 'again' }, now)); assert.equal(room.stage, 'lobby');
 });
@@ -125,7 +128,7 @@ test('names are tidied', () => {
 });
 
 test('only the host changes the rules or starts, and only to rules that exist', () => {
-  const room = open(['Ann', 'Bo']);
+  const room = open(['Ann', 'Bo']); assert.equal(room.options.pace, 'slow');
   assert.equal(command(room, key('Bo'), { type: 'start' }, T0), null);
   assert.equal(command(room, key('Bo'), { type: 'options', options: { minFaan: 1 } }, T0), null);
   command(room, key('Ann'), { type: 'options', options: { minFaan: 1, rounds: 99, __proto__: { a: 1 }, pace: 'none', level: 'cheat', nonsense: 1 } }, T0);
@@ -282,20 +285,46 @@ test('when everyone drops the game waits, then the table is cleared away', () =>
   assert.deepEqual(tick(room, back + TIMES.empty), { closed: true });
 });
 
-test('someone who comes late takes a computer\'s place from the next hand', () => {
-  const room = start(['Ann'], { pace: 'none' });
-  const { seat } = enter(room, { key: key('Bo'), name: 'Bo' }, T0);
-  const early = stateFor(room, seat, [{ type: 'deal' }], T0);
-  assert.equal(early.seen, null); assert.deepEqual(early.events, []); assert.equal(early.seats[seat].waiting, true);
-  assert.equal(command(room, key('Bo'), { type: 'act', move: room.move, action: actions(room.game, seat)[0] }, T0), null);
-  const hand = room.game.hands; let now = T0;
-  while (room.game.hands === hand) {
-    const ann = at(room, 'Ann');
-    if (room.game.phase === 'over' && !room.seats[ann].ready) command(room, key('Ann'), { type: 'ready', move: room.move }, now);
-    else if (actions(room.game, ann).length) command(room, key('Ann'), { type: 'act', move: room.move, action: choose(stateFor(room, ann, [], now).seen) }, now);
-    else { now = Math.max(now, dueAt(room, now)); tick(room, now); }
+test('someone new joins a game at once in place of a computer player, if the host agrees', () => {
+  const seats = [0, 0, 0, 0];
+  for (let i = 0; i < 60; i++) {
+    const room = start(['Ann']); const before = structuredClone(room.game); const ann = at(room, 'Ann');
+    assert.deepEqual(ask(room, 'Bo'), { asking: true }); assert.equal(at(room, 'Bo'), -1);
+    const { asking } = stateFor(room, ann, [], T0); assert.deepEqual([asking.name, asking.by], ['Bo', ann]); assert.ok(!JSON.stringify(asking).includes('secret'));
+    assert.deepEqual(admit(room, 'Ann'), { events: [], to: 'all', asker: key('Bo'), why: null });
+    const bo = at(room, 'Bo'); assert.notEqual(bo, ann); seats[(bo - ann + 4) % 4]++;
+    assert.deepEqual(room.game, before); assert.deepEqual(stateFor(room, bo, [], T0).seen.players[bo].hand, before.players[bo].hand, 'the hand that was being played there');
+    assert.equal(stateFor(room, ann, [], T0).asking, null);
   }
-  assert.ok(stateFor(room, seat, [], now).seen.players[seat].hand);
+  assert.ok(seats.slice(1).every((n) => n > 5), `any of the three seats: ${seats}`);
+});
+
+test('the game stands still while the host decides, and goes on with the time that was left', () => {
+  const room = start(['Ann', 'Bo']); let now = run(room, T0, (r) => r.game.phase === 'turn' && r.seats[r.game.turn].key, () => { for (const s of room.seats) s.missed = 0; });
+  const seat = room.game.turn; const who = room.seats[seat].key; const { move } = room; now = room.since + 5000; const { left } = stateFor(room, seat, [], now); assert.equal(left, 15000);
+  ask(room, 'Cy', now); const action = actions(room.game, seat).find((a) => a.type === 'discard'); const still = JSON.stringify(room.game);
+  assert.equal(stateFor(room, seat, [], now + 9000).left, null); assert.equal(command(room, who, { type: 'act', move, action }, now + 9000), null); assert.equal(tick(room, now + 20000), null);
+  const other = key('Ann') === room.seats[hostSeat(room, now)].key ? 'Bo' : 'Ann'; assert.equal(admit(room, other, true, now + 20000), null, 'only the host is asked');
+  assert.equal(command(room, key('Ann'), { type: 'admit', id: room.asking.id + 1, yes: true }, now + 20000), null); assert.equal(command(room, key('Ann'), { type: 'admit', id: room.asking.id }, now + 20000), null);
+  assert.equal(admit(room, 'Ann', false, now + 20000).why, 'declined'); assert.equal(at(room, 'Cy'), -1);
+  assert.equal(JSON.stringify(room.game), still); assert.equal(stateFor(room, seat, [], now + 20000).left, left); assert.ok(command(room, who, { type: 'act', move, action }, now + 20000));
+});
+
+test('a question to the host ends by itself', () => {
+  const room = start(['Ann', 'Bo']); ask(room, 'Cy'); assert.deepEqual(ask(room, 'Di'), { error: 'later' }, 'one at a time'); assert.deepEqual(ask(room, 'Cy'), { asking: true }, 'the same person again, on a new connection');
+  assert.equal(dueAt(room, T0), T0 + TIMES.ask); assert.equal(tick(room, T0 + TIMES.ask).why, 'noAnswer'); assert.equal(room.asking, null);
+  let now = T0 + TIMES.ask; ask(room, 'Cy', now); assert.equal(withdraw(room, key('Bo'), now), null); assert.equal(withdraw(room, key('Cy'), now).why, 'left'); assert.equal(withdraw(room, key('Cy'), now), null);
+  ask(room, 'Cy', now); away(room, key('Ann'), now); assert.equal(stateFor(room, at(room, 'Bo'), [], now).asking.by, at(room, 'Bo'), 'the next person answers for a host without a connection');
+  away(room, key('Bo'), now); assert.equal(dueAt(room, now), now); assert.equal(tick(room, now).why, 'empty'); assert.deepEqual(ask(room, 'Cy', now), { error: 'empty' });
+  for (const name of ['Ann', 'Bo']) enter(room, { key: key(name) }, now);
+  command(room, key('Bo'), { type: 'leave' }, now); ask(room, 'Cy', now); admit(room, 'Ann', true, now); assert.deepEqual(ask(room, 'Di', now), { error: 'later' }, 'asked too often');
+  now += TIMES.askAgain; ask(room, 'Di', now); assert.ok(room.asking); enter(room, { key: key('Bo'), name: 'Bo' }, now); assert.ok(at(room, 'Bo') >= 0, 'whoever left comes back without asking'); assert.ok(room.asking); admit(room, 'Ann', true, now);
+  now += TIMES.askAgain; assert.deepEqual(ask(room, 'Ed', now), { error: 'full' });
+});
+
+test('if the last seat goes while somebody asks for it, they are told at once', () => {
+  const room = start(['Ann', 'Bo', 'Cy', 'Di']); command(room, key('Di'), { type: 'leave' }, T0); ask(room, 'Ed'); enter(room, { key: key('Di'), name: 'Di' }, T0);
+  assert.equal(dueAt(room, T0), T0); assert.equal(tick(room, T0).why, 'full');
 });
 
 test('leaving and being removed free the seat; the removed cannot return', () => {
@@ -306,19 +335,30 @@ test('leaving and being removed free the seat; the removed cannot return', () =>
   assert.ok(command(room, key('Ann'), { type: 'leave' }, T0));
   assert.equal(hostSeat(room, T0), at(room, 'Bo'));
   assert.ok(command(room, key('Bo'), { type: 'leave' }, T0));
-  assert.deepEqual(tick(room, T0 + TIMES.vacant), { closed: true });
+  assert.equal(tick(room, T0 + TIMES.vacant), null, 'they may come back to the game'); assert.deepEqual(tick(room, T0 + TIMES.empty), { closed: true });
+  const early = open(['Ann']); command(early, key('Ann'), { type: 'leave' }, T0); assert.deepEqual(tick(early, T0 + TIMES.vacant), { closed: true });
 });
 
 
-test('whoever leaves during a game and joins again gets their own seat and score back', () => {
+test('whoever leaves during a game and joins again is back at once in their own seat, with the same hand', () => {
   for (let i = 0; i < 40; i++) {
-    const room = start(['Ann', 'Bo']); const seat = at(room, 'Bo');
+    const room = start(['Ann', 'Bo']); const seat = at(room, 'Bo'); const { hand } = stateFor(room, seat, [], T0).seen.players[seat]; command(room, key('Bo'), { type: 'hand', hand: true }, T0);
     command(room, key('Bo'), { type: 'leave' }, T0); assert.ok(!JSON.stringify(stateFor(room, at(room, 'Ann'), [], T0)).includes('secret'));
-    assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo' }, T0), { seat });
+    assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo' }, T0), { seat }); assert.deepEqual(stateFor(room, seat, [], T0).seen.players[seat].hand, hand);
   }
+  const room = start(['Ann']); const seat = at(room, 'Ann'); command(room, key('Ann'), { type: 'leave' }, T0); const later = T0 + 20 * 60000; // also when nobody else was there
+  assert.equal(tick(room, later), null); enter(room, { key: key('Ann'), name: 'Ann' }, later); assert.equal(at(room, 'Ann'), seat); assert.ok(dueAt(room, later) >= later && room.since >= later, 'with a full turn');
+});
+
+test('the seat of somebody who left is the last to be given away', () => {
   const room = start(['Ann', 'Bo']); const seat = at(room, 'Bo'); command(room, key('Bo'), { type: 'leave' }, T0);
-  for (const name of ['Cy', 'Di', 'Ed']) assert.equal(enter(room, { key: key(name), name }, T0).error, undefined, 'it is not kept from anybody else');
-  assert.notEqual(at(room, 'Bo'), seat); assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo' }, T0), { error: 'full' });
+  for (const name of ['Cy', 'Di']) { ask(room, name); admit(room, 'Ann'); assert.notEqual(at(room, name), seat); }
+  ask(room, 'Ed'); admit(room, 'Ann'); assert.equal(at(room, 'Ed'), seat); assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo' }, T0), { error: 'full' });
+});
+
+test('who sits next to whom is by chance, also for whoever joins second', () => {
+  const next = [0, 0, 0, 0]; for (let i = 0; i < 6000; i++) { const room = start(['Ann', 'Bo']); next[(at(room, 'Bo') - at(room, 'Ann') + 4) % 4]++; }
+  assert.ok(next.slice(1).every((n) => Math.abs(n - 2000) < 220), `${next}`);
 });
 
 test('nobody is told that a computer player could have called a tile and did not', () => {

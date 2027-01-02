@@ -6,7 +6,7 @@ import { act, actions, deal, eventsFor, newGame, nextHand, startGame, view } fro
 import { sit, turned } from '../js/remote.js';
 
 const SEATS = [0, 1, 2, 3];
-const people = ['Ann', null, 'Cy', null].map((name) => name && { name, here: true, asleep: false, ready: false, waiting: false });
+const people = ['Ann', null, 'Cy', null].map((name) => name && { name, here: true, asleep: false, ready: false });
 const message = (game, you, events = []) => ({ type: 'state', move: 1, you, host: 2, seats: people, seen: game && view(game, you), events: eventsFor(events, you), left: null });
 
 test('turned to any seat, a game is the same game', () => {
@@ -134,6 +134,13 @@ test('leaving is heard by the table, with or without a connection, and then it i
   assert.equal(early.made[0].sent.at(-1), leave); assert.deepEqual(early.log, []); t.mock.timers.reset();
   const { made, log, link } = setup(t); made[0].open(); made[0].say(lobby(1)); link.leave(); made[0].cut();
   for (let i = 0; i < 9; i++) { t.mock.timers.tick(20000); made.at(-1).cut(); } assert.ok(made.length <= 5, 'it does not try for ever'); assert.deepEqual(log, []);
+});
+
+test('whoever waits for the host is told so, and may give up or get in', (t) => {
+  let waits = 0; const more = { waits: () => { waits++; } }; const leave = JSON.stringify({ type: 'leave' });
+  const one = setup(t, more); one.made[0].open(); one.made[0].say({ type: 'wait' }); assert.equal(waits, 1); assert.equal(one.link.waiting(), 0); one.link.leave(); assert.equal(one.made[0].sent.at(-1), leave); one.made[0].say({ type: 'refused', why: 'left' }); assert.deepEqual(one.log, []); t.mock.timers.reset();
+  const two = setup(t, more); two.made[0].open(); two.made[0].say({ type: 'wait' }); two.made[0].cut(); t.mock.timers.tick(1000); two.made[1].open(); assert.equal(JSON.parse(two.made[1].sent[0]).back, false, 'it asks again'); two.made[1].say({ type: 'wait' }); two.made[1].say(lobby(1)); assert.equal(two.link.waiting(), 1); two.link.close();
+  assert.equal(turned({ ...message(null, 2), asking: { id: 1, name: 'Bo', by: 2 } }).asking.by, 0);
 });
 
 test('a refusal, or the same person on another page, ends it', (t) => {
