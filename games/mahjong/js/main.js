@@ -150,9 +150,7 @@ function drawSeats(state) {
         return h(`span.flower${(kind - 34) % 4 === wind ? '.own' : ''}`, { role: 'img', 'aria-label': tileName(kind), title: tileName(kind), style: `--i:${kind - 34}` });
       })));
   });
-  const mine = acting === ME && spots.length ? clockBar() : null; // the player's own runs along the top of the tiles
-  if (mine) { const end = spots.at(-1); mine.style.left = `calc(${spots[0].x} * var(--u))`; mine.style.width = `calc(${end.x + end.w - spots[0].x} * var(--u))`; }
-  $('seats').replaceChildren(plates[0], plates[3], plates[2], plates[1], mine ?? '');
+  $('seats').replaceChildren(plates[0], plates[3], plates[2], plates[1]);
   if (acting !== grown) { grown = acting; if (acting !== null && !calm.matches) plates[acting].firstChild.animate({ scale: [.81, 1.05, 1] }, { duration: 260, easing: 'ease-out' }); }
   spread(); talk.follow();
 }
@@ -172,7 +170,8 @@ function drawHand(state) {
   });
 }
 
-// Time running out: a bar over the last ten seconds, for whoever is thinking.
+// Time running out: a bar over the last ten seconds on the name of whoever is thinking, and on the button to the next hand. The player's
+// own time is told by the edge of the screen (remind).
 let clock = null;
 function clockBar() {
   if (!clock) return null;
@@ -181,7 +180,9 @@ function clockBar() {
 function setClock(state) {
   if (state?.left === null || state?.left === undefined) { clock = null; return; }
   const at = state.at + state.left;
-  if (!clock || Math.abs(clock.at - at) > 400) clock = { at, span: Math.max(1000, Math.min(10000, at - performance.now())) };
+  if (clock && Math.abs(clock.at - at) <= 400) return;
+  const left = at - performance.now(); clock = { at, span: Math.max(1000, Math.min(10000, left)), warn: Math.max(500, Math.min(10000, left / 2)) };
+  if (answer) remind(); // choosing between several ways to 上 or 槓 gives more time
 }
 
 // One line that stays: the connection is lost, or the computer is playing for the player.
@@ -514,21 +515,24 @@ function askPlayer() {
   });
 }
 
-// Someone who has done nothing for a while on their turn sees the edge of the screen breathe until they touch something: slowly and yellow at
-// first, then faster and orange, and at last very fast and red, before their time is up if there is a limit.
-const GLOW = [[255, 200, 0], [255, 112, 0], [255, 20, 12]]; const [SLOW, FAST] = [2800, 620];
+// The edge of the screen breathes on the player's turn. With a time limit it is the clock: over the last ten seconds (or half of a shorter
+// time) it goes from yellow to orange to red, faster and faster, whatever they touch. Without one it only reminds somebody who has done
+// nothing for a while, so it stays yellow, and any touch ends it.
+const GLOW = [[255, 200, 0], [255, 112, 0], [255, 20, 12]]; const [SLOW, QUICK, FAST] = [2800, 1100, 620];
 let nudge = 0; let breath = null;
 function remind() {
   clearTimeout(nudge); breath?.cancel(); breath = null; $('nudge').hidden = true;
-  if (answer) nudge = setTimeout(() => { $('nudge').hidden = false; $('nudge').classList.toggle('timed', Boolean(clock)); breathe(performance.now(), Math.min(14000, clock ? (clock.at - performance.now()) / 2 : Infinity)); }, Math.min(8000, clock ? (clock.at - performance.now()) / 2 : Infinity));
+  if (answer) nudge = setTimeout(() => { $('nudge').hidden = false; breathe(performance.now()); }, clock ? clock.at - clock.warn - performance.now() : 8000);
 }
-function breathe(from, span) {
-  const heat = Math.min(1, (performance.now() - from) / Math.max(1, span)); const step = heat < .5 ? 0 : 1; const mix = heat * 2 - step;
-  $('nudge').style.setProperty('--glow', GLOW[step].map((v, i) => Math.round(v + (GLOW[step + 1][i] - v) * mix)).join(' '));
-  if (calm.matches) return;
-  breath = $('nudge').animate({ opacity: [0, 1, 0] }, { duration: SLOW * (FAST / SLOW) ** heat, easing: 'ease-in-out' }); breath.onfinish = () => breathe(from, span);
+function breathe(from) {
+  const now = performance.now(); const heat = Math.max(0, Math.min(1, clock ? 1 - (clock.at - now) / clock.warn : (now - from) / 14000));
+  const slow = clock ? Math.max(FAST, Math.min(SLOW, clock.warn / 3.5)) : SLOW; // a short time has time for every color too
+  const warmth = clock ? heat * 2 : 0; const step = warmth < 1 ? 0 : 1;
+  $('nudge').style.setProperty('--glow', GLOW[step].map((v, i) => Math.round(v + (GLOW[step + 1][i] - v) * (warmth - step))).join(' '));
+  if (calm.matches) { if (clock) nudge = setTimeout(breathe, 500, from); return; }
+  breath = $('nudge').animate({ opacity: [0, 1, 0] }, { duration: slow * ((clock ? FAST : QUICK) / slow) ** heat, easing: 'ease-in-out' }); breath.onfinish = () => breathe(from);
 }
-for (const touch of ['pointerdown', 'keydown']) addEventListener(touch, () => { if (answer) remind(); });
+for (const touch of ['pointerdown', 'keydown']) addEventListener(touch, () => { if (answer && !clock) remind(); });
 
 function stopAsking() {
   answer = null; remind(); $('calls').replaceChildren(); if (seen?.mayDraw) seen.mayDraw = false;
@@ -541,14 +545,14 @@ function drawCalls(list) {
   const order = ['pass', 'chow', 'pong', 'kong', 'win', 'flowerWin'];
   const word = (type) => (type === 'win' && seen.phase === 'turn' ? 'selfWin' : type === 'pass' && seen.mayDraw ? 'take' : type); // drawing by hand, letting the tile go is taking the next one
   const button = (type, onclick) => lacquer(type === 'flowerWin' ? 'win' : word(type), t(word(type)), { onclick });
-  const main = () => box.replaceChildren(seen.phase === 'turn' || !kinds.length ? '' : clockBar() ?? '', ...order.filter((x) => kinds.includes(x)).map((type) => {
+  const main = () => box.replaceChildren(...order.filter((x) => kinds.includes(x)).map((type) => {
     const options = list.filter((a) => a.type === type);
     return button(type, () => { if (options.length === 1) answer(options[0]); else pick(type, options); });
   }));
   // Several ways to 上 or 槓: show each as its tiles.
   const pick = (type, options) => {
     if (seen.phase === 'claim') link?.send({ type: 'choosing', move: room.move }); // which gives more time
-    box.replaceChildren(seen.phase === 'turn' ? '' : clockBar() ?? '', lacquer('back', t('back'), { onclick: main }), ...options.map((a) => {
+    box.replaceChildren(lacquer('back', t('back'), { onclick: main }), ...options.map((a) => {
       const tiles = type === 'chow' ? [...a.tiles, seen.last.tile].sort((x, y) => x - y).map(kindOf) : [a.kind];
       return h('button.tray', { 'aria-label': `${t(type)} ${tiles.map(tileName).join(' ')}`, onclick: () => answer(a) }, tiles.map((k) => tilePicture(k)));
     }));
@@ -736,7 +740,7 @@ async function follow(mine, id, opened) {
       }
       if (id !== run) return;
       drawSeats(seen);
-    } else { seen = state.seen; drawSeats(seen); if (!paper) drawHint(); const bar = clockBar(); if (bar) $('calls').querySelector('.clock')?.replaceWith(bar); }
+    } else { seen = state.seen; drawSeats(seen); if (!paper) drawHint(); }
     notice(); if (inviting?.open()) inviting.draw(state);
     if (state.stage === 'end') { if (paper) paper.refresh(); else finalScores(); } else if (seen.phase === 'over') { if (paper) paper.refresh(); else results(); } else if (seen.actions.length) {
       // Nothing is asked of a player the computer is standing in for, nor twice of one whose answer is on its way.
