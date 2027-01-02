@@ -302,7 +302,7 @@ function takeTile(game, seat, action, claim, events) {
   p.hand = p.hand.filter((t) => !need.includes(t));
   game.players[claim.from].discards.pop();
   if (bringsLiability(game, p, kind)) p.liable = claim.from;
-  p.melds.push({ type: action.type, tiles: [...need, claim.tile].sort((a, b) => a - b), taken: claim.tile, from: claim.from });
+  p.melds.push({ type: action.type, tiles: [...need, claim.tile].sort((a, b) => a - b), from: claim.from });
   Object.assign(game, { turn: seat, phase: 'turn', drawn: null, kongs: 0, anyMeld: true });
   p.waitingFlowers = false;
   p.turns++;
@@ -341,7 +341,7 @@ function completeKong(game, seat, kind, events) {
   const pong = p.melds.find((m) => m.type === 'pong' && kindOf(m.tiles[0]) === kind);
   const own = p.hand.filter((t) => kindOf(t) === kind);
   p.hand = p.hand.filter((t) => kindOf(t) !== kind);
-  if (pong) Object.assign(pong, { type: 'kong', added: own[0], tiles: [...pong.tiles, own[0]].sort((a, b) => a - b) });
+  if (pong) Object.assign(pong, { type: 'kong', tiles: [...pong.tiles, own[0]].sort((a, b) => a - b) });
   else p.melds.push({ type: 'kong', tiles: own, from: null });
   sortHand(p);
   Object.assign(game, { turn: seat, drawn: null, anyMeld: true, kongs: game.kongs + 1 });
@@ -401,11 +401,11 @@ export function nextHand(game) {
 
 export function view(game, seat) {
   const open = game.phase === 'over' || game.phase === 'end';
-  const { options, firstDealer, dealer, round, repeats, hands, scores, phase, turn, last, result, firstThrow } = game;
-  const seen = { seat, options, firstDealer, dealer, round, repeats, hands, scores, phase, actions: actions(game, seat) };
+  const { options, firstDealer, dealer, round, repeats, scores, phase, turn, last, result, firstThrow } = game;
+  const seen = { seat, options, firstDealer, dealer, round, repeats, scores, phase, actions: actions(game, seat) };
   if (!game.players) return structuredClone(seen);
   return structuredClone({
-    ...seen, ...(firstThrow && hands === 1 ? { firstThrow } : {}), dice: game.dice, turn, last, result, wallLeft: game.wall.length,
+    ...seen, ...(firstThrow && game.hands === 1 ? { firstThrow } : {}), dice: game.dice, turn, last, result, wallLeft: game.wall.length,
     drawn: seat === turn || open ? game.drawn : null, ...(phase === 'claim' && game.claim.draws === seat && seen.actions.length ? { mayDraw: true } : {}),
     players: game.players.map((p, i) => ({
       hand: i === seat || open ? p.hand : null, count: p.hand.length, melds: p.melds, flowers: p.flowers, discards: p.discards

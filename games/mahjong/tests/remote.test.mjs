@@ -120,6 +120,22 @@ test('a page out of sight does not come back until it is looked at', (t) => {
   link.close();
 });
 
+test('leaving is heard by the table, with or without a connection, and then it is over without a word', (t) => {
+  const leave = JSON.stringify({ type: 'leave' });
+  for (const cut of [false, true, 'silent']) {
+    const { made, log, link } = setup(t); made[0].open(); made[0].say(lobby(1));
+    if (cut === true) made[0].cut(); const before = log.length;
+    link.leave(); link.leave(); assert.equal(link.send({ type: 'start' }) && cut === true, false);
+    if (cut) { if (cut === 'silent') made[0].cut(); t.mock.timers.tick(20000); made.at(-1).open(); assert.ok(JSON.parse(made.at(-1).sent[0]).back); made.at(-1).say(lobby(2)); }
+    assert.equal(made.at(-1).sent.filter((x) => x === leave).length, 1); made.at(-1).say({ type: 'refused', why: 'left' });
+    const n = made.length; t.mock.timers.tick(90000); assert.equal(made.length, n); assert.equal(log.length, before); t.mock.timers.reset();
+  }
+  const early = setup(t); early.link.leave(); early.made[0].open(); early.made[0].say(lobby(1)); // before the table has answered at all
+  assert.equal(early.made[0].sent.at(-1), leave); assert.deepEqual(early.log, []); t.mock.timers.reset();
+  const { made, log, link } = setup(t); made[0].open(); made[0].say(lobby(1)); link.leave(); made[0].cut();
+  for (let i = 0; i < 9; i++) { t.mock.timers.tick(20000); made.at(-1).cut(); } assert.ok(made.length <= 5, 'it does not try for ever'); assert.deepEqual(log, []);
+});
+
 test('a refusal, or the same person on another page, ends it', (t) => {
   for (const [what, why] of [[(s) => s.say({ type: 'refused', why: 'full' }), 'full'], [(s) => s.cut(4002), 'replaced']]) {
     const { made, log } = setup(t); made[0].open(); what(made[0]); t.mock.timers.tick(60000);

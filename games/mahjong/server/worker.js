@@ -18,11 +18,11 @@ const SILENT = 35000;  // pages ping every 10 s
 const CHECK = 20000;   // how often silence is looked for while a person is awaited
 const HELLO = 10000;   // how long a new connection has to say who it is
 const SOCKETS = 8;     // connections to one table that have not said so yet
-const SAVES = 20; const SAVED = 4000; // changes of face, hand or options that one connection may make in a row, and how long until one more
+const SAVES = 40; const SAVED = 4000; // changes of face, hand or options that one table may make in a row, and how long until one more
 const SAID = 4000;     // between two phrases from one person
 const SOON = 1600;     // waits up to this long are timers: nearly all of the computer players' pauses
 const CODE = /^\/tables\/(\d{6})$/;
-export const CLOSE = { refused: 4001, replaced: 4002, closed: 4003, noisy: 4008 };
+const CLOSE = { refused: 4001, replaced: 4002, closed: 4003, noisy: 4008 };
 
 const allowed = (env, origin) => origin !== null && env.ORIGINS.split(' ').includes(origin);
 
@@ -92,10 +92,12 @@ export class Table extends DurableObject {
     if (!key) { if (message.type === 'hello') await this.hello(ws, message, now); return; }
     if (message.type === 'say') { this.pass(ws, held, message.word, now); return; }
     // Each of these is saved, and the day's share of saved rows is for playing.
+    let changes = null;
     if (message.type === 'face' || message.type === 'hand' || message.type === 'options') {
-      const spent = Math.max(0, (held.spent ?? 0) - (now - (held.last ?? now)) / SAVED);
+      // Counted for the table, as anyone could start afresh with a new connection or another seat.
+      const { n, at } = this.room.changes ?? { n: 0, at: now }; const spent = Math.max(0, n - (now - at) / SAVED);
       if (spent > SAVES - 1) { this.tell(ws, key, [], now); return; }
-      ws.serializeAttachment({ ...held, spent: spent + 1, last: now });
+      changes = { n: spent + 1, at: now };
     }
     const done = command(this.room, key, message, now);
     if (!done) {
@@ -103,6 +105,7 @@ export class Table extends DurableObject {
       if (message.type === 'act' || message.type === 'ready') this.tell(ws, key, [], now);
       return;
     }
+    if (changes) this.room.changes = changes;
     const gone = message.type === 'leave' ? key : done.removed;
     if (gone) for (const other of this.socketsOf(gone)) this.refuse(other, message.type === 'leave' ? 'left' : 'removed');
     this.send(done, now);

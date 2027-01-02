@@ -363,7 +363,7 @@ export function createTable(canvas, { onFail = () => {} } = {}) {
 
   // The tiles on the table keep their old faces until the new ones are here.
   let faces = null;
-  const load = (name, tries) => new THREE.TextureLoader().load(new URL(`../img/${name}.webp`, import.meta.url).href, (texture) => {
+  const load = (name, tries) => new THREE.TextureLoader().load(new URL(`../img/${name}.webp?v=2`, import.meta.url).href, (texture) => {
     if (name !== faces) { texture.dispose(); return; }
     texture.colorSpace = THREE.NoColorSpace; texture.flipY = false; texture.anisotropy = 8; texture.generateMipmaps = true;
     texture.minFilter = THREE.LinearMipmapLinearFilter; shared.faces.value?.dispose(); shared.faces.value = texture; wake();

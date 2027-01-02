@@ -48,8 +48,14 @@ test('the same player may come back again and again', async () => {
 test('changes that are not moves are saved only so often', async () => {
   const { ctx, say, hello, pass } = await table(); const ann = await hello('Ann'); await pass(1); const before = ctx.rows;
   for (let s = 0; s < 60; s++) { now += 1000; for (let i = 0; i < 5; i++) await say(ann, { type: 'face', face: i % 2 ? 'popo' : 'zai' }); }
-  assert.ok(ctx.rows - before <= 36, `${ctx.rows - before} rows`); assert.ok(ann.open);
+  assert.ok(ctx.rows - before <= 56, `${ctx.rows - before} rows`); assert.ok(ann.open);
   now += 90000; const rows = ctx.rows; for (let i = 0; i < 9; i++) await say(ann, { type: 'options', options: { rounds: 1 + i % 4 } }); assert.equal(ctx.rows - rows, 9); assert.equal(ann.last.options.rounds, 1);
+});
+
+test('a new connection, or leaving and joining, brings no new share of changes', async () => {
+  const { ctx, say, hello } = await table(); await hello('Ann'); let rows = 0;
+  for (let j = 0; j < 40; j++) { const bo = await hello('Bo'); const before = ctx.rows; for (let i = 0; i < 20; i++) await say(bo, { type: 'hand', hand: i % 2 === 0 }); rows += ctx.rows - before; if (j % 2) await say(bo, { type: 'leave' }); }
+  assert.ok(rows <= 42, `${rows} rows`);
 });
 test('a silent page loses its connection but keeps its seat', async () => {
   const { room, hello, pass } = await table(); const ann = await hello('Ann'); const bo = await hello('Bo'); await pass(70000, [bo]);
