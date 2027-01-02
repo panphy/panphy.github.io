@@ -95,3 +95,25 @@ test('a phrase reaches the others, once in a while, and is never saved', async (
   assert.equal(bo.out.filter((m) => m.type === 'say').length, 1); assert.equal(ann.out.length, states); assert.deepEqual(stranger.out, []); assert.equal(ctx.rows, rows);
   await pass(4000, [ann, bo]); await say(ann, { type: 'say', word: 'sorry' }); assert.equal(bo.out.filter((m) => m.type === 'say').at(-1).word, 'sorry');
 });
+test('somebody new waits for the host, who lets them in or not, and is not cut off meanwhile', async () => {
+  const t = await table(); const ann = await t.hello('Ann'); const bo = await t.hello('Bo'); await t.say(ann, { type: 'start' }); const { move } = t.room.room;
+  const cy = await t.hello('Cy'); assert.deepEqual(cy.out, [{ type: 'wait' }]); const { asking } = ann.last; assert.equal(asking.name, 'Cy'); assert.equal(asking.by, ann.last.you); assert.equal(bo.last.asking.by, ann.last.you);
+  await t.pass(25000, [ann, bo, cy]); assert.ok(cy.open); assert.equal(t.room.room.move, move, 'the game stands still'); await t.say(cy, { type: 'act', move, action: { type: 'pass' } }); assert.equal(cy.out.length, 1);
+  await t.say(bo, { type: 'admit', id: asking.id, yes: true }); assert.equal(cy.out.length, 1); t.sleep();
+  await t.say(ann, { type: 'admit', id: asking.id, yes: true }); assert.equal(cy.last.type, 'state'); assert.ok(cy.last.seen.players[cy.last.you].hand.length >= 13); assert.equal(cy.last.seats[cy.last.you].name, 'Cy'); assert.equal(ann.last.asking, null);
+  await t.play([ann, bo, cy], 60000); assert.ok(t.room.room.move > move + 10);
+});
+test('whoever asks can give up, is refused, or is told that nobody answered', async () => {
+  const t = await table(); const ann = await t.hello('Ann'); await t.say(ann, { type: 'start' }); const why = (ws) => [ws.last.why, ws.open];
+  let cy = await t.hello('Cy'); await t.say(cy, { type: 'leave' }); assert.deepEqual(why(cy), ['left', false]); assert.equal(ann.last.asking, null);
+  cy = await t.hello('Cy'); await t.say(ann, { type: 'admit', id: ann.last.asking.id, yes: false }); assert.deepEqual(why(cy), ['declined', false]);
+  cy = await t.hello('Cy'); await t.pass(31000, [ann, cy]); assert.deepEqual(why(cy), ['noAnswer', false]); assert.equal(ann.last.asking, null);
+  cy = await t.hello('Cy'); cy.held = { ...cy.held }; await t.room.webSocketClose(cy); assert.equal(ann.last.asking, null, 'the page was closed');
+});
+test('a restart while somebody asks does not hold up the table', async () => {
+  const t = await table(); await t.say(await t.hello('Ann'), { type: 'start' }); await t.hello('Cy'); t.restart(); const ann = await t.hello('Ann', { back: true }); assert.ok(ann.last.asking); await t.pass(31000, [ann]); assert.equal(ann.last.asking, null);
+});
+test('leaving a game and joining again brings back the same hand at once', async () => {
+  const t = await table(); const ann = await t.hello('Ann'); let bo = await t.hello('Bo'); await t.say(ann, { type: 'start' }); await t.play([ann, bo], 20000); const { you, seen } = bo.last;
+  await t.say(bo, { type: 'leave' }); bo = await t.hello('Bo'); assert.equal(bo.last.type, 'state'); assert.equal(bo.last.you, you); assert.deepEqual(bo.last.seen.players[you].hand, seen.players[you].hand);
+});

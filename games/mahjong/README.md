@@ -68,7 +68,8 @@ For up to four people with a six-digit code; `mahjong.html?table=482915` opens t
 - A player's avatar travels as a short word (`face`), so a new portrait needs no change to the server. Friends on a server or page that says nothing of it get one picked from their name.
 - A table is closed after two hours without a move, also where there is no time limit.
 - A connection has ten seconds to say who it is, a table holds eight that have not, and the changes of face, rules or drawing by hand at a table are limited to one every four seconds after the first forty.
-- Someone who comes late takes over a computer player, with its score, from the next hand. Whoever left and comes back gets their own seat and score, unless somebody else has taken them.
+- Whoever left during a game and comes back, with 繼續上局 or the code, is at once in their own seat with the same hand and score. That seat is the last to be given to anybody else, and a game everybody has left is kept for half an hour.
+- Somebody new needs the host's word once a game has started. The game and its clocks stand still meanwhile, for 30 seconds at most, and a table that has been asked four times in a row can be asked once a minute. They take over a computer player at once, with its hand and score.
 - When only computer players could call a tile and none does, nobody is told that one could have: `silence()` in `server/room.js`.
 - The free plan's limits are 100,000 saved rows and 13,000 GB-s awake a day. Every move is saved before anyone is shown it, so a restart by Cloudflare takes nothing back. A four-round game takes about 1,700 to 2,200 rows and at most about 110 GB-s, so about 45 games a day; if all four draw by hand it takes up to 3,500, so about 30.
 

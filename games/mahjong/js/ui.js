@@ -63,7 +63,7 @@ export function sheet(parent, content, { label, name = '', stay = false, buttons
   const below = () => { more.hidden = page.scrollHeight - page.scrollTop - page.clientHeight < 14; }; page.addEventListener('scroll', below, { passive: true });
   const sizes = new ResizeObserver(below); sizes.observe(page); for (const part of page.children) sizes.observe(part);
   const back = h('div.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': label }, box);
-  const others = [...parent.children].filter((c) => !c.inert);
+  const others = [...parent.children].filter((c) => !c.inert && !c.matches('.knock')); // somebody at the door can be answered over any sheet
   for (const c of others) c.inert = true;
   parent.append(back);
   const self = {

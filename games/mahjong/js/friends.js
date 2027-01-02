@@ -11,13 +11,14 @@ export function messageSheet(app, text, back = closeSheet) {
   sheet(app, h('p.message', text), { label: text, name: '.narrow', buttons: [lacquer('back', t('back'), { onclick: back })] });
 }
 
-/* Asks for a name, and for a code when joining. go({ name, code }) is called with both. */
+/* Asks for a name, and for a code when joining. go({ name, code, say }) is called with both; say(text) shows how it is going. */
 export function whoSheet(app, { joining, name, code = '', face, back, go }) {
   const who = h('input.line', { type: 'text', maxlength: LETTERS * 2, autocomplete: 'nickname', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: joining ? 'next' : 'go', value: name });
   // inputmode none: the keys below are for fingers, and a phone's own keyboard would cover them.
   const number = joining ? h('input.line.code', { type: 'text', inputmode: 'none', autocomplete: 'off', value: code }) : null;
   const press = (digit) => { number.value = digit === null ? number.value.slice(0, -1) : `${number.value}${digit}`.slice(0, DIGITS); check(); };
-  const pad = joining ? h('div.pad', [1, 2, 3, 4, 5, null, 6, 7, 8, 9, 0].map((d) => key(d === null ? '⌫' : `${d}`, { 'aria-label': d === null ? t('erase') : `${d}`, onclick: () => press(d) }))) : null;
+  // After a click the keyboard goes on with the number.
+  const pad = joining ? h('div.pad', [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, null].map((d) => key(d === null ? t('erase') : `${d}`, { onclick: (e) => { press(d); if (e.detail) number.focus({ preventScroll: true }); } }))) : null;
   const ready = () => who.value.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim() && // what the server would keep of it
     (!joining || CODE.test(number.value));
   const word = joining ? 'sit' : 'open'; const send = lacquer(word, t(word), { onclick: () => submit() }); const busy = h('p.hold', { role: 'status' });
@@ -25,12 +26,13 @@ export function whoSheet(app, { joining, name, code = '', face, back, go }) {
   function submit() {
     if (!ready() || send.disabled) return;
     send.disabled = true; busy.textContent = t('connecting');
-    go({ name: who.value.trim(), code: number?.value });
+    go({ name: who.value.trim(), code: number?.value, say: (text) => { busy.textContent = text; } });
   }
   const trim = () => { const letters = [...who.value]; if (letters.length > LETTERS) who.value = letters.slice(0, LETTERS).join(''); check(); };
   who.addEventListener('input', (e) => { if (e.isComposing) check(); else trim(); }); who.addEventListener('compositionend', trim); trim();
   number?.addEventListener('input', () => { number.value = number.value.replace(/\D/g, '').slice(0, DIGITS); check(); });
   for (const box of [who, number]) box?.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.isComposing) return; if (ready()) submit(); else if (box === who) number?.focus(); });
+  pad?.addEventListener('keydown', (e) => { if (/^\d$/.test(e.key)) press(Number(e.key)); else if (e.key === 'Backspace') press(null); });
   const portrait = face(() => ({ name: who.value, code: number?.value }));
   const panel = sheet(app, h('div.asker', portrait, h('div.who', h('label', h('span', t('name')), who), joining ? h('label', h('span', t('code')), number) : null, pad)),
     { label: t(joining ? 'join' : 'open'), stay: true, name: '.asking', buttons: [busy, lacquer('back', t('back'), { onclick: back }), send] });

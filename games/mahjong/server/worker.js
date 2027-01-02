@@ -4,15 +4,15 @@
      GET  /tables/482915     a WebSocket to it
 
    The first message must be { type: 'hello', protocol, key, name, face, back }. Later ones: act, choosing, face, hand, ready,
-   leave, remove, options, start, again (room.js), 'here' to show somebody is awake, or say, a phrase for the others to see. The text "ping" is answered "pong"
-   without waking the table; a page that has sent none for a while is treated as gone.
+   leave, remove, admit, options, start, again (room.js), 'here' to show somebody is awake, or say, a phrase for the others to see. The text "ping" is answered "pong"
+   without waking the table. Somebody who wants to join a game that has started is told { type: 'wait' } until the host has answered; a page that has sent none for a while is treated as gone.
    Every change is saved before anyone is told of it, so that a restart by Cloudflare can never take back a move
    that somebody has seen.
    The free plan allows 100,000 saved rows and 13,000 GB-s (29 hours awake) a day. The alarm, a row each time, is
    moved only when it would ring too late, and a short wait is a timer, which keeps the table awake. */
 import { DurableObject } from 'cloudflare:workers';
 import { secureInt } from '../js/tiles.js';
-import { PROTOCOL, away, command, dueAt, enter, isWord, newRoom, stateFor, tick } from './room.js';
+import { PROTOCOL, away, command, dueAt, enter, isWord, newRoom, stateFor, tick, withdraw } from './room.js';
 
 const SILENT = 35000;  // pages ping every 10 s
 const CHECK = 20000;   // how often silence is looked for while a person is awaited
@@ -74,7 +74,7 @@ export class Table extends DurableObject {
     if (!this.room) this.refuse(server, 'none');
     else {
       // Whoever has not said who they are makes room first, so that nobody can fill the table with idle connections.
-      const open = this.ctx.getWebSockets().map((ws) => [ws, ws.deserializeAttachment()]).filter(([, held]) => held?.at && !held.key).sort((a, b) => a[1].at - b[1].at);
+      const open = this.ctx.getWebSockets().map((ws) => [ws, ws.deserializeAttachment()]).filter(([, held]) => held?.at && !held.key && !held.asking).sort((a, b) => a[1].at - b[1].at);
       for (const [ws] of open.slice(0, Math.max(0, open.length + 1 - SOCKETS))) this.refuse(ws, 'full');
       server.serializeAttachment({ key: null, at: Date.now() });
     }
@@ -89,6 +89,7 @@ export class Table extends DurableObject {
     try { message = JSON.parse(data); } catch { return; }
     if (message === null || typeof message !== 'object') return;
     const held = ws.deserializeAttachment() ?? {}; const { key } = held;
+    if (held.asking) { if (message.type === 'leave') { const done = withdraw(this.room, held.asking, now); this.refuse(ws, 'left'); await this.finish(done, now); } return; }
     if (!key) { if (message.type === 'hello') await this.hello(ws, message, now); return; }
     if (message.type === 'say') { this.pass(ws, held, message.word, now); return; }
     // Each of these is saved, and the day's share of saved rows is for playing.
@@ -108,8 +109,14 @@ export class Table extends DurableObject {
     if (changes) this.room.changes = changes;
     const gone = message.type === 'leave' ? key : done.removed;
     if (gone) for (const other of this.socketsOf(gone)) this.refuse(other, message.type === 'leave' ? 'left' : 'removed');
+    await this.finish(done, now);
+  }
+
+  // Lets everybody know, first of all whoever was asking to join.
+  async finish(done, now) { if (done) { this.relay(done, now); await this.settle(); } }
+  relay(done, now) {
+    for (const ws of done.asker ? this.askersOf(done.asker) : []) { if (done.why) this.refuse(ws, done.why); else ws.serializeAttachment({ key: done.asker, at: now }); }
     this.send(done, now);
-    await this.settle();
   }
 
   // Tells the others what somebody says. It changes nothing at the table, so nothing is saved.
@@ -125,11 +132,12 @@ export class Table extends DurableObject {
 
   async hello(ws, { protocol, key, name, face, back }, now) {
     if (protocol !== PROTOCOL) { this.refuse(ws, 'version'); return; }
-    const { error } = enter(this.room, { key, name, face, back }, now);
+    const { error, asking } = enter(this.room, { key, name, face, back }, now);
     if (error) { this.refuse(ws, error); return; }
     // The same person on a newer page, such as after a reload.
-    for (const old of this.socketsOf(key)) { old.serializeAttachment({ key: null }); old.close(CLOSE.replaced, 'replaced'); }
-    ws.serializeAttachment({ key, at: now });
+    for (const old of [...this.socketsOf(key), ...this.askersOf(key)]) { old.serializeAttachment({ key: null }); old.close(CLOSE.replaced, 'replaced'); }
+    ws.serializeAttachment(asking ? { key: null, asking: key, at: now } : { key, at: now });
+    if (asking) ws.send(JSON.stringify({ type: 'wait' }));
     this.send({ events: [], to: 'all' }, now);
     await this.settle();
   }
@@ -138,12 +146,11 @@ export class Table extends DurableObject {
   async webSocketError(ws) { await this.dropped(ws); }
 
   async dropped(ws) {
-    const { key } = ws.deserializeAttachment() ?? {};
-    if (!key || !this.room) return;
+    const { key, asking } = ws.deserializeAttachment() ?? {};
+    if (!key && !asking || !this.room) return;
     ws.serializeAttachment({ key: null });
     const now = Date.now();
-    const done = away(this.room, key, now);
-    if (done) { this.send(done, now); await this.settle(); }
+    await this.finish(key ? away(this.room, key, now) : withdraw(this.room, asking, now), now);
   }
 
   async alarm() {
@@ -154,7 +161,7 @@ export class Table extends DurableObject {
       const done = tick(this.room, now);
       if (!done) break;
       if (done.closed) { await this.close(); return; }
-      this.send(done, now);
+      this.relay(done, now);
       changed = true;
     }
     await this.settle(changed);
@@ -163,6 +170,7 @@ export class Table extends DurableObject {
   // ---- connections ----
 
   socketsOf(key) { return this.ctx.getWebSockets().filter((ws) => ws.deserializeAttachment()?.key === key); }
+  askersOf(key) { return this.ctx.getWebSockets().filter((ws) => ws.deserializeAttachment()?.asking === key); }
 
   tell(ws, key, events, now) {
     const seat = this.room.seats.findIndex((s) => s.key === key);
@@ -191,17 +199,19 @@ export class Table extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       const held = ws.deserializeAttachment();
       const heard = Math.max(held?.at ?? 0, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0);
-      if (!held?.at || (held.key ? now - heard < SILENT : now - held.at < HELLO)) continue;
+      if (!held?.at || (held.key || held.asking ? now - heard < SILENT : now - held.at < HELLO)) continue;
       ws.serializeAttachment({ key: null });
       ws.close(CLOSE.closed, 'silent');
-      const done = held.key && away(this.room, held.key, now);
-      if (done) { this.send(done, now); changed = true; }
+      const done = held.key ? away(this.room, held.key, now) : withdraw(this.room, held.asking, now);
+      if (done) { this.relay(done, now); changed = true; }
     }
     // After a restart a connection may be gone without ever having closed.
     for (const { key } of this.room.seats) {
       const done = key !== null && !this.socketsOf(key).length && away(this.room, key, now);
       if (done) { this.send(done, now); changed = true; }
     }
+    const { asking } = this.room;
+    if (asking && !this.askersOf(asking.key).length) { this.relay(withdraw(this.room, asking.key, now), now); changed = true; }
     return changed;
   }
 

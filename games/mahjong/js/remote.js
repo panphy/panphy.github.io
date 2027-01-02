@@ -16,7 +16,7 @@ export function turned(message) {
   const round = (list) => list.map((_, i) => list[(i + me) % 4]);
   const { seen } = message;
   const state = {
-    ...message, host: to(message.host), seats: round(message.seats), names: round(message.seats.map((s, i) => s?.name ?? i)),
+    ...message, host: to(message.host), asking: message.asking && { ...message.asking, by: to(message.asking.by) }, seats: round(message.seats), names: round(message.seats.map((s, i) => s?.name ?? i)),
     table: { you: me, host: message.host, seats: message.seats }, // as they are, the same for everyone
     events: message.events.map((e) => ({ ...e, ...('seat' in e ? { seat: to(e.seat) } : {}), ...('from' in e ? { from: to(e.from) } : {}) }))
   };
@@ -43,11 +43,11 @@ export async function openTable() {
      next()        the next state, turned, in order. `at` is when it came
      waiting()     how many have come that next() has not given yet
      send(message) true if it could be sent
-     leave()       gives the seat up, if need be as soon as there is a connection again
+     leave()       gives the seat up, or no longer asks for one, if need be as soon as there is a connection again
      close()       hangs up without a word
    lost(true) is called when the connection drops and lost(false) when it is back, came() when a state arrives,
-   said({ seat, word }) when somebody else says something, and ended(why) once, when there is no way back in. */
-export function sit({ code, key, name, face = () => null, back = false, server = SERVER, Socket = globalThis.WebSocket, came = () => {}, said = () => {}, lost = () => {}, ended = () => {} }) {
+   waits() when the host is asked whether to let this person into a game, said({ seat, word }) when somebody else says something, and ended(why) once, when there is no way back in. */
+export function sit({ code, key, name, face = () => null, back = false, server = SERVER, Socket = globalThis.WebSocket, came = () => {}, waits = () => {}, said = () => {}, lost = () => {}, ended = () => {} }) {
   const queue = []; let taker = null; let ws = null; let over = false; let seated = back; let failed = 0; let down = false; let leaving = false; let gone = false; let you = 0;
   let timer = 0; let pinger = 0; let pinged = 0;
   const finish = (why) => { if (over) return; close(); if (!leaving) ended(why); };
@@ -65,6 +65,7 @@ export function sit({ code, key, name, face = () => null, back = false, server =
       if (message.type === 'refused') { finish(message.why); return; }
       if (leaving) { if (message.type === 'state') { down = false; goodbye(); } return; }
       if (message.type === 'say') { said({ seat: (message.seat - you + 4) % 4, word: message.word }); return; }
+      if (message.type === 'wait') waits();
       if (message.type !== 'state') return;
       you = message.you;
       seated = true; failed = 0;

@@ -35,15 +35,18 @@ const WORDS = {
   connecting: ['連線中…', 'Connecting…'], lobby: ['等人齊', 'Waiting to start'], computer: ['電腦', 'Computer'], host: ['枱主', 'Host'], remove: ['請走', 'Remove'], usualRules: ['還原預設', 'Default rules'], ruleSet: ['規則', 'Rules'], invite: ['約朋友', 'Invite friends'], send: ['傳連結', 'Send link'], copy: ['複製連結', 'Copy link'], copied: ['複製咗', 'Copied'], sure: ['確定？', 'Sure?'], qr: ['戥腳二維碼', 'QR code to join'],
   pace: ['限時', 'Time limit'], pace_normal: ['正常', 'Normal'], pace_slow: ['慢慢打', 'Slow'], pace_none: ['不限時', 'None'],
   pace_normalNote: ['出牌 20 秒，上、碰、槓、食糊 8 秒', '20 seconds to discard, 8 to claim a tile.'], pace_slowNote: ['出牌 45 秒，上、碰、槓、食糊 20 秒', '45 seconds to discard, 20 to claim a tile.'],
-  lost: ['斷咗線，重新連線中…', 'Connection lost. Reconnecting…'], asleep: ['電腦幫緊你打，撳一下自己打返', 'The computer is playing for you. Tap to take over.'], nextTime: ['下一局開始入座', 'You join from the next hand'], out: ['電腦代打', 'Computer playing'],
+  lost: ['斷咗線，重新連線中…', 'Connection lost. Reconnecting…'], asleep: ['電腦幫緊你打，撳一下自己打返', 'The computer is playing for you. Tap to take over.'], waitHost: ['等枱主批准…', 'Waiting for the host…'], letIn: ['好呀', 'Let them in'], turnAway: ['唔得', 'No'], out: ['電腦代打', 'Computer playing'],
   why_none: ['搵唔到呢張枱，請檢查枱號', 'No table has this code.'], why_full: ['呢張枱已經夠人', 'This table is full.'], why_over: ['呢場已經打完', 'This game is over.'], why_removed: ['枱主請咗你離開', 'The host removed you from the table.'],
   why_closed: ['太耐冇人，張枱已經收咗', 'Nobody was playing, so the table was cleared away.'], why_version: ['遊戲已更新，請重新載入呢一頁', 'The game has been updated. Reload this page.'], why_replaced: ['你已經喺另一個畫面開咗呢張枱', 'This table is open on another page.'],
+  why_declined: ['枱主冇批准你戥腳', 'The host said no.'], why_noAnswer: ['枱主冇回覆，請再試', 'The host did not answer. Try again.'], why_empty: ['呢張枱而家冇人', 'Nobody is at this table now.'], why_later: ['而家未可以戥腳，請等一分鐘再試', 'You cannot join just now. Try again in a minute.'],
   why_busy: ['而家開唔到枱，請等一分鐘再試', 'No table can be opened now. Try again in a minute.'], why_offline: ['連唔到線，請檢查網絡再試', 'Could not connect. Check your connection and try again.']
 };
 // With a name or names in them.
 const LINES = {
   waitStart: [(name) => `等 ${name} 開枱`, (name) => `Waiting for ${name} to start`],
   come: [(code) => `打返圈，枱號 ${code}`, (code) => `Hong Kong Mahjong, table ${code}`],
+  knock: [(name) => `${name} 想戥腳`, (name) => `${name} wants to join`],
+  paused: [(name, host) => `${name} 想戥腳，等 ${host} 決定`, (name, host) => `${name} wants to join. Waiting for ${host}.`],
   waitNext: [(names) => `等 ${names.join('、')}`, (names) => `Waiting for ${names.join(', ')}`]
 };
 const FAAN = { // concealed and man are no longer counted, but a game saved before 2027-01-02 may show them
@@ -122,7 +125,7 @@ const FACES = {
 };
 const WINDS = [['東', 'East'], ['南', 'South'], ['西', 'West'], ['北', 'North']];
 
-export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, YOU, NEIGHBORS, GUESTS, FACES, WINDS]) + '0123456789+−圈連莊餘隻番')].join('');
+export const everyLetter = () => [...new Set(JSON.stringify([WORDS, FAAN, YOU, NEIGHBORS, GUESTS, FACES, WINDS, Object.values(LINES).flat().map(String)]) + '0123456789+−圈連莊餘隻番')].join('');
 export const howLetters = () => Object.values(HOW).map((how) => how[0]).join(''); // only on paper, in the handwriting font
 
 let lang = 0;

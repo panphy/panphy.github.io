@@ -21,7 +21,7 @@ import { createWash } from './wash.js';
 import { DIE, TILE, createTable } from './table3d.js';
 import { FAAN_TABLE, count, crowdFace, dealerLine, english, everyLetter, faanCount, faanHow, faanName, faceName, playerName, roundName, setLanguage, setPeople, t, tileName, windName } from './text.js';
 import { kindOf, parse, secureInt, seededInt } from './tiles.js';
-import { choice, closeSheet, h, lacquer, onTornPaper, pictureOf, piece, sheet, tilePicture, tipped } from './ui.js';
+import { choice, closeSheet, h, key, lacquer, onTornPaper, pictureOf, piece, sheet, tilePicture, tipped } from './ui.js';
 
 const ME = 0; const SEATS = [0, 1, 2, 3];
 const $ = (id) => document.getElementById(id);
@@ -136,7 +136,7 @@ function spread() {
   name.style.maxWidth = ''; const short = (count ? 22 + 10 * count : 0) - room(); if (short > 0) name.style.maxWidth = `${Math.max(28 * u, name.offsetWidth - short * u)}px`;
   across.lastChild.style.setProperty('--room', Math.max(0, room()).toFixed(1)); across.style.left = `max(50%, ${from + across.offsetWidth / 2}px)`;
 }
-const absent = (seat) => { const person = room?.seats[seat]; return Boolean(person && (!person.here || person.asleep || person.waiting)); }; // the computer plays for them
+const absent = (seat) => { const person = room?.seats[seat]; return Boolean(person && (!person.here || person.asleep)); }; // the computer plays for them
 
 let dealing = false; // the tiles are being washed: nobody has a hand to show yet
 let grown = null; // whose portrait is the big one
@@ -188,10 +188,22 @@ function setClock(state) {
   if (!clock || Math.abs(clock.at - at) > 400) clock = { at, span: Math.max(1000, Math.min(10000, at - performance.now())) };
 }
 
+const paused = () => t('paused')(link.asking.name, playerName(link.asking.by));
+// Somebody wants to join: the game stands still, and the host answers on a slip of paper that lies over everything else.
+function knock(mine, asking) {
+  mine.asking = asking;
+  const was = app.querySelector('.knock'); const mineToAnswer = asking?.by === ME;
+  if (was && mineToAnswer && was.dataset.id === `${asking.id}`) return;
+  was?.remove(); if (!mineToAnswer) return;
+  const say = (yes) => ({ onclick: () => mine.send({ type: 'admit', id: asking.id, yes }) });
+  const el = h('div.knock', { role: 'alertdialog', 'aria-label': t('knock')(asking.name), data: { id: asking.id } }); app.append(el); lettersOf([asking.name]);
+  onTornPaper(el, parseFloat(getComputedStyle(el).fontSize) / 20, asking.name, [cast.portrait(faceOf(asking)), h('p', h('b', asking.name), t('knock')('')), key(t('turnAway'), say(false)), key(t('letIn'), { class: 'key yes', ...say(true) })]);
+}
+
 // One line that stays: the connection is lost, or the computer is playing for the player.
 function notice() {
   const el = $('notice'); const me = room?.seats[ME];
-  const text = !link || play.hidden ? '' : link.lost ? t('lost') : me?.waiting ? t('nextTime') : me?.asleep ? t('asleep') : '';
+  const text = !link || play.hidden ? '' : link.lost ? t('lost') : room && link.asking && link.asking.by !== ME ? paused() : me?.asleep ? t('asleep') : '';
   el.hidden = !text; if (text && el.textContent !== text) onTornPaper(el, table.unit, text, [text]);
 }
 
@@ -644,17 +656,20 @@ async function playOn() {
   }
 }
 
+// The table that 繼續上局 goes back to: where this device has a seat, or had one when its player left during the game.
+function tableKept() { const kept = read(SEATED); return CODE.test(kept?.code) && !(kept.left && Date.now() - kept.left > 3 * 3600000) ? kept : null; }
+
 // Playing alone after all: the seat at a table with friends stays kept for a while, but this page no longer goes back to it.
 function hangUp() { if (!link) return; link.close(); link = null; lobby = null; write(SEATED, null); $('homeNote').replaceChildren(); }
 
 function begin() {
-  hangUp();
+  hangUp(); write(SEATED, null);
   game = startGame(settings.rules, secureInt(4)); crowd = nextCrowd; nextCrowd = someone(); chosen = wanted();
   seen = null; clearTable();
   keepGame(); playOn();
 }
 
-function giveUpSeat() { if (!link) return; parting = link; link.leave(); link = null; write(SEATED, null); }
+function giveUpSeat() { if (!link) return; parting = link; link.leave(); if (link.sat) write(SEATED, room?.stage === 'play' ? { code: link.code, left: Date.now() } : null); knock(link, null); link = null; }
 function leave() { giveUpSeat(); toHome(); }
 
 // Clears the table and goes back to the start screen, whatever was going on.
@@ -678,26 +693,27 @@ function me() {
   return key;
 }
 
-// `back`: to a seat this device already has, such as after the page was loaded again.
-function sitDown(code, { back = false, opened = false } = {}) {
+// `back`: to a seat this device already has, such as after the page was loaded again. `again`: with 繼續上局.
+function sitDown(code, { back = false, opened = false, again = false, say = (text) => $('homeNote').replaceChildren(text) } = {}) {
   link?.close(); if (parting?.code === code) parting.close(); // or its goodbye would end this one
   const id = ++run; const key = me();
   game = null;
   const mine = link = sit({
     code, key, name: settings.name, face: () => settings.face, back,
-    came: (state) => { if (state.move !== room?.move) { rush = true; cut?.(); } }, // the others are past the deal
+    waits: () => say(t('waitHost')),
+    came: (state) => { if (mine.asking || state.asking) { knock(mine, state.asking); notice(); } if (state.move !== room?.move) { rush = true; cut?.(); } }, // the others are past the deal
     said: ({ seat, word }) => { if (mine === link && !play.hidden && talk.show(seat, word)) $('say').textContent = `${playerName(seat)}: ${t(`say_${word}`)}`; },
     lost: (yes) => { mine.lost = yes; if (yes) { stopAsking(); mine.sent = null; } else mine.send({ type: 'hand', hand: settings.byHand }); notice(); paper?.refresh(); lobby?.lost(yes); }, // a move on its way then may never have arrived
     ended: (why) => {
-      if (why !== 'replaced') write(SEATED, null);
-      link = null; lobby = null; $('homeNote').replaceChildren();
-      if (play.hidden) { run++; room = null; letSleep(); } else toHome();
+      if (!['replaced', 'offline', 'noAnswer', 'later'].includes(why) && read(SEATED)?.code === code) write(SEATED, null);
+      knock(mine, null); link = null; lobby = null; $('homeNote').replaceChildren();
+      if (play.hidden) { run++; room = null; letSleep(); drawHome(); } else toHome();
       if (why !== 'none') messageSheet(app, t(`why_${why}`, 'why_offline'));
-      else if (mine.sat) messageSheet(app, t('why_closed'));
+      else if (mine.sat || again) messageSheet(app, t('why_closed'));
       else if (!back) messageSheet(app, t('why_none')); // otherwise the game ended while this page was closed
     }
   });
-  mine.kept = back; $('homeNote').replaceChildren(back ? t('connecting') : '');
+  mine.kept = back || again; $('homeNote').replaceChildren(mine.kept ? t('connecting') : '');
   follow(mine, id, opened);
 }
 
@@ -724,7 +740,6 @@ async function follow(mine, id, opened) {
     if (play.hidden) { closeSheet(); toTable(); }
     if (news) { stopAsking(); paper?.close(); mine.sent = null; }
     shown = state.move;
-    if (!state.seen) { seen = null; notice(); continue; }
     if (news) {
       const { events } = state;
       if (events[0]?.type === 'deal' && !mine.waiting()) await dealHand(state.seen, events, id);
@@ -738,7 +753,7 @@ async function follow(mine, id, opened) {
       drawSeats(seen);
     } else { seen = state.seen; drawSeats(seen); if (!paper) drawHint(); const bar = clockBar(); if (bar) $('calls').querySelector('.clock')?.replaceWith(bar); }
     notice(); if (inviting?.open()) inviting.draw(state);
-    if (state.stage === 'end') { if (paper) paper.refresh(); else finalScores(); } else if (seen.phase === 'over') { if (paper) paper.refresh(); else results(); } else if (seen.actions.length) {
+    if (state.stage === 'end') { if (paper) paper.refresh(); else finalScores(); } else if (seen.phase === 'over') { if (paper) paper.refresh(); else results(); } else if (state.asking) { stopAsking(); mine.sent = null; } else if (seen.actions.length) { // a move on its way as the game stopped was not made
       // Nothing is asked of a player the computer is standing in for, nor twice of one whose answer is on its way.
       if (state.seats[ME].asleep) stopAsking();
       else if (!answer && mine.sent !== state.move && !mine.waiting() && !mine.lost) {
@@ -763,9 +778,9 @@ function who(joining, code = '', typed = settings.name) {
   whoSheet(app, {
     joining, code, name: typed, face: (now) => faceButton(ME, () => { const { name, code: number } = now(); who(joining, number, name); }),
     back: () => { asked++; if (link && !link.kept) { run++; giveUpSeat(); letSleep(); } closeSheet(); }, // a seat kept from before is not this sheet's to give up
-    go: async ({ name, code }) => {
+    go: async ({ name, code, say }) => {
       settings.name = name; keepSettings();
-      if (joining) { sitDown(code); return; }
+      if (joining) { sitDown(code, { say }); return; }
       const mine = ++asked; const reply = await openTable();
       if (mine !== asked) return; // gone back in the meantime
       if (reply.code) sitDown(reply.code, { opened: true }); else messageSheet(app, t(`why_${reply.why}`));
@@ -815,7 +830,8 @@ function results() {
     const fill = () => {
       if (away) { const el = back(); away.replaceWith(el); away = el; } // the language may have changed
       if (link?.lost) { feet.replaceChildren(h('p.hold.whole', { role: 'status' }, t('lost')), look()); return; }
-      const late = link ? SEATS.filter((s) => { const p = room.seats[s]; return p && p.here && !p.asleep && !p.waiting && !p.ready; }) : [];
+      if (link?.asking) { feet.replaceChildren(h('p.hold.whole', { role: 'status' }, link.asking.by === ME ? '' : paused()), look()); return; }
+      const late = link ? SEATS.filter((s) => { const p = room.seats[s]; return p && p.here && !p.asleep && !p.ready; }) : [];
       const waits = link && room.seats[ME].ready;
       feet.replaceChildren(waits ? h('p.hold', { role: 'status' }, late.length ? t('waitNext')(late.map(playerName)) : '') : '', look(), waits ? '' : h('span.timed', go(), clockBar()));
     };
@@ -929,14 +945,19 @@ $('menu').addEventListener('click', menuSheet);
 
 // The choices on the calendar.
 function pickHome(name) {
-  if (name === 'resume') { const saved = savedGame(); if (saved) { hangUp(); game = saved.game; crowd = saved.crowd ?? someone(); chosen = (saved.faces ?? []).map((face) => (known(face) ? face : null)); pile.set(saved.pile); playOn(); } }
+  if (name === 'resume') {
+    const kept = tableKept();
+    if (kept && !link) { sitDown(kept.code, { back: !kept.left, again: true }); return; }
+    if (link && !link.lost) return; // on the way back already
+    const saved = savedGame(); if (saved) { hangUp(); game = saved.game; crowd = saved.crowd ?? someone(); chosen = (saved.faces ?? []).map((face) => (known(face) ? face : null)); pile.set(saved.pile); playOn(); } else scene.clean();
+  }
   else if (name === 'alone') rulesSheet();
   else if (name === 'faanTable') faanSheet(closeSheet);
   else if (name === 'settings') settingsSheet(closeSheet);
   else if (SERVER) who(name === 'join'); else messageSheet(app, t('why_offline'));
 }
 function drawHome() {
-  scene.draw({ saved: Boolean(savedGame()), live: Boolean(table) });
+  scene.draw({ saved: Boolean(tableKept() || savedGame()), live: Boolean(table) });
   if (SERVER) Object.assign(new Image(), { fetchPriority: 'low', src: `mahjong/img/friends${english() ? '-en' : ''}.webp` }); // ready for the sheets behind 開枱 and 戥腳
   $('language').replaceChildren(h('button.language', languageSwitch(() => home.querySelector('.language').focus({ preventScroll: true }))), fullButton() ?? []);
 }
@@ -971,7 +992,7 @@ try {
   const resized = () => { if (sizeNow() !== sized) resize(); }; addEventListener('resize', resized); visualViewport?.addEventListener('resize', resized);
   resize(); paintMood(); drawHome(); stir(); $('homeNote').replaceChildren();
   if (SERVER) {
-    const seat = read(SEATED)?.code; const asked = new URLSearchParams(location.search).get('table')?.match(CODE)?.[0]; // from a friend's link
+    const kept = tableKept(); const seat = kept && !kept.left ? kept.code : null; const asked = new URLSearchParams(location.search).get('table')?.match(CODE)?.[0]; // from a friend's link
     if (location.search) history.replaceState(null, '', location.pathname);
     if (seat && (!asked || asked === seat)) sitDown(seat, { back: true }); // the page was loaded again during a game
     else if (asked) who(true, asked);
