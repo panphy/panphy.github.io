@@ -19,16 +19,16 @@ A Hong Kong mahjong game against three computer players, or with up to three fri
 | `js/scatter.js` | The places in that pile, none touching, made by `node games/mahjong/art/scatter.mjs` |
 | `js/table3d.js` | Draws the table with Three.js |
 | `js/moods.js` | The six tables: light and colors |
-| `js/patterns.js` | What the tabletops and the six tile sets look like, as shader code |
+| `js/patterns.js` | What the tabletops and the six tile backs look like, as shader code, and the names of the four fronts |
 | `js/props3d.js` | The things on each table, modeled from simple solids |
 | `js/text.js` | All wording, in both languages, how to make each hand in the 番數表 (`HOW`), and the neighbors whose names the computer players take |
 | `js/home.js`, `js/almanac.js`, `js/print.js`, `js/paper.js`, `js/jokes.js` | The start screen, see below |
 | `js/faces.js` | The eighteen portraits, drawn in code. An expression is a set of numbers that ease from one to the next |
 | `js/cast.js` | Whose portrait is where, and what each one makes of the game, from what everyone at the table can see |
 | `js/talk.js` | At a table with friends, the phrases behind the player's own portrait, and the speech bubbles |
-| `img/tiles.webp`, `img/tiles-en.webp` | The faces of the tiles. In English the 萬 tiles have a number in the corner and the winds a letter |
+| `img/tiles*.webp` | The faces of the tiles: 經典, and `-brush` (毛筆), `-city` (香港) and `-food` (美食). In English (`-en`) the 萬 tiles have a number in the corner and the winds a letter |
 | `img/slip.webp` | The creased paper of the how-to slips and the cards on the table; `torn` in `js/ui.js` draws their torn edges |
-| `img/flowers.svg` | The simplified flowers on the small tiles beside a name, drawn by hand |
+| `img/flowers*.svg` | The simplified flowers on the small tiles beside a name, drawn by hand; 香港 and 美食 have their own |
 | `js/ui.js`, `js/sound.js`, `style.css` | Painted pieces, sheets and tile pictures, sounds, styles |
 | `js/clack.js` | How tiles sound: hits built to match measurements of real tiles, with no recordings |
 | `js/music.js`, `audio/` | The music: four original tunes in random order, each with its own flourish for a win, played by instruments made in code, with no recordings |
