@@ -514,15 +514,19 @@ function askPlayer() {
   });
 }
 
-// Someone who has done nothing for a while on their turn sees the edge of the screen breathe, faster and faster, until they touch something.
+// Someone who has done nothing for a while on their turn sees the edge of the screen breathe until they touch something: slowly and yellow at
+// first, then faster and orange, and at last very fast and red, before their time is up if there is a limit.
+const GLOW = [[255, 200, 0], [255, 112, 0], [255, 20, 12]]; const [SLOW, FAST] = [2800, 620];
 let nudge = 0; let breath = null;
 function remind() {
   clearTimeout(nudge); breath?.cancel(); breath = null; $('nudge').hidden = true;
-  if (answer) nudge = setTimeout(() => { $('nudge').hidden = false; breathe(3200); }, Math.min(8000, clock ? (clock.at - performance.now()) / 2 : Infinity));
+  if (answer) nudge = setTimeout(() => { $('nudge').hidden = false; breathe(performance.now(), Math.min(14000, clock ? (clock.at - performance.now()) * .6 : Infinity)); }, Math.min(8000, clock ? (clock.at - performance.now()) / 2 : Infinity));
 }
-function breathe(ms) {
+function breathe(from, span) {
+  const heat = Math.min(1, (performance.now() - from) / Math.max(1, span)); const step = heat < .5 ? 0 : 1; const mix = heat * 2 - step;
+  $('nudge').style.setProperty('--glow', GLOW[step].map((v, i) => Math.round(v + (GLOW[step + 1][i] - v) * mix)).join(' '));
   if (calm.matches) return;
-  breath = $('nudge').animate({ opacity: [0, 1, 0] }, { duration: ms, easing: 'ease-in-out' }); breath.onfinish = () => breathe(Math.max(1100, ms * .86));
+  breath = $('nudge').animate({ opacity: [0, 1, 0] }, { duration: SLOW * (FAST / SLOW) ** heat, easing: 'ease-in-out' }); breath.onfinish = () => breathe(from, span);
 }
 for (const touch of ['pointerdown', 'keydown']) addEventListener(touch, () => { if (answer) remind(); });
 
