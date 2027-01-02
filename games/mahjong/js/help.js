@@ -28,3 +28,10 @@ export const tooCheap = (seen) => {
   const p = seen.players[seen.seat];
   return p.hand.length % 3 === 2 && !seen.actions.some((a) => a.type === 'win') && isWinningShape(countKinds(p.hand.map(kindOf)), p.melds.length);
 };
+
+// The tiles in the player's hand that may not go out this turn: 食換, straight after 上 or 碰.
+export function refused(seen) {
+  const me = seen.players[seen.seat];
+  if (seen.phase !== 'turn' || seen.drawn !== null || !me.melds.length || !seen.actions.length) return [];
+  return me.hand.filter((tile) => !seen.actions.some((a) => a.type === 'discard' && a.tile === tile));
+}

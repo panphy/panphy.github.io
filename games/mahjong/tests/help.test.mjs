@@ -4,7 +4,7 @@ import test from 'node:test';
 import { choose } from '../js/bot.js';
 import { act, actions, deal, newGame, view } from '../js/game.js';
 import { tooCheap, waiting } from '../js/help.js';
-import { nameOf, parse, seededInt, shuffledWall } from '../js/tiles.js';
+import { kindOf, nameOf, parse, seededInt, shuffledWall } from '../js/tiles.js';
 
 // Tiles by name, taking the first copy of each kind that is still free.
 function dealer() {
@@ -50,11 +50,12 @@ test('in real games the hint agrees with what the rules allow', () => {
     for (let i = 0; i < 900 && g.phase !== 'over'; i++) {
       const seat = [0, 1, 2, 3].find((x) => actions(g, x).length); const seen = view(g, seat);
       if (g.phase === 'claim' && seen.actions.some((a) => a.type === 'win') && seen.last) {
-        const kind = Math.floor(seen.last.tile / 4); const hint = waiting(seen, seen.players[seat].hand).find((w) => w.kind === kind);
+        const kind = kindOf(g.claim.tile); // with 搶槓, not the last discard
+        const hint = waiting(seen, seen.players[seat].hand).find((w) => w.kind === kind);
         assert.ok(hint, `seed ${seed}: ${nameOf(kind)} wins but was not shown`);
         checked++;
       }
-      act(g, seat, choose(seen));
+      act(g, seat, choose(seen, r));
     }
   }
   assert.ok(checked > 10, `only ${checked} wins met`);
