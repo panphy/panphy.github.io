@@ -6,7 +6,7 @@ const made = new Map(); // most shapes stay the same from one picture to the nex
 const P = (d) => { let p = made.get(d); if (!p) { if (made.size > 900) made.clear(); p = new Path2D(d); made.set(d, p); } return p; };
 
 // ---- expressions ----
-export const REST = { open: 1, happy: 0, tight: 0, pupil: 1, browY: 0, browTilt: 0, mw: 13, mo: 0, curve: .5, skew: 0, teeth: 0, blush: 0, sweat: 0, anger: 0, stars: 0, gloom: 0, tears: 0, sleep: 0, shock: 0, tilt: 0, lift: 0, gx: 0, gy: 0 };
+const REST = { open: 1, happy: 0, tight: 0, pupil: 1, browY: 0, browTilt: 0, mw: 13, mo: 0, curve: .5, skew: 0, teeth: 0, blush: 0, sweat: 0, anger: 0, stars: 0, gloom: 0, tears: 0, sleep: 0, shock: 0, tilt: 0, lift: 0, gx: 0, gy: 0 };
 // browTilt: + angry, - worried. curve: + smile, - frown. mo: how far the mouth is open.
 export const FACES = {
   calm: {},

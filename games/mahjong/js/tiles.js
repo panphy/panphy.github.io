@@ -16,7 +16,7 @@ export const isTerminal = (kind) => kind < EAST && (kind % 9 === 0 || kind % 9 =
 // The wind a flower belongs to: 0 東 … 3 北.
 export const flowerWind = (kind) => (kind - FLOWER) % 4;
 
-export const NAMES = [
+const NAMES = [
   ...['萬', '筒', '索'].flatMap((suit) => [...'一二三四五六七八九'].map((n) => n + suit)),
   ...'東南西北中發白春夏秋冬梅蘭菊竹'
 ];

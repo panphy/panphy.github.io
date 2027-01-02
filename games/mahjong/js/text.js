@@ -3,13 +3,13 @@ import { nameOf } from './tiles.js';
 
 const WORDS = {
   title: ['打返圈', 'Hong Kong Mahjong'], resume: ['繼續上局', 'Continue'], deal: ['開枱', 'Start'],
-  faanTable: ['番數表', 'Faan table'], settings: ['設定', 'Settings'], rules: ['開枱！', 'New game'], back: ['返回', 'Back'], close: ['關閉', 'Close'],
+  faanTable: ['番數表', 'Faan table'], settings: ['設定', 'Settings'], rules: ['開枱！', 'New game'], back: ['返回', 'Back'],
   menu: ['選單', 'Menu'], full_on: ['全螢幕', 'Full screen'], full_off: ['離開全螢幕', 'Exit full screen'], leave: ['返主頁', 'Main menu'], play: ['繼續打', 'Keep playing'],
-  you: ['你', 'You'], left: ['餘', 'Left'], dealer: ['莊', 'Dealer'], hand: ['你的牌', 'Your tiles'], points: ['分', 'points'],
+  you: ['你', 'You'], dealer: ['莊', 'Dealer'], hand: ['你的牌', 'Your tiles'],
   pass: ['過', 'Pass'], chow: ['上', 'Chow'], pong: ['碰', 'Pong'], kong: ['槓', 'Kong'], win: ['食糊', 'Win'], selfWin: ['自摸', 'Win'], flowerWin: ['食糊', 'Win'],
   waiting: ['叫', 'Waiting'], tooCheap: ['未夠番', 'Not enough faan'], afterChow: ['上完唔可以即刻打呢隻，下次先打得', 'Not straight after a chow. You can throw it next turn.'], afterPong: ['碰完唔可以即刻打呢隻，下次先打得', 'Not straight after a pong. You can throw it next turn.'], draw: ['流局', 'Drawn hand'], next: ['下一局', 'Next hand'], finish: ['睇總分', 'Final scores'], again: ['再打過', 'Play again'],
-  table: ['睇枱面', 'See the table'], result: ['睇結果', 'See the result'], total: ['總分', 'Total'], thisHand: ['今局', 'This hand'], faan: ['番', 'faan'], limit: ['爆棚', 'Limit'],
-  finalScores: ['打完一場', 'Final scores'], seatWind: ['門風', 'Seat wind'],
+  table: ['睇枱面', 'See the table'], result: ['睇結果', 'See the result'], total: ['總分', 'Total'], thisHand: ['今局', 'This hand'], limit: ['爆棚', 'Limit'],
+  finalScores: ['打完一場', 'Final scores'],
   players: ['牌腳', 'Players'], face: ['頭像', 'Avatar'], pickFace: ['揀頭像', 'Choose an avatar'], random: ['隨機', 'Random'],
   mood: ['枱面', 'Table'], drawing: ['摸牌', 'Draw'], drawAuto: ['自動', 'Automatic'], drawHand: ['自己摸', 'By hand'], take: ['摸', 'Draw'], sayings: ['表情', 'Expressions'],
   say_hurry: ['快啲啦！', 'Hurry up!'], say_nice: ['好嘢！', 'Nice one!'], say_what: ['唔係啩⋯⋯', 'No way...'], say_thanks: ['多謝晒！', 'Thank you!'], say_sorry: ['唔好意思！', 'Sorry!'], say_wait: ['等陣先！', 'Hang on!'],
@@ -95,17 +95,24 @@ const HOW = {
 const YOU = ['你', 'You'];
 // The computer players are neighbors: a name, and what everyone on the floor calls someone of that age or trade. Some have names of their own kind.
 const NEIGHBORS = [
-  { names: [['陳', 'Chan'], ['李', 'Lee'], ['張', 'Cheung'], ['黃', 'Wong'], ['何', 'Ho'], ['林', 'Lam'], ['梁', 'Leung'], ['吳', 'Ng'], ['劉', 'Lau'], ['周', 'Chow'], ['鄭', 'Cheng'], ['馮', 'Fung']], call: [['師奶', 'Mrs. ', 'sinaai'], ['太', 'Mrs. ', 'taai'], ['生', 'Mr. ', 'saang'], ['伯', 'Uncle ', 'baak'], ['師傅', 'Chef ', 'chyu'], ['姑娘', 'Nurse ', 'gunoeng']] },
-  { names: [['芳', 'Fong'], ['玲', 'Ling'], ['英', 'Ying'], ['萍', 'Ping'], ['娟', 'Kuen'], ['珍', 'Chun'], ['蓮', 'Lin'], ['琴', 'Kam']], call: [['姐', '', 'ze'], ['姨', 'Auntie ', 'ji'], ['嬸', 'Auntie ', 'sam']] },
-  { names: [['明', 'Ming'], ['強', 'Keung'], ['輝', 'Fai'], ['添', 'Tim'], ['榮', 'Wing'], ['華', 'Wah'], ['雄', 'Hung'], ['標', 'Biu']], call: [['哥', '', 'go'], ['叔', 'Uncle ', 'suk'], ['伯', 'Uncle ', 'baak']] },
-  { call: [['', '', 'dei', [['阿牛', 'Ah Ngau'], ['阿炳', 'Ah Bing'], ['阿堅', 'Ah Kin'], ['阿成', 'Ah Shing']]], ['', '', 'band', [['Johnny', 'Johnny'], ['Ricky', 'Ricky'], ['Tony', 'Tony'], ['Kenny', 'Kenny']]],
-    ['', '', 'disco', [['Mandy', 'Mandy'], ['Cindy', 'Cindy'], ['Wendy', 'Wendy'], ['Judy', 'Judy']]]] }
+  { names: [['陳', 'Chan'], ['李', 'Lee'], ['張', 'Cheung'], ['黃', 'Wong'], ['何', 'Ho'], ['林', 'Lam'], ['梁', 'Leung'], ['吳', 'Ng'], ['劉', 'Lau'], ['周', 'Chow'], ['鄭', 'Cheng'], ['馮', 'Fung'],
+      ['郭', 'Kwok'], ['曾', 'Tsang'], ['鄧', 'Tang'], ['許', 'Hui'], ['蘇', 'So'], ['羅', 'Lo'], ['葉', 'Yip'], ['潘', 'Poon'], ['楊', 'Yeung'], ['謝', 'Tse'], ['徐', 'Tsui'], ['麥', 'Mak'], ['譚', 'Tam'], ['余', 'Yu'], ['胡', 'Wu'], ['廖', 'Liu'], ['雷', 'Lui'], ['歐', 'Au']],
+    call: [['師奶', 'Mrs. ', 'sinaai'], ['太', 'Mrs. ', 'taai'], ['生', 'Mr. ', 'saang'], ['伯', 'Uncle ', 'baak'], ['師傅', 'Chef ', 'chyu'], ['姑娘', 'Nurse ', 'gunoeng']] },
+  { names: [['芳', 'Fong'], ['玲', 'Ling'], ['英', 'Ying'], ['萍', 'Ping'], ['娟', 'Kuen'], ['珍', 'Chun'], ['蓮', 'Lin'], ['琴', 'Kam'],
+      ['霞', 'Ha'], ['娥', 'Ngo'], ['蘭', 'Lan'], ['群', 'Kwan'], ['笑', 'Siu'], ['銀', 'Ngan'], ['月', 'Yuet'], ['燕', 'Yin'], ['嬌', 'Kiu'], ['秀', 'Sau'], ['珠', 'Chu'], ['麗', 'Lai']],
+    call: [['姐', '', 'ze'], ['姨', 'Auntie ', 'ji'], ['嬸', 'Auntie ', 'sam']] },
+  { names: [['明', 'Ming'], ['強', 'Keung'], ['輝', 'Fai'], ['添', 'Tim'], ['榮', 'Wing'], ['華', 'Wah'], ['雄', 'Hung'], ['標', 'Biu'],
+      ['龍', 'Lung'], ['德', 'Tak'], ['貴', 'Kwai'], ['昌', 'Cheong'], ['勝', 'Sing'], ['光', 'Kwong'], ['根', 'Kan'], ['財', 'Choi'], ['九', 'Kau'], ['泉', 'Chuen'], ['忠', 'Chung'], ['海', 'Hoi']],
+    call: [['哥', '', 'go'], ['叔', 'Uncle ', 'suk'], ['伯', 'Uncle ', 'baak']] },
+  { call: [['', '', 'dei', [['阿牛', 'Ah Ngau'], ['阿炳', 'Ah Bing'], ['阿堅', 'Ah Kin'], ['阿成', 'Ah Shing'], ['阿豪', 'Ah Ho'], ['阿杰', 'Ah Kit'], ['阿興', 'Ah Hing'], ['阿森', 'Ah Sum'], ['阿康', 'Ah Hong'], ['阿超', 'Ah Chiu']]],
+    ['', '', 'band', [['Johnny', 'Johnny'], ['Ricky', 'Ricky'], ['Tony', 'Tony'], ['Kenny', 'Kenny'], ['Danny', 'Danny'], ['Sammy', 'Sammy'], ['Eddie', 'Eddie'], ['Jacky', 'Jacky'], ['Billy', 'Billy'], ['Peter', 'Peter']]],
+    ['', '', 'disco', [['Mandy', 'Mandy'], ['Cindy', 'Cindy'], ['Wendy', 'Wendy'], ['Judy', 'Judy'], ['Nancy', 'Nancy'], ['Connie', 'Connie'], ['Sandy', 'Sandy'], ['Peggy', 'Peggy'], ['Winnie', 'Winnie'], ['Shirley', 'Shirley']]]] }
 ];
 // These come only when the player asks for them.
 const GUESTS = {
   popo: { names: NEIGHBORS[0].names, call: ['婆婆', 'Granny '] }, zai: { names: NEIGHBORS[2].names, call: ['仔', ''] },
-  neoi: { names: [['玲玲', 'Ling Ling'], ['芳芳', 'Fong Fong'], ['珍珍', 'Chun Chun'], ['萍萍', 'Ping Ping']], call: ['', ''] },
-  bb: { names: [['BB', 'Baby'], ['阿B', 'Ah B'], ['豬豬', 'Chu Chu'], ['豆豆', 'Dau Dau']], call: ['', ''] }
+  neoi: { names: [['玲玲', 'Ling Ling'], ['芳芳', 'Fong Fong'], ['珍珍', 'Chun Chun'], ['萍萍', 'Ping Ping'], ['欣欣', 'Yan Yan'], ['盈盈', 'Ying Ying'], ['詩詩', 'Sze Sze'], ['美美', 'Mei Mei']], call: ['', ''] },
+  bb: { names: [['BB', 'Baby'], ['阿B', 'Ah B'], ['豬豬', 'Chu Chu'], ['豆豆', 'Dau Dau'], ['波波', 'Bo Bo'], ['包包', 'Bau Bau'], ['糖糖', 'Tong Tong'], ['樂樂', 'Lok Lok']], call: ['', ''] }
 };
 const FACES = {
   sinaai: ['師奶', 'Mrs. in curlers'], taai: ['太太', 'Mrs. in pearls'], ze: ['姐姐', 'Young woman'], ji: ['阿姨', 'Auntie'], saang: ['先生', 'Man in a tie'], go: ['哥哥', 'Young man'],
@@ -120,7 +127,7 @@ export const howLetters = () => Object.values(HOW).map((how) => how[0]).join('')
 let lang = 0;
 export const setLanguage = (code) => { lang = code === 'en' ? 1 : 0; };
 export const english = () => lang === 1;
-export const t = (key) => (WORDS[key] ?? LINES[key])[lang];
+export const t = (key, other) => (WORDS[key] ?? LINES[key] ?? WORDS[other])[lang];
 export const faceName = (face) => FACES[face][lang];
 export const faanName = (key) => FAAN[key][lang];
 export const faanHow = (key) => [HOW[key][lang], HOW[key][2]]; // the words, and the example or undefined

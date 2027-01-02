@@ -3,8 +3,8 @@
      POST /tables            opens a table: { code }
      GET  /tables/482915     a WebSocket to it
 
-   The first message must be { type: 'hello', protocol, key, name, back }. Later ones: act, choosing, hand, ready, leave,
-   remove, options, start, again (room.js), 'here' to show somebody is awake, or say, a phrase for the others to see. The text "ping" is answered "pong"
+   The first message must be { type: 'hello', protocol, key, name, face, back }. Later ones: act, choosing, face, hand, ready,
+   leave, remove, options, start, again (room.js), 'here' to show somebody is awake, or say, a phrase for the others to see. The text "ping" is answered "pong"
    without waking the table; a page that has sent none for a while is treated as gone.
    Every change is saved before anyone is told of it, so that a restart by Cloudflare can never take back a move
    that somebody has seen.
@@ -20,8 +20,8 @@ const HELLO = 10000;   // how long a new connection has to say who it is
 const SOCKETS = 8;     // connections to one table that have not said so yet
 const SAVES = 20; const SAVED = 4000; // changes of face, hand or options that one connection may make in a row, and how long until one more
 const SAID = 4000;     // between two phrases from one person
-const SOON = 1400;     // waits up to this long are timers: most of the computer players' pauses
-const CODE = /^\/tables\/(\d{6}|\d{4})$/; // four digits: tables from before codes grew
+const SOON = 1600;     // waits up to this long are timers: nearly all of the computer players' pauses
+const CODE = /^\/tables\/(\d{6})$/;
 export const CLOSE = { refused: 4001, replaced: 4002, closed: 4003, noisy: 4008 };
 
 const allowed = (env, origin) => origin !== null && env.ORIGINS.split(' ').includes(origin);
@@ -122,14 +122,13 @@ export class Table extends DurableObject {
 
   async hello(ws, { protocol, key, name, face, back }, now) {
     if (protocol !== PROTOCOL) { this.refuse(ws, 'version'); return; }
-    const { seat, error } = enter(this.room, { key, name, face, back }, now);
+    const { error } = enter(this.room, { key, name, face, back }, now);
     if (error) { this.refuse(ws, error); return; }
     // The same person on a newer page, such as after a reload.
     for (const old of this.socketsOf(key)) { old.serializeAttachment({ key: null }); old.close(CLOSE.replaced, 'replaced'); }
     ws.serializeAttachment({ key, at: now });
     this.send({ events: [], to: 'all' }, now);
     await this.settle();
-    return seat;
   }
 
   async webSocketClose(ws) { await this.dropped(ws); }

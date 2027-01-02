@@ -378,7 +378,7 @@ function finish(game, win, events) {
     winners.push({ seat, ...win.scores[i], points: pay[seat] });
   });
   change.forEach((points, s) => { game.scores[s] += points; });
-  game.result = { winners, from: win?.from ?? null, tile: win?.tile ?? null, robbed: Boolean(win?.robbed), change };
+  game.result = { winners, from: win?.from ?? null, tile: win?.tile ?? null, change };
   events.push({ type: 'over' });
 }
 
@@ -409,8 +409,7 @@ export function view(game, seat) {
     drawn: seat === turn || open ? game.drawn : null, ...(phase === 'claim' && game.claim.draws === seat && seen.actions.length ? { mayDraw: true } : {}),
     players: game.players.map((p, i) => ({
       hand: i === seat || open ? p.hand : null, count: p.hand.length, melds: p.melds, flowers: p.flowers, discards: p.discards
-    })),
-    ...(open ? { wall: game.wall } : {})
+    }))
   });
 }
 

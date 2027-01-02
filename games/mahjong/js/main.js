@@ -85,7 +85,7 @@ function resize() {
   app.style.setProperty('--u', `${u}px`); play.classList.toggle('low', table.area.h < 440);
   document.body.style.setProperty('--sheet-u', `${Math.max(1, Math.min(1.35, u))}`);
   document.body.style.setProperty('--sheet-fit', `${Math.min(1.35, u)}`); // for the sheets that must show whole
-  if (seen && !dealing) show({ ms: 0 });
+  if (dealing) { rush = true; cut?.(); } else if (seen) show({ ms: 0 }); // nothing of a deal would be in its place any more, so it ends
 }
 
 // The moving part fades in over the still picture once it plays. If the device will not play it, the picture stays.
@@ -256,14 +256,14 @@ function takeOne(state, end) { const pose = wallEnd(end); state.wallLeft--; if (
 async function flyFlower(seat, tile, from = handSpot(seat)) {
   flowersShown[seat].push(tile);
   if (calm.matches) return;
-  const key = `f${tile}`;
+  const id = run; const key = `f${tile}`;
   const at = [[150, table.area.h - 95], [table.area.w - 60, 50], [table.area.w / 2 + 240, 50], [60, 50]][seat];
   const middle = table.heldPose(table.area.w / 2, table.area.h / 2 - 30, 52, { face: kindOf(tile) });
   table.place(key, middle, { from: { ...from, face: kindOf(tile) }, ms: 220 });
   sound.flower(seat);
-  await wait(430);
+  await wait(430); if (id !== run) return;
   table.place(key, table.heldPose(at[0], at[1], 12, { face: kindOf(tile) }), { ms: 240 });
-  await wait(250);
+  await wait(250); if (id !== run) return;
   table.remove(key);
 }
 
@@ -284,13 +284,13 @@ async function present(now, mine, id) {
   }
   const has = (type) => mine.some((e) => e.type === type);
   if ((has('kongCall') && !has('kong')) || (has('flowers') && !draw && !over)) now.undone = 1; // nothing has been drawn for it yet
-  seen = now;
   const before = withoutDraw(now, mine); let end = firstEnd(mine);
-  show({ state: before, from, reveal: false });
+  seen = before; show({ from, reveal: false }); // `seen` is always what the table shows, so that a tap or a resize changes nothing else
   if (first.type === 'discard') { sound.discard(first.seat, calm.matches ? 0 : .13); $('say').textContent = `${playerName(first.seat)}: ${tileName(kindOf(first.tile))}`; }
   await wait(first.type === 'discard' ? 430 : first.type === 'draw' ? 0 : 620);
   if (id !== run) return;
   for (const e of mine) if (e.type === 'flowers') { cast.event(e); for (const tile of e.tiles) { const from = takeOne(before, end); end = 'back'; await flyFlower(e.seat, tile, from); if (id !== run) return; drawSeats(before); } }
+  seen = now;
   if (draw) {
     const key = draw.tile === null ? `h${draw.seat}-${now.players[draw.seat].count - 1}` : `t${draw.tile}`;
     show({ from: { [key]: { ...wallEnd(end), move: { arc: .02, ms: 280 } } } });
@@ -320,8 +320,8 @@ async function handOver(id) {
 // dealing. A tap ends the part that is showing. When the others at the table are past it (rush), all of it ends.
 let hurry = false; let rush = false; let cut = null;
 const hasten = () => { hurry = true; cut?.(); };
-play.addEventListener('pointerdown', hasten);
-const pause = (ms) => (hurry || rush ? Promise.resolve() : new Promise((done) => { const end = () => { clearTimeout(timer); cut = null; done(); }; const timer = setTimeout(end, ms); cut = end; }));
+play.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target)) hasten(); });
+const pause = (ms) => (hurry || rush ? Promise.resolve() : new Promise((done) => { const end = () => { clearTimeout(timer); if (cut === end) cut = null; done(); }; const timer = setTimeout(end, ms); cut = end; }));
 const nextFrame = () => new Promise(requestAnimationFrame);
 
 async function washTiles(id) {
@@ -449,7 +449,7 @@ async function dealHand(now, events, id) {
   flowersShown = [[], [], [], []]; pile.clear(); cast.start();
   lifted = null; dealing = true; spots = []; hurry = rush = false;
   seen = now;
-  clearTable();
+  clearTable(); talk.clear();
   $('seats').replaceChildren(); $('round').replaceChildren(); $('hand').replaceChildren(); $('hint').hidden = true;
   paintMood();
   const say = (ms) => toast(dealerLine(seen.round, seen.dealer, seen.repeats), -1, ms);
@@ -484,7 +484,7 @@ async function dealHand(now, events, id) {
   if (hurry || rush || calm.matches) { sound.deal(SEATS.map((seat) => ({ at: .18, seat, count: 2 }))); await wait(calm.matches ? 0 : 260); } else await pause(200);
   if (id !== run) return;
   // The dealer takes the dice away, and the player puts the new hand in order.
-  dealing = false; mine.hand.sort((a, b) => a - b); show({ state: dealt, ms: 400 });
+  dealing = false; seen = dealt; mine.hand.sort((a, b) => a - b); show({ ms: 400 });
   if (dice && !calm.matches) {
     const away = handSpot(dealt.dealer).p; const start = performance.now();
     for (let e = 0; e < 1;) { e = Math.min(1, (performance.now() - start) / 340); table.setDice(dice.map(({ p, q }) => ({ q, p: [p[0] + (away.x - p[0]) * e * e, p[1] + (away.y - p[1]) * e * e, p[2] + Math.sin(e * Math.PI / 2) * .04], s: HEAP.s / .66 * (1 - e ** 3) }))); await nextFrame(); if (id !== run) return; }
@@ -493,13 +493,13 @@ async function dealHand(now, events, id) {
   dealt.undone = 0;
   for (const e of events) if (e.type === 'flowers') for (const [n, tile] of e.tiles.entries()) {
     const own = e.seat === ME; let at;
-    if (own) { const { p, q, s } = table.poseOf(`t${tile}`); at = { p: p.clone(), q: q.clone(), s }; mine.hand = mine.hand.filter((x) => x !== tile); show({ state: dealt }); }
+    if (own) { const { p, q, s } = table.poseOf(`t${tile}`); at = { p: p.clone(), q: q.clone(), s }; mine.hand = mine.hand.filter((x) => x !== tile); show(); }
     await flyFlower(e.seat, tile, at); if (id !== run) return;
     const from = takeOne(dealt, 'back');
-    if (own) { mine.hand.push(e.got[n]); show({ state: dealt, from: calm.matches ? {} : { [`t${e.got[n]}`]: { ...from, move: { arc: .02, ms: 280 } } } }); sound.draw(ME); if (!calm.matches) await wait(300); } else if (!calm.matches) { table.place('f-new', handSpot(e.seat), { from, ms: 230, arc: .02 }); await wait(230); table.remove('f-new'); }
+    if (own) { mine.hand.push(e.got[n]); show({ from: calm.matches ? {} : { [`t${e.got[n]}`]: { ...from, move: { arc: .02, ms: 280 } } } }); sound.draw(ME); if (!calm.matches) await wait(300); } else if (!calm.matches) { table.place('f-new', handSpot(e.seat), { from, ms: 230, arc: .02 }); await wait(230); table.remove('f-new'); }
     if (id !== run) return;
   }
-  show();
+  seen = now; show();
 }
 
 // ---- the player's choices ----
@@ -542,7 +542,7 @@ function drawCalls(list) {
   }));
   // Several ways to 上 or 槓: show each as its tiles.
   const pick = (type, options) => {
-    link?.send({ type: 'choosing', move: room.move }); // which gives more time
+    if (seen.phase === 'claim') link?.send({ type: 'choosing', move: room.move }); // which gives more time
     box.replaceChildren(seen.phase === 'turn' ? '' : clockBar() ?? '', lacquer('back', t('back'), { onclick: main }), ...options.map((a) => {
       const tiles = type === 'chow' ? [...a.tiles, seen.last.tile].sort((x, y) => x - y).map(kindOf) : [a.kind];
       return h('button.tray', { 'aria-label': `${t(type)} ${tiles.map(tileName).join(' ')}`, onclick: () => answer(a) }, tiles.map((k) => tilePicture(k)));
@@ -682,12 +682,12 @@ function sitDown(code, { back = false, opened = false } = {}) {
     code, key, name: settings.name, face: () => settings.face, back,
     came: (state) => { if (state.move !== room?.move) { rush = true; cut?.(); } }, // the others are past the deal
     said: ({ seat, word }) => { if (mine === link && !play.hidden && talk.show(seat, word)) $('say').textContent = `${playerName(seat)}: ${t(`say_${word}`)}`; },
-    lost: (yes) => { mine.lost = yes; if (yes) { stopAsking(); mine.sent = null; } else mine.send({ type: 'hand', hand: settings.byHand }); notice(); }, // a move on its way then may never have arrived
+    lost: (yes) => { mine.lost = yes; if (yes) { stopAsking(); mine.sent = null; } else mine.send({ type: 'hand', hand: settings.byHand }); notice(); paper?.refresh(); lobby?.lost(yes); }, // a move on its way then may never have arrived
     ended: (why) => {
       if (why !== 'replaced') write(SEATED, null);
       link = null; lobby = null; $('homeNote').replaceChildren();
       if (play.hidden) { run++; room = null; } else toHome();
-      if (why !== 'none') messageSheet(app, t(`why_${why}`));
+      if (why !== 'none') messageSheet(app, t(`why_${why}`, 'why_offline'));
       else if (mine.sat) messageSheet(app, t('why_closed'));
       else if (!back) messageSheet(app, t('why_none')); // otherwise the game ended while this page was closed
     }
@@ -804,12 +804,15 @@ function results() {
     const last = nextHand(structuredClone(seen)).phase === 'end';
     let away = null; let panel = null; const feet = h('div.feet');
     const put = () => { panel?.close(true); panel = null; desk(false); };
-    const go = lacquer(last ? 'finish' : 'next', last ? t('finish') : t('next'), { data: { first: '' }, onclick: () => { if (link) link.send({ type: 'ready', move: room.move }); else { self.close(); done(); } } });
-    const look = lacquer('table', t('table'), { onclick: () => { put(); away = lacquer('result', t('result'), { onclick: open }); away.classList.add('peek'); play.append(away); } });
+    const go = () => lacquer(last ? 'finish' : 'next', last ? t('finish') : t('next'), { data: { first: '' }, onclick: () => { if (link) link.send({ type: 'ready', move: room.move }); else { self.close(); done(); } } });
+    const back = () => { const el = lacquer('result', t('result'), { onclick: open }); el.classList.add('peek'); return el; };
+    const look = () => lacquer('table', t('table'), { onclick: () => { put(); away = back(); play.append(away); } });
     const fill = () => {
+      if (away) { const el = back(); away.replaceWith(el); away = el; } // the language may have changed
+      if (link?.lost) { feet.replaceChildren(h('p.hold.whole', { role: 'status' }, t('lost')), look()); return; }
       const late = link ? SEATS.filter((s) => { const p = room.seats[s]; return p && p.here && !p.asleep && !p.waiting && !p.ready; }) : [];
       const waits = link && room.seats[ME].ready;
-      feet.replaceChildren(waits ? h('p.hold', { role: 'status' }, late.length ? t('waitNext')(late.map(playerName)) : '') : '', look, waits ? '' : h('span.timed', go, clockBar()));
+      feet.replaceChildren(waits ? h('p.hold', { role: 'status' }, late.length ? t('waitNext')(late.map(playerName)) : '') : '', look(), waits ? '' : h('span.timed', go(), clockBar()));
     };
     const open = () => {
       away?.remove(); away = null; desk(true); fill();
@@ -827,8 +830,8 @@ function finalScores() {
   const order = SEATS.slice().sort((a, b) => scores[b] - scores[a]);
   const top = Math.max(...scores.map(Math.abs), 1); const feet = h('div.feet');
   const fill = () => {
-    const mayStart = !link || room.host === ME;
-    feet.replaceChildren(mayStart ? '' : h('p.hold', t('waitStart')(playerName(room.host))), lacquer('leave', t('leave'), { onclick: goHome }),
+    const lost = Boolean(link?.lost); const mayStart = !link || room.host === ME && !lost;
+    feet.replaceChildren(mayStart ? '' : h(`p.hold${lost ? '.whole' : ''}`, { role: 'status' }, lost ? t('lost') : t('waitStart')(playerName(room.host))), lacquer('leave', t('leave'), { onclick: goHome }),
       mayStart ? lacquer('again', t('again'), { data: { first: '' }, onclick: () => { if (link) link.send({ type: 'again' }); else { self.close(); begin(); } } }) : '');
   };
   const goHome = () => { self.close(); leave(); };
@@ -935,7 +938,7 @@ function speak() {
   setLanguage(settings.language);
   document.documentElement.lang = settings.language === 'en' ? 'en' : 'zh-Hant-HK'; table?.setFaces(english());
   $('hand').setAttribute('aria-label', t('hand')); $('menu').setAttribute('aria-label', t('menu')); $('menu').replaceChildren(piece('span', 'small', 'calendar'));
-  if (home.hidden) { if (seen && !dealing) show({ ms: 0 }); if (answer) drawCalls(seen.actions); notice(); } else drawHome();
+  if (home.hidden) { if (seen && !dealing) show({ ms: 0 }); if (answer) drawCalls(seen.actions); notice(); paper?.refresh(); } else drawHome();
 }
 
 // ---- start ----

@@ -10,7 +10,7 @@ test('four different neighbors sit down, the same ones for the same seed', () =>
     assert.equal(new Set(four.map((p) => p[0][0])).size, 4); assert.equal(new Set(four.map((p) => p[0].slice(1))).size, 4);
     for (const [zh, en] of four) { assert.match(zh, /^(\p{Script=Han}{2,3}|[A-Z][a-z]+)$/u); assert.match(en, /^((Mrs|Mr)\. |Uncle |Auntie |Chef |Nurse |Ah )?[A-Z][a-z]+$/); met.add(zh); }
   }
-  assert.equal(met.size, 12 * 6 + 8 * 3 + 8 * 3 + 4 * 3); // everyone turns up in time
+  assert.equal(met.size, 30 * 6 + 20 * 3 + 20 * 3 + 10 * 3); // everyone turns up in time
 });
 
 test('everyone at a table with friends sees the same computer players', () => {

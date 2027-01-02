@@ -1,11 +1,11 @@
 /* The table in 3D: tiles that slide, turn and stand, drawn in flat color with a light side, a shade side and
    an outline. It knows nothing of the rules; layout.js tells it where every tile goes.
-     const table = createTable(canvas, { onFrame });
+     const table = createTable(canvas, { onFail });
      table.resize(width, height, inset)    inset: { left, right, top, bottom } kept clear of the notch
      table.setFaces(english)               the tiles with numbers and letters in the corner, or without
      table.place(key, pose, options)       moves a tile there, making it if it is new
      table.remove(key)
-     table.hop(key, { ms, arc, delay })    lifts a tile and puts it back
+     table.hop(key, { ms, arc })           lifts a tile and puts it back
      table.setDice([{ p, q, s }])          shows that many dice, p and q as lists of numbers (dice.js)
    A pose is { p: Vector3, q: Quaternion, s, face, held, mark, dim }. face is a kind (0–41) or -1 for blank.
    World units are meters, z is up and the player sits at −y. */
@@ -173,7 +173,7 @@ const shadowVertex = (instanced) => /* glsl */`
   void main() { ${instanced ? 'if (look.y > .5) { gl_Position = vec4(2., 2., 2., 1.); return; }' : ''}
     gl_Position = projectionMatrix * viewMatrix * modelMatrix * ${instanced ? 'instanceMatrix *' : ''} vec4(position, 1.); }`;
 
-export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = {}) {
+export function createTable(canvas, { onFail = () => {} } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the shaders already give screen colors
   renderer.autoClear = false;
@@ -307,7 +307,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
     return ray.multiplyScalar((z - camera.position.z) / ray.z).add(camera.position);
   }
 
-  function place(key, pose, { from = null, ms = 260, delay = 0, arc = 0, turn = 0, even = false, gentle = false } = {}) {
+  function place(key, pose, { from = null, ms = 260, delay = 0, arc = 0, gentle = false } = {}) {
     const goal = { face: -1, held: 0, mark: 0, dim: 0, s: 1, ...pose };
     let tile = held.get(key);
     const now = performance.now();
@@ -315,13 +315,13 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
       Object.assign(tile.goal, goal); Object.assign(tile.now, { face: goal.face, mark: goal.mark, dim: goal.dim, held: goal.held }); wake(); return;
     }
     tile.start = { ...tile.now, p: tile.now.p.clone(), q: tile.now.q.clone() };
-    tile.goal = goal; tile.t0 = now + delay; tile.ms = ms; tile.arc = arc; tile.turn = turn; tile.even = even; tile.gentle = gentle;
+    tile.goal = goal; tile.t0 = now + delay; tile.ms = ms; tile.arc = arc; tile.even = false; tile.gentle = gentle;
     Object.assign(tile.now, { p: tile.start.p.clone(), q: tile.start.q.clone(), face: goal.face, mark: goal.mark, dim: goal.dim });
     wake();
   }
-  function hop(key, { ms = 200, arc = .008, delay = 0 } = {}) {
+  function hop(key, { ms = 200, arc = .008 } = {}) {
     const tile = held.get(key); if (!tile) return;
-    const at = { ...tile.goal, p: tile.goal.p.clone(), q: tile.goal.q.clone() }; Object.assign(tile, { start: at, t0: performance.now() + delay, ms, arc, turn: 0, even: true }); wake();
+    const at = { ...tile.goal, p: tile.goal.p.clone(), q: tile.goal.q.clone() }; Object.assign(tile, { start: at, t0: performance.now(), ms, arc, even: true }); wake();
   }
   function setDice(list) {
     list.forEach((d, i) => dice[0].setMatrixAt(i, matrix.compose(point.fromArray(d.p), spin.fromArray(d.q), scale.setScalar(Math.max(d.s, 1e-4))))); for (const m of dice) m.count = list.length;
@@ -331,7 +331,7 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   const bare = (on) => { for (const o of onTable) o.visible = !on; bared = on; wake(); }; let bared = false; // nothing but the table itself
   const poseOf = (key) => held.get(key)?.now ?? null;
 
-  const matrix = new THREE.Matrix4(); const point = new THREE.Vector3(); const scale = new THREE.Vector3(); const spin = new THREE.Quaternion(); const X = new THREE.Vector3(1, 0, 0);
+  const matrix = new THREE.Matrix4(); const point = new THREE.Vector3(); const scale = new THREE.Vector3(); const spin = new THREE.Quaternion();
   function draw(now) {
     frame = 0;
     let moving = false; let i = 0; latest.visible = false;
@@ -342,7 +342,6 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
       const e = tile.even ? t : tile.gentle ? t * t * (3 - 2 * t) : 1 - (1 - t) ** 3;
       tile.now.p.lerpVectors(start.p, goal.p, e); tile.now.q.slerpQuaternions(start.q, goal.q, e);
       if (tile.arc) tile.now.p.z += Math.sin(Math.PI * e) * tile.arc;
-      if (tile.turn && t < 1) tile.now.q.multiply(spin.setFromAxisAngle(X, Math.PI * tile.turn * (1 - e)));
       tile.now.s = start.s + (goal.s - start.s) * e; tile.now.held = t < .5 ? start.held : goal.held;
       if (i >= MAX) break;
       tiles.instanceMatrix.array.set(matrix.compose(tile.now.p, tile.now.q, scale.setScalar(Math.max(tile.now.s, 1e-4))).elements, i * 16);
@@ -358,7 +357,6 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
       renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, camera);
     }
     dirty = false;
-    onFrame();
     if (moving || dirty) wake();
   }
   function wake() { dirty = true; if (!frame) frame = requestAnimationFrame(draw); }
@@ -376,8 +374,6 @@ export function createTable(canvas, { onFrame = () => {}, onFail = () => {} } = 
   return {
     resize, setMood, setTiles, setFaces, heldPose, project, under, place, hop, setDice, remove, bare, poseOf, wake,
     keys: () => [...held.keys()],
-    get unit() { return unit; }, get area() { return area; }, get deep() { return deep; }, get inset() { return inset; },
-    busy: () => { const now = performance.now(); return [...held.values()].some((t) => now < t.t0 + t.ms); },
-    finish: () => { for (const t of held.values()) t.ms = 0; wake(); }
+    get unit() { return unit; }, get area() { return area; }, get deep() { return deep; }
   };
 }
