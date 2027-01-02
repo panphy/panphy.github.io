@@ -78,7 +78,7 @@ test('a table gets six digits, and only whole codes reach one', async () => {
   const asked = []; const env = { ORIGINS: 'https://here', OPENING: { limit: async () => ({ success: true }) }, JOINING: { limit: async () => ({ success: true }) }, TABLES: { getByName: (code) => { asked.push(code); return { open: async () => asked.length > 2, fetch: async () => ({ status: 101 }) }; } } };
   const ask = (path, more = {}) => server.fetch({ url: `https://server${path}`, method: 'GET', ...more, headers: new Headers({ Origin: 'https://here', Upgrade: 'websocket' }) }, env);
   const { body } = await ask('/tables', { method: 'POST' }); assert.equal(asked.length, 3, 'a code in use is passed over'); assert.ok(asked.every((code) => /^\d{6}$/.test(code))); assert.equal(body.code, asked[2]);
-  for (const [code, status] of [['482915', 101], ['1204', 101], ['48291', 404], ['4829156', 404], ['48291a', 404]]) assert.equal((await ask(`/tables/${code}`)).status, status, code);
+  for (const [code, status] of [['482915', 101], ['1204', 404], ['48291', 404], ['4829156', 404], ['48291a', 404]]) assert.equal((await ask(`/tables/${code}`)).status, status, code);
 });
 test('a phrase reaches the others, once in a while, and is never saved', async () => {
   const { ctx, say, connect, hello, pass } = await table(); const ann = await hello('Ann'); const bo = await hello('Bo'); const stranger = await connect();

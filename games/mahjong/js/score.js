@@ -1,13 +1,13 @@
 // Winning hands, faan (番) and what they are worth. The rules are listed in the README.
 import { EAST, FLOWER, KINDS, RED, countKinds, flowerWind, isHonor, isTerminal, suitOf } from './tiles.js';
 
-export const LIMIT = 10;
+const LIMIT = 10;
 // What one player pays when the winner draws the tile, by faan (半辣上). A discarder pays twice this.
 const POINTS = [1, 2, 4, 8, 16, 24, 32, 48, 64, 96, 128];
 export const pointsFor = (faan) => POINTS[Math.min(faan, LIMIT)];
 
 // Every way to split the counts into sets and one pair: [{ pair, sets: [{ type: 'chow' | 'pong', kind }] }].
-export function splits(counts, setsNeeded) {
+function splits(counts, setsNeeded) {
   const found = [];
   const c = counts.slice();
   const sets = [];

@@ -73,7 +73,7 @@ test('who draws by hand is asked for every tile before theirs, called or not, an
     if (game.phase === 'over') { for (const n of ['Ann', 'Bo']) command(room, key(n), { type: 'ready', move: room.move }, now); tick(room, now); continue; }
     const mine = stateFor(room, ann, [], now).seen;
     if (mine.mayDraw) {
-      { const other = stateFor(room, at(room, 'Bo'), [], now); assert.ok(!('mayDraw' in other.seen)); assert.ok(!JSON.stringify(other).includes('draws')); if (!other.seen.actions.length) assert.equal(other.seen.phase, 'wait'); }
+      { const other = stateFor(room, at(room, 'Bo'), [], now); assert.ok(!('mayDraw' in other.seen)); assert.ok(!JSON.stringify(other).includes('draws')); if (!other.seen.actions.length) assert.equal(other.left === null, game.phase === 'claim'); }
       const left = game.wall.length; const letGo = game.players[ann].letGo.length;
       if (mine.actions.length > 1) calls++; else plain++;
       const done = command(room, key('Ann'), { type: 'act', move: room.move, action: { type: 'pass' } }, now);
@@ -100,8 +100,22 @@ test('people sit down, the first is the host, and a fifth is refused', () => {
   assert.equal(hostSeat(room, T0), 0);
   assert.deepEqual(enter(room, { key: key('Ed'), name: 'Ed' }, T0), { error: 'full' });
   assert.deepEqual(enter(room, { key: 'short', name: 'Ed' }, T0), { error: 'key' });
-  assert.equal(enter(room, { key: key('Bo'), name: 'other' }, T0).seat, 1, 'the same device gets its own seat');
-  assert.equal(room.seats[1].name, 'Bo');
+  for (const [more, name] of [[{ name: 'Bobby' }, 'Bobby'], [{ name: ' ' }, 'Bobby'], [{ name: 'Bo', back: true }, 'Bobby']]) {
+    assert.equal(enter(room, { key: key('Bo'), ...more }, T0).seat, 1, 'the same device gets its own seat');
+    assert.equal(room.seats[1].name, name);
+  }
+});
+
+test('someone who sits down in the last hand sees the final scores, and can go on as host', () => {
+  let room = start(['Ann'], { rounds: 1 }); let last; const here = (done, now) => { command(room, key('Ann'), { type: 'here' }, now); if (room.game.phase === 'over') last = [structuredClone(room), now]; };
+  run(room, T0, () => room.stage === 'end', here);
+  let now; [room, now] = last; // back to when the last hand was over
+  enter(room, { key: key('Bo'), name: 'Bo' }, now); const bo = () => stateFor(room, at(room, 'Bo'), [], now);
+  assert.equal(bo().seen, null);
+  now = run(room, now, () => room.stage === 'end');
+  assert.equal(bo().seen.phase, 'end'); assert.equal(bo().seats.some((s) => s?.waiting), false);
+  command(room, key('Ann'), { type: 'leave' }, now); assert.equal(bo().host, at(room, 'Bo'));
+  assert.ok(command(room, key('Bo'), { type: 'again' }, now)); assert.equal(room.stage, 'lobby');
 });
 
 test('names are tidied', () => {
@@ -151,8 +165,7 @@ test('whole games with four, three, two and one people finish, and nobody is tol
         if (['over', 'end'].includes(state.seen.phase)) continue;
         state.seen.players.forEach((p, i) => assert.equal(p.hand === null, i !== seat));
         assert.equal(state.seen.wall, undefined);
-        if (room.game.phase === 'claim' && !actions(room.game, seat).length) assert.equal(state.seen.phase, 'wait');
-        if (state.seen.phase === 'wait') assert.equal(state.left, null, 'a clock would show that somebody may call');
+        if (room.game.phase === 'claim' && !actions(room.game, seat).length) assert.equal(state.left, null, 'a clock would show that somebody may call');
       }
     };
     while (room.stage === 'play') {

@@ -1,4 +1,4 @@
-// Sheets for playing with friends: how to play, a name and a code, and the table before the start.
+// Sheets for playing with friends: a name and a code, and the table before the start.
 import { CODE } from './remote.js';
 import { ruleChoices, ruleList } from './rules.js';
 import { t } from './text.js';
@@ -18,7 +18,8 @@ export function whoSheet(app, { joining, name, code = '', face, back, go }) {
   const number = joining ? h('input.line.code', { type: 'text', inputmode: 'none', autocomplete: 'off', value: code }) : null;
   const press = (digit) => { number.value = digit === null ? number.value.slice(0, -1) : `${number.value}${digit}`.slice(0, DIGITS); check(); };
   const pad = joining ? h('div.pad', [1, 2, 3, 4, 5, null, 6, 7, 8, 9, 0].map((d) => key(d === null ? '⌫' : `${d}`, { 'aria-label': d === null ? t('erase') : `${d}`, onclick: () => press(d) }))) : null;
-  const ready = () => who.value.trim() && (!joining || CODE.test(number.value));
+  const ready = () => who.value.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim() && // what the server would keep of it
+    (!joining || CODE.test(number.value));
   const word = joining ? 'sit' : 'open'; const send = lacquer(word, t(word), { onclick: () => submit() }); const busy = h('p.hold', { role: 'status' });
   const check = () => { send.disabled = !ready(); };
   function submit() {
@@ -68,9 +69,9 @@ export function inviteSheet(app, { code, table = null, portrait, remove, back })
   return { draw, open: () => panel.box.isConnected };
 }
 
-/* The table before the start. draw(message) shows a state from the server; `sent` sends one back. */
+/* The table before the start. draw(message) shows a state from the server, and lost(true) that there is no connection. */
 export function lobbySheet(app, { send, leave, portrait, byHand, changed }) {
-  const page = h('div.lobby'); const feet = h('div.feet'); let last = ''; let now = null; let over = false; let panel = null;
+  const page = h('div.lobby'); const feet = h('div.feet'); let last = ''; let now = null; let over = false; let cut = false; let panel = null;
   const show = () => { over = false; panel = sheet(app, page, { label: t('lobby'), stay: true, name: '.waiting', buttons: [feet] }); };
   const back = () => { last = ''; show(); draw(now); }; // drawn anew, as portraits stop once they are off the page
   // Other sheets lie over this one; it is drawn again on the way back.
@@ -85,15 +86,15 @@ export function lobbySheet(app, { send, leave, portrait, byHand, changed }) {
     now = message;
     if (over) return;
     const { you, host, seats } = message.table; const mine = you === host;
-    const is = JSON.stringify([message.code, message.options, message.table, document.documentElement.lang]);
+    const is = JSON.stringify([message.code, message.options, message.table, cut, document.documentElement.lang]);
     if (is === last) return;
     last = is;
     const held = document.activeElement?.dataset?.id;
     page.replaceChildren(h('div', h('div.head', codeLine(message.code), lacquer('invite', t('invite'), { data: { id: 'invite' }, onclick: invite })), sitters(message.table, (seat) => send({ type: 'remove', seat }), portrait)), h('div', byHand(), ruleList(message.options)));
     feet.replaceChildren(lacquer('leave', t('leave'), { data: { id: 'leave' }, onclick: leave }),
-      ...(mine ? [lacquer('ruleSet', t('ruleSet'), { data: { id: 'rules' }, onclick: rules }), lacquer('deal', t('deal'), { data: { id: 'deal' }, onclick: () => send({ type: 'start' }) })] : [h('p.hold', t('waitStart')(seats[host]?.name ?? ''))]));
+      ...(cut ? [h('p.hold', { role: 'status' }, t('lost'))] : mine ? [lacquer('ruleSet', t('ruleSet'), { data: { id: 'rules' }, onclick: rules }), lacquer('deal', t('deal'), { data: { id: 'deal' }, onclick: () => send({ type: 'start' }) })] : [h('p.hold', t('waitStart')(seats[host]?.name ?? ''))]));
     panel.box.querySelector(`[data-id="${held ?? (mine ? 'deal' : 'leave')}"]`)?.focus({ preventScroll: true });
   }
   show();
-  return { draw, close: () => { if (over) closeSheet(); else panel.close(true); } };
+  return { draw, lost: (yes) => { cut = yes; if (now) draw(now); }, close: () => { if (over) closeSheet(); else panel.close(true); } };
 }

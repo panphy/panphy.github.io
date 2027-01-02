@@ -34,7 +34,7 @@ export const TIMES = {
 const SHOW = { flowers: 600, discard: 500, draw: 250, chow: 650, pong: 650, kong: 650, kongCall: 650, over: 2600 };
 
 const CHOICES = {
-  rounds: [1, 2, 3, 4], minFaan: [1, 3], payment: ['full', 'half'], multipleWins: [true, false],
+  rounds: [1, 2, 4], minFaan: [1, 3], payment: ['full', 'half'], multipleWins: [true, false],
   dealerStaysOnDraw: [true, false], liability: [true, false], flowerWins: [true, false], swapCalls: [true, false], level: LEVELS, pace: Object.keys(TIMES.pace)
 };
 const SEATS = [0, 1, 2, 3];
@@ -43,7 +43,7 @@ const empty = () => ({ key: null, name: null });
 export function newRoom(code, now) {
   return {
     code, stage: 'lobby', options: { ...DEFAULTS, pace: 'normal' }, seats: SEATS.map(empty),
-    game: null, move: 0, joined: 0, removed: [], host: null, rain: false, since: now, think: TIMES.think[0], active: now
+    game: null, move: 0, joined: 0, removed: [], host: null, since: now, think: TIMES.think[0], active: now
   };
 }
 
@@ -89,7 +89,7 @@ export function enter(room, { key, name, face, back }, now) {
     if (!free.length) return { error: 'full' };
     seat = room.stage === 'lobby' ? free[0] : free[secureInt(free.length)];
     room.seats[seat] = { key, name: tidy, joined: room.joined++, from: room.stage === 'play' ? room.game.hands + 1 : 0 };
-  }
+  } else if (!back) room.seats[seat].name = cleanName(name) || room.seats[seat].name; // joined again by its code, perhaps under a new name
   resume(room, now);
   if (isWord(face)) room.seats[seat].face = face;
   Object.assign(room.seats[seat], { away: null, missed: 0, ready: room.seats[seat].ready ?? false });
@@ -134,7 +134,7 @@ function obey(room, seat, me, message, now) {
       const action = actions(room.game, seat).find((a) => same(a, message.action));
       return action ? play(room, seat, action, now) : null;
     }
-    case 'choosing': // which of several ways to 上 or 槓: as long as for a discard, counted from the same moment
+    case 'choosing': // which of several ways to 上: as long as for a discard, counted from the same moment
       if (room.stage !== 'play' || room.game.phase !== 'claim' || !playing(room, me) || message.move !== room.move || me.choosing === room.move || !actions(room.game, seat).length) return null;
       me.choosing = room.move;
       return { events: [], to: [seat] };
@@ -168,7 +168,7 @@ function obey(room, seat, me, message, now) {
     case 'again': // the same people, back in the lobby
       if (!host || room.stage !== 'end') return null;
       room.seats = SEATS.map((i) => room.seats.filter(person)[i] ?? empty());
-      Object.assign(room, { stage: 'lobby', game: null, rain: false });
+      Object.assign(room, { stage: 'lobby', game: null });
       room.move++;
       return { events: [], to: 'all' };
     default: return null;
@@ -223,11 +223,11 @@ function play(room, seat, action, now) {
 function carryOn(room, now) {
   nextHand(room.game);
   if (room.game.phase === 'end') {
+    for (const s of room.seats) if (person(s)) s.from = 0; // whoever was to join from the next hand sees the final scores too
     room.stage = 'end';
     room.active = now;
     return moved(room, [], now);
   }
-  room.rain = room.game.repeats === 0 && secureInt(100) < 8;
   return dealNext(room, now);
 }
 
@@ -297,20 +297,18 @@ function outOfTime(game, seat) {
 // ---- what one player is told ----
 
 export function stateFor(room, seat, events, now) {
-  const { code, stage, options, move, rain, game } = room;
+  const { code, stage, options, move, game } = room;
   const seen = game && playing(room, room.seats[seat]) ? view(game, seat) : null;
   let left = null;
   if (seen) {
-    // That somebody may call the tile is known only to that somebody.
-    if (seen.phase === 'claim' && !seen.actions.length) seen.phase = 'wait';
-    let at = null;
+    let at = null; // stays so while others may call a tile: that is known only to them
     if (seen.phase === 'over') at = room.since + TIMES.results;
     else if (seen.actions.length) at = deadline(room, seat).at;
     else if (seen.phase === 'turn' || seen.phase === 'flower') at = playing(room, room.seats[game.turn]) ? deadline(room, game.turn).at : null;
     if (at !== null) left = Math.max(0, at - now);
   }
   return {
-    type: 'state', protocol: PROTOCOL, code, stage, options, move, rain, you: seat, host: hostSeat(room, now),
+    type: 'state', code, stage, options, move, you: seat, host: hostSeat(room, now),
     seats: room.seats.map((s) => (person(s)
       ? { name: s.name, face: s.face ?? null, here: s.away === null, asleep: s.missed >= TIMES.asleep, ready: Boolean(s.ready), waiting: !playing(room, s) }
       : null)),

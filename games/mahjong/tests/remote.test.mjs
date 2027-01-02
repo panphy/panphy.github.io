@@ -60,12 +60,6 @@ test('whoever throws for the first dealer is turned like every other seat', () =
   for (const you of [0, 1, 2, 3]) { const { seen } = turned(message(game, you)); assert.deepEqual(seen.firstThrow, { seat: (4 - you) % 4, dice: game.firstThrow.dice }); assert.equal(seen.dealer, (game.dealer - you + 4) % 4); }
 });
 
-test('while others may be deciding, it looks like any other call', () => {
-  const game = newGame(); deal(game);
-  const state = message(game, 0); state.seen.phase = 'wait';
-  assert.equal(turned(state).seen.phase, 'claim');
-});
-
 // A made-up network: each socket is kept in `made`, to be opened, spoken to and cut by the test.
 function network() {
   const made = [];

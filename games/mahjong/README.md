@@ -67,9 +67,9 @@ For up to four people with a six-digit code; `mahjong.html?table=482915` opens t
 - A dropped player keeps the seat; a computer player moves for them after a few seconds. The game stands still when nobody is awake.
 - A player's avatar travels as a short word (`face`), so a new portrait needs no change to the server. Friends on a server or page that says nothing of it get one picked from their name.
 - A table is closed after two hours without a move, also where there is no time limit.
-- A connection has ten seconds to say who it is, a table holds eight that have not, and changes of name, face or rules are limited to one every four seconds after the first twenty.
+- A connection has ten seconds to say who it is, a table holds eight that have not, and changes of face, rules or drawing by hand are limited to one every four seconds after the first twenty.
 - Someone who comes late takes over a computer player, with its score, from the next hand.
-- The free plan's limits are 100,000 saved rows and 13,000 GB-s awake a day. Every move is saved before anyone is shown it, so a restart by Cloudflare takes nothing back. A four-round game takes about 1,900 to 2,300 rows and at most about 110 GB-s, so about 45 games a day.
+- The free plan's limits are 100,000 saved rows and 13,000 GB-s awake a day. Every move is saved before anyone is shown it, so a restart by Cloudflare takes nothing back. A four-round game takes about 1,700 to 2,200 rows and at most about 110 GB-s, so about 45 games a day; if all four draw by hand it takes up to 3,500, so about 30.
 
 The live server changes only when it is deployed, with `npx wrangler deploy -c games/mahjong/server/wrangler.jsonc`. Deploy a changed `server/`, `game.js`, `open.js`, `score.js`, `bot.js` or `tiles.js` together with the page, and raise `PROTOCOL` in both `room.js` and `remote.js` when old pages could not follow the new messages.
 

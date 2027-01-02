@@ -3,8 +3,7 @@
      const wash = createWash({ w, h, box: [left, right, near, far], random });
      wash.step(seconds)   moves everything on and gives back the bumps of that moment, [{ x, y, hard }]
      wash.tiles           [{ x, y, a, up }]   up: 1 lying face up, 0 face down, between while it turns over
-     wash.rest()          the hands slow down and stop, and turn over the last tiles that still show
-     wash.hands           [{ x, y }] */
+     wash.rest()          the hands slow down and stop, and turn over the last tiles that still show */
 const PALM = .062; const REACH = [.24, .38]; const DRAG = 2; const LIFT = .5; const HEAVY = .88; // sizes in the table's own measure (.02 is a tile's width), times in seconds
 export function createWash({ w, h, box, random, count = 144 }) {
   const [left, right, near, far] = box; const W = w / 2; const H = h / 2; const far2 = 4 * (W * W + H * H);
@@ -97,5 +96,5 @@ export function createWash({ w, h, box, random, count = 144 }) {
     return bumps;
   }
   separate(260, null);
-  return { tiles, hands, step, rest: () => { calm = true; for (const t of tiles) if (t.up === 1) t.wait = random() * .22; } };
+  return { tiles, step, rest: () => { calm = true; for (const t of tiles) if (t.up === 1) t.wait = random() * .22; } };
 }

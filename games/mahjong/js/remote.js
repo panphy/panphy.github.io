@@ -4,7 +4,7 @@
 // The table server, for the pages it lets in (ORIGINS in server/wrangler.jsonc). Elsewhere there is only the computer to play.
 export const SERVER = { 'panphy.app': 'https://panphy-mahjong.panphy.workers.dev', localhost: 'http://localhost:8791', '127.0.0.1': 'http://localhost:8791' }[globalThis.location?.hostname] ?? '';
 const PROTOCOL = 1; // the same as in server/room.js
-export const CODE = /^(\d{6}|\d{4})$/; // a table's code; four digits only for tables from before it grew
+export const CODE = /^\d{6}$/; // a table's code
 const PING = 10000; const PATIENCE = 8000; // a connection that leaves a ping unanswered this long is dead
 const AGAIN = [500, 1500, 3000, 6000, 10000, 15000]; // before each new attempt
 const TRIES = 4; // to get in at all; someone already seated never gives up
@@ -25,7 +25,7 @@ export function turned(message) {
   if (!seen.players) return state;
   Object.assign(state.seen, {
     ...(seen.firstThrow ? { firstThrow: { ...seen.firstThrow, seat: to(seen.firstThrow.seat) } } : {}), turn: to(seen.turn), last: seen.last && { ...seen.last, seat: to(seen.last.seat) },
-    phase: seen.phase === 'wait' ? 'claim' : seen.phase, // others may be deciding: the same to look at
+    phase: seen.phase === 'wait' ? 'claim' : seen.phase, // 'wait': what the table server called it until 2027-01-02
     players: round(seen.players).map((p) => ({ ...p, melds: p.melds.map((m) => ({ ...m, from: to(m.from) })) })),
     result: seen.result && { ...seen.result, from: to(seen.result.from), change: round(seen.result.change), winners: seen.result.winners.map((w) => ({ ...w, seat: to(w.seat) })) }
   });

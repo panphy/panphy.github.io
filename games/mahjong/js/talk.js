@@ -81,20 +81,22 @@ export function createTalk({ app, layer, button, cast, faceAt, unit, send, on, s
     put(el, { left, top }); el.insertAdjacentHTML('afterbegin', drawn(w, tall, box(w, tall, [p.x - left, tall + 12])));
     addEventListener('pointerdown', away, true); addEventListener('keydown', escape, true); choices[0].focus({ preventScroll: true });
   }
+  const there = (seat) => Boolean(cast.seat(seat)?.isConnected); // not while the tiles are mixed: the table has no portraits then
+  const sign = () => { const el = h('i.can', { 'aria-hidden': 'true' }); el.innerHTML = drawn(30, 22, oval(30, 22, [5, 27])); return el; }; // a little bubble on the portrait: it can speak
   const over = (el, within) => { const p = spot(0, within); put(el, { left: p.left, top: p.top, width: p.w, height: p.w }); };
   const open = (e) => { e.stopPropagation(); offer(e.currentTarget); };
   button.addEventListener('click', open); button.addEventListener('pointerdown', (e) => e.stopPropagation()); // or it would hurry the deal
-  button.setAttribute('aria-haspopup', 'true'); button.setAttribute('aria-expanded', 'false');
+  button.append(sign()); button.setAttribute('aria-haspopup', 'true'); button.setAttribute('aria-expanded', 'false');
 
   return {
-    show(seat, word) { if (on() && Object.hasOwn(SAYINGS, word)) { show(seat, word); return true; } return false; },
+    show(seat, word) { if (on() && there(seat) && Object.hasOwn(SAYINGS, word)) { show(seat, word); return true; } return false; },
     // The portraits may have moved, or this may have been turned on or off.
-    follow() { button.hidden = !on(); if (button.hidden) { this.clear(); return; } button.setAttribute('aria-label', t('sayings')); button.title = t('sayings'); over(button, layer); for (const seat of said.keys()) lay(seat); },
+    follow() { button.hidden = !on() || !there(0); if (button.hidden) { this.clear(); return; } button.setAttribute('aria-label', t('sayings')); button.title = t('sayings'); over(button, layer); for (const seat of said.keys()) lay(seat); },
     // The player's portrait on a sheet that hides the table.
     onSheet(panel) {
       if (!on()) return;
-      const el = h('button.own', { 'aria-label': t('sayings'), title: t('sayings'), 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: open }, cast.portrait(faceAt(0))); panel.box.parentElement.append(el); over(el, panel.box.parentElement);
+      const el = h('button.own', { 'aria-label': t('sayings'), title: t('sayings'), 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: open }, cast.portrait(faceAt(0)), sign()); panel.box.parentElement.append(el); over(el, panel.box.parentElement);
     },
-    shut, clear() { shut(); for (const seat of [...said.keys()]) hush(seat); }
+    shut, clear() { shut(); button.hidden = true; for (const seat of [...said.keys()]) hush(seat); }
   };
 }
