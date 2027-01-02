@@ -3,8 +3,8 @@
      POST /tables            opens a table: { code }
      GET  /tables/482915     a WebSocket to it
 
-   The first message must be { type: 'hello', protocol, key, name, back }. Later ones: act, ready, leave, remove,
-   options, start, again (room.js), or 'here' to show somebody is awake. The text "ping" is answered "pong"
+   The first message must be { type: 'hello', protocol, key, name, back }. Later ones: act, choosing, ready, leave,
+   remove, options, start, again (room.js), or 'here' to show somebody is awake. The text "ping" is answered "pong"
    without waking the table; a page that has sent none for a while is treated as gone.
    Every change is saved before anyone is told of it, so that a restart by Cloudflare can never take back a move
    that somebody has seen.

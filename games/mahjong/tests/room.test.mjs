@@ -44,6 +44,26 @@ test('nobody is hurried while the first dealer is chosen, which happens once in 
   assert.equal(game.hands, 2);
 });
 
+test('choosing between ways to 上 gives the time of a discard, once, and nobody else hears of it', () => {
+  const room = start(['Ann', 'Bo']); let now = T0; let seat = -1;
+  for (let i = 0; i < 4000 && seat < 0; i++) {
+    now = Math.max(now, dueAt(room, now)); tick(room, now); for (const s of room.seats) s.missed = 0;
+    if (room.stage === 'play' && room.game.phase === 'claim') seat = [at(room, 'Ann'), at(room, 'Bo')].find((s) => actions(room.game, s).filter((a) => a.type === 'chow').length > 1) ?? -1;
+    if (room.stage === 'end') { command(room, key('Ann'), { type: 'again' }, now); command(room, key('Ann'), { type: 'start' }, now); }
+  }
+  const who = room.seats[seat].key; const { since, move } = room; const later = since + 7000;
+  assert.equal(stateFor(room, seat, [], later).left, 1000);
+  assert.equal(command(room, who, { type: 'choosing', move: move - 1 }, later), null);
+  assert.deepEqual(command(room, who, { type: 'choosing', move }, later), { events: [], to: [seat] });
+  assert.equal(command(room, who, { type: 'choosing', move }, later), null);
+  assert.equal(stateFor(room, seat, [], later).left, 13000);
+  for (const s of [0, 1, 2, 3]) if (s !== seat) assert.ok(!JSON.stringify(stateFor(room, s, [], later)).includes('choosing'));
+  const other = room.seats.findIndex((s, i) => i !== seat && s.key); // who may be asked as well, and lets it go
+  if (actions(room.game, other).length) command(room, room.seats[other].key, { type: 'act', move, action: { type: 'pass' } }, later);
+  while (dueAt(room, now) < since + 20000) { now = dueAt(room, now); tick(room, now); if (room.move !== move) break; }
+  if (room.move === move) assert.equal(dueAt(room, later), since + 20000);
+});
+
 test('people sit down, the first is the host, and a fifth is refused', () => {
   const room = open(['Ann', 'Bo', 'Cy', 'Di']);
   assert.equal(hostSeat(room, T0), 0);

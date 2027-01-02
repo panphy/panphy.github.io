@@ -9,4 +9,3 @@ export const MOODS = {
   parlor: { cloth: 3, light: 'lamp', table: '#2f7f6c', lit: [1.03, 1.01, .96], shade: [.42, .50, .68], lift: [0, .02, .07], glow: [1, .90, .74], at: [.5, .45], glowing: .05, edge: [.42, .38, .26], color: 1.03, fade: 0, soft: 0, line: '#1d2c30' },
   rooftop: { cloth: 4, light: 'sun', table: '#a58d86', lit: [1.05, .97, .94], shade: [.52, .52, .74], lift: [.02, .03, .09], glow: [1, .72, .64], at: [.96, 0], glowing: .16, edge: [.38, .34, .20], color: .97, fade: 0, soft: .12, line: '#2c2444' }
 };
-export const ROUND_MOODS = ['home', 'cafe', 'parlor', 'rooftop'];

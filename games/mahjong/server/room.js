@@ -134,6 +134,10 @@ function obey(room, seat, me, message, now) {
       const action = actions(room.game, seat).find((a) => same(a, message.action));
       return action ? play(room, seat, action, now) : null;
     }
+    case 'choosing': // which of several ways to 上 or 槓: as long as for a discard, counted from the same moment
+      if (room.stage !== 'play' || room.game.phase !== 'claim' || !playing(room, me) || message.move !== room.move || me.choosing === room.move || !actions(room.game, seat).length) return null;
+      me.choosing = room.move;
+      return { events: [], to: [seat] };
     case 'ready':
       if (room.stage !== 'play' || room.game.phase !== 'over' || me.ready || !playing(room, me) || message.move !== room.move) return null;
       me.ready = true;
@@ -229,7 +233,7 @@ function deadline(room, seat) {
   const s = room.seats[seat];
   const computer = room.since + (room.game.phase === 'claim' ? 0 : room.think);
   if (!playing(room, s) || s.missed >= TIMES.asleep) return { at: computer, by: 'computer' };
-  const limit = TIMES.pace[room.options.pace][room.game.phase === 'claim' ? 'claim' : 'turn'];
+  const limit = TIMES.pace[room.options.pace][room.game.phase === 'claim' && s.choosing !== room.move ? 'claim' : 'turn'];
   const clock = limit === null ? null : room.since + limit;
   if (s.away !== null) {
     const taken = Math.max(computer, s.away + TIMES.grace);
