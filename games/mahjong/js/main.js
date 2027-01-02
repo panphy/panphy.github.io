@@ -2,7 +2,7 @@
 import { choose } from './bot.js';
 import { createCast, guess, known, someFace } from './cast.js';
 import { WHO } from './faces.js';
-import { inviteSheet, lobbySheet, messageSheet, whoSheet } from './friends.js';
+import { codeLine, inviteSheet, lobbySheet, messageSheet, whoSheet } from './friends.js';
 import { ASCII, latinFont, letters, lettersOf } from './fonts.js';
 import { DEFAULTS, act, actions, deal, eventsFor, nextHand, seatWind, startGame, view } from './game.js';
 import { tooCheap, waiting } from './help.js';
@@ -12,7 +12,7 @@ import { PACE, TURNS, opening, totalOf, turnTime, wallStart } from './open.js';
 import { HAND, HEAP, PILE, WALLS, carried, clearing, drawnAt, firstOf, heapPose, layout, pile, setUp, wallEnd } from './layout.js';
 import { MOODS, ROUND_MOODS } from './moods.js';
 import { MAKES } from './patterns.js';
-import { SERVER, openTable, sit } from './remote.js';
+import { CODE, SERVER, openTable, sit } from './remote.js';
 import { ruleChoices } from './rules.js';
 import * as sound from './sound.js';
 import * as music from './music.js';
@@ -878,7 +878,7 @@ function menuPair() {
 }
 document.addEventListener('fullscreenchange', () => document.querySelectorAll('.wide, .fills').forEach(nameFull));
 function menuSheet() {
-  const panel = sheet(app, link ? h('p.at-table', `${t('code')} `, h('b', link.code)) : [], { label: t('menu'), name: link ? '.narrow.pairs' : '.narrow', buttons: [
+  const panel = sheet(app, link ? codeLine(link.code, 'p.at-table') : [], { label: t('menu'), name: link ? '.narrow.pairs' : '.narrow', buttons: [
     lacquer('play', t('play'), { data: { first: '' }, onclick: () => panel.close() }), link && room ? lacquer('invite', t('invite'), { onclick: () => { inviting = inviteSheet(app, { code: link.code, table: room.table, portrait: sitter, remove: (seat) => link?.send({ type: 'remove', seat }), back: menuSheet }); } }) : null, lacquer('faanTable', t('faanTable'), { onclick: () => faanSheet(menuSheet) }),
     lacquer('settings', t('settings'), { onclick: () => settingsSheet(menuSheet) }), menuPair(), lacquer('leave', t('leave'), { onclick: () => { panel.close(true); leave(); } })] });
 }
@@ -924,7 +924,7 @@ try {
   const resized = () => { if (sizeNow() !== sized) resize(); }; addEventListener('resize', resized); visualViewport?.addEventListener('resize', resized);
   table.setFaces(english()); resize(); paintMood(); drawHome(); stir(); $('homeNote').replaceChildren();
   if (SERVER) {
-    const seat = read(SEATED)?.code; const asked = new URLSearchParams(location.search).get('table')?.match(/^\d{4}$/)?.[0]; // from a friend's link
+    const seat = read(SEATED)?.code; const asked = new URLSearchParams(location.search).get('table')?.match(CODE)?.[0]; // from a friend's link
     if (location.search) history.replaceState(null, '', location.pathname);
     if (seat && (!asked || asked === seat)) sitDown(seat, { back: true }); // the page was loaded again during a game
     else if (asked) who(true, asked);

@@ -19,7 +19,7 @@ test('a code is as small as its text allows, and too long a text gets none', () 
 });
 
 test('the tile shows every module of the code', () => {
-  for (const code of ['1204', '7755', '9999']) {
+  for (const code of ['482915', '775577', '999999']) {
     const rows = qr(`https://panphy.app/games/mahjong.html?table=${code}`); const n = rows.length; const svg = tileCode(rows);
     const eye = (x, y) => (x < 7 && (y < 7 || y > n - 8)) || (x > n - 8 && y < 7);
     const dark = rows.flat().filter((d, i) => d && !eye(i % n, Math.floor(i / n))).length;

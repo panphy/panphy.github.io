@@ -1,7 +1,7 @@
 /* The table server on Cloudflare: one Durable Object holds one table (room.js) and its connections.
 
      POST /tables            opens a table: { code }
-     GET  /tables/1204       a WebSocket to it
+     GET  /tables/482915     a WebSocket to it
 
    The first message must be { type: 'hello', protocol, key, name, back }. Later ones: act, ready, leave, remove,
    options, start, again (room.js), or 'here' to show somebody is awake. The text "ping" is answered "pong"
@@ -20,7 +20,7 @@ const HELLO = 10000;   // how long a new connection has to say who it is
 const SOCKETS = 8;     // connections to one table that have not said so yet
 const SAVES = 20; const SAVED = 4000; // changes of face or options that one connection may make in a row, and how long until one more
 const SOON = 1400;     // waits up to this long are timers: most of the computer players' pauses
-const CODE = /^\/tables\/(\d{4})$/;
+const CODE = /^\/tables\/(\d{6}|\d{4})$/; // four digits: tables from before codes grew
 export const CLOSE = { refused: 4001, replaced: 4002, closed: 4003, noisy: 4008 };
 
 const allowed = (env, origin) => origin !== null && env.ORIGINS.split(' ').includes(origin);
@@ -38,7 +38,7 @@ export default {
     if (url.pathname === '/tables' && request.method === 'POST') {
       if (!(await env.OPENING.limit({ key: visitor })).success) return Response.json({ error: 'busy' }, { status: 429, headers });
       for (let i = 0; i < 12; i++) {
-        const free = String(secureInt(10000)).padStart(4, '0');
+        const free = String(secureInt(1000000)).padStart(6, '0');
         if (await env.TABLES.getByName(free).open(free)) return Response.json({ code: free }, { headers });
       }
       return Response.json({ error: 'busy' }, { status: 503, headers });

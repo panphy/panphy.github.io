@@ -11,7 +11,7 @@ const key = (name) => `${name}-secret-secret-secret`;
 const T0 = 1e12;
 
 function open(names, options = {}) {
-  const room = newRoom('1204', T0);
+  const room = newRoom('482915', T0);
   for (const name of names) assert.equal(enter(room, { key: key(name), name }, T0).error, undefined);
   command(room, key(names[0]), { type: 'options', options }, T0);
   return room;
@@ -268,7 +268,7 @@ test('nonsense from a page is turned down', () => {
 });
 
 test('everyone is told the face a player has chosen, also when it changes', () => {
-  const room = newRoom('1204', 0); const [a, b] = ['a', 'b'].map((x) => x.repeat(20));
+  const room = newRoom('482915', 0); const [a, b] = ['a', 'b'].map((x) => x.repeat(20));
   enter(room, { key: a, name: 'Ann', face: 'popo' }, 0); enter(room, { key: b, name: 'Bo' }, 0); // an older page says nothing of a face
   const faces = () => stateFor(room, 1, [], 0).seats.map((s) => s?.face);
   assert.deepEqual(faces(), ['popo', null, undefined, undefined]);
