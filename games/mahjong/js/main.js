@@ -150,7 +150,7 @@ function drawSeats(state) {
         return h(`span.flower${(kind - 34) % 4 === wind ? '.own' : ''}`, { role: 'img', 'aria-label': tileName(kind), title: tileName(kind), style: `--i:${kind - 34}` });
       })));
   });
-  const mine = acting === ME && spots.length ? clockBar() : null; // the player's own runs along the top of the tiles
+  const mine = acting === ME && spots.length ? clockBar() : null; // the player's own runs along the bottom of the tiles
   if (mine) { const end = spots.at(-1); mine.style.left = `calc(${spots[0].x} * var(--u))`; mine.style.width = `calc(${end.x + end.w - spots[0].x} * var(--u))`; }
   $('seats').replaceChildren(plates[0], plates[3], plates[2], plates[1], mine ?? '');
   if (acting !== grown) { grown = acting; if (acting !== null && !calm.matches) plates[acting].firstChild.animate({ scale: [.81, 1.05, 1] }, { duration: 260, easing: 'ease-out' }); }
