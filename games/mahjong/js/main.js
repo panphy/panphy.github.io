@@ -685,7 +685,7 @@ async function follow(mine, id, opened) {
     if (state.stage === 'lobby') {
       if (!play.hidden) toLobby();
       shown = state.move; mine.sent = null;
-      lobby ??= lobbySheet(app, { send: mine.send, leave: () => { lobby.close(); lobby = null; leave(); }, portrait: sitter, changed: (name, value) => { if (name === 'pace') settings.pace = value; else settings.rules[name] = value; keepSettings(); } });
+      lobby ??= lobbySheet(app, { send: mine.send, leave: () => { lobby.close(); lobby = null; leave(); }, portrait: sitter, changed: ({ pace = settings.pace, ...rules }) => { settings.pace = pace; Object.assign(settings.rules, rules); keepSettings(); } });
       lobby.draw(state);
       continue;
     }
@@ -859,7 +859,7 @@ function rulesSheet() {
   setPeople(null, nextCrowd, wanted());
   const panel = sheet(app, [h('h2', t('rules')), savedGame() ? h('p.warn', t('confirmNew')) : null,
     h('div.setting', h('span.setting-name', t('players')), h('div.cast', SEATS.map((s) => faceButton(s, rulesSheet, playerName(s))))),
-    ruleChoices(settings.rules, (name, value) => { settings.rules[name] = value; keepSettings(); })],
+    ruleChoices(settings.rules, keepSettings)],
   { label: t('rules'), buttons: [lacquer('back', t('back'), { onclick: () => panel.close() }), lacquer('deal', t('deal'), { data: { first: '' }, onclick: () => { panel.close(true); begin(); } })] });
 }
 // Goes over to the other language. On the start screen it is a tile with 文 and A on it, standing on the table in the picture; in the menu, a button like the rest.

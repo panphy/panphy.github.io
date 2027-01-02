@@ -78,7 +78,7 @@ export function lobbySheet(app, { send, leave, portrait, changed }) {
   function rules() {
     over = true;
     const options = { ...now.options };
-    sheet(app, [h('h2', t('ruleSet')), ruleChoices(options, (name, value) => { options[name] = value; send({ type: 'options', options: { [name]: value } }); changed(name, value); })],
+    sheet(app, [h('h2', t('ruleSet')), ruleChoices(options, (changes) => { send({ type: 'options', options: changes }); changed(changes); })],
       { label: t('ruleSet'), stay: true, buttons: [lacquer('back', t('back'), { onclick: back })] });
   }
   function draw(message) {
