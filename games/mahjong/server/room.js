@@ -265,8 +265,8 @@ export function tick(room, now) {
   const next = askedSeats(room).map((seat) => ({ seat, ...deadline(room, seat) }))
     .filter((d) => d.at !== null).sort((a, b) => a.at - b.at)[0];
   if (next.by === 'clock') room.seats[next.seat].missed++;
-  // Whoever stands in for a person plays normally, whatever the level of the computer players.
-  const level = playing(room, room.seats[next.seat]) ? 'normal' : room.options.level;
+  // Whoever stands in for a person plays well, whatever the level of the computer players.
+  const level = playing(room, room.seats[next.seat]) ? 'steady' : room.options.level;
   return play(room, next.seat, next.by === 'clock' ? outOfTime(room.game, next.seat) : choose(view(room.game, next.seat), secureInt, level), now);
 }
 
@@ -275,7 +275,7 @@ function outOfTime(game, seat) {
   const may = actions(game, seat);
   return may.find((a) => a.type === 'win' || a.type === 'flowerWin') ?? may.find((a) => a.type === 'pass')
     ?? may.find((a) => a.type === 'discard' && a.tile === game.drawn)
-    ?? choose({ ...view(game, seat), actions: may.filter((a) => a.type === 'discard') }, secureInt, 'normal');
+    ?? choose({ ...view(game, seat), actions: may.filter((a) => a.type === 'discard') }, secureInt, 'steady');
 }
 
 // ---- what one player is told ----
