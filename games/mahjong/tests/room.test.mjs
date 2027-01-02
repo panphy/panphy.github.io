@@ -310,6 +310,39 @@ test('leaving and being removed free the seat; the removed cannot return', () =>
 });
 
 
+test('whoever leaves during a game and joins again gets their own seat and score back', () => {
+  for (let i = 0; i < 40; i++) {
+    const room = start(['Ann', 'Bo']); const seat = at(room, 'Bo');
+    command(room, key('Bo'), { type: 'leave' }, T0); assert.ok(!JSON.stringify(stateFor(room, at(room, 'Ann'), [], T0)).includes('secret'));
+    assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo' }, T0), { seat });
+  }
+  const room = start(['Ann', 'Bo']); const seat = at(room, 'Bo'); command(room, key('Bo'), { type: 'leave' }, T0);
+  for (const name of ['Cy', 'Di', 'Ed']) assert.equal(enter(room, { key: key(name), name }, T0).error, undefined, 'it is not kept from anybody else');
+  assert.notEqual(at(room, 'Bo'), seat); assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo' }, T0), { error: 'full' });
+});
+
+test('nobody is told that a computer player could have called a tile and did not', () => {
+  for (const level of ['easy', 'steady']) {
+    const room = start(['Ann'], { pace: 'none', minFaan: 1, level }); const ann = at(room, 'Ann'); let now = T0; let calls = 0; let paused = false;
+    for (let i = 0; i < 1500 && room.stage === 'play'; i++) {
+      const { seen } = stateFor(room, ann, [], now); const asked = seen.phase === 'claim' && seen.actions.length > 0; let done;
+      if (seen.phase === 'over') command(room, key('Ann'), { type: 'ready', move: room.move }, now);
+      if (seen.actions.length) done = command(room, key('Ann'), { type: 'act', move: room.move, action: choose(seen) }, now); else { now = Math.max(now, dueAt(room, now)); done = tick(room, now); }
+      if (room.stage !== 'play' || done.to !== 'all' && !done.to.includes(ann)) continue; // Ann hears nothing
+      const told = stateFor(room, ann, done.events, now);
+      if (paused) { assert.ok(['chow', 'pong', 'kong', 'over'].includes(told.events[0]?.type), `after a pause: ${told.events[0]?.type}`); calls++; }
+      paused = !asked && told.seen.phase === 'claim' && !told.seen.actions.length;
+    }
+    assert.ok(calls > 3, `${calls} calls`);
+  }
+});
+
+test('during a game the others are told as soon as somebody else is the host', () => {
+  const room = start(['Ann', 'Bo'], { pace: 'none' }); away(room, key('Ann'), T0); let told = null;
+  for (let now = T0, i = 0; i < 500 && told === null; i++) { now = Math.max(now, dueAt(room, now)); tick(room, now); command(room, key('Bo'), { type: 'here' }, now); const bo = at(room, 'Bo'); const may = actions(room.game, bo); if (room.host === key('Bo')) told = now; else if (may.length) command(room, key('Bo'), { type: 'act', move: room.move, action: choose(stateFor(room, bo, [], now).seen) }, now); else if (room.game.phase === 'over') command(room, key('Bo'), { type: 'ready', move: room.move }, now); }
+  assert.equal(told, T0 + TIMES.hostAway);
+});
+
 test('a page that comes back is let in only while it still has its seat', () => {
   const room = open(['Ann', 'Bo']);
   assert.deepEqual(enter(room, { key: key('Bo'), name: 'Bo', back: true }, T0), { seat: 1 });
@@ -329,6 +362,8 @@ test('nonsense from a page is turned down', () => {
   assert.deepEqual(enter(newRoom('1', T0), { key: key('x'), name: odd }, T0), { error: 'name' });
   const room = start(['Ann']); const ann = at(room, 'Ann'); run(room, T0, () => actions(room.game, ann).length);
   assert.equal(command(room, key('Ann'), { type: 'act', move: room.move, action: { type: 'chow', tiles: [odd] } }, T0), null);
+  for (const seat of [odd, null, '0', 4, -1, 'key']) assert.equal(command(room, key('Ann'), { type: 'remove', seat }, T0), null);
+  if (room.game.phase === 'claim' && actions(room.game, ann).filter((a) => a.type === 'chow').length < 2) assert.equal(command(room, key('Ann'), { type: 'choosing', move: room.move }, T0), null, 'nothing to choose');
 });
 
 test('everyone is told the face a player has chosen, also when it changes', () => {

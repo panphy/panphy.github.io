@@ -7,7 +7,7 @@ const PROTOCOL = 1; // the same as in server/room.js
 export const CODE = /^\d{6}$/; // a table's code
 const PING = 10000; const PATIENCE = 8000; // a connection that leaves a ping unanswered this long is dead
 const AGAIN = [500, 1500, 3000, 6000, 10000, 15000]; // before each new attempt
-const TRIES = 4; // to get in at all; someone already seated never gives up
+const TRIES = 4; // to get in at all, or to say goodbye; someone already seated never gives up
 
 // Turns the seats of a state message by `you` places. A computer player is a number, the same for everyone at the table.
 export function turned(message) {
@@ -25,7 +25,6 @@ export function turned(message) {
   if (!seen.players) return state;
   Object.assign(state.seen, {
     ...(seen.firstThrow ? { firstThrow: { ...seen.firstThrow, seat: to(seen.firstThrow.seat) } } : {}), turn: to(seen.turn), last: seen.last && { ...seen.last, seat: to(seen.last.seat) },
-    phase: seen.phase === 'wait' ? 'claim' : seen.phase, // 'wait': what the table server called it until 2027-01-02
     players: round(seen.players).map((p) => ({ ...p, melds: p.melds.map((m) => ({ ...m, from: to(m.from) })) })),
     result: seen.result && { ...seen.result, from: to(seen.result.from), change: round(seen.result.change), winners: seen.result.winners.map((w) => ({ ...w, seat: to(w.seat) })) }
   });
@@ -44,13 +43,14 @@ export async function openTable() {
      next()        the next state, turned, in order. `at` is when it came
      waiting()     how many have come that next() has not given yet
      send(message) true if it could be sent
+     leave()       gives the seat up, if need be as soon as there is a connection again
      close()       hangs up without a word
    lost(true) is called when the connection drops and lost(false) when it is back, came() when a state arrives,
    said({ seat, word }) when somebody else says something, and ended(why) once, when there is no way back in. */
 export function sit({ code, key, name, face = () => null, back = false, server = SERVER, Socket = globalThis.WebSocket, came = () => {}, said = () => {}, lost = () => {}, ended = () => {} }) {
-  const queue = []; let taker = null; let ws = null; let over = false; let seated = back; let failed = 0; let down = false; let you = 0;
+  const queue = []; let taker = null; let ws = null; let over = false; let seated = back; let failed = 0; let down = false; let leaving = false; let gone = false; let you = 0;
   let timer = 0; let pinger = 0; let pinged = 0;
-  const finish = (why) => { if (over) return; close(); ended(why); };
+  const finish = (why) => { if (over) return; close(); if (!leaving) ended(why); };
 
   function open() {
     clearTimeout(timer);
@@ -63,6 +63,7 @@ export function sit({ code, key, name, face = () => null, back = false, server =
       if (data === 'pong') return;
       const message = JSON.parse(data);
       if (message.type === 'refused') { finish(message.why); return; }
+      if (leaving) { if (message.type === 'state') { down = false; goodbye(); } return; }
       if (message.type === 'say') { said({ seat: (message.seat - you + 4) % 4, word: message.word }); return; }
       if (message.type !== 'state') return;
       you = message.you;
@@ -88,10 +89,10 @@ export function sit({ code, key, name, face = () => null, back = false, server =
   }
   function drop() {
     if (over) return;
-    clearInterval(pinger); clearTimeout(timer); pinged = 0;
+    clearInterval(pinger); clearTimeout(timer); pinged = 0; gone = false;
     const old = ws; ws = null; try { old?.close(); } catch { /* already closed */ }
-    if (!down) { down = true; lost(true); }
-    if (++failed >= TRIES && !seated) { finish('offline'); return; }
+    if (!down) { down = true; if (!leaving) lost(true); }
+    if (++failed >= TRIES && (!seated || leaving)) { finish('offline'); return; }
     timer = setTimeout(() => { if (!globalThis.document?.hidden) open(); }, AGAIN[Math.min(failed, AGAIN.length) - 1] * (.8 + Math.random() * .4));
   }
   // A phone that wakes up, or finds its network again, does not wait for its turn. A page out of sight waits for this, or a
@@ -106,9 +107,11 @@ export function sit({ code, key, name, face = () => null, back = false, server =
     globalThis.removeEventListener?.('online', wake); globalThis.document?.removeEventListener('visibilitychange', wake);
     const old = ws; ws = null; try { old?.close(); } catch { /* already closed */ }
   }
+  // The table answers by hanging up. Until then the seat may still be held, and the others would wait for somebody who has gone.
+  function goodbye() { if (ws?.readyState === 1 && !down && !gone) { gone = true; ws.send(JSON.stringify({ type: 'leave' })); } }
   open();
   return {
-    code, close, waiting: () => queue.length,
+    code, close, leave: () => { if (over || leaving) return; leaving = true; failed = 0; goodbye(); }, waiting: () => queue.length,
     next: () => (queue.length ? Promise.resolve(queue.shift()) : new Promise((give) => { taker = give; })),
     send: (message) => { if (ws?.readyState !== 1 || down) return false; ws.send(JSON.stringify(message)); return true; }
   };

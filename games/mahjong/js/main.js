@@ -55,7 +55,7 @@ let crowd = 0; // which neighbors play in it: a seed for text.js
 let chosen = []; // the faces chosen for it, null where it was left to chance
 const someone = () => Math.floor(Math.random() * 1e9); let nextCrowd = someone();
 const wanted = () => [settings.face, ...settings.cast];
-let link = null; let room = null; let inviting = null; let lobby = null; // the connection to a table with friends, its last state shown, and its sheet before the start
+let link = null; let parting = null; let room = null; let inviting = null; let lobby = null; // the connection to a table with friends, its last state shown, and its sheet before the start
 let run = 0; // goes up when a game is left, which ends the loop that was playing it
 const faceAt = (seat) => (seat === ME ? settings.face : crowdFace(seat) ?? faceOf(room.seats[seat]));
 const faceOf = (friend) => (known(friend?.face) ? friend.face : guess(friend?.name));
@@ -128,9 +128,13 @@ function drawRound(state) {
 // Along the top, a long name pushes what stands after it to the right.
 // The gaps leave room for the portrait of whoever's turn it is, so nothing moves when it grows.
 function spread() {
-  const [, left, across] = $('seats').children; const slip = $('round'); if (!across) return;
+  const [, left, across, right] = $('seats').children; const slip = $('round'); if (!across) return;
   slip.style.left = `${left.offsetLeft + left.offsetWidth + 17 * table.unit}px`;
-  across.style.left = `max(50%, ${slip.offsetLeft + slip.offsetWidth + 17 * table.unit + across.offsetWidth / 2}px)`;
+  // The flowers beside the name across the table close up, and then the name is cut short, before they would reach the plate on the right.
+  const u = table.unit; const from = slip.offsetLeft + slip.offsetWidth + 17 * u; const count = across.lastChild.childElementCount; const plate = right.children[1]; const name = across.querySelector('.name');
+  const room = () => { const w = across.offsetWidth; return (right.offsetLeft + plate.offsetLeft - Math.max(play.clientWidth / 2 + w / 2, from + w)) / u - 20; };
+  name.style.maxWidth = ''; const short = (count ? 22 + 10 * count : 0) - room(); if (short > 0) name.style.maxWidth = `${Math.max(28 * u, name.offsetWidth - short * u)}px`;
+  across.lastChild.style.setProperty('--room', Math.max(0, room()).toFixed(1)); across.style.left = `max(50%, ${from + across.offsetWidth / 2}px)`;
 }
 const absent = (seat) => { const person = room?.seats[seat]; return Boolean(person && (!person.here || person.asleep || person.waiting)); }; // the computer plays for them
 
@@ -198,9 +202,7 @@ function drawHint() {
   if (!settings.waits || !seen?.players || !['turn', 'flower', 'claim'].includes(seen.phase)) return;
   const drawing = seen.mayDraw && seen.actions.length === 1; if (calls.children.length && !drawing) return; // the button to draw comes every turn, so the hint stays and the button goes above it
   const { hand } = seen.players[ME];
-  let list = [];
-  if (hand.length % 3 === 1) list = waiting(seen, hand);
-  else if (lifted !== null) list = waiting(seen, hand.filter((x) => x !== lifted));
+  const list = (hand.length % 3 === 1 ? waiting(seen, hand) : lifted === null ? [] : waiting(seen, hand.filter((x) => x !== lifted))).filter((w) => w.left); // one that is all on the table can never come
   cast.ready(list.length > 0);
   if (!list.length) return;
   el.hidden = false; calls.classList.toggle('above', Boolean(drawing));
@@ -321,7 +323,8 @@ async function handOver(id) {
 // dealing. A tap ends the part that is showing. When the others at the table are past it (rush), all of it ends.
 let hurry = false; let rush = false; let cut = null;
 const hasten = () => { hurry = true; cut?.(); };
-play.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target)) hasten(); });
+play.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target) && !$('talk').contains(e.target)) hasten(); });
+addEventListener('keydown', (e) => { if (!play.hidden && e.target === document.body && (e.key === 'Enter' || e.key === ' ')) hasten(); });
 const pause = (ms) => (hurry || rush ? Promise.resolve() : new Promise((done) => { const end = () => { clearTimeout(timer); if (cut === end) cut = null; done(); }; const timer = setTimeout(end, ms); cut = end; }));
 const nextFrame = () => new Promise(requestAnimationFrame);
 
@@ -540,14 +543,14 @@ function drawCalls(list) {
   const order = ['pass', 'chow', 'pong', 'kong', 'win', 'flowerWin'];
   const word = (type) => (type === 'win' && seen.phase === 'turn' ? 'selfWin' : type === 'pass' && seen.mayDraw ? 'take' : type); // drawing by hand, letting the tile go is taking the next one
   const button = (type, onclick) => lacquer(type === 'flowerWin' ? 'win' : word(type), t(word(type)), { onclick });
-  const main = () => box.replaceChildren(seen.phase === 'turn' || !kinds.length ? '' : clockBar() ?? '', ...order.filter((x) => kinds.includes(x)).map((type) => {
+  const main = () => box.replaceChildren(seen.phase === 'claim' && kinds.length ? clockBar() ?? '' : '', ...order.filter((x) => kinds.includes(x)).map((type) => {
     const options = list.filter((a) => a.type === type);
     return button(type, () => { if (options.length === 1) answer(options[0]); else pick(type, options); });
   }));
   // Several ways to 上 or 槓: show each as its tiles.
   const pick = (type, options) => {
     if (seen.phase === 'claim') link?.send({ type: 'choosing', move: room.move }); // which gives more time
-    box.replaceChildren(seen.phase === 'turn' ? '' : clockBar() ?? '', lacquer('back', t('back'), { onclick: main }), ...options.map((a) => {
+    box.replaceChildren(seen.phase === 'claim' ? clockBar() ?? '' : '', lacquer('back', t('back'), { onclick: main }), ...options.map((a) => {
       const tiles = type === 'chow' ? [...a.tiles, seen.last.tile].sort((x, y) => x - y).map(kindOf) : [a.kind];
       return h('button.tray', { 'aria-label': `${t(type)} ${tiles.map(tileName).join(' ')}`, onclick: () => answer(a) }, tiles.map((k) => tilePicture(k)));
     }));
@@ -651,10 +654,8 @@ function begin() {
   keepGame(); playOn();
 }
 
-function leave() {
-  if (link) { link.send({ type: 'leave' }); link.close(); link = null; write(SEATED, null); }
-  toHome();
-}
+function giveUpSeat() { if (!link) return; parting = link; link.leave(); link = null; write(SEATED, null); }
+function leave() { giveUpSeat(); toHome(); }
 
 // Clears the table and goes back to the start screen, whatever was going on.
 function toHome() {
@@ -679,7 +680,7 @@ function me() {
 
 // `back`: to a seat this device already has, such as after the page was loaded again.
 function sitDown(code, { back = false, opened = false } = {}) {
-  link?.close();
+  link?.close(); if (parting?.code === code) parting.close(); // or its goodbye would end this one
   const id = ++run; const key = me();
   game = null;
   const mine = link = sit({
@@ -690,13 +691,13 @@ function sitDown(code, { back = false, opened = false } = {}) {
     ended: (why) => {
       if (why !== 'replaced') write(SEATED, null);
       link = null; lobby = null; $('homeNote').replaceChildren();
-      if (play.hidden) { run++; room = null; } else toHome();
+      if (play.hidden) { run++; room = null; letSleep(); } else toHome();
       if (why !== 'none') messageSheet(app, t(`why_${why}`, 'why_offline'));
       else if (mine.sat) messageSheet(app, t('why_closed'));
       else if (!back) messageSheet(app, t('why_none')); // otherwise the game ended while this page was closed
     }
   });
-  $('homeNote').replaceChildren(back ? t('connecting') : '');
+  mine.kept = back; $('homeNote').replaceChildren(back ? t('connecting') : '');
   follow(mine, id, opened);
 }
 
@@ -761,7 +762,7 @@ const sitter = (friend, mine) => cast.portrait(mine ? settings.face : faceOf(fri
 function who(joining, code = '', typed = settings.name) {
   whoSheet(app, {
     joining, code, name: typed, face: (now) => faceButton(ME, () => { const { name, code: number } = now(); who(joining, number, name); }),
-    back: () => { asked++; link?.close(); link = null; closeSheet(); },
+    back: () => { asked++; if (link && !link.kept) { run++; giveUpSeat(); letSleep(); } closeSheet(); }, // a seat kept from before is not this sheet's to give up
     go: async ({ name, code }) => {
       settings.name = name; keepSettings();
       if (joining) { sitDown(code); return; }
@@ -786,7 +787,7 @@ function winnerBlock(w) {
   const rest = p.hand.slice(); if (from === null && tile !== null && !w.items.some(([k]) => /Flowers$/.test(k) && k !== 'noFlowers')) rest.splice(rest.indexOf(tile), 1);
   const flowerWin = tile === null && w.items.some(([k]) => k === 'sevenFlowers' || k === 'eightFlowers');
   return h('div.winner',
-    h('div.top', h('h2', cast.portrait(faceAt(w.seat), 'win'), h('span.name', playerName(w.seat)), h('b', english() ? (w.seat === ME ? 'win!' : 'wins!') : `${from === null && !flowerWin ? t('selfWin') : t('win')}！`), from === null ? null : h('small', english() ? `from ${from === ME ? 'you' : playerName(from)}` : `${playerName(from)}出銃`, cast.portrait(faceAt(from), 'cry'))),
+    h('div.top', h('h2', cast.portrait(faceAt(w.seat), 'win'), h('span.name', playerName(w.seat)), h('b', english() ? (w.seat === ME ? 'win!' : 'wins!') : `${from === null && !flowerWin ? t('selfWin') : t('win')}！`), from === null ? null : h('small', english() ? 'from ' : '', h('span.name', english() && from === ME ? 'you' : playerName(from)), english() ? '' : '出銃', cast.portrait(faceAt(from), 'cry'))),
       p.flowers.length ? h('span.set.small', p.flowers.map((x) => pictureOf(x))) : null),
     h(`div.shown${p.melds.flatMap((m) => m.tiles).length + rest.length > 15 ? '.full' : ''}`, p.melds.map((m) => h('span.set', m.tiles.map((x) => pictureOf(x)))), h('span.set', rest.map((x) => pictureOf(x))),
       tile === null ? null : h('span.set.won', pictureOf(tile), ring())),

@@ -85,7 +85,7 @@ export function createTalk({ app, layer, button, cast, faceAt, unit, send, on, s
   const sign = () => { const el = h('i.can', { 'aria-hidden': 'true' }); el.innerHTML = drawn(30, 22, oval(30, 22, [5, 27])); return el; }; // a little bubble on the portrait: it can speak
   const over = (el, within) => { const p = spot(0, within); put(el, { left: p.left, top: p.top, width: p.w, height: p.w }); };
   const open = (e) => { e.stopPropagation(); offer(e.currentTarget); };
-  button.addEventListener('click', open); button.addEventListener('pointerdown', (e) => e.stopPropagation()); // or it would hurry the deal
+  button.addEventListener('click', open);
   button.append(sign()); button.setAttribute('aria-haspopup', 'true'); button.setAttribute('aria-expanded', 'false');
 
   return {
